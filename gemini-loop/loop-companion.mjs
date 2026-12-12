@@ -24,7 +24,7 @@ if (typeof globalThis.WebSocket !== "function" || typeof globalThis.fetch !== "f
 const IS_MAC = process.platform === "darwin";
 const IS_WIN = process.platform === "win32";
 
-const VERSION = "10.73";
+const VERSION = "10.74";
 const PORT = Number(process.env.HAKIMI_PORT) || 19829;
 const BASE_DIR = path.dirname(fileURLToPath(import.meta.url));
 const THEME_ROOT = path.resolve(BASE_DIR, "..");
@@ -38,7 +38,23 @@ const PET_SCRIPT_PATH = path.join(BASE_DIR, "floating-pet.js");
 const PET_WIN_SRC_PATH = path.join(BASE_DIR, "floating-pet-win.cs");
 const PET_WIN_EXE_PATH = path.join(BASE_DIR, "floating-pet-win.exe");
 const I18N_PATH = path.join(BASE_DIR, "i18n.js");
+const SPLASH_SCRIPT_PATH = path.join(BASE_DIR, "splash-choreography.js");
 const VERSION_JSON_PATH = path.join(BASE_DIR, "version.json");
+let splashSourceCache = { mtimeMs: 0, code: "" };
+function getSplashScriptSource() {
+  try {
+    const st = fs.statSync(SPLASH_SCRIPT_PATH);
+    if (st.mtimeMs !== splashSourceCache.mtimeMs || !splashSourceCache.code) {
+      splashSourceCache = {
+        mtimeMs: st.mtimeMs,
+        code: fs.readFileSync(SPLASH_SCRIPT_PATH, "utf8"),
+      };
+    }
+    return splashSourceCache.code;
+  } catch {
+    return "";
+  }
+}
 const require = createRequire(import.meta.url);
 const I18N = require("./i18n.js");
 const PET_LOG_PATH = path.join(BASE_DIR, "floating-pet.log");
@@ -357,6 +373,7 @@ function loadPrefs() {
     petVisible: true,
     boundToAgy: false,
     autoAttachTheme: true,
+    splashEnabled: true,
     soundEnabled: true,
     showBubbles: true,
     autoStroll: false,
@@ -404,6 +421,7 @@ function loadPrefs() {
       if (typeof j?.petVisible === "boolean") defaults.petVisible = j.petVisible;
       if (typeof j?.boundToAgy === "boolean") defaults.boundToAgy = j.boundToAgy;
       if (typeof j?.autoAttachTheme === "boolean") defaults.autoAttachTheme = j.autoAttachTheme;
+      if (typeof j?.splashEnabled === "boolean") defaults.splashEnabled = j.splashEnabled;
       if (typeof j?.soundEnabled === "boolean") defaults.soundEnabled = j.soundEnabled;
       if (typeof j?.showBubbles === "boolean") defaults.showBubbles = j.showBubbles;
       if (typeof j?.autoStroll === "boolean") defaults.autoStroll = j.autoStroll;
@@ -644,6 +662,7 @@ function buildBugDiagnosticBundle(opts = {}) {
       petDockMode: currentPrefs.petDockMode || "desktop",
       boundToAgy: Boolean(currentPrefs.boundToAgy),
       autoAttachTheme: currentPrefs.autoAttachTheme !== false,
+      splashEnabled: currentPrefs.splashEnabled !== false,
       soundEnabled: Boolean(currentPrefs.soundEnabled),
       showBubbles: Boolean(currentPrefs.showBubbles),
       autoStroll: Boolean(currentPrefs.autoStroll),
@@ -1884,6 +1903,7 @@ function createHttpServer() {
           specularGlow: currentPrefs.specularGlow,
           petVisible: currentPrefs.petVisible,
           autoAttachTheme: currentPrefs.autoAttachTheme !== false,
+          splashEnabled: currentPrefs.splashEnabled !== false,
           macosLauncherPath: findMacosLauncherPath(),
           language: currentPrefs.language || "zh-CN",
           workState: currentWorkState,
@@ -2064,6 +2084,26 @@ function createHttpServer() {
         }
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ ok: true, purge }));
+        return;
+      }
+      res.writeHead(405);
+      res.end("Method not allowed");
+      return;
+    }
+
+    if (reqUrl.pathname === "/api/splash-preview") {
+      if (req.method === "POST") {
+        broadcastEvent("splash", {
+          force: true,
+          preset: currentPrefs.themePreset || "crystal",
+          language: currentPrefs.language || "zh-CN",
+          soundEnabled: currentPrefs.soundEnabled !== false,
+          version: VERSION,
+          port: PORT,
+          ts: Date.now(),
+        });
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ ok: true, cdpConnected }));
         return;
       }
       res.writeHead(405);
@@ -2413,6 +2453,7 @@ function createHttpServer() {
             autoAttachNoCdpSince = 0;
           }
         }
+        if (typeof body.splashEnabled === "boolean") currentPrefs.splashEnabled = body.splashEnabled;
         if (typeof body.soundEnabled === "boolean") currentPrefs.soundEnabled = body.soundEnabled;
         let dockChanged = false;
         if (typeof body.showBubbles === "boolean") currentPrefs.showBubbles = body.showBubbles;
@@ -2964,6 +3005,11 @@ function createHttpServer() {
 
     if (reqUrl.pathname === "/i18n.js") {
       serveFileWithRange(req, res, I18N_PATH, "application/javascript; charset=utf-8");
+      return;
+    }
+
+    if (reqUrl.pathname === "/splash-choreography.js") {
+      serveFileWithRange(req, res, SPLASH_SCRIPT_PATH, "application/javascript; charset=utf-8");
       return;
     }
 
@@ -8158,6 +8204,20 @@ function buildInjectionScript(
           renderComposerSnapPreview(Boolean(d?.active), d?.relPct);
         } catch {}
       });
+      sidebarEs.addEventListener("splash", (ev) => {
+        try {
+          const d = JSON.parse(ev.data || "{}");
+          if (typeof window.__ghPlaySplash === "function" && window.innerWidth >= 520 && window.innerHeight >= 320) {
+            window.__ghPlaySplash({
+              preset: d.preset || document.documentElement.dataset.ghPreset || "${safePreset}",
+              language: d.language || sidebarLang || "zh-CN",
+              soundEnabled: d.soundEnabled !== false,
+              version: d.version || "${VERSION}",
+              port: ${PORT},
+            });
+          }
+        } catch {}
+      });
       sidebarEs.addEventListener("work-state", (ev) => {
         try {
           const d = JSON.parse(ev.data);
@@ -9259,8 +9319,41 @@ function buildInjectionScript(
   const taskWatchInterval = setInterval(detectTaskState, 700);
   detectTaskState();
 
+  // --- 5.2s Starlight Live-Coding Choreography Splash (plays once per fresh Antigravity launch; replayable anytime) ---
+  try {
+${getSplashScriptSource()}
+  } catch {}
+  try {
+    const splashWanted = ${currentPrefs.splashEnabled !== false ? "true" : "false"};
+    const reducedMotion = Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    const alreadyPlayed = Boolean(window.__ghSplashPlayed) || (() => {
+      try { return window.sessionStorage && window.sessionStorage.getItem("__ghSplashDone") === "1"; } catch { return false; }
+    })();
+    if (
+      splashWanted &&
+      !reducedMotion &&
+      !alreadyPlayed &&
+      window.innerWidth >= 560 &&
+      window.innerHeight >= 360 &&
+      typeof window.__ghPlaySplash === "function"
+    ) {
+      window.__ghSplashPlayed = true;
+      try { window.sessionStorage && window.sessionStorage.setItem("__ghSplashDone", "1"); } catch {}
+      window.__ghPlaySplash({
+        preset: "${safePreset}",
+        language: ${JSON.stringify(currentPrefs.language || "zh-CN")},
+        soundEnabled: ${currentPrefs.soundEnabled !== false ? "true" : "false"},
+        version: "${VERSION}",
+        port: ${PORT},
+      });
+    }
+  } catch {}
+
   window.__geminiHakimiLoopVersion = TARGET_VERSION;
   window.__geminiHakimiLoopCleanup = () => {
+    if (typeof window.__ghStopSplash === "function") {
+      try { window.__ghStopSplash(); } catch {}
+    }
     if (typeof cleanupEmbeddedPet === "function") cleanupEmbeddedPet();
     if (frameTimer) clearTimeout(frameTimer);
     if (fxVeilTimer) clearTimeout(fxVeilTimer);

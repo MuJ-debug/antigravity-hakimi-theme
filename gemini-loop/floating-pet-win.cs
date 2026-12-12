@@ -729,6 +729,7 @@ namespace HakimiFloatingPetWin
         private IntPtr _trayIconHandle = IntPtr.Zero;
         private ToolStripMenuItem _trayToggleItem = null;
         private ToolStripMenuItem _trayRelaunchThemeItem = null;
+        private ToolStripMenuItem _traySplashItem = null;
         private ToolStripMenuItem _trayPanelItem = null;
         private ToolStripMenuItem _trayDockItem = null;
         private ToolStripMenuItem _trayQuitItem = null;
@@ -866,6 +867,10 @@ namespace HakimiFloatingPetWin
                         ? PickLang("🔄 重新挂载主题模式（重启 Antigravity）", "🔄 重新掛載主題模式（重啟 Antigravity）", "🔄 Reload Theme Mode (Relaunch Antigravity)", "🔄 テーマモード再読込（Antigravity 再起動）", "🔄 테마 모드 다시 마운트 (Antigravity 재시작)")
                         : PickLang("✨ 加载 4K 壁纸与主题（当前未挂载 · 点击启用）", "✨ 載入 4K 桌布與主題（目前未掛載 · 點擊啟用）", "✨ Enable 4K Theme & Buttons (Relaunch Antigravity)", "✨ 4K壁紙＆テーマを有効化（現在未接続）", "✨ 4K 배경·테마 활성화 (현재 미연결 · 클릭)");
                 }
+                if (_traySplashItem != null)
+                {
+                    _traySplashItem.Text = PickLang("✦ 预览 5 秒开屏编码动画", "✦ 預覽 5 秒開屏編碼動畫", "✦ Preview 5s Coding Splash", "✦ 5秒起動コーディング演出を再生", "✦ 5초 코딩 오프닝 연출 미리보기");
+                }
                 if (_trayDockModeItem != null)
                 {
                     bool perched = string.Equals(_petDockMode, "composer", StringComparison.OrdinalIgnoreCase);
@@ -920,6 +925,10 @@ namespace HakimiFloatingPetWin
                 {
                     TriggerThemedAntigravityRelaunch();
                 });
+                _traySplashItem = new ToolStripMenuItem("✦ 预览 5 秒开屏编码动画", null, delegate
+                {
+                    PostCompanion("/api/splash-preview", "{}");
+                });
                 _trayDockModeItem = new ToolStripMenuItem("让哈基米趴到输入框", null, delegate
                 {
                     bool perched = string.Equals(_petDockMode, "composer", StringComparison.OrdinalIgnoreCase);
@@ -968,6 +977,7 @@ namespace HakimiFloatingPetWin
                 _trayQuitItem = new ToolStripMenuItem("退出哈基米桌宠", null, delegate { ExitThread(); });
                 menu.Items.Add(_trayToggleItem);
                 menu.Items.Add(_trayRelaunchThemeItem);
+                menu.Items.Add(_traySplashItem);
                 menu.Items.Add(new ToolStripSeparator());
                 menu.Items.Add(_trayDockModeItem);
                 menu.Items.Add(_trayPanelItem);
