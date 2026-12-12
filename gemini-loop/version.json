@@ -1,16 +1,16 @@
 {
-  "version": "10.73",
+  "version": "10.74",
   "repo": "hillarybeasley8876-dot/antigravity-hakimi-theme",
   "branch": "main",
   "zipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/archive/refs/heads/main.zip",
-  "releaseZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.73/antigravity-hakimi-theme-v10.73.zip",
-  "codeZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.73/antigravity-hakimi-code-v10.73.zip",
-  "updatedAt": "2026-12-13T01:20:00+08:00",
+  "releaseZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.74/antigravity-hakimi-theme-v10.74.zip",
+  "codeZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.74/antigravity-hakimi-code-v10.74.zip",
+  "updatedAt": "2026-12-13T02:36:00+08:00",
   "notes": {
-    "zh-CN": "移除 macOS 启动台重复的 Antigravity 图标：macOS 自启安装默认仅保留单图标原版体验（不再在 /Applications 生成重复的 Antigravity (哈基米).app，已安装旧启动器也会自动清理），并优化后台自动接管响应速度（点原版图标启动约 3 秒自动挂载 4K 主题）",
-    "zh-TW": "移除 macOS 啟動台重複的 Antigravity 圖示：macOS 自啟安裝預設僅保留單圖示原版體驗（不再在 /Applications 產生重複的 Antigravity (哈基米).app，已安裝舊啟動器也會自動清理），並最佳化背景自動接管回應速度（點原版圖示啟動約 3 秒自動掛載 4K 主題）",
-    "en": "Eliminated duplicate Antigravity icon in macOS Launchpad: macOS autostart setup now defaults to a clean single-icon workflow (no longer creates a second Antigravity (哈基米).app in /Applications and cleans up any legacy duplicate), and tightened auto-attach detection so launching the original Antigravity icon attaches the 4K theme in ~3s",
-    "ja": "macOS Launchpad に Antigravity アイコンが重複表示される問題を解消：macOS 自動起動インストールでは既定で追加のランチャーアプリを作成せず（既存の重複アプリも自動削除）、元の Antigravity アイコンから起動するだけで約3秒で4Kテーマを自動適用します",
-    "ko": "macOS Launchpad에 Antigravity 아이콘이 중복 표시되던 문제 해결: macOS 자동 실행 설치 시 기본으로 중복 런처 앱을 만들지 않으며(기존 중복 앱도 자동 정리), 원래 Antigravity 아이콘만 실행하면 약 3초 만에 4K 테마가 자동 적용됩니다"
+    "zh-CN": "全平台（macOS / Windows / Linux）新增 5.3 秒星海编码演绎开屏动画（splash-choreography.js）：启动 Antigravity 时自动播放一次 60fps 实时代码编译演绎——磨砂玻璃代码窗逐行键入并向画布发射光束数据脉冲，实时驱动重力反转、28 面切割水晶 Antigravity 弧形徽章飞入拼装、3D 异色双星（粉/金）轨道点燃棱镜耀斑、八角水晶全息哈基米纹章显现、字符解码标题与丝滑结晶消融（自适应晶曜/丝绒/极光三套配色，针对 Windows 125%/150% 高分屏与核显零卡顿优化，点击或按 ESC 秒跳）；快捷面板、设置开关与 Windows 系统托盘均支持随时一键预览",
+    "zh-TW": "全平台（macOS / Windows / Linux）新增 5.3 秒星海編碼演繹開屏動畫（splash-choreography.js）：啟動 Antigravity 時自動播放一次 60fps 即時程式碼編譯演繹——磨砂玻璃程式碼窗逐行鍵入並向畫布發射光束資料脈衝，即時驅動重力反轉、28 面切割水晶 Antigravity 弧形徽章飛入拼裝、3D 異色雙星（粉/金）軌道點燃稜鏡耀斑、八角水晶全息哈基米紋章顯現、字元解碼標題與絲滑結晶消融（自適應晶曜/絲絨/極光三套配色，針對 Windows 125%/150% 高分屏與內顯零卡頓最佳化，點擊或按 ESC 秒跳）；快捷面板、設定開關與 Windows 系統匣均支援隨時一鍵預覽",
+    "en": "Added a cross-platform (macOS / Windows / Linux) 5.3s Live-Coding Choreography Splash Screen (splash-choreography.js): plays automatically once per fresh Antigravity launch at 60fps—syntax-highlighted TypeScript code fires luminous AST data pulses into the stage, driving zero-gravity inversion, 28-facet curved crystal Antigravity emblem assembly with CAD callouts, 3D depth-sorted heterochromia twin-star prism ignition, octagonal holographic Hakimi crest, cryptographic wordmark decode & crystalline dissolve (zero Canvas blur lag on Windows iGPUs/high-DPI, instant click/ESC skip, Settings toggle & Windows Tray replay)",
+    "ja": "全プラットフォーム（macOS / Windows / Linux）対応の5.2秒スターライト・コーディング演出スプラッシュ画面（splash-choreography.js）を追加：Antigravity起動時に60fpsで自動再生され、コードのリアルタイム入力に連動して無重力反転・18面カット水晶エンブレム組み立て・オッドアイ双星プリズム点火・ハキミ紋章表示・結晶ディゾルブまで一連で演出（Crystal/Velvet/Aurora連動、クリック/ESCで即時スキップ、設定トグル＆Windowsトレイからいつでもプレビュー可能）",
+    "ko": "전 플랫폼(macOS / Windows / Linux) 5.2초 스타라이트 코딩 연출 스플래시 화면(splash-choreography.js) 추가: Antigravity 실행 시 60fps로 1회 자동 재생되며 실시간 코드 타이핑에 맞춰 무중력 반전·18면 커팅 크리스탈 엠블럼 조립·오드아이 쌍성 프리즘 점화·하키미 문양 점등·크리스탈 디졸브를 연출합니다(Crystal/Velvet/Aurora 프리셋 연동, 클릭/ESC 즉시 스킵, 설정 토글 및 Windows 트레이 미리보기 지원)"
   }
 }
