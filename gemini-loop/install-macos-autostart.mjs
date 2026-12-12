@@ -11,6 +11,7 @@ if (process.platform !== "darwin") {
 }
 
 const args = new Set(process.argv.slice(2));
+const WITH_LAUNCHER = args.has("--with-launcher") || args.has("--launcher-only");
 const LAUNCHER_ONLY = args.has("--launcher-only");
 const BASE_DIR = path.dirname(fileURLToPath(import.meta.url));
 const HOME = os.homedir();
@@ -331,12 +332,36 @@ function ensureLaunchAgents(nodeBin) {
   }
 }
 
+function removeLegacyLauncherApp() {
+  for (const dir of ["/Applications", path.join(HOME, "Applications")]) {
+    const appPath = path.join(dir, APP_NAME);
+    if (!fs.existsSync(appPath)) continue;
+    try {
+      execFileSync(
+        "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister",
+        ["-u", appPath],
+        { stdio: "ignore", timeout: 5000 }
+      );
+    } catch {}
+    try {
+      fs.rmSync(appPath, { recursive: true, force: true });
+      log(`Removed duplicate macOS launcher app: ${appPath}`);
+    } catch {}
+  }
+}
+
 const nodeBin = resolveNodeBin();
-const appPath = installLauncherApp(nodeBin);
+if (WITH_LAUNCHER) {
+  installLauncherApp(nodeBin);
+} else {
+  // Default single-icon mode: avoid creating a second Antigravity icon in Launchpad;
+  // loop-companion's autoAttachTheme watchdog attaches the 4K theme automatically when launching original Antigravity.app.
+  removeLegacyLauncherApp();
+}
 if (!LAUNCHER_ONLY) {
   ensureLaunchAgents(nodeBin);
 }
 log("Done!");
 if (!LAUNCHER_ONLY) {
-  console.log(`\n✨ 你可以把 "${appPath}" 拖入程序坞 (Dock) 或用聚焦搜索打开，一步到位带 4K 动态主题启动 Antigravity。`);
+  console.log("\n✨ 安装完成！以后直接点击原版 Antigravity 图标启动即可，后台会自动加载 4K 动态主题与哈基米桌宠（不会产生重复图标）。");
 }

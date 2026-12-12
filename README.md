@@ -44,8 +44,8 @@
    git clone https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme.git ~/.agent-theme
    ```
 2. 双击 **`gemini-loop/install-macos-autostart.command`**（或在终端执行 `node ~/.agent-theme/gemini-loop/install-macos-autostart.mjs`）：
-   - 自动安装开机自启后台服务与原生桌宠（`LaunchAgents`），并在 `/Applications` 生成 **`Antigravity (哈基米).app`** 专属启动器（可拖入程序坞 Dock 或用聚焦搜索打开，零闪烁一步启动全套 4K 动态主题）。
-   - 同时默认开启 **「随 Antigravity 启动自动加载主题」**（可在设置面板随时开关）：即使直接点原版 Antigravity 图标或本机自更新重启，后台也会在 3.5 秒后自动带参热重载为 4K 主题模式。
+   - 自动安装开机自启后台服务与原生桌宠（`LaunchAgents`），**不会在启动台或 `/Applications` 创建多余的重复图标**。
+   - 默认开启 **「随 Antigravity 启动自动加载主题」**（可在设置面板随时开关）：以后直接点击原版 Antigravity 图标启动（或本机自更新重启后），后台会自动带参热重载并挂载 4K 动态主题与哈基米。
 
 ## 一键还原原生与卸载（macOS & Windows & Linux）
 > 本主题仅通过运行时 CDP 注入，**从不修改 Antigravity 应用本体文件**，可随时零残留一键还原。

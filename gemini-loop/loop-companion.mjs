@@ -24,7 +24,7 @@ if (typeof globalThis.WebSocket !== "function" || typeof globalThis.fetch !== "f
 const IS_MAC = process.platform === "darwin";
 const IS_WIN = process.platform === "win32";
 
-const VERSION = "10.72";
+const VERSION = "10.73";
 const PORT = Number(process.env.HAKIMI_PORT) || 19829;
 const BASE_DIR = path.dirname(fileURLToPath(import.meta.url));
 const THEME_ROOT = path.resolve(BASE_DIR, "..");
@@ -9800,7 +9800,7 @@ async function maybeAutoAttachVanillaAntigravity() {
   if (uninstallingPauseTick || updateRuntime.installing || updateRuntime.restarting) return;
   const now = Date.now();
   if (now < relaunchInFlightUntil || now - lastAutoAttachRelaunchAt < 25000) return;
-  if (now - lastAutoAttachScanAt < 2500) return;
+  if (now - lastAutoAttachScanAt < 2000) return;
   lastAutoAttachScanAt = now;
 
   while (autoAttachTimestamps.length > 0 && now - autoAttachTimestamps[0] > 5 * 60 * 1000) {
@@ -9822,8 +9822,8 @@ async function maybeAutoAttachVanillaAntigravity() {
     return;
   }
 
-  // Confirmed vanilla Antigravity running without CDP for >= 3.5s
-  if (now - autoAttachNoCdpSince >= 3500) {
+  // Confirmed vanilla Antigravity running without CDP across 2 consecutive ticks (>= 2.2s)
+  if (now - autoAttachNoCdpSince >= 2200) {
     autoAttachAttemptedPids.add(scan.pid);
     if (autoAttachAttemptedPids.size > 24) {
       const oldest = autoAttachAttemptedPids.values().next().value;
