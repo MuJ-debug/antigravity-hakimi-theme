@@ -1,16 +1,16 @@
 {
-  "version": "10.72",
+  "version": "10.73",
   "repo": "hillarybeasley8876-dot/antigravity-hakimi-theme",
   "branch": "main",
   "zipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/archive/refs/heads/main.zip",
-  "releaseZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.72/antigravity-hakimi-theme-v10.72.zip",
-  "codeZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.72/antigravity-hakimi-code-v10.72.zip",
-  "updatedAt": "2026-12-12T17:55:00+08:00",
+  "releaseZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.73/antigravity-hakimi-theme-v10.73.zip",
+  "codeZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.73/antigravity-hakimi-code-v10.73.zip",
+  "updatedAt": "2026-12-13T01:20:00+08:00",
   "notes": {
-    "zh-CN": "全自动随 Antigravity 加载主题（A+B 双方案）：① 新增跨平台「随 Antigravity 启动自动加载主题」守护开关（默认开启，支持 5 语言；检测到从原版图标启动或本体自更新重启后未带 CDP 参数时，3.5 秒后自动静默带参重载，内置单 PID 防重复、更新进程避让与 5 分钟熔断保护）；② 新增 macOS 原生专属启动器「Antigravity (哈基米).app」与一键自启安装脚本（install-macos-autostart.command），支持拖入 Dock / 聚焦搜索零闪烁一步启动（已带主题运行时自动聚焦不误重启），并接入设置面板与一键卸载清理",
-    "zh-TW": "全自動隨 Antigravity 載入主題（A+B 雙方案）：① 新增跨平台「隨 Antigravity 啟動自動載入主題」守護開關（預設開啟，支援 5 語言；偵測到從原版圖示啟動或本體自更新重啟後未帶 CDP 參數時，3.5 秒後自動靜默帶參重載，內建單 PID 防重複、更新程序避讓與 5 分鐘熔斷保護）；② 新增 macOS 原生專屬啟動器「Antigravity (哈基米).app」與一鍵自啟安裝腳本（install-macos-autostart.command），支援拖入 Dock / 聚焦搜尋零閃爍一步啟動（已帶主題執行時自動聚焦不誤重啟），並接入設定面板與一鍵卸載清理",
-    "en": "Seamless Antigravity theme auto-launch (Dual A+B): (1) Cross-platform 'Auto-Load Theme with Antigravity' watchdog toggle (enabled by default, 5 languages) — automatically relaunches vanilla or post-update no-CDP Antigravity instances into 4K themed mode after 3.5s, with per-PID deduplication, updater detection & circuit-breaker safeguards; (2) Native macOS launcher app 'Antigravity (哈基米).app' + 1-click installer (install-macos-autostart.command) with native icon, LSUIElement zero-duplicate Dock presence, smart focus/cold-launch mode (--smart), Settings shortcut & full uninstall cleanup",
-    "ja": "Antigravity起動時の自動テーマ読み込み（A+B両対応）：① クロスプラットフォーム対応「Antigravity起動時にテーマを自動適用」トグル（既定ON・5言語対応）を追加し、通常起動や本体アップデート後のCDP未接続を検知して3.5秒後に自動でテーマ再起動（同一PID重複防止・更新回避・サーキットブレーカー付き）；② macOS専用ランチャー「Antigravity (哈基米).app」＆ワンクリック自動起動インストーラーを追加（Dock・Spotlight対応、起動済みならフォーカスのみ、設定パネル＆アンインストール完全連携）",
-    "ko": "Antigravity 실행 시 테마 자동 적용(A+B 통합): ① 크로스 플랫폼 'Antigravity 실행 시 테마 자동 적용' 토글(기본 ON·5개 언어) 추가 — 일반 아이콘 실행이나 자체 업데이트 후 CDP 미연결 상태를 감지해 3.5초 뒤 자동으로 테마 모드 재실행(PID 중복 방지·업데이터 회피·서킷 브레이커 내장); ② macOS 전용 런처 앱 'Antigravity (哈基米).app' 및 원클릭 설치 스크립트(install-macos-autostart.command) 추가(Dock/Spotlight 지원, 이미 실행 중이면 포커스만, 설정 및 완전 제거 연동)"
+    "zh-CN": "移除 macOS 启动台重复的 Antigravity 图标：macOS 自启安装默认仅保留单图标原版体验（不再在 /Applications 生成重复的 Antigravity (哈基米).app，已安装旧启动器也会自动清理），并优化后台自动接管响应速度（点原版图标启动约 3 秒自动挂载 4K 主题）",
+    "zh-TW": "移除 macOS 啟動台重複的 Antigravity 圖示：macOS 自啟安裝預設僅保留單圖示原版體驗（不再在 /Applications 產生重複的 Antigravity (哈基米).app，已安裝舊啟動器也會自動清理），並最佳化背景自動接管回應速度（點原版圖示啟動約 3 秒自動掛載 4K 主題）",
+    "en": "Eliminated duplicate Antigravity icon in macOS Launchpad: macOS autostart setup now defaults to a clean single-icon workflow (no longer creates a second Antigravity (哈基米).app in /Applications and cleans up any legacy duplicate), and tightened auto-attach detection so launching the original Antigravity icon attaches the 4K theme in ~3s",
+    "ja": "macOS Launchpad に Antigravity アイコンが重複表示される問題を解消：macOS 自動起動インストールでは既定で追加のランチャーアプリを作成せず（既存の重複アプリも自動削除）、元の Antigravity アイコンから起動するだけで約3秒で4Kテーマを自動適用します",
+    "ko": "macOS Launchpad에 Antigravity 아이콘이 중복 표시되던 문제 해결: macOS 자동 실행 설치 시 기본으로 중복 런처 앱을 만들지 않으며(기존 중복 앱도 자동 정리), 원래 Antigravity 아이콘만 실행하면 약 3초 만에 4K 테마가 자동 적용됩니다"
   }
 }
