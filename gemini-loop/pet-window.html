@@ -2029,8 +2029,8 @@
       { stage: 5,  minLv: 15,  aura: "cyber_pulse",      name: "轨道领航员",   auraName: "心流脉冲态", perk: "AI 思考数据星环 · AI 协作星币 ×2 · 解锁极光八音盒 & 极光羽翼" },
       { stage: 6,  minLv: 20,  aura: "royal_prism",      name: "星海裁决官",   auraName: "鎏金星冕态", perk: "四芒棱镜守护结晶 · 状态消耗减缓 30% · 解锁星神皇家星宴" },
       { stage: 7,  minLv: 30,  aura: "antigravity_god",  name: "反重力星神",   auraName: "星神罗盘态", perk: "脚下 3D 星神罗盘法阵 · 全收益 +50% · 解锁零重星环 (480币)" },
-      { stage: 8,  minLv: 45,  aura: "astral_sovereign", name: "星穹主宰",     auraName: "双生星璇态", perk: "天顶双生星璇光冕 · 状态消耗减缓 45% · 解锁棱镜星冕 (980币)" },
-      { stage: 9,  minLv: 60,  aura: "supernova_halo",   name: "超新星咏者",   auraName: "超新星芒态", perk: "脉动超新星极光脉冲 · 全收益 ×2.0 · 解锁时空奇点露 (420币)" },
+      { stage: 8,  minLv: 45,  aura: "astral_sovereign", name: "星穹主宰",     auraName: "双环星阵态", perk: "脚下双层星阵光轮 · 状态消耗减缓 45% · 解锁棱镜星冕 (980币)" },
+      { stage: 9,  minLv: 60,  aura: "supernova_halo",   name: "超新星咏者",   auraName: "超新星云态", perk: "柔和超新星呼吸星云光晕 · 全收益 ×2.0 · 解锁时空奇点露 (420币)" },
       { stage: 10, minLv: 80,  aura: "dimension_grid",   name: "维度织梦者",   auraName: "维度晶格态", perk: "3D 全息棱镜晶格矩阵 · 消耗减缓 60% · 解锁维度星轮 (2400币)" },
       { stage: 11, minLv: 100, aura: "eternal_genesis",  name: "永恒创世星神", auraName: "创世圣域态", perk: "Lv.100 终极 3D 创世星轮圣域 · 全收益 ×3.0 · 创世神辉翼 (5800币)" },
     ];
@@ -7016,7 +7016,7 @@
           </div>
         `;
       } else if (activeTab === "shortcuts") {
-        const curVer = updateState?.currentVersion || "10.86";
+        const curVer = updateState?.currentVersion || "10.87";
         qpBody.innerHTML = `
           <div class="qp-grid">
             <button class="qp-card-btn" data-agv="new_chat" data-label="${tt("sc.newChat")}">${ICONS.plus}<span>${tt("sc.newChat")}</span></button>
@@ -7238,7 +7238,7 @@
           <div class="qp-glass-box" style="display:flex;flex-direction:column;gap:5px;${updReadyRestart ? "border-color:rgba(110,231,183,0.52);background:linear-gradient(135deg,rgba(16,185,129,0.12),rgba(59,130,246,0.08));" : ""}">
             <div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;gap:6px;">
               <span style="font-weight:500;">🚀 ${tt("set.updateTitle")}</span>
-              <span style="font-size:10px;color:${upd.error ? "#fda4af" : updReadyRestart ? "#6ee7b7" : upd.hasUpdate ? "#fde68a" : "#6ee7b7"};">v${upd.currentVersion || "10.86"}${(upd.hasUpdate || updReadyRestart || updRestarting) && updTargetVer ? ` → v${updTargetVer}${updReadyRestart ? " ✓" : ""}` : ""}</span>
+              <span style="font-size:10px;color:${upd.error ? "#fda4af" : updReadyRestart ? "#6ee7b7" : upd.hasUpdate ? "#fde68a" : "#6ee7b7"};">v${upd.currentVersion || "10.87"}${(upd.hasUpdate || updReadyRestart || updRestarting) && updTargetVer ? ` → v${updTargetVer}${updReadyRestart ? " ✓" : ""}` : ""}</span>
             </div>
             <div style="font-size:10px;color:var(--ink-muted);line-height:1.35;">${formatUpdateStageLine()}${(upd.hasUpdate || upd.installing || updReadyRestart) ? `<br/><span style="color:#e6ecff;">${getUpdateNotesText()}</span>` : ""}</div>
             ${(upd.installing || updReadyRestart || updRestarting) ? `<div class="bond-bar" style="height:4px;"><span style="width:${(updReadyRestart || updRestarting) ? 100 : Math.max(8, upd.progressPct || (upd.stage === "extracting" ? 72 : upd.stage === "overwriting" ? 86 : 15))}%;background:${(updReadyRestart || updRestarting) ? "linear-gradient(90deg,#34d399,#60a5fa,#fde68a)" : "linear-gradient(90deg,#60a5fa,#f5a6d8,#fde68a)"};"></span></div>` : ""}
