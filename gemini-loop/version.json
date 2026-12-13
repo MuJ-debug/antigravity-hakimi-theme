@@ -1,16 +1,16 @@
 {
-  "version": "10.74",
+  "version": "10.75",
   "repo": "hillarybeasley8876-dot/antigravity-hakimi-theme",
   "branch": "main",
   "zipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/archive/refs/heads/main.zip",
-  "releaseZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.74/antigravity-hakimi-theme-v10.74.zip",
-  "codeZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.74/antigravity-hakimi-code-v10.74.zip",
-  "updatedAt": "2026-12-13T02:36:00+08:00",
+  "releaseZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.75/antigravity-hakimi-theme-v10.75.zip",
+  "codeZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.75/antigravity-hakimi-code-v10.75.zip",
+  "updatedAt": "2026-12-13T13:38:00+08:00",
   "notes": {
-    "zh-CN": "全平台（macOS / Windows / Linux）新增 5.3 秒星海编码演绎开屏动画（splash-choreography.js）：启动 Antigravity 时自动播放一次 60fps 实时代码编译演绎——磨砂玻璃代码窗逐行键入并向画布发射光束数据脉冲，实时驱动重力反转、28 面切割水晶 Antigravity 弧形徽章飞入拼装、3D 异色双星（粉/金）轨道点燃棱镜耀斑、八角水晶全息哈基米纹章显现、字符解码标题与丝滑结晶消融（自适应晶曜/丝绒/极光三套配色，针对 Windows 125%/150% 高分屏与核显零卡顿优化，点击或按 ESC 秒跳）；快捷面板、设置开关与 Windows 系统托盘均支持随时一键预览",
-    "zh-TW": "全平台（macOS / Windows / Linux）新增 5.3 秒星海編碼演繹開屏動畫（splash-choreography.js）：啟動 Antigravity 時自動播放一次 60fps 即時程式碼編譯演繹——磨砂玻璃程式碼窗逐行鍵入並向畫布發射光束資料脈衝，即時驅動重力反轉、28 面切割水晶 Antigravity 弧形徽章飛入拼裝、3D 異色雙星（粉/金）軌道點燃稜鏡耀斑、八角水晶全息哈基米紋章顯現、字元解碼標題與絲滑結晶消融（自適應晶曜/絲絨/極光三套配色，針對 Windows 125%/150% 高分屏與內顯零卡頓最佳化，點擊或按 ESC 秒跳）；快捷面板、設定開關與 Windows 系統匣均支援隨時一鍵預覽",
-    "en": "Added a cross-platform (macOS / Windows / Linux) 5.3s Live-Coding Choreography Splash Screen (splash-choreography.js): plays automatically once per fresh Antigravity launch at 60fps—syntax-highlighted TypeScript code fires luminous AST data pulses into the stage, driving zero-gravity inversion, 28-facet curved crystal Antigravity emblem assembly with CAD callouts, 3D depth-sorted heterochromia twin-star prism ignition, octagonal holographic Hakimi crest, cryptographic wordmark decode & crystalline dissolve (zero Canvas blur lag on Windows iGPUs/high-DPI, instant click/ESC skip, Settings toggle & Windows Tray replay)",
-    "ja": "全プラットフォーム（macOS / Windows / Linux）対応の5.2秒スターライト・コーディング演出スプラッシュ画面（splash-choreography.js）を追加：Antigravity起動時に60fpsで自動再生され、コードのリアルタイム入力に連動して無重力反転・18面カット水晶エンブレム組み立て・オッドアイ双星プリズム点火・ハキミ紋章表示・結晶ディゾルブまで一連で演出（Crystal/Velvet/Aurora連動、クリック/ESCで即時スキップ、設定トグル＆Windowsトレイからいつでもプレビュー可能）",
-    "ko": "전 플랫폼(macOS / Windows / Linux) 5.2초 스타라이트 코딩 연출 스플래시 화면(splash-choreography.js) 추가: Antigravity 실행 시 60fps로 1회 자동 재생되며 실시간 코드 타이핑에 맞춰 무중력 반전·18면 커팅 크리스탈 엠블럼 조립·오드아이 쌍성 프리즘 점화·하키미 문양 점등·크리스탈 디졸브를 연출합니다(Crystal/Velvet/Aurora 프리셋 연동, 클릭/ESC 즉시 스킵, 설정 토글 및 Windows 트레이 미리보기 지원)"
+    "zh-CN": "1. 重制 1:1 递归 BSP 晶体断层反重力开屏动画（复刻双通道折线电路、空心菱形节点、45° 微雕阴刻斜线、矿物星雾与无框编码导轨），新增「完整 5s / 极速 2.6s / 关闭」多端开关与开屏一键不再自动播放；2. 单 WebSocket 探针+挂载合一与 DevToolsActivePort 实时文件监听，大幅降低启动挂载延迟；3. 模型选择器右侧新增主题统一调性的 Codex 星光晶体思考强度滑块（0ms 无闪烁拖拽/点击切档）；4. 修复 Antigravity v2.40+ 套餐剩余额度不同步问题（直读 Redux modelQuotaApi + userStatus 实时同步周额度与 5h 额度及动态刷新倒计时）；5. 新增会话内文件产出右键「在文件资源管理器 / 访达中显示」菜单；6. 修复全屏模式下壁纸哈基米猫耳朵超出 40px 顶栏分割线问题。",
+    "zh-TW": "1. 重製 1:1 遞迴 BSP 晶體斷層反重力開屏動畫（復刻雙通道折線電路、空心菱形節點、45° 微雕陰刻斜線、礦物星霧與無框編碼導軌），新增「完整 5s / 極速 2.6s / 關閉」多端開關與開屏一鍵不再自動播放；2. 單 WebSocket 探針+掛載合一與 DevToolsActivePort 即時檔案監聽，大幅降低啟動掛載延遲；3. 模型選擇器右側新增主題統一調性的 Codex 星光晶體思考強度滑桿（0ms 無閃爍拖曳/點擊切檔）；4. 修復 Antigravity v2.40+ 套餐剩餘額度不同步問題（直讀 Redux modelQuotaApi + userStatus 即時同步週額度與 5h 額度及動態重新整理倒數）；5. 新增會話內檔案產出右鍵「在檔案總管 / Finder 中顯示」選單；6. 修復全螢幕模式下桌布哈基米貓耳朵超出 40px 頂欄分割線問題。",
+    "en": "1. Rebuilt 1:1 Recursive BSP Tectonic Crystal Monolith startup splash with selectable Full 5s / Fast 2.6s / Off switches across Splash, Theme/Setup tabs, Composer Halo & Windows Tray; 2. Single-WebSocket probe+mount & fs.watch port detection for ultra-low mount latency; 3. Added theme-unified Codex-style Starlight Crystal Thinking Effort Slider beside the model selector (0ms React context scrubbing); 4. Fixed Antigravity v2.40+ Usage quota sync mismatch via direct Redux modelQuotaApi + userStatus live reading & epoch countdowns; 5. Added right-click 'Show in File Explorer / Reveal in Finder' context menu on conversation file outputs; 6. Fixed fullscreen wallpaper cat ear tip crossing above the 40px top header bar.",
+    "ja": "1. 1:1 再帰BSP結晶断層モノリスの起動スプラッシュを再設計し、「標準5秒 / 高速2.6秒 / オフ」切替スイッチを各所に搭載；2. 単一WebSocket接続＆ファイル監視によりマウント遅延を大幅短縮；3. モデル選択横にテーマ統一デザインのCodex風スターライト思考強度スライダーを追加（0ms無点滅切替）；4. Antigravity v2.40+ のプラン残量不一致を修正（Redux modelQuotaApi + userStatus直読で週間・5h枠をリアルタイム同期）；5. チャット内成果物の右クリック「エクスプローラー / Finderで表示」に対応；6. フルスクリーン時に壁紙の猫耳が上部バーをはみ出す問題を修正。",
+    "ko": "1. 1:1 재귀 BSP 크리스탈 단층 모놀리스 오프닝 연출 재설계 및 '전체 5초 / 고속 2.6초 / 끄기' 다중 스위치 탑재; 2. 단일 WebSocket 마운트 및 파일 감지로 시작 지연 대폭 단축; 3. 모델 선택기 옆에 테마 일체형 Codex 스타일 스타라이트 사고 강도 슬라이더 추가(0ms 무깜빡임 전환); 4. Antigravity v2.40+ 요금제 잔여량 불일치 수정(Redux modelQuotaApi + userStatus 실시간 주간/5h 한도 동기화); 5. 대화 내 파일 산출물 우클릭 '파일 탐색기 / Finder에서 보기' 메뉴 추가; 6. 전체 화면에서 배경화면 고양이 귀가 상단 바 위로 삐져나오던 문제 해결."
   }
 }
