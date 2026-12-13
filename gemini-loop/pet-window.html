@@ -726,10 +726,100 @@
       padding: 5.5px 7px;
       background: rgba(8, 12, 32, 0.48);
       border: 1px solid rgba(208, 218, 255, 0.13);
+      cursor: pointer;
+      transition: background 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
     }
-    .vital-top { display: flex; justify-content: space-between; font-size: 10px; color: var(--ink-muted); }
+    .vital-card:hover { background: rgba(24, 32, 68, 0.62); border-color: rgba(220, 230, 255, 0.30); }
+    .vital-card:active { transform: scale(0.98); }
+    .vital-card[data-low="1"] {
+      border-color: rgba(251, 146, 60, 0.52);
+      background: linear-gradient(145deg, rgba(44, 18, 32, 0.56), rgba(18, 14, 36, 0.52));
+    }
+    .vital-card[data-peak="1"] {
+      border-color: rgba(110, 231, 183, 0.36);
+    }
+    .vital-top { display: flex; justify-content: space-between; align-items: center; font-size: 10px; color: var(--ink-muted); }
     .vital-bar { height: 4px; border-radius: 99px; background: rgba(255,255,255,0.09); overflow: hidden; margin-top: 4px; }
     .vital-bar > span { display: block; height: 100%; border-radius: 99px; transition: width 0.25s ease; }
+
+    .buff-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 8px;
+      border-radius: 7px;
+      font-size: 10px;
+      color: #fef3c7;
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.20), rgba(139, 92, 246, 0.22) 55%, rgba(244, 114, 182, 0.20));
+      border: 1px solid rgba(250, 224, 160, 0.36);
+    }
+    .supply-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; }
+    .sup-card {
+      border-radius: 8px;
+      padding: 5.5px 7px;
+      background: rgba(10, 14, 36, 0.50);
+      border: 1px solid rgba(208, 218, 255, 0.14);
+      display: flex;
+      flex-direction: column;
+      gap: 3.5px;
+      transition: border-color 0.14s ease, background 0.14s ease;
+    }
+    .sup-card:hover:not(.locked) { border-color: rgba(220, 230, 255, 0.28); background: rgba(18, 24, 54, 0.58); }
+    .sup-card.locked { opacity: 0.58; }
+    .sup-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; font-size: 10.5px; font-weight: 500; color: var(--ink); }
+    .sup-bag { font-size: 9px; padding: 0.5px 5px; border-radius: 99px; background: rgba(110, 231, 183, 0.18); color: #6ee7b7; border: 1px solid rgba(110, 231, 183, 0.30); flex: none; }
+    .sup-bag.empty { background: rgba(253, 230, 138, 0.12); color: #fde68a; border-color: rgba(253, 230, 138, 0.24); }
+    .sup-eff { font-size: 9.2px; color: rgba(214, 222, 252, 0.68); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sup-acts { display: flex; gap: 3px; margin-top: 1px; }
+    .sup-btn {
+      flex: 1;
+      border: 1px solid rgba(210, 220, 255, 0.18);
+      background: rgba(255, 255, 255, 0.06);
+      color: #f3f4ff;
+      border-radius: 5.5px;
+      padding: 2.5px 4px;
+      font-size: 9.5px;
+      cursor: pointer;
+      transition: background 0.12s ease, border-color 0.12s ease;
+    }
+    .sup-btn:hover:not(:disabled) { background: rgba(144, 184, 255, 0.24); border-color: rgba(224, 234, 255, 0.36); color: #fff; }
+    .sup-btn.has-bag { background: linear-gradient(135deg, rgba(52, 211, 153, 0.22), rgba(96, 165, 250, 0.20)); border-color: rgba(110, 231, 183, 0.38); color: #ecfdf5; }
+    .sup-btn.stock { flex: none; padding: 2.5px 5.5px; color: #fde68a; border-color: rgba(253, 230, 138, 0.24); }
+    .sup-btn:disabled { cursor: not-allowed; opacity: 0.65; }
+
+    .stage-list { display: flex; flex-direction: column; gap: 3.5px; }
+    .stage-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 4.5px 7.5px;
+      border-radius: 7.5px;
+      background: rgba(10, 14, 34, 0.44);
+      border: 1px solid rgba(206, 218, 255, 0.11);
+      font-size: 10px;
+      cursor: pointer;
+      text-align: left;
+      color: var(--ink);
+      transition: background 0.12s ease, border-color 0.12s ease;
+    }
+    .stage-row:hover { background: rgba(22, 30, 64, 0.56); border-color: rgba(214, 226, 255, 0.25); }
+    .stage-row.active-aura {
+      background: linear-gradient(135deg, rgba(126, 172, 255, 0.18), rgba(244, 164, 218, 0.16));
+      border-color: rgba(244, 222, 172, 0.44);
+    }
+    .stage-row.locked { opacity: 0.52; }
+    .stage-lv {
+      font-size: 9px;
+      font-weight: 600;
+      padding: 1px 5px;
+      border-radius: 99px;
+      background: rgba(147, 197, 253, 0.16);
+      color: #bae6fd;
+      flex: none;
+    }
+    .stage-row.active-aura .stage-lv { background: rgba(253, 230, 138, 0.24); color: #fef08a; }
+
     .quest-row {
       display: flex;
       align-items: center;
@@ -741,21 +831,22 @@
       border: 1px solid rgba(206, 218, 255, 0.12);
       font-size: 10.5px;
     }
-    .acc-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+    .acc-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4.5px; }
     .acc-btn {
       border: 1px solid rgba(208, 218, 255, 0.16);
       background: var(--surface-soft);
       color: rgba(244, 246, 255, 0.90);
       border-radius: 8px;
-      padding: 5px 4px;
-      font-size: 10.5px;
+      padding: 5px 3px;
+      font-size: 10px;
       cursor: pointer;
       display: flex;
       flex-direction: column;
       align-items: center;
       gap: 2px;
-      transition: background 0.12s ease, border-color 0.12s ease;
+      transition: background 0.12s ease, border-color 0.12s ease, opacity 0.12s ease;
     }
+    .acc-btn.locked { opacity: 0.56; }
     .acc-btn:hover { background: var(--surface-hover); border-color: rgba(220, 228, 255, 0.30); }
     .acc-btn.equipped {
       background: var(--surface-active);
@@ -1920,27 +2011,46 @@
       });
     }
 
+    // 9-Tier Milestone Progression up to Lv.20 Prestige (minExp matches (minLv - 1)^2 * 15 exactly!)
     const GROWTH_STAGES = [
-      { stage: 1, name: "星尘幼猫", minExp: 0, perk: "日常摸头与星光零食" },
-      { stage: 2, name: "见习星灵", minExp: 60, perk: "周身微光星尘呼吸特效" },
-      { stage: 3, name: "极光绘梦师", minExp: 160, perk: "全套星光衣橱配饰搭配" },
-      { stage: 4, name: "轨道领航员", minExp: 320, perk: "AI 协作双倍星币应援" },
-      { stage: 5, name: "反重力星神", minExp: 600, perk: "星神尊贵称号与星辉光翼" },
+      { stage: 1, minLv: 1,  minExp: 0,    aura: "none",             name: "星尘幼猫",   auraName: "原初呼吸",   perk: "基础补给解锁 · 星轨圣环可兑" },
+      { stage: 2, minLv: 2,  minExp: 15,   aura: "stardust",         name: "微光星灵",   auraName: "星尘呼吸态", perk: "周身飘散星尘微粒 · 摸头星币 +25%" },
+      { stage: 3, minLv: 3,  minExp: 60,   aura: "aurora_ring",      name: "极光绘梦师", auraName: "极光涟漪态", perk: "脚下极光星阵法环 · 解锁豪华猫罐 & 小冠" },
+      { stage: 4, minLv: 4,  minExp: 135,  aura: "zero_g_idle",      name: "星轨漫游者", auraName: "失重微浮态", perk: "待机反重力轻盈悬浮 · 解锁反重力特饮 & 双星" },
+      { stage: 5, minLv: 5,  minExp: 240,  aura: "cyber_pulse",      name: "轨道领航员", auraName: "心流脉冲态", perk: "AI 思考数据星环 · AI 协作星币 ×2 · 极光羽翼" },
+      { stage: 6, minLv: 7,  minExp: 540,  aura: "royal_prism",      name: "星海裁决官", auraName: "鎏金星冕态", perk: "四芒棱镜守护结晶 · 状态消耗减缓 35%" },
+      { stage: 7, minLv: 10, minExp: 1215, aura: "antigravity_god",  name: "反重力星神", auraName: "星神罗盘态", perk: "脚下 3D 星神罗盘法阵 · 解锁皇家星宴 · 收益 +50%" },
+      { stage: 8, minLv: 15, minExp: 2940, aura: "astral_sovereign", name: "星穹主宰",   auraName: "双生星璇态", perk: "天顶星璇光冕 · 解锁零重星环 (480币) · 衰减减半" },
+      { stage: 9, minLv: 20, minExp: 5415, aura: "eternal_genesis",  name: "永恒创世神", auraName: "创世圣辉态", perk: "3D 创世星轮圣域 · 典藏棱镜神冕 (1280币) · 全收益 ×2" },
+    ];
+
+    // 7 Star-Coin Supply Consumables mapped to [饱食 / 活力 / 心情 / 全满盛宴]
+    const SUPPLY_ITEMS = [
+      { id: "fish_jerky",      stat: "hunger", minLv: 1,  cost: 12,  icon: "🐟", hunger: 28,  energy: 0,   mood: 6,   exp: 10, aff: 2,  buffKind: "",          buffMs: 0,      dotColor: "#fde68a", colors: ["#fde68a", "#6ee7b7", "#fef3c7"], clip: "eat_token" },
+      { id: "star_can",        stat: "hunger", minLv: 3,  cost: 28,  icon: "🍱", hunger: 60,  energy: 6,   mood: 15,  exp: 24, aff: 4,  buffKind: "satiety",   buffMs: 180000, dotColor: "#fbbf24", colors: ["#fbbf24", "#f9a8d4", "#6ee7b7"], clip: "eat_token" },
+      { id: "nebula_coffee",   stat: "energy", minLv: 1,  cost: 14,  icon: "☕", hunger: 6,   energy: 34,  mood: 4,   exp: 10, aff: 2,  buffKind: "zoomie",    buffMs: 15000,  dotColor: "#67e8f9", colors: ["#67e8f9", "#93c5fd", "#ffffff"], clip: "eat_token" },
+      { id: "zero_g_drink",    stat: "energy", minLv: 4,  cost: 32,  icon: "⚡", hunger: 8,   energy: 68,  mood: 12,  exp: 26, aff: 4,  buffKind: "float",     buffMs: 20000,  dotColor: "#38bdf8", colors: ["#38bdf8", "#c4b5fd", "#f9a8d4"], clip: "click_happy" },
+      { id: "catnip_ball",     stat: "mood",   minLv: 1,  cost: 15,  icon: "🧶", hunger: -2,  energy: -4,  mood: 32,  exp: 12, aff: 3,  buffKind: "",          buffMs: 0,      dotColor: "#f9a8d4", colors: ["#f9a8d4", "#ddd6fe", "#fde68a"], clip: "click_happy" },
+      { id: "aurora_musicbox", stat: "mood",   minLv: 5,  cost: 38,  icon: "🎶", hunger: 0,   energy: 20,  mood: 60,  exp: 32, aff: 6,  buffKind: "resonance", buffMs: 300000, dotColor: "#e879f9", colors: ["#f5a6d8", "#fde68a", "#93c5fd", "#6ee7b7"], clip: "click_wave" },
+      { id: "royal_feast",     stat: "all",    minLv: 10, cost: 180, icon: "👑", hunger: 100, energy: 100, mood: 100, exp: 95, aff: 18, buffKind: "resonance", buffMs: 600000, dotColor: "#fef08a", colors: ["#fef08a", "#f9a8d4", "#67e8f9", "#6ee7b7"], clip: "work_success", fullSpan: true },
     ];
 
     const ACCESSORIES = [
-      { id: "none", name: "原初星姿", cost: 0, desc: "经典原装" },
-      { id: "halo", name: "星轨圣环", cost: 30, desc: "悬浮光环" },
-      { id: "glasses", name: "赛博星框", cost: 45, desc: "蓝粉镜框" },
-      { id: "crown", name: "星海小冠", cost: 60, desc: "鎏金星冠" },
-      { id: "orbit", name: "双子卫星", cost: 80, desc: "环绕双星" },
-      { id: "wings", name: "极光羽翼", cost: 100, desc: "光之小翼" },
+      { id: "none",             minLv: 1,  name: "原初星姿", cost: 0,    desc: "经典原装" },
+      { id: "halo",             minLv: 1,  name: "星轨圣环", cost: 30,   desc: "悬浮光环" },
+      { id: "glasses",          minLv: 2,  name: "赛博星框", cost: 45,   desc: "蓝粉镜框" },
+      { id: "crown",            minLv: 3,  name: "星海小冠", cost: 65,   desc: "鎏金星冠" },
+      { id: "orbit",            minLv: 4,  name: "双子卫星", cost: 85,   desc: "环绕双星" },
+      { id: "wings",            minLv: 5,  name: "极光羽翼", cost: 120,  desc: "光之小翼" },
+      { id: "singularity_ring", minLv: 15, name: "零重星环", cost: 480,  desc: "赤道神环" },
+      { id: "prism_veil",       minLv: 20, name: "棱镜星冕", cost: 1280, desc: "创世神冕" },
     ];
 
     const DAILY_QUESTS = [
-      { id: "q_pat", label: "摸头或顺毛 3 次", field: "dailyPats", target: 3, coins: 20, exp: 15 },
-      { id: "q_feed", label: "投喂零食 2 次", field: "dailyFeeds", target: 2, coins: 20, exp: 15 },
-      { id: "q_spec", label: "彩蛋 / 散步 / 协作 1 次", field: "dailySpecial", target: 1, coins: 30, exp: 20 },
+      { id: "q_pat",  label: "摸头或梳毛 3 次",          field: "dailyPats",    target: 3, coins: 20, exp: 15 },
+      { id: "q_feed", label: "消耗补给道具 2 次",        field: "dailyFeeds",   target: 2, coins: 25, exp: 20 },
+      { id: "q_spec", label: "番茄钟 / 逗猫 / 散步 1 次", field: "dailySpecial", target: 1, coins: 30, exp: 25 },
+      { id: "q_work", label: "AI 协作完成回复 2 次",     field: "dailyWork",    target: 2, coins: 35, exp: 30 },
     ];
 
     function getGrowthInfo(exp) {
@@ -1951,10 +2061,76 @@
       const pct = Math.min(100, Math.round(((e - curMin) / Math.max(1, nextMin - curMin)) * 100));
       const locStages = tt("stages");
       let idx = 0;
-      for (let i = 0; i < GROWTH_STAGES.length; i++) if (e >= GROWTH_STAGES[i].minExp) idx = i;
+      for (let i = 0; i < GROWTH_STAGES.length; i++) if (lv >= GROWTH_STAGES[i].minLv) idx = i;
       const base = GROWTH_STAGES[idx];
       const loc = Array.isArray(locStages) && locStages[idx] ? locStages[idx] : {};
-      return { lv, exp: e, nextMin, pct, stage: { ...base, name: loc.name || base.name, perk: loc.perk || base.perk } };
+      return {
+        lv,
+        exp: e,
+        nextMin,
+        pct,
+        stageIdx: idx,
+        stage: {
+          ...base,
+          name: loc.name || base.name,
+          auraName: loc.auraName || base.auraName,
+          perk: loc.perk || base.perk,
+        },
+      };
+    }
+
+    function getEffectiveAura(care, lv) {
+      const c = care || prefs.care || {};
+      const curLv = lv || getGrowthInfo(c.exp || 0).lv;
+      const prefAura = c.activeAura || "auto";
+      if (prefAura === "none") return "none";
+      if (prefAura !== "auto") {
+        const st = GROWTH_STAGES.find((s) => s.aura === prefAura);
+        if (st && curLv >= st.minLv) return prefAura;
+      }
+      let best = "none";
+      for (const s of GROWTH_STAGES) {
+        if (curLv >= s.minLv && s.aura !== "none") best = s.aura;
+      }
+      return best;
+    }
+
+    function getActiveCareBuff(care) {
+      const c = care || prefs.care || {};
+      const nowEpoch = Date.now();
+      if (c.buffKind && Number(c.buffUntil) > nowEpoch) {
+        return { kind: c.buffKind, remainMs: Number(c.buffUntil) - nowEpoch };
+      }
+      const nowPerf = performance.now();
+      if (activeBuff.kind && activeBuff.until > nowPerf) {
+        return { kind: activeBuff.kind, remainMs: activeBuff.until - nowPerf };
+      }
+      return null;
+    }
+
+    function isPeakResonance(care) {
+      const c = care || prefs.care || {};
+      const bf = getActiveCareBuff(c);
+      if (bf && bf.kind === "resonance") return true;
+      return (c.hunger ?? 82) >= 80 && (c.energy ?? 88) >= 80 && (c.mood ?? 86) >= 80;
+    }
+
+    function getCareMultipliers(care) {
+      const c = care || prefs.care || {};
+      const g = getGrowthInfo(c.exp || 0);
+      const peak = isPeakResonance(c);
+      let expMult = peak ? 1.5 : 1.0;
+      let coinMult = peak ? 1.5 : 1.0;
+      if (g.lv >= 20) {
+        expMult *= 2.0;
+        coinMult *= 2.0;
+      } else if (g.lv >= 10) {
+        expMult *= 1.5;
+        coinMult *= 1.5;
+      }
+      if ((c.hunger ?? 82) < 35) expMult *= 0.6;
+      else if ((c.mood ?? 86) < 35) expMult *= 0.75;
+      return { expMult, coinMult, peak, lv: g.lv };
     }
 
     function isNightSleepHours() {
@@ -1963,16 +2139,19 @@
     }
 
     function getMoodStatus(care) {
-      if (Date.now() < napUntil) return { label: `💤 ${tt("moods.tired")}`, color: "#93c5fd" };
-      if ((care?.energy ?? 85) < 28) {
+      const c = care || {};
+      if (Date.now() < napUntil) return { key: "tired", label: `💤 ${tt("moods.tired")}`, color: "#93c5fd" };
+      if ((c.energy ?? 85) < 30) {
         return isNightSleepHours()
-          ? { label: `💤 ${tt("moods.tired")}`, color: "#c4b5fd" }
-          : { label: `☕ ${tt("moods.tired")}`, color: "#93c5fd" };
+          ? { key: "tired", label: `💤 ${tt("moods.tired")}`, color: "#c4b5fd" }
+          : { key: "tired", label: `☕ ${tt("moods.tired")}`, color: "#93c5fd" };
       }
-      if ((care?.hunger ?? 80) < 35) return { label: `🍪 ${tt("moods.hungry")}`, color: "#fde68a" };
-      if ((care?.mood ?? 85) >= 85 && (care?.energy ?? 85) >= 65) return { label: `✨ ${tt("moods.full")}`, color: "#6ee7b7" };
-      if ((care?.mood ?? 85) >= 65) return { label: `♥ ${tt("moods.happy")}`, color: "#f9a8d4" };
-      return { label: `☁ ${tt("moods.calm")}`, color: "#bae6fd" };
+      if ((c.hunger ?? 80) < 35) return { key: "hungry", label: `🍪 ${tt("moods.hungry")}`, color: "#fbbf24" };
+      if ((c.mood ?? 85) < 35) return { key: "lonely", label: `💧 ${tt("moods.lonely")}`, color: "#fda4af" };
+      if (isPeakResonance(c)) return { key: "resonance", label: `🌟 ${tt("moods.resonance")}`, color: "#fde68a" };
+      if ((c.mood ?? 85) >= 80 && (c.energy ?? 85) >= 65) return { key: "full", label: `✨ ${tt("moods.full")}`, color: "#6ee7b7" };
+      if ((c.mood ?? 85) >= 60) return { key: "happy", label: `♥ ${tt("moods.happy")}`, color: "#f9a8d4" };
+      return { key: "calm", label: `☁ ${tt("moods.calm")}`, color: "#bae6fd" };
     }
 
     function todayKey() {
@@ -2071,18 +2250,25 @@
       lastFortuneText: "",
       care: {
         exp: 0,
-        starCoins: 40,
+        starCoins: 50,
         hunger: 82,
         energy: 88,
         mood: 86,
         equippedAcc: "none",
         ownedAccs: ["none"],
+        activeAura: "auto",
+        bag: { fish_jerky: 2, star_can: 0, nebula_coffee: 1, zero_g_drink: 0, catnip_ball: 1, aurora_musicbox: 0 },
+        bagSeeded: true,
+        buffKind: "",
+        buffUntil: 0,
+        totalItemsUsed: 0,
         checkInDate: "",
         checkInStreak: 0,
         dailyDate: "",
         dailyPats: 0,
         dailyFeeds: 0,
         dailySpecial: 0,
+        dailyWork: 0,
         dailyClaimed: [],
         lastCareAt: Date.now(),
       },
@@ -2138,14 +2324,29 @@
     }
 
     function ensureCareObj() {
+      const defBag = { fish_jerky: 2, star_can: 0, nebula_coffee: 1, zero_g_drink: 0, catnip_ball: 1, aurora_musicbox: 0 };
       if (!prefs.care) {
         prefs.care = {
-          exp: 0, starCoins: 40, hunger: 82, energy: 88, mood: 86,
-          equippedAcc: "none", ownedAccs: ["none"],
+          exp: 0, starCoins: 50, hunger: 82, energy: 88, mood: 86,
+          equippedAcc: "none", ownedAccs: ["none"], activeAura: "auto",
+          bag: { ...defBag }, bagSeeded: true, buffKind: "", buffUntil: 0, totalItemsUsed: 0,
           checkInDate: "", checkInStreak: 0, dailyDate: todayKey(),
-          dailyPats: 0, dailyFeeds: 0, dailySpecial: 0, dailyClaimed: [],
+          dailyPats: 0, dailyFeeds: 0, dailySpecial: 0, dailyWork: 0, dailyClaimed: [],
           lastCareAt: Date.now(),
         };
+      }
+      if (!prefs.care.bag || typeof prefs.care.bag !== "object") {
+        prefs.care.bag = prefs.care.bagSeeded ? { fish_jerky: 0, star_can: 0, nebula_coffee: 0, zero_g_drink: 0, catnip_ball: 0, aurora_musicbox: 0 } : { ...defBag };
+        prefs.care.bagSeeded = true;
+      } else {
+        for (const it of SUPPLY_ITEMS) {
+          if (!Number.isFinite(Number(prefs.care.bag[it.id]))) prefs.care.bag[it.id] = 0;
+        }
+      }
+      if (!prefs.care.activeAura) prefs.care.activeAura = "auto";
+      if (prefs.care.buffUntil && prefs.care.buffUntil <= Date.now()) {
+        prefs.care.buffKind = "";
+        prefs.care.buffUntil = 0;
       }
       const td = todayKey();
       if (prefs.care.dailyDate !== td) {
@@ -2153,58 +2354,77 @@
         prefs.care.dailyPats = 0;
         prefs.care.dailyFeeds = 0;
         prefs.care.dailySpecial = 0;
+        prefs.care.dailyWork = 0;
         prefs.care.dailyClaimed = [];
-        prefs.care.energy = Math.max(prefs.care.energy ?? 88, 92);
-        prefs.care.hunger = Math.max(prefs.care.hunger ?? 82, 76);
+        prefs.care.energy = Math.max(prefs.care.energy ?? 88, 86);
       }
       return prefs.care;
     }
 
     function applyCareTimeDrift() {
+      if (IS_PANEL_VIEW) return;
       const c = ensureCareObj();
       const now = Date.now();
       const hours = Math.max(0, (now - (c.lastCareAt || now)) / 3600000);
-      if (hours < 0.08) return;
+      if (hours < 0.025) return; // ~90s tick threshold
+      const g = getGrowthInfo(c.exp || 0);
+      // Lv.7+ -35% decay; Lv.15+ -50% decay!
+      const decayMult = g.lv >= 15 ? 0.50 : g.lv >= 7 ? 0.65 : 1.0;
+      const bf = getActiveCareBuff(c);
+      const satietyLocked = bf && bf.kind === "satiety";
       const isNight = isNightSleepHours();
-      const hungerLoss = Math.round(hours * 2.4);
-      // Daytime passive rest gently recharges energy up to 92; only late night slowly makes her sleepy!
-      let nextEnergy = c.energy ?? 88;
-      if (hours > 2 || !isNight) {
-        if (nextEnergy < 92) {
-          nextEnergy = Math.min(92, nextEnergy + Math.max(2, Math.round(hours * 12)));
-        }
-      } else {
-        nextEnergy = Math.max(18, nextEnergy - Math.max(1, Math.round(hours * 4.2)));
-      }
-      const moodLoss = Math.round(hours * 1.1);
-      c.hunger = Math.max(25, Math.min(100, (c.hunger ?? 82) - hungerLoss));
-      c.energy = nextEnergy;
-      c.mood = Math.max(35, Math.min(100, (c.mood ?? 86) - moodLoss));
+
+      const hungerLoss = satietyLocked ? 0 : Math.round(hours * 4.4 * decayMult);
+      const energyLoss = Date.now() < napUntil ? 0 : Math.round(hours * (isNight ? 6.2 : 3.4) * decayMult);
+      const moodLoss = Math.round(hours * 2.6 * decayMult);
+      if (hungerLoss === 0 && energyLoss === 0 && moodLoss === 0) return;
+
+      c.hunger = Math.max(8, Math.min(100, (c.hunger ?? 82) - hungerLoss));
+      c.energy = Math.max(8, Math.min(100, (c.energy ?? 88) - energyLoss));
+      c.mood = Math.max(10, Math.min(100, (c.mood ?? 86) - moodLoss));
       c.lastCareAt = now;
       savePrefsPatch({ care: c });
     }
+    setInterval(applyCareTimeDrift, 60000);
 
     function mutateCare(delta = {}) {
       const c = ensureCareObj();
-      const prevLv = getGrowthInfo(c.exp).lv;
-      if (delta.exp) c.exp = Math.max(0, (c.exp || 0) + delta.exp);
-      if (delta.coins) c.starCoins = Math.max(0, (c.starCoins || 0) + delta.coins);
-      if (delta.hunger) c.hunger = Math.max(15, Math.min(100, (c.hunger ?? 82) + delta.hunger));
-      if (delta.energy) c.energy = Math.max(10, Math.min(100, (c.energy ?? 88) + delta.energy));
-      if (delta.mood) c.mood = Math.max(20, Math.min(100, (c.mood ?? 86) + delta.mood));
+      const prevG = getGrowthInfo(c.exp);
+      const { expMult, coinMult } = getCareMultipliers(c);
+      const bf = getActiveCareBuff(c);
+
+      if (delta.exp) {
+        const effExp = delta.exp > 0 && !delta.rawMult ? Math.max(1, Math.round(delta.exp * expMult)) : delta.exp;
+        c.exp = Math.max(0, (c.exp || 0) + effExp);
+      }
+      if (delta.coins) {
+        const effCoins = delta.coins > 0 && !delta.rawMult ? Math.max(1, Math.round(delta.coins * coinMult)) : delta.coins;
+        c.starCoins = Math.max(0, (c.starCoins || 0) + effCoins);
+      }
+      if (delta.hunger) {
+        const hDelta = delta.hunger < 0 && bf?.kind === "satiety" ? 0 : delta.hunger;
+        c.hunger = Math.max(5, Math.min(100, (c.hunger ?? 82) + hDelta));
+      }
+      if (delta.energy) c.energy = Math.max(5, Math.min(100, (c.energy ?? 88) + delta.energy));
+      if (delta.mood) c.mood = Math.max(5, Math.min(100, (c.mood ?? 86) + delta.mood));
       if (delta.dailyPats) c.dailyPats = (c.dailyPats || 0) + delta.dailyPats;
       if (delta.dailyFeeds) c.dailyFeeds = (c.dailyFeeds || 0) + delta.dailyFeeds;
       if (delta.dailySpecial) c.dailySpecial = (c.dailySpecial || 0) + delta.dailySpecial;
+      if (delta.dailyWork) c.dailyWork = (c.dailyWork || 0) + delta.dailyWork;
+      if (delta.buffKind && delta.buffMs > 0) {
+        c.buffKind = delta.buffKind;
+        c.buffUntil = Date.now() + delta.buffMs;
+      }
       c.lastCareAt = Date.now();
       const nextG = getGrowthInfo(c.exp);
       savePrefsPatch({ care: c });
-      if (!IS_PANEL_VIEW && nextG.lv > prevLv) {
+      if (!IS_PANEL_VIEW && nextG.lv > prevG.lv) {
         const W = canvasBox.clientWidth || Math.round(prefs.sizePx * 1.5);
         const H = canvasBox.clientHeight || prefs.sizePx;
         synthPlay("konamiFanfare");
-        spawnBurst(W / 2, H * 0.42, 24, ["#fde68a", "#93c5fd", "#f9a8d4", "#6ee7b7"], "star4");
+        spawnBurst(W / 2, H * 0.42, 26, ["#fde68a", "#93c5fd", "#f9a8d4", "#6ee7b7"], "star4");
         spawnTextPopup(W / 2, H * 0.24, `✦ Lv.${nextG.lv} ${nextG.stage.name}!`, "#fde68a");
-        showBubble(tt("toast.levelUp", { lv: nextG.lv, name: nextG.stage.name }), "egg", 5200);
+        showBubble(tt("toast.levelUp", { lv: nextG.lv, name: nextG.stage.name, perk: nextG.stage.perk }), "egg", 5800);
       }
       return c;
     }
@@ -2662,9 +2882,12 @@
       const hasEgg = Boolean(activeEggFx.kind && now < activeEggFx.until);
       if (activeEggFx.kind && now >= activeEggFx.until) activeEggFx.kind = "";
       const hasWand = Boolean(wandMode && wandPos.inside);
+      const curAura = !IS_PANEL_VIEW ? getEffectiveAura(prefs.care) : "none";
+      const hasCanvasAura = curAura === "aurora_ring" || curAura === "cyber_pulse" || curAura === "royal_prism" || curAura === "antigravity_god" || curAura === "astral_sovereign" || curAura === "eternal_genesis";
       const anyFx =
         hasPomo ||
         hasEgg ||
+        hasCanvasAura ||
         Boolean(thrownTreat) ||
         hasWand ||
         wandTrail.length > 0 ||
@@ -2684,6 +2907,117 @@
       fxDirty = true;
       bgFxCtx.clearRect(0, 0, W, H);
       fxCtx.clearRect(0, 0, W, H);
+
+      // 0. Level-Unlocked Toggleable Morph Auras (Lv.3 Aurora Ring / Lv.5 Cyber Pulse / Lv.7 Royal Prism / Lv.10 Antigravity Deity)
+      if (hasCanvasAura && mode !== "drag") {
+        const t = now / 1000;
+        if (curAura === "aurora_ring") {
+          const cx = W * 0.5, cy = H * 0.918, rx = W * 0.195, ry = H * 0.038;
+          const pulse = 0.5 + 0.5 * Math.sin(t * 2.2);
+          bgFxCtx.save();
+          bgFxCtx.strokeStyle = `rgba(110, 231, 183, ${(0.22 + pulse * 0.18).toFixed(2)})`;
+          bgFxCtx.lineWidth = 1.4;
+          bgFxCtx.beginPath();
+          bgFxCtx.ellipse(cx, cy, rx, ry, 0, Math.PI, Math.PI * 2);
+          bgFxCtx.stroke();
+          bgFxCtx.restore();
+          fxCtx.save();
+          fxCtx.strokeStyle = `rgba(244, 168, 220, ${(0.28 + pulse * 0.22).toFixed(2)})`;
+          fxCtx.lineWidth = 1.6;
+          fxCtx.beginPath();
+          fxCtx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI);
+          fxCtx.stroke();
+          fxCtx.restore();
+        } else if (curAura === "cyber_pulse") {
+          const isWorking = currentWorkState && currentWorkState !== "idle";
+          const spd = isWorking ? 2.6 : 1.15;
+          const cx = W * 0.5, cy = H * 0.56, rx = W * 0.225, ry = H * 0.068;
+          for (let i = 0; i < 3; i++) {
+            const a = ((t * spd + (i * Math.PI * 2) / 3) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+            const isFront = Math.sin(a) >= 0;
+            const c = isFront ? fxCtx : bgFxCtx;
+            const px = cx + Math.cos(a) * rx;
+            const py = cy + Math.sin(a) * ry;
+            c.save();
+            c.fillStyle = i === 0 ? "#67e8f9" : i === 1 ? "#c4b5fd" : "#f9a8d4";
+            c.globalAlpha = isFront ? (isWorking ? 0.92 : 0.68) : 0.34;
+            c.shadowBlur = isFront ? 8 : 3;
+            c.shadowColor = c.fillStyle;
+            drawFourPointStar(c, px, py, isFront ? 4.4 : 3.2, t * 2);
+            c.restore();
+          }
+        } else if (curAura === "royal_prism") {
+          const cx = W * 0.5, cy = H * 0.50, rx = W * 0.235, ry = H * 0.14;
+          for (let i = 0; i < 4; i++) {
+            const a = ((t * 0.95 + (i * Math.PI) / 2) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+            const isFront = Math.sin(a) >= 0;
+            const c = isFront ? fxCtx : bgFxCtx;
+            const px = cx + Math.cos(a) * rx;
+            const py = cy + Math.sin(a) * ry + Math.sin(t * 2.4 + i) * 3;
+            const s = isFront ? 5.0 : 3.6;
+            c.save();
+            c.globalAlpha = isFront ? 0.86 : 0.40;
+            c.strokeStyle = "#fef08a";
+            c.fillStyle = i % 2 === 0 ? "rgba(253, 230, 138, 0.45)" : "rgba(244, 168, 220, 0.45)";
+            c.lineWidth = 1.0;
+            c.beginPath();
+            c.moveTo(px, py - s * 1.35);
+            c.lineTo(px + s * 0.85, py);
+            c.lineTo(px, py + s * 1.35);
+            c.lineTo(px - s * 0.85, py);
+            c.closePath();
+            c.fill();
+            c.stroke();
+            c.restore();
+          }
+        } else if (curAura === "antigravity_god" || curAura === "astral_sovereign" || curAura === "eternal_genesis") {
+          // Ground-level 3D Depth-Split Astral Astrolabe Sanctuary (sits cleanly beneath her boots at cy=0.916, NEVER colliding with mid-body Twin Satellites!)
+          const cx = W * 0.5, cy = H * 0.916;
+          const rx = W * (curAura === "eternal_genesis" ? 0.245 : 0.220);
+          const ry = H * 0.045;
+          [true, false].forEach((isBack) => {
+            const c = isBack ? bgFxCtx : fxCtx;
+            const a0 = isBack ? Math.PI : 0, a1 = isBack ? Math.PI * 2 : Math.PI;
+            c.save();
+            c.strokeStyle = isBack ? "rgba(253, 230, 138, 0.20)" : "rgba(253, 230, 138, 0.56)";
+            c.lineWidth = isBack ? 1.0 : 1.5;
+            c.beginPath();
+            c.ellipse(cx, cy, rx, ry, 0, a0, a1);
+            c.stroke();
+            if (curAura === "eternal_genesis") {
+              c.setLineDash([3, 5]);
+              c.strokeStyle = isBack ? "rgba(244, 168, 220, 0.18)" : "rgba(244, 168, 220, 0.48)";
+              c.lineWidth = 0.9;
+              c.beginPath();
+              c.ellipse(cx, cy, rx * 0.80, ry * 0.80, 0, a0, a1);
+              c.stroke();
+              c.setLineDash([]);
+            }
+            const nNodes = curAura === "eternal_genesis" ? 4 : 2;
+            for (let k = 0; k < nNodes; k++) {
+              const sa = ((t * 0.85 + (k * Math.PI * 2) / nNodes) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+              if ((Math.sin(sa) < 0) !== isBack) continue;
+              const sx = cx + Math.cos(sa) * rx, sy = cy + Math.sin(sa) * ry;
+              c.fillStyle = k % 2 === 0 ? "#fde68a" : "#f9a8d4";
+              c.shadowBlur = isBack ? 3 : 8;
+              c.shadowColor = c.fillStyle;
+              drawFourPointStar(c, sx, sy, isBack ? 3.2 : 4.8, t * 2);
+            }
+            c.restore();
+          });
+          if (curAura === "astral_sovereign" || curAura === "eternal_genesis") {
+            // Subtle high-zenith twin starlight vortex behind head crown
+            const zx = W * 0.5, zy = H * 0.26;
+            bgFxCtx.save();
+            bgFxCtx.strokeStyle = "rgba(196, 181, 253, 0.24)";
+            bgFxCtx.lineWidth = 0.9;
+            bgFxCtx.beginPath();
+            bgFxCtx.arc(zx, zy, W * 0.13, t * 0.7, t * 0.7 + Math.PI * 1.2);
+            bgFxCtx.stroke();
+            bgFxCtx.restore();
+          }
+        }
+      }
 
       // 1. Focus Pomodoro 3D depth-split luminous floor ring (back half behind legs/boots, front half in front of soles)
       if (pomoEndAt > Date.now() && pomoTotalMs > 0) {
@@ -4055,10 +4389,14 @@
           const W = canvasBox.clientWidth || Math.round(prefs.sizePx * 1.5);
           const H = canvasBox.clientHeight || prefs.sizePx;
           spawnBurst(W / 2, H * 0.46, 14, ["#6ee7b7", "#fde68a", "#93c5fd"], "star4");
-          const stageNum = getGrowthInfo(prefs.care?.exp || 0).stage.stage;
-          const coinBonus = stageNum >= 4 ? 20 : 10;
-          mutateCare({ exp: 12, coins: coinBonus, mood: 6, dailySpecial: 1 });
-          spawnTextPopup(W / 2, H * 0.32, `+12 EXP · +${coinBonus}`, "#6ee7b7");
+          const gInfo = getGrowthInfo(prefs.care?.exp || 0);
+          // Lv.5+ Orbit Navigator passive perk: 2x Star Coins on AI teamwork!
+          const baseCoins = gInfo.lv >= 5 ? 24 : 12;
+          const mults = getCareMultipliers(prefs.care);
+          const shownCoins = Math.max(1, Math.round(baseCoins * mults.coinMult));
+          const shownExp = Math.max(1, Math.round(14 * mults.expMult));
+          mutateCare({ exp: 14, coins: baseCoins, mood: 6, hunger: -4, energy: -5, dailyWork: 1, dailySpecial: 1 });
+          spawnTextPopup(W / 2, H * 0.32, `+${shownExp} EXP · +${shownCoins}✦`, "#6ee7b7");
           if (!(prefs.unlockedEggs || []).includes("task_hero")) {
             setTimeout(() => triggerEasterEgg("task_hero"), 450);
           }
@@ -4327,9 +4665,183 @@
         else requestAnimationFrame(loop);
       });
 
-    // --- Live-Tracked Wearable Accessories Renderer (moves with breath / tilt / Zero-G / flip!) ---
+    // --- Live2D-Grade 120fps Per-Frame Head Pose Table & 3D Depth-Split Wearable Accessories ---
+    const HEAD_TRACK_REST = { x: 0.4976, y: 0.4717, ang: 0, span: 1 };
+    const HEAD_TRACK_CLIPS = ["idle","click_happy","click_shy","click_tickle","click_tsundere","click_wave","drag","eat_token","move_step","turn","work_think","work_tool","work_wait","work_result","work_success","work_error"];
+    const HEAD_TRACK_B64 = "eJWFqXiVhax4lYSteJWErHiVhKl4lYSoeJeFqneZh653nImzd5yKt3eaiLl3l4K6dpV6vXaVcL51lma/dZdavXSXULhzl0izcZdDsnCWP7Vwlju7b5U4vm+WNr1vlja4cJY4s3CWO7Bxlj6vcZZAsHGWRLJxlkq0cphUtHSaYrJ2nHSxd52JsXmdnbN6nK20e5y7tnycyLd9nNa4fZ3mt32e8rZ9nvK0fZ/ys32f8rF9n/KwfZ/ysH2f8rJ+oPKzfqDysn6g8rF+oPKwfp/vsn2d4rR7nNK3eZy/unecq711nZi9c56HvXKfebxyoHC6cZ9ruXGdarhymWq3cpVquHKUarpzlWu8dJduvnSXc7t1l3m3dpZ+sHeVgax3lIOpeJWEq3iVhq54lYmyeJWLtHiVjLV4lYuzeJaKsXiXirF3mIuzd5qNtnabjrZ2nI6zdpuNsXaai7B2l4iydpWGs3eUhLN3lIOxd5SDsXeVg7F3lYSyd5WFsXiVhrB4lYaveJWCsHeWg7J3l4W1d5mHunedisF2pIvIdq+Nzna8j9F2yJHLd9GTwHfTk7Z3zpO0dsORvHazkMR2n47JdouPx3Z6j8l2b43MdmuL0XZqidV2aonXdmuK13ZrjNZ2bIzUdmyN0XZsjs52bI7NdmyOznZsj9F2bo/TdnOP1XZ7jtd2ho3adpCM23aVjNp3l47Wd5aQ0neUkc13lJLLd5ORyneSkcp3kJDHd4+QxHeOkL53j4+6d4+MuHeQiLh3kYa5d5GGu3eShbp3kYW5d5GFuHeRhbd3koa3dpaGuHachrt2poe+dq+Iv3azir12rou6d6GLt3eQibV3gYeyd3eGsndyhrV3coW7d3WDvnZ7gb93hILAd46CwneVgsN3mYDEd5l/wHeXf7t3lYC1d5SCsXeThK54k4WseJOHqXiUiad4lIumeJSNp3iUjal4lI2rd5SMrHeUjKx3lIutd5SKrneUibB3lYixd5WGsneVhbF3lYSwd5WCr3eVga93loCveJWDr3iVg694lYOveJWDsHiVg7J4lYO1eJWDt3iVg7d4lYO2eJWDtHiVg7R4loSzd5iFsnebh693nojFd6CI3HegiNx3n4jcd52J3Hecitx3mozcd5qP3Heak9x3mZncd5mf3HeYo9x3mKXcd5ik3HeYo9x3mKXcd5mq3HeastZ2m7vRdZ2+yHOdub9xnaq4bpyVtWycfLRqnGW3aZ5RzWmgRNxrokHcbaNI3G+iWdxxoHTIc56VsnWeuLF3n9Wyd6LntXej67l2o+G6c6LLt3Ggq7Fun4iua6Bnr2qjTrJqpEO0a6RIsm2iXapwoHujc5+bonWftap3oMOzeKHDuHiiuLl4oai4d6GZt3ahkLN2oYqvdqGJr3ahiLd2oYjBdqCHyXaehNN2nILcdpqB3HaYgdx3loLcd5WD3HeThdx4k4bFeJOHsHiUia93louvd5mMr3aZi7B2mImyd5aGtXeUhLd3lIO4d5SCuHeVgrd3lYK1d5WCs3eVgrN3lYK1d5WEuHeVhLh3lYS4d5aEuXeXhbl3l4i5d5aKuXaUjLp3kozSeJGI3HiRg9x2kn/cdZN+3HOVfNRzlHvPcpN7x3KSfcNyk4DWc5eJ3HacmNx6oKvcfqO90IGmyL6Ep8zDhafMyYWnycuFp8bLhafGy4anyMyGp8vMhqfMy4WnycqDp77Kf6ety3molMxyqnnKaq5fxmSyTb9htkO4X7hFtGC4S7Fht1WvYrdbq2K3XahitlqmYrZVpmK2U6ditlSpYrZXrmO1WLJkslqzZqxcr2ikYa5rnWmxbplxuHGXer5zloK/dZWIvXaVi7t2lYy5dpWMtXaWjbN2mI6ydZmOs3WajrZ2nIy5dp6Lu3afirp3oYu5d6GMuXegjbx3nIu9d5aJvXeRibx3j4q4d4+KtXeRirR3k4m3d5SIu3eVh753lYe9d5SGuHeShrN3kIawdo6Fr3aOha92j4WvdpCFr3aShK92k4Ovd5SDr3eVg693lYSveJWEr3iVha94lYWveJWDuHiYhbl3nIjRdaCL3HSijNx0oYzcdJ6N3HWcj9x2m5HcdpuS3Habkdx2m5DcdpyP3HSejdxxn4ncbKCD3GagfNxin3bIYJ5yq1+ecZFenXOJW5x3fVede2RVn35IVKR/KlSnfxhVqX8OWqp/DmeofyB4o385h52CW46Yh3WNlo6Ki5iZkIucqZmNor+bjqfQm4+p15yNqNCci6TGm4mhvpuHn7mch5+2m4efspuGnqydhp2moIado6KHnaOjiJ6loImgqJ6KoauciqGtnIuhrZyLoKyajp+lj5KemoSVno5tlp+EUpSifzOSpH8dkKV/DpClfw6QpX8OiaR/G3yhfytsnX1EYpl6XGCWeHhnlHuObpOBpXOTh7B2koi0dpOGtHaTgbJ2k36wdpN8r3aTfK92k3uvdpN8r3aTf693lIKvd5aEsHeahbR3n4W5d6OEvXeihLt3noK3d5mAsneWfrB3lX+vd5WAr3eVga93lYGvd5WCr3eVgq93lYKvd5WEsneWhLV3mIW1d5uGtHeciLN3moi0d5aJtXeTi8x4kIzceJCJ3HeRg9x2kXrcdZJ03HWSc9x2kXfcd5CA1HmPjNJ8kJfTfpCk04CRscyBkb7BgpPDuIOVxLmFl7+8hZi5wIWYtcWEmLXFhJe3w4OWu7+Dlr68g5a7vIOWur6Dlry/g5a+v4OWt76Dl7K7hJituIaYtLWHmLy1iJjFuIiZwLyImb+/iJm7w4iavMWJmr/FiprIxIuZ0cOLmdfDipnYw4qZ0MSKmsbEi5y9xYucu8aKm73GiZrCxYiZwsOJmcDAiZrDv4iaysGGm9LEg5vPxoCcw8d9nLLHe5yhxXmcksJ4m4e9dpt+t3aad7R1m3O1dZtxvHWcc792nXW/dp54unafebd2n3q5dp97v3afe8F2n3u/dp97unaffLh2nn+5dp2Eunaaibt3lo25d5OOtneRjbF3kIuud5CIrHeRh613koatd5OFrXeUhax3lYStd5WErneVha93lYaveJaAr3eWgK93loGvd5mCsneehbh3pYe+d6uJwHetir93qIq8d5yKuHeIirV3cI2yeFeOsXhDjrN4N4u4eDSJvnc4iMZ3RYnNd1WK1HdmitZ3dIvUeHuNz3h9jsp5fY/HeXyQxnl8kMV5fJDDeXyRxXl9ksh5fpHMeICKznWCfM5yhGjMboZTy2uHQclpiDbHaIgzxGiINcNphzvAaYZGv2qFVb5shGe9boN9vnCClL5zga2+dYHEvneB1r55gd/BeYHexXiC08l3g8HNdYSr0XSFlNZzhn/Yc4hx2HOOa9dzlm3YdKJ12XSwftt1voXcdcmJ3HbPi9x20YzbdtGO23fQjth3z4/Wd8+P1HbPj9R2y47OdsOLx3a2ibt3qoe0d6CGsHeahrF3loaxd5WGs3eUhbR3k4W1d5SEtHeVhbZ2mIe5dpyKvXafjr52oZC+dp+RvXebj713l4y8d5SIuXeThrV3k4Ozd5SCsXeVgbB3lYGvd5WCr3eVhK94lYWvd5aAuHeWgLh3lYC4d5WAuHeVgLh3lYC5d5aBvHeXgcZ3l4TOd5WH2XeTidx3kIncd46J23eNiNd3jYfOd42E1HeOg9x3kIPcd5KE3HeUhdx3loTcd5eD3HeZgtR3mYDCd5p/u3aZfrZ3mH6zd5d+snaWgMZ2lILcdpOE3HaShdx3koTcd5OC3HeUf9x3lX/cd5WA2XeVg8d3loXCd5iGxXSbjNxynJHccJyT3HGbjdxzm4bcdpyB3Haegtx2nobcdp6K2nacjdd3mo/Rd5iRzXeYkct3mY/MdpuNznaeitN1oIbbdKCD3HSfgNx0nYDcdZuB3HWZhNx1mIfcdpiK3Haajdd3nJDUd5+R2Xehktt3oJLad5+Q1necjc93mInFd5WFvXeTgc13kX/ceJF+3HiRftx4kX7cd5F93HeSftx3kn3Ld5J9v3eSfL53kny9d5N8vHeTfLl3k323d5N/tXeTgLN3k4Czd5OAs3eUf7J3lH+vd5V+rneVfq53lX+vd5aEr3eXhq92l4evdJaHxXKUhNxwlIDcbpZ83G2YdtxtmHHcbpRu3HCQbtxxkHHcc5N13HWVeNx3lHvceJF73HqPec56kXe3epR2t3uUd7V7kXm1fI18tXyMgLZ9j4W3fZKJuH2RjLh8jo22fIyNtHyNjbN8kI+zfJKTs32QmLN8i56zfIqktXuNprd6kaO4eZOet3iRlrR4jI6xeIuHr3iOgrB4k4Gwd5SCsHeRhK92i4WwdYqGsnSNh7V0koe2c5WEzHOSgNxzjXrcdIp123WNccd2kW6xd5NxsniQe7N4i4mzeImXsXiNoK14kqSreJKhq3ePmax2io+tdYqDrHSPd610k2+udJJpxnWOaNx2imncd4tt3HiRcNx5lXTcepR43HqQe9x6jX7ceo5/3HqSgNx6lYHcepSD3HqShtF5kYi8eJKJu3iUh7p3lIS4dpSCtnaWgrR2moSydp+Hr3ahia13n4mrd5uHq3iXhKx4lYKwd5WCtHeWg7d3loW4eJWEuHiVhLh4lYO4eJWDuHiVgrd3lIG1d5SAs3eUgLN2loG0dZmDsXOehKpxoYSebqGFkmydh4dqmYmBZ5aNf2SWkJhhlpDGXZaP3FmVjNxVlIm+UpSFkk+Vg39Nl32ATJp2fkuccHpKnWx3Sp1sd0qdcHdKnXN5Sp10e0ucdX9KnXODSp1whkqdboZKnWyESp5tgkqeb4FKnXCASp1xfUyccn1PmXWCVJZ7jluTgKZjkYDGapF83G+Setxzk4DcepWH3IKUkNeKlJObkJWVeZKWlXSTl5Vxk5aWcZOVl3SSlJh5kpOWgJGTlIeRkpSKkZOWipGTmIqRk5mKkpOaiZKUmoeSlZuEkpidlpKcpMSRoLDcj6PC3I2j1NyKoufch6HyvISg8qKBn/Khf6DypHyh8ql6ovKweKPyt3ej3rt2pMq9daS0vnWjobt1o5O5dqKLuHaiiLV2oYiydqCJtHedibZ3moe5d5eEuneVgrZ3lIGyeJWBsXiWgrF3loG0dpaAtnaZg7R2moezdpqNsnWYk7R1lJm3dpCdu3aPn712jp+7do6iuHeOqbh3jrO5d4+6vXiQvsB4kb/CeJK/wniSwcJ4ksDCeJK+wHiSvMF4krzBeJG7wneRu8N3kLfDd5C0wnaQssJ2kLLAd5CzvneQtrx3kLi6d5C5vHeQuL53kbfAd5G1w3eRs8R3kbPDd5GzwHeRtL13kbS6d5G1vHeRtr53kbjAd5G6wHeQvb53kL+8d5C/uXeQvrh3kL64d5C+uHeQvrh3kb64d5G9uHeRvLh3kby4d5C8uHeQvrh3kMC4d5C/uHeQvrh3kLy4d5C7uHeQvLh3kL65d5G/uXeSwLp3lb66dpe5unaYsrh3l6m2d5Wfs3eTlrJ4k5CzeJSKtHiVhbZ3loG3d5d+t3eXe7Z3mHi0dph3s3aYdrF2mHiwd5l5rnebe653nnuud6B8sXaffLN2m321d5d+tHeUgLN3k4Gzd5OCtHeUgrR3lYKyd5WEsHeVha93lYavd5WCsXeVg7J3lYSxd5aFsHeZh8Z3nIncd52K3Hacitx2m4jcdpqI3Hacidx2n4rcdqSK3HWoitx1rIjcda+H3HWyiNx1s4ncdrOK3Hayi9x2sozXdrKLwnaxisN3sYnEeLGIxHixiMR4sYnEd7GL2XWxjNx0sYzcc7GK3HKxiddzsYjCdLGIwHWxib53sYu8d7GMzXaxjdx1sYzcc7GL3HKxidxzsYncdLGJ3HWxitx3sYvceLGM2HexjMV2sYzFdbGN2HSxjNx0sYzcdLGL3HSxitx1sYncdbGJ13WxiMV0sYfJdLKIynW0icZ1toy+dbWMuXWxirh2qoe5dqOFu3adg7l2moK2dpiBsneWgq93lYKtd5WCrHeUg653lYOxdpWEs3aUhLp1k4PWcpKC3G6Qgdxojn/cY41/3GCOf9xhkX/cZpSA3GyVg9xylYfcdZOJ3HaSi9x3korAd5OKrHeTial3k4eod5OFqneUg613lYKxd5WBtXeVgbd3lYC4d5WBr3eVga93loKvd5eCr3eag7F3nYWzd5+Gt3eehrp3nIS8d5mCvXaYgL11l327dJd4u3KXc7tvl265bpZptWyWZbFslmOvbJZkrm6WbKxxlnipdJWHp3eVlaZ6laCmfJWnpn2Vq6h+la+rfpWxr36VsbJ8la21epWmt3eVlrZzloCzbpdksWmXSrNlmTa2YZoquWCaILtfmxq6XpsYtl+bG7NgnSGvYp8or2WgMbBonz+za5xOt2+YYL1zlnS/d5aIvnqWmbx+lqi5gJayuIGWubiClr24gZa9uICWuLl+lq26e5aevHeWjLtzlne5b5ZitWuXT7Zpl0G4aJg6vWeYOL9nmDm/aJg+vmmYRL1sl0y/bpZVv3CXXcBxmWXCcpxqyHOdbct0m3DMdJh0yXWVd8V1lHnKdpR71HaUfdx3lIDcd5SC3HeVhNx3lYXcd5aE3HeZhMZ2nIS6dp+FvHafhb13nYa8d5qFuneXhLp3loS6d5aDu3eWgrp3loK5d5V+uHeWfrh3ln+4d5aAt3eXgrd4mYW4eJuIuXibirx4mou/eZiKwXmXicN6l4nCepeLv3uXjsx8l5DYfZeR3H2Wjtx8lojce5WA3HmVeNx4lXLcd5Rs3HaUaNx2lGbcdpRn3HaUaNx2lGjcdpRn3HaTZtx2k2bcdpNm3HaTZ9x2k2fcd5Ro3HeUaNx3lGrceJRt3HmUctx7lXfce5V73HuVftx7loDce5aA0XuVgLh7lX7Me5V83HuVetx7lnvce5Z+3HuWg9x8lonOfZaO0n2Wkdx9lpDcfZWN3HyVitx8lYncfJWI3HuVhtl6lYTHeZaBwHmYf755mX6+eZl9wHmYfMJ5lnvCeZV6wniVecJ4lHfAeJV3v3iVdr54lXe8eZV4unmWebl5mHu6eZl+vnmagcB5moS/eZiGvXmXh7l5l4e4eJeHuXiWh7p3lobRd5aF3HeWhNx3lYPcd5WC0HeVgbp3lYK7d5WDuneVg7l3lYO4dpWCuHaVgbh2lYC4d5aAtXeVgLN3lYGzd5WBtXeVgrl3lYS+d5SGwXeRiMN4jYnCeIqJv3iJiL94jYbCeJSDx3edgc93ooDcd6CB3HeUg9x3hIjcd3WN3HZuk9x1cpjcdX6Y3HaMltx3l5Lcd5yP3Hiajdx5l4zceZOJ3HqSh9x6kobcepOH3HqUh9x6lIfce5OF3HyTgtx8lH/ce5iB3Hubg9x7mIbce46H3HuFh9x7g4fceouK3HiWjdx4m47ceJmN3HmUiNx6kYXce5OE3HuXhdx5nIbcd6CI3Heiidx3oorVd5+Kynecir94mYu4eJeOtniXj7d5l5C4eZePuXmXjrx5l428eZaNunmWjbd5lYy0eZWMtXiVi7d4lYq4eJSIuXiUhrl4lIW4eJSFtXeUhbR3lIS1d5OCt3eTgbh3k3+4d5J+t3eSfrZ3kn61d5J+tnaTfrh2lH+8dpeBv3aZgcN2mIHDdpaBwHaUgb12k4K5dpSDuHaUg7h2lYO4d5WDuHeVgrh3lYK4d5WCr3eWga93l4Gvd5mBsHebgbF3nIG0d56Ct3efg7l3oIO5d6GEuXaihLh2pYW6dqiFvXaqhMB2rYTBdq6EwHavhL52r4S9dq6Dunaug7d2rYO2dqyDtXasg7p2rYTBdq+FyXawhc91sIXTdbCF1HWwhdR2sIXUdrGG1HaxhtN2soXSdbKE0XWzgtJ1s4LTdbOC0nWzg9B1s4TOdbOEz3WzhNB0s4LQdLJ8z3Owb8xyrGTJcqZhxnSgbcd1m33Kd5iJzneWic53lYPId5V+vXeVfrR3loGxeJeFtXiXiM94lozceJWP3HiVkNx4lo/cd5eN3HeXi9x3mIncd5eI3HeXiNx3l4rcd5aL3HaWi9x2l4rcdpeL3HaWjdx2lo7cd5WP3HeVjtx3lYvMd5SItXeUhbV3lIO1d5SCtneUgrd3loO4d5mDuXebgrp3m4G8d5iAvneVgL53lIC9d5OBvHeTgbl3k4G4d5OAuHeUf7h3lH64dpV9t3aVfbV2lXyy";
+    const HEAD_CLIP_IDX = {};
+    HEAD_TRACK_CLIPS.forEach((k, i) => { HEAD_CLIP_IDX[k] = i; });
+    const HEAD_TRACK_BYTES = (() => {
+      try {
+        const bin = atob(HEAD_TRACK_B64);
+        const u8 = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+        return u8;
+      } catch {
+        return null;
+      }
+    })();
+
+    let curRestSway = 0, curRestBreathY = 0, curRestBreathScaleY = 1.0;
+
+    function readClipFramePose(clipName, fIdx) {
+      const cIdx = HEAD_CLIP_IDX[clipName];
+      if (!HEAD_TRACK_BYTES || cIdx === undefined) return HEAD_TRACK_REST;
+      const fi = Math.max(0, Math.min(95, fIdx | 0));
+      const base = (cIdx * 96 + fi) * 4;
+      return {
+        x: 0.30 + HEAD_TRACK_BYTES[base] / 600,
+        y: 0.22 + HEAD_TRACK_BYTES[base + 1] / 600,
+        ang: HEAD_TRACK_BYTES[base + 2] / 318 - 0.40,
+        span: Math.min(1.04, 0.30 + HEAD_TRACK_BYTES[base + 3] / 250),
+      };
+    }
+
+    function lerpPose(a, b, t) {
+      const k = Math.max(0, Math.min(1, t));
+      return {
+        x: a.x + (b.x - a.x) * k,
+        y: a.y + (b.y - a.y) * k,
+        ang: a.ang + (b.ang - a.ang) * k,
+        span: a.span + (b.span - a.span) * k,
+      };
+    }
+
+    function getLiveHeadPose(W, H, now) {
+      if (mode === "rest" || !activeClip) {
+        // Exact analytical rest pose including horizontal breath sway & vertical inhale stretch!
+        const restNow = {
+          x: HEAD_TRACK_REST.x + (curRestSway / Math.max(1, W)),
+          y: 1 - (1 - HEAD_TRACK_REST.y) * curRestBreathScaleY + (curRestBreathY / Math.max(1, H)),
+          ang: 0,
+          span: 1,
+        };
+        if (landAnim.active && landAnim.fromFrame >= 0) {
+          const poseP = (now - landAnim.start) / Math.max(1, landAnim.poseDur);
+          if (poseP >= 0 && poseP < 1) {
+            const eased = poseP * poseP * (3 - 2 * poseP);
+            return lerpPose(readClipFramePose("drag", landAnim.fromFrame), restNow, eased);
+          }
+        }
+        return restNow;
+      }
+      const curP = readClipFramePose(activeClip, frameIdx);
+      if (prevClip === activeClip && prevFrameIdx >= 0 && prevFrameIdx !== frameIdx) {
+        const meta = manifest?.clips?.[activeClip];
+        const interval = 1000 / (meta?.fps || 12.13);
+        const frac = Math.max(0, Math.min(1, (now - lastTick) / Math.max(16, interval)));
+        return lerpPose(readClipFramePose(activeClip, prevFrameIdx), curP, frac);
+      }
+      return curP;
+    }
+
+    function hasBackLayerAccessory(acc) {
+      return acc === "wings" || acc === "orbit" || acc === "singularity_ring";
+    }
+
+    // 3D Depth-Occluded Tilted Orbit Renderer (isBack=true drawn BEHIND sprite; isBack=false drawn IN FRONT of sprite!)
+    function drawOrbit3DHalf(targetCtx, W, H, now, isBack, isDeityRing) {
+      const t = now / 1000;
+      const cx = W * 0.5;
+      const cy = H * (isDeityRing ? 0.53 : 0.54);
+      const rx = W * (isDeityRing ? 0.235 : 0.205);
+      const ry = H * (isDeityRing ? 0.064 : 0.068);
+      // Preserve consistent world-space tilt even when targetCtx flips horizontally during facingLeft
+      const tilt = (isDeityRing ? -0.17 : -0.21) * (facingLeft ? -1 : 1);
+      const cosT = Math.cos(tilt), sinT = Math.sin(tilt);
+      const a0 = isBack ? Math.PI : 0;
+      const a1 = isBack ? Math.PI * 2 : Math.PI;
+
+      targetCtx.save();
+      // 1) Primary tilted 3D orbital track arc (dimmer behind body, luminous in front of body!)
+      targetCtx.beginPath();
+      for (let s = 0; s <= 42; s++) {
+        const a = a0 + ((a1 - a0) * s) / 42;
+        const ex = Math.cos(a) * rx, ey = Math.sin(a) * ry;
+        const sx = cx + ex * cosT - ey * sinT;
+        const sy = cy + ex * sinT + ey * cosT;
+        if (s === 0) targetCtx.moveTo(sx, sy);
+        else targetCtx.lineTo(sx, sy);
+      }
+      targetCtx.strokeStyle = isDeityRing
+        ? (isBack ? "rgba(253, 230, 138, 0.20)" : "rgba(254, 240, 138, 0.68)")
+        : (isBack ? "rgba(186, 206, 255, 0.17)" : "rgba(224, 236, 255, 0.48)");
+      targetCtx.lineWidth = isBack ? 0.9 : 1.5;
+      targetCtx.stroke();
+
+      if (isDeityRing) {
+        // Inner counter-tilted dashed vernier ring for Lv.10 Zero-G Ring
+        targetCtx.beginPath();
+        targetCtx.setLineDash([3, 5]);
+        for (let s = 0; s <= 36; s++) {
+          const a = a0 + ((a1 - a0) * s) / 36;
+          const ex = Math.cos(a) * (rx * 0.84), ey = Math.sin(a) * (ry * 0.84);
+          const sx = cx + ex * cosT - ey * sinT;
+          const sy = cy + ex * sinT + ey * cosT;
+          if (s === 0) targetCtx.moveTo(sx, sy);
+          else targetCtx.lineTo(sx, sy);
+        }
+        targetCtx.strokeStyle = isBack ? "rgba(196, 181, 253, 0.14)" : "rgba(147, 197, 253, 0.44)";
+        targetCtx.lineWidth = 0.8;
+        targetCtx.stroke();
+        targetCtx.setLineDash([]);
+      }
+
+      // 2) Orbiting Satellites with true 3D depth occlusion, comet trails & perspective scale (z = sin(a))!
+      const spd = isDeityRing ? 1.25 : 1.45;
+      const sats = [
+        { a: ((t * spd) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2), col: isDeityRing ? "#fef08a" : "#f9a8d4", glow: isDeityRing ? "#fbbf24" : "#f472b6", spin: t * 2.2 },
+        { a: ((t * spd + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2), col: isDeityRing ? "#67e8f9" : "#fde68a", glow: isDeityRing ? "#38bdf8" : "#fbbf24", spin: -t * 2.2 },
+      ];
+      for (const st of sats) {
+        const z = Math.sin(st.a); // -1 (farthest behind Hakimi) .. +1 (closest in front of Hakimi)
+        const satIsBack = z < 0;
+        if (satIsBack !== isBack) continue;
+
+        // Curved comet trail riding the tilted ellipse
+        targetCtx.save();
+        targetCtx.beginPath();
+        let drewSeg = false;
+        for (let ts = 0; ts <= 14; ts++) {
+          const ta = st.a - (ts / 14) * 0.50;
+          if ((Math.sin(ta) < 0) !== isBack && ts > 0) break;
+          const ex = Math.cos(ta) * rx, ey = Math.sin(ta) * ry;
+          const sx = cx + ex * cosT - ey * sinT;
+          const sy = cy + ex * sinT + ey * cosT;
+          if (!drewSeg) { targetCtx.moveTo(sx, sy); drewSeg = true; }
+          else targetCtx.lineTo(sx, sy);
+        }
+        if (drewSeg) {
+          targetCtx.strokeStyle = st.col;
+          targetCtx.globalAlpha = isBack ? 0.17 : 0.42;
+          targetCtx.lineWidth = isBack ? 1.05 : 1.85;
+          targetCtx.lineCap = "round";
+          targetCtx.stroke();
+        }
+        targetCtx.restore();
+
+        // Satellite star with perspective scale (0.72 behind -> 1.18 in front)
+        const ex = Math.cos(st.a) * rx, ey = Math.sin(st.a) * ry;
+        const sx = cx + ex * cosT - ey * sinT;
+        const sy = cy + ex * sinT + ey * cosT;
+        const pScale = 0.95 + z * 0.23;
+        targetCtx.save();
+        targetCtx.globalAlpha = isBack ? 0.58 : 1.0;
+        targetCtx.shadowBlur = isBack ? 4 : 11;
+        targetCtx.shadowColor = st.glow;
+        targetCtx.fillStyle = st.col;
+        drawFourPointStar(targetCtx, sx, sy, (isDeityRing ? 6.4 : 5.8) * pScale, st.spin);
+        targetCtx.restore();
+      }
+      targetCtx.restore();
+    }
+
     function drawAccessoryBehind(targetCtx, W, H, now) {
       const acc = prefs.care?.equippedAcc || "none";
+      if (acc === "orbit" || acc === "singularity_ring") {
+        drawOrbit3DHalf(targetCtx, W, H, now, true, acc === "singularity_ring");
+        return;
+      }
       if (acc !== "wings") return;
       const t = now / 1000;
       const flap = Math.sin(t * 4.2) * 0.14;
@@ -4361,75 +4873,156 @@
     function drawAccessoryFront(targetCtx, W, H, now) {
       const acc = prefs.care?.equippedAcc || "none";
       if (acc === "none" || acc === "wings") return;
+      if (acc === "orbit" || acc === "singularity_ring") {
+        drawOrbit3DHalf(targetCtx, W, H, now, false, acc === "singularity_ring");
+        return;
+      }
       const t = now / 1000;
+      const pose = getLiveHeadPose(W, H, now);
+      const hx = pose.x * W;
+      const hy = pose.y * H;
+      // Head local up-vector rotated by pose.ang so crowns/halos follow head tilt & jumps 1:1!
+      const sinA = Math.sin(pose.ang), cosA = Math.cos(pose.ang);
+
       targetCtx.save();
       if (acc === "halo") {
-        const cx = W * 0.5, cy = H * 0.19 + Math.sin(t * 2.6) * 2.2;
-        targetCtx.shadowColor = "rgba(164, 206, 255, 0.72)";
+        const upDist = H * 0.275 - Math.sin(t * 2.6) * 2.2;
+        const cx = hx + sinA * upDist;
+        const cy = hy - cosA * upDist;
+        targetCtx.translate(cx, cy);
+        targetCtx.rotate(pose.ang);
+        targetCtx.shadowColor = "rgba(164, 206, 255, 0.76)";
         targetCtx.shadowBlur = 10;
-        const g = targetCtx.createLinearGradient(cx - 28, cy, cx + 28, cy);
+        const g = targetCtx.createLinearGradient(-28, 0, 28, 0);
         g.addColorStop(0, "#93c5fd");
         g.addColorStop(0.5, "#fef08a");
         g.addColorStop(1, "#f9a8d4");
         targetCtx.strokeStyle = g;
         targetCtx.lineWidth = 2.0;
         targetCtx.beginPath();
-        targetCtx.ellipse(cx, cy, W * 0.085, H * 0.024, 0, 0, Math.PI * 2);
+        targetCtx.ellipse(0, 0, W * 0.085, H * 0.024, 0, 0, Math.PI * 2);
         targetCtx.stroke();
       } else if (acc === "crown") {
-        const cx = W * 0.5, cy = H * 0.22 + Math.sin(t * 3.0) * 1.4;
-        targetCtx.shadowColor = "rgba(251, 191, 36, 0.72)";
+        const upDist = H * 0.245 - Math.sin(t * 3.0) * 1.3;
+        const cx = hx + sinA * upDist;
+        const cy = hy - cosA * upDist;
+        targetCtx.translate(cx, cy);
+        targetCtx.rotate(pose.ang);
+        targetCtx.shadowColor = "rgba(251, 191, 36, 0.76)";
         targetCtx.shadowBlur = 8;
         targetCtx.fillStyle = "#fde68a";
         targetCtx.strokeStyle = "#fffbeb";
         targetCtx.lineWidth = 1.0;
         targetCtx.beginPath();
-        targetCtx.moveTo(cx - 13, cy + 7);
-        targetCtx.lineTo(cx - 15, cy - 3);
-        targetCtx.lineTo(cx - 5, cy + 2);
-        targetCtx.lineTo(cx, cy - 8);
-        targetCtx.lineTo(cx + 5, cy + 2);
-        targetCtx.lineTo(cx + 15, cy - 3);
-        targetCtx.lineTo(cx + 13, cy + 7);
+        targetCtx.moveTo(-13, 7);
+        targetCtx.lineTo(-15, -3);
+        targetCtx.lineTo(-5, 2);
+        targetCtx.lineTo(0, -8);
+        targetCtx.lineTo(5, 2);
+        targetCtx.lineTo(15, -3);
+        targetCtx.lineTo(13, 7);
         targetCtx.closePath();
         targetCtx.fill();
         targetCtx.stroke();
-      } else if (acc === "glasses") {
-        const cy = H * 0.46;
-        targetCtx.strokeStyle = "rgba(186, 220, 255, 0.90)";
-        targetCtx.fillStyle = "rgba(147, 197, 253, 0.14)";
-        targetCtx.lineWidth = 1.4;
-        const r = W * 0.032;
-        targetCtx.beginPath();
-        if (typeof targetCtx.roundRect === "function") {
-          targetCtx.roundRect(W * 0.432, cy - r * 0.7, r * 1.9, r * 1.4, 4);
-          targetCtx.roundRect(W * 0.506, cy - r * 0.7, r * 1.9, r * 1.4, 4);
-        } else {
-          targetCtx.rect(W * 0.432, cy - r * 0.7, r * 1.9, r * 1.4);
-          targetCtx.rect(W * 0.506, cy - r * 0.7, r * 1.9, r * 1.4);
+      } else if (acc === "prism_veil") {
+        // Lv.7 Prism Tiara: geometric floating crystal diadem locked to head crown!
+        const upDist = H * 0.252 - Math.sin(t * 2.8) * 1.6;
+        const cx = hx + sinA * upDist;
+        const cy = hy - cosA * upDist;
+        targetCtx.translate(cx, cy);
+        targetCtx.rotate(pose.ang);
+        targetCtx.shadowColor = "rgba(196, 181, 253, 0.85)";
+        targetCtx.shadowBlur = 10;
+        const shards = [
+          { ox: 0, oy: -4, w: 4.5, h: 9.5, col: "#fef08a" },
+          { ox: -12, oy: 0, w: 3.4, h: 7.0, col: "#67e8f9" },
+          { ox: 12, oy: 0, w: 3.4, h: 7.0, col: "#f9a8d4" },
+          { ox: -22, oy: 5, w: 2.5, h: 5.2, col: "#c4b5fd" },
+          { ox: 22, oy: 5, w: 2.5, h: 5.2, col: "#c4b5fd" },
+        ];
+        for (const sh of shards) {
+          targetCtx.fillStyle = sh.col;
+          targetCtx.strokeStyle = "#ffffff";
+          targetCtx.lineWidth = 0.85;
+          targetCtx.beginPath();
+          targetCtx.moveTo(sh.ox, sh.oy - sh.h);
+          targetCtx.lineTo(sh.ox + sh.w, sh.oy);
+          targetCtx.lineTo(sh.ox, sh.oy + sh.h * 0.55);
+          targetCtx.lineTo(sh.ox - sh.w, sh.oy);
+          targetCtx.closePath();
+          targetCtx.fill();
+          targetCtx.stroke();
         }
-        targetCtx.fill();
-        targetCtx.stroke();
-        targetCtx.beginPath();
-        targetCtx.moveTo(W * 0.432 + r * 1.9, cy);
-        targetCtx.lineTo(W * 0.506, cy);
-        targetCtx.stroke();
-      } else if (acc === "orbit") {
-        const cx = W * 0.5, cy = H * 0.52;
-        const a1 = t * 1.4, a2 = a1 + Math.PI;
-        const rx = W * 0.18, ry = H * 0.12;
-        targetCtx.strokeStyle = "rgba(206, 220, 255, 0.22)";
-        targetCtx.lineWidth = 0.9;
-        targetCtx.beginPath();
-        targetCtx.ellipse(cx, cy, rx, ry, -0.18, 0, Math.PI * 2);
-        targetCtx.stroke();
-        targetCtx.shadowBlur = 8;
-        targetCtx.shadowColor = "#f472b6";
-        targetCtx.fillStyle = "#f9a8d4";
-        drawFourPointStar(targetCtx, cx + Math.cos(a1) * rx, cy + Math.sin(a1) * ry, 5.2, t * 2);
-        targetCtx.shadowColor = "#fbbf24";
-        targetCtx.fillStyle = "#fde68a";
-        drawFourPointStar(targetCtx, cx + Math.cos(a2) * rx, cy + Math.sin(a2) * ry, 5.2, -t * 2);
+      } else if (acc === "glasses") {
+        // Live2D-tracked Cyber Frames: translates, tilts & foreshortens continuously with her eyes & side-profile turns!
+        targetCtx.translate(hx, hy);
+        targetCtx.rotate(pose.ang);
+        const sideBlend = Math.max(0, Math.min(1, (0.76 - pose.span) / 0.20));
+        const lw = W * 0.059;
+        const lh = H * 0.043;
+        const gap = W * 0.015;
+
+        const strokeGrad = targetCtx.createLinearGradient(-lw - gap, 0, lw + gap, 0);
+        strokeGrad.addColorStop(0, "rgba(147, 218, 255, 0.95)");
+        strokeGrad.addColorStop(0.5, "rgba(232, 240, 255, 0.96)");
+        strokeGrad.addColorStop(1, "rgba(249, 168, 226, 0.95)");
+        targetCtx.strokeStyle = strokeGrad;
+        targetCtx.fillStyle = "rgba(147, 197, 253, 0.16)";
+        targetCtx.shadowColor = "rgba(147, 197, 253, 0.45)";
+        targetCtx.shadowBlur = 5;
+        targetCtx.lineWidth = 1.45;
+
+        if (sideBlend > 0.62) {
+          // 90-degree side profile: single foreshortened cyber lens + sleek temple arm toward ear
+          const dir = pose.x >= 0.5 ? 1 : -1;
+          const slw = lw * 0.72;
+          const xStart = dir > 0 ? -slw * 0.35 : -slw * 0.65;
+          targetCtx.beginPath();
+          if (typeof targetCtx.roundRect === "function") targetCtx.roundRect(xStart, -lh * 0.5, slw, lh, 3.5);
+          else targetCtx.rect(xStart, -lh * 0.5, slw, lh);
+          targetCtx.fill();
+          targetCtx.stroke();
+          targetCtx.beginPath();
+          if (dir > 0) {
+            targetCtx.moveTo(xStart, -lh * 0.14);
+            targetCtx.lineTo(xStart - W * 0.048, -lh * 0.24);
+          } else {
+            targetCtx.moveTo(xStart + slw, -lh * 0.14);
+            targetCtx.lineTo(xStart + slw + W * 0.048, -lh * 0.24);
+          }
+          targetCtx.stroke();
+        } else {
+          const spScale = Math.max(0.72, Math.min(1.04, pose.span));
+          targetCtx.scale(spScale, 1);
+          targetCtx.beginPath();
+          if (typeof targetCtx.roundRect === "function") {
+            targetCtx.roundRect(-gap * 0.5 - lw, -lh * 0.5, lw, lh, 4);
+            targetCtx.roundRect(gap * 0.5, -lh * 0.5, lw, lh, 4);
+          } else {
+            targetCtx.rect(-gap * 0.5 - lw, -lh * 0.5, lw, lh);
+            targetCtx.rect(gap * 0.5, -lh * 0.5, lw, lh);
+          }
+          targetCtx.fill();
+          targetCtx.stroke();
+          // Nose bridge + cyber temple arms
+          targetCtx.beginPath();
+          targetCtx.moveTo(-gap * 0.5, -lh * 0.08);
+          targetCtx.lineTo(gap * 0.5, -lh * 0.08);
+          targetCtx.moveTo(-gap * 0.5 - lw, -lh * 0.15);
+          targetCtx.lineTo(-gap * 0.5 - lw - W * 0.011, -lh * 0.24);
+          targetCtx.moveTo(gap * 0.5 + lw, -lh * 0.15);
+          targetCtx.lineTo(gap * 0.5 + lw + W * 0.011, -lh * 0.24);
+          targetCtx.stroke();
+          // Subtle diagonal lens sheen
+          targetCtx.strokeStyle = "rgba(255, 255, 255, 0.50)";
+          targetCtx.lineWidth = 0.85;
+          targetCtx.beginPath();
+          targetCtx.moveTo(-gap * 0.5 - lw * 0.78, -lh * 0.28);
+          targetCtx.lineTo(-gap * 0.5 - lw * 0.54, lh * 0.22);
+          targetCtx.moveTo(gap * 0.5 + lw * 0.22, -lh * 0.28);
+          targetCtx.lineTo(gap * 0.5 + lw * 0.46, lh * 0.22);
+          targetCtx.stroke();
+        }
       }
       targetCtx.restore();
     }
@@ -4599,13 +5192,21 @@
       } else if (activeEggFx.kind === "glitch404" && now < activeEggFx.until) {
         entAlpha *= 0.32 + 0.52 * (Math.sin(now * 0.045) > 0 ? 1 : 0.25);
         extraX = (Math.random() - 0.5) * 6;
-      } else if (activeBuff.kind === "float" && now < activeBuff.until) {
-        const t = now / 1000;
-        const remainFade = Math.min(1, (activeBuff.until - now) / 1200);
-        extraY = Math.sin(t * 2.8) * 7 * remainFade;
-        wantFloatY = Math.round((24 + Math.sin(t * 2.1) * 7) * remainFade);
-      } else if (activeBuff.kind === "zoomie" && now < activeBuff.until) {
-        extraY = -Math.abs(Math.sin(now / 110)) * 5;
+      } else {
+        const curBf = getActiveCareBuff(prefs.care);
+        const effAura = !IS_PANEL_VIEW ? getEffectiveAura(prefs.care) : "none";
+        if (curBf && curBf.kind === "float") {
+          const t = now / 1000;
+          const remainFade = Math.min(1, curBf.remainMs / 1200);
+          extraY = Math.sin(t * 2.8) * 7 * remainFade;
+          wantFloatY = Math.round((24 + Math.sin(t * 2.1) * 7) * remainFade);
+        } else if (curBf && curBf.kind === "zoomie") {
+          extraY = -Math.abs(Math.sin(now / 110)) * 5;
+        } else if (effAura === "zero_g_idle" && !isDraggingPose && !landAnim.active && Date.now() >= napUntil) {
+          // Lv.4 Orbit Rover passive morph state: gentle weightless Zero-G levitation!
+          const t = now / 1000;
+          extraY += -5 + Math.sin(t * 2.0) * 4.2;
+        }
       }
 
       // Sub-stepped semi-implicit Euler 2nd-order spring integration (rock-solid at 30Hz..240Hz!)
@@ -4749,6 +5350,9 @@
         const breathScaleY = 1.0 + (sleeping ? 0.022 : 0.017) * breathWave;
         const breathY = (sleeping ? -1.4 : -2.2) * breathWave;
         const dh = H * breathScaleY;
+        curRestSway = sway;
+        curRestBreathY = breathY;
+        curRestBreathScaleY = breathScaleY;
 
         // Seamless sprite-level drag->rest landing crossfade INSIDE the shared spring transform (zero ghosting!)
         if (landAnim.active && landAnim.fromFrame >= 0 && manifest?.clips?.drag) {
@@ -4775,7 +5379,9 @@
                 W,
                 H
               );
-              if (HAS_PLUS_LIGHTER) targetCtx.globalCompositeOperation = "plus-lighter";
+              if (HAS_PLUS_LIGHTER && !hasBackLayerAccessory(prefs.care?.equippedAcc || "none")) {
+                targetCtx.globalCompositeOperation = "plus-lighter";
+              }
               targetCtx.globalAlpha = baseAlpha * eased;
               targetCtx.drawImage(src, 0, 0, sw, sh, sway * eased, H - dh + breathY * eased, W, dh);
               targetCtx.restore();
@@ -4823,7 +5429,11 @@
           const H = canvasBox.clientHeight || prefs.sizePx;
           synthPlay("pomodoroDone");
           spawnBurst(W / 2, H * 0.42, 22, ["#6ee7b7", "#fde68a", "#93c5fd", "#f5a6d8"], "star4");
-          spawnTextPopup(W / 2, H * 0.28, "✦ 专注完成 +8 ♥", "#6ee7b7");
+          const mults = getCareMultipliers(prefs.care);
+          const earnC = Math.round(30 * mults.coinMult);
+          const earnE = Math.round(28 * mults.expMult);
+          mutateCare({ coins: 30, exp: 28, mood: 12, hunger: -6, energy: -6, dailySpecial: 1 });
+          spawnTextPopup(W / 2, H * 0.28, `✦ +${earnC}币 · +${earnE} EXP`, "#6ee7b7");
           savePrefsPatch({ affinity: (prefs.affinity || 0) + 8 });
           playClipOnce("work_success", { bubble: tt("toast.pomoDone"), tone: "success", durationMs: 7000, silentSound: true });
           broadcastPetUiState();
@@ -4881,14 +5491,25 @@
         }
       }
 
-      if (now - lastAuraMoteAt > (activeBuff.until > now ? 280 : 1500)) {
+      const curBfLoop = getActiveCareBuff(prefs.care);
+      const effAuraLoop = getEffectiveAura(prefs.care);
+      if (isNapping && now - (window.__lastNapRegenAt || 0) > 4000) {
+        window.__lastNapRegenAt = now;
+        if ((prefs.care?.energy ?? 88) < 100) {
+          mutateCare({ energy: 4, hunger: -1 });
+        }
+      }
+      if (now - lastAuraMoteAt > (curBfLoop ? 320 : 1200)) {
         lastAuraMoteAt = now;
-        if (activeBuff.kind === "zoomie" && activeBuff.until > now) {
+        if (curBfLoop && curBfLoop.kind === "zoomie") {
           spawnBurst(W * (0.4 + Math.random() * 0.2), H * (0.4 + Math.random() * 0.35), 1, ["#67e8f9", "#a5b4fc"], "star4");
-        } else if (activeBuff.kind === "float" && activeBuff.until > now) {
+        } else if (curBfLoop && curBfLoop.kind === "float") {
           spawnBurst(W * (0.38 + Math.random() * 0.24), H * 0.78, 1, ["#f9a8d4", "#ddd6fe", "#bae6fd"], "bokeh");
-        } else if ((getGrowthInfo(prefs.care?.exp || 0).stage.stage >= 2 || getBondRank(prefs.affinity || 0).lv >= 3) && mode === "rest") {
-          particles.push({ x: W * (0.38 + Math.random() * 0.24), y: H * (0.65 + Math.random() * 0.22), vx: (Math.random() - 0.5) * 0.2, vy: -0.35 - Math.random() * 0.25, r: 2.8, alpha: 0.58, decay: 0.008, color: Math.random() < 0.5 ? "#bae6fd" : "#f5a6d8", shape: "star4", rot: 0, vrot: 0.03, glyph: "" });
+        } else if ((curBfLoop && curBfLoop.kind === "resonance") || isPeakResonance(prefs.care)) {
+          particles.push({ x: W * (0.36 + Math.random() * 0.28), y: H * (0.62 + Math.random() * 0.22), vx: (Math.random() - 0.5) * 0.25, vy: -0.45 - Math.random() * 0.25, r: 3.1, alpha: 0.72, decay: 0.009, color: Math.random() < 0.5 ? "#fde68a" : "#6ee7b7", shape: "star4", rot: 0, vrot: 0.04, glyph: "" });
+        } else if (effAuraLoop !== "none") {
+          const cols = effAuraLoop === "antigravity_god" ? ["#fde68a", "#f9a8d4"] : ["#bae6fd", "#f5a6d8"];
+          particles.push({ x: W * (0.38 + Math.random() * 0.24), y: H * (0.65 + Math.random() * 0.22), vx: (Math.random() - 0.5) * 0.2, vy: -0.35 - Math.random() * 0.25, r: 2.8, alpha: 0.60, decay: 0.008, color: cols[Math.random() < 0.5 ? 0 : 1], shape: "star4", rot: 0, vrot: 0.03, glyph: "" });
         }
       }
 
@@ -4984,7 +5605,8 @@
 
       const perSheet = manifest.framesPerSheet;
       const meta = manifest.clips[activeClip];
-      const speedMult = activeBuff.kind === "zoomie" && activeBuff.until > now ? 1.38 : 1.0;
+      const curBfSpd = getActiveCareBuff(prefs.care);
+      const speedMult = curBfSpd && curBfSpd.kind === "zoomie" ? 1.38 : 1.0;
       const interval = 1000 / ((meta?.fps || 12.13) * speedMult);
       if (now - lastTick >= interval) {
         const nextFrameIdx = frameIdx + 1;
@@ -5044,7 +5666,7 @@
       const BLEND_MS = 34;
       const canBlend =
         HAS_PLUS_LIGHTER &&
-        (prefs.care?.equippedAcc || "none") !== "wings" &&
+        !hasBackLayerAccessory(prefs.care?.equippedAcc || "none") &&
         prevClip === activeClip &&
         prevFrameIdx !== frameIdx &&
         blendElapsed >= 0 &&
@@ -5104,6 +5726,11 @@
     function triggerWandCatch(cx, cy, now = performance.now()) {
       wandCatchAccum = 0;
       wandLastCatchAt = now;
+      if ((prefs.care?.energy ?? 88) < 15) {
+        toggleWandMode(false);
+        showBubble(tt("toast.tiredWarn"), "error", 3600);
+        return;
+      }
       wandCatchCount += 1;
       impulseJelly(0.18, -0.15, 1.45, -1.45);
       if (wandCatchCount >= 3 && !(prefs.unlockedEggs || []).includes("wand_master")) {
@@ -5115,7 +5742,7 @@
         spawnBurst(cx, cy, 18, ["#f9a8d4", "#fde68a", "#93c5fd", "#ffffff"], "star4");
         spawnTextPopup(cx, cy - 16, `★ 抓到了 (${Math.min(3, wandCatchCount)}/3) +2 ♥`, "#fde68a");
         savePrefsPatch({ affinity: (prefs.affinity || 0) + 2 });
-        mutateCare({ exp: 6, coins: 5, mood: 8, energy: -3 });
+        mutateCare({ exp: 6, coins: 5, mood: 10, energy: -5, hunger: -2, dailySpecial: 1 });
         playClipOnce("click_happy", { bubble: DB ? DB.pickAction("wandCatch") : tt("toast.wandCatch"), durationMs: 2800, silentSound: true });
       }
     }
@@ -5243,17 +5870,203 @@
       }
     }
 
+    let lastGroomCoinAt = 0;
     function handleGroom() {
       stopStroll();
-      mutateCare({ mood: 16, exp: 10, coins: 4, dailyPats: 1 });
-      savePrefsPatch({ pats: (prefs.pats || 0) + 1, affinity: (prefs.affinity || 0) + 2 });
+      const now = Date.now();
+      const canGainCoins = now - lastGroomCoinAt >= 10000;
+      const g = getGrowthInfo(prefs.care?.exp || 0);
+      // Lv.2+ Glimmer Sprite passive perk: +25% pat/groom coin bonus (4 -> 5)!
+      const coinGain = canGainCoins ? (g.lv >= 2 ? 5 : 4) : 0;
+      const expGain = canGainCoins ? 8 : 2;
+      const moodGain = canGainCoins ? 14 : 4;
+      if (canGainCoins) lastGroomCoinAt = now;
+      mutateCare({ mood: moodGain, exp: expGain, coins: coinGain, energy: -1, dailyPats: 1 });
+      savePrefsPatch({ pats: (prefs.pats || 0) + 1, affinity: (prefs.affinity || 0) + (canGainCoins ? 2 : 1) });
       if (!IS_PANEL_VIEW) {
         const W = canvasBox.clientWidth || Math.round(prefs.sizePx * 1.5);
         const H = canvasBox.clientHeight || prefs.sizePx;
         synthPlay("prismHarp");
         spawnBurst(W / 2, H * 0.38, 14, ["#f9a8d4", "#fde68a", "#ddd6fe"], "heart");
-        spawnTextPopup(W / 2, H * 0.28, tt("toast.groomPopup"), "#f9a8d4");
+        spawnTextPopup(W / 2, H * 0.28, coinGain > 0 ? `+${moodGain}♥ · +${coinGain}✦` : tt("toast.groomPopup"), "#f9a8d4");
         playClipOnce("click_happy", { bubble: DB ? DB.pickAction("groom") : tt("toast.groomFallback"), durationMs: 3600, silentSound: true });
+      }
+    }
+
+    // Buy +1 Supply Item into Backpack (spends Star Coins)
+    function buySupplyItem(itemId) {
+      const it = SUPPLY_ITEMS.find((x) => x.id === itemId);
+      if (!it) return;
+      const c = ensureCareObj();
+      const g = getGrowthInfo(c.exp || 0);
+      const itName = tt("items." + it.id + ".name") || it.id;
+      if (g.lv < it.minLv) {
+        showBubble(tt("toast.needLevel", { lv: it.minLv, name: itName, cur: g.lv }), "error", 3400);
+        return;
+      }
+      if ((c.starCoins || 0) < it.cost) {
+        showBubble(tt("toast.notEnoughCoins", { cost: it.cost, cur: c.starCoins || 0 }), "error", 3600);
+        return;
+      }
+      c.starCoins -= it.cost;
+      c.bag[it.id] = (c.bag[it.id] || 0) + 1;
+      savePrefsPatch({ care: c });
+      if (!IS_PANEL_VIEW) {
+        const W = canvasBox.clientWidth || Math.round(prefs.sizePx * 1.5);
+        const H = canvasBox.clientHeight || prefs.sizePx;
+        synthPlay("starChime");
+        spawnTextPopup(W / 2, H * 0.30, `${it.icon} +1 (×${c.bag[it.id]})`, "#fde68a");
+        showBubble(tt("toast.itemBought", { name: `${it.icon}${itName}`, n: c.bag[it.id] }), "success", 2800);
+      }
+    }
+
+    // Consume 1 Supply Item from Backpack (or buy & consume directly with Star Coins!)
+    function useSupplyItem(itemId) {
+      const it = SUPPLY_ITEMS.find((x) => x.id === itemId);
+      if (!it) return false;
+      const c = ensureCareObj();
+      const g = getGrowthInfo(c.exp || 0);
+      const itName = tt("items." + it.id + ".name") || it.id;
+      const itEff = tt("items." + it.id + ".eff") || "";
+      const bagCount = c.bag[it.id] || 0;
+
+      if (bagCount <= 0 && g.lv < it.minLv) {
+        showBubble(tt("toast.needLevel", { lv: it.minLv, name: itName, cur: g.lv }), "error", 3400);
+        return false;
+      }
+      let spentCoins = 0;
+      if (bagCount > 0) {
+        c.bag[it.id] = bagCount - 1;
+      } else {
+        if ((c.starCoins || 0) < it.cost) {
+          showBubble(tt("toast.notEnoughCoins", { cost: it.cost, cur: c.starCoins || 0 }), "error", 3600);
+          return false;
+        }
+        c.starCoins -= it.cost;
+        spentCoins = it.cost;
+      }
+      c.totalItemsUsed = (c.totalItemsUsed || 0) + 1;
+
+      if (Date.now() < napUntil && (it.stat === "energy" || it.stat === "hunger")) {
+        wakeFromNap(false);
+      }
+      stopStroll();
+
+      const W = canvasBox.clientWidth || Math.round(prefs.sizePx * 1.5);
+      const H = canvasBox.clientHeight || prefs.sizePx;
+
+      const applyConsume = () => {
+        impulseJelly(0.15, -0.13, 1.15, -1.15);
+        mutateCare({
+          hunger: it.hunger,
+          energy: it.energy,
+          mood: it.mood,
+          exp: it.exp,
+          dailyFeeds: 1,
+          buffKind: it.buffKind,
+          buffMs: it.buffMs,
+        });
+        savePrefsPatch({ feeds: (prefs.feeds || 0) + 1, affinity: (prefs.affinity || 0) + it.aff, care: c });
+        if (it.buffKind === "zoomie") {
+          activeBuff = { kind: "zoomie", until: performance.now() + it.buffMs };
+          synthPlay("starChime");
+        } else if (it.buffKind === "float") {
+          activeBuff = { kind: "float", until: performance.now() + it.buffMs };
+          synthPlay("zeroGWoosh");
+        } else if (it.buffKind === "resonance") {
+          synthPlay("twinStarChord");
+        } else {
+          synthPlay("prismHarp");
+        }
+        spawnBurst(W / 2, H * 0.46, 18, it.colors, it.stat === "mood" ? "heart" : "star4");
+        const tagTxt = spentCoins > 0 ? `${it.icon} -${spentCoins}✦ · ${itEff}` : `${it.icon} -1 · ${itEff}`;
+        spawnTextPopup(W / 2, H * 0.28, tagTxt, it.dotColor);
+        playClipOnce(it.clip || "eat_token", {
+          bubble: tt("toast.itemUsed", { name: `${it.icon}${itName}`, eff: itEff }),
+          tone: it.buffKind ? "egg" : "success",
+          durationMs: 4200,
+        });
+      };
+
+      if (!IS_PANEL_VIEW && it.clip === "eat_token") {
+        thrownTreat = {
+          sx: Math.random() < 0.5 ? W * 0.14 : W * 0.86,
+          sy: H * 0.16,
+          ex: W * 0.5,
+          ey: H * 0.54,
+          start: performance.now(),
+          dur: 320,
+          color: it.dotColor,
+          onCatch: applyConsume,
+        };
+      } else {
+        applyConsume();
+      }
+      return true;
+    }
+
+    // Smartly pick best supply item for a clicked Vital Card (or lowest vital when "auto")
+    function smartReplenishVital(statKey = "auto") {
+      const c = ensureCareObj();
+      const g = getGrowthInfo(c.exp || 0);
+      let target = statKey;
+      if (target === "auto") {
+        const h = c.hunger ?? 82, e = c.energy ?? 88, m = c.mood ?? 86;
+        target = (h <= e && h <= m) ? "hunger" : (e <= m ? "energy" : "mood");
+      }
+      const candidates = SUPPLY_ITEMS.filter((it) => it.stat === target);
+      // 1) Prefer high-tier or basic item already in backpack!
+      for (let i = candidates.length - 1; i >= 0; i--) {
+        if ((c.bag[candidates[i].id] || 0) > 0) return useSupplyItem(candidates[i].id);
+      }
+      // 2) Otherwise buy & use basic tier if affordable
+      const basic = candidates.find((it) => g.lv >= it.minLv && (c.starCoins || 0) >= it.cost) || candidates[0];
+      if (basic && g.lv >= basic.minLv && (c.starCoins || 0) >= basic.cost) {
+        return useSupplyItem(basic.id);
+      }
+      // 3) Emergency free starlight crumb when both bag & coins are empty (zero soft-lock!)
+      if (target === "hunger") {
+        if (Date.now() < napUntil) wakeFromNap(false);
+        mutateCare({ hunger: 8, mood: 2, exp: 2 });
+        if (!IS_PANEL_VIEW) {
+          const W = canvasBox.clientWidth || Math.round(prefs.sizePx * 1.5);
+          const H = canvasBox.clientHeight || prefs.sizePx;
+          spawnTextPopup(W / 2, H * 0.32, "✦ +8", "#fde68a");
+          playClipOnce("eat_token", { bubble: tt("toast.hungryCrumb"), durationMs: 3800 });
+        }
+        return true;
+      }
+      if (basic) return useSupplyItem(basic.id);
+      return false;
+    }
+
+    function setAuraState(auraKey) {
+      const c = ensureCareObj();
+      const g = getGrowthInfo(c.exp || 0);
+      if (auraKey !== "auto" && auraKey !== "none") {
+        const st = GROWTH_STAGES.find((s) => s.aura === auraKey);
+        if (st && g.lv < st.minLv) {
+          const locStages = tt("stages");
+          const idx = GROWTH_STAGES.indexOf(st);
+          const stName = (Array.isArray(locStages) && locStages[idx]?.auraName) || st.auraName;
+          showBubble(tt("toast.needLevel", { lv: st.minLv, name: stName, cur: g.lv }), "error", 3400);
+          return;
+        }
+      }
+      c.activeAura = auraKey;
+      savePrefsPatch({ care: c });
+      if (!IS_PANEL_VIEW) {
+        const W = canvasBox.clientWidth || Math.round(prefs.sizePx * 1.5);
+        const H = canvasBox.clientHeight || prefs.sizePx;
+        synthPlay("starChime");
+        spawnBurst(W / 2, H * 0.45, 14, ["#fde68a", "#93c5fd", "#f9a8d4"], "star4");
+        const eff = getEffectiveAura(c, g.lv);
+        const stIdx = GROWTH_STAGES.findIndex((s) => s.aura === eff);
+        const locStages = tt("stages");
+        const label = auraKey === "none"
+          ? tt("care.auraNoneBtn")
+          : ((Array.isArray(locStages) && locStages[Math.max(0, stIdx)]?.auraName) || GROWTH_STAGES[Math.max(0, stIdx)].auraName);
+        showBubble(tt("toast.auraSwitched", { name: label }), "success", 3000);
       }
     }
 
@@ -5281,6 +6094,7 @@
       if (!acc) return;
       const accName = tt("accs." + acc.id + ".name") || acc.name;
       const c = ensureCareObj();
+      const g = getGrowthInfo(c.exp || 0);
       const owned = Array.isArray(c.ownedAccs) ? c.ownedAccs : ["none"];
       if (owned.includes(accId)) {
         c.equippedAcc = accId;
@@ -5294,14 +6108,18 @@
         }
         return;
       }
+      if (g.lv < (acc.minLv || 1)) {
+        showBubble(tt("toast.needLevel", { lv: acc.minLv, name: accName, cur: g.lv }), "error", 3400);
+        return;
+      }
       if ((c.starCoins || 0) < acc.cost) {
-        showBubble(`${accName}: ${acc.cost} ${tt("care.coinsUnit")} (${c.starCoins || 0})`, "error", 3200);
+        showBubble(tt("toast.notEnoughCoins", { cost: acc.cost, cur: c.starCoins || 0 }), "error", 3400);
         return;
       }
       c.starCoins -= acc.cost;
       c.ownedAccs = [...owned, accId];
       c.equippedAcc = accId;
-      mutateCare({ exp: 15, mood: 15 });
+      mutateCare({ exp: 18, mood: 16 });
       if (!IS_PANEL_VIEW) {
         const W = canvasBox.clientWidth || Math.round(prefs.sizePx * 1.5);
         const H = canvasBox.clientHeight || prefs.sizePx;
@@ -5470,13 +6288,19 @@
         showQuotaOnPat(Boolean(arg), true);
       }
       else if (cmd === "feed") handleFeed(typeof arg === "string" ? arg : "token");
+      else if (cmd === "smartFeed") smartReplenishVital(typeof arg === "string" ? arg : "auto");
+      else if (cmd === "useItem" && typeof arg === "string") useSupplyItem(arg);
+      else if (cmd === "buyItem" && typeof arg === "string") buySupplyItem(arg);
+      else if (cmd === "setAura" && typeof arg === "string") setAuraState(arg);
       else if (cmd === "wand") toggleWandMode(typeof arg === "boolean" ? arg : null);
       else if (cmd === "stroll") {
         if (strollActive) {
           stopStroll();
           showBubble(tt("toast.strollPause"), "", 1800);
+        } else if ((prefs.care?.energy ?? 88) < 15) {
+          showBubble(tt("toast.tiredWarn"), "error", 3600);
         } else {
-          mutateCare({ dailySpecial: 1, energy: -3, mood: 5 });
+          mutateCare({ dailySpecial: 1, energy: -6, hunger: -3, mood: 8, exp: 6 });
           startStroll(18000, true);
         }
       }
@@ -5867,37 +6691,100 @@
         const moodSt = getMoodStatus(c);
         const checkedToday = c.checkInDate === todayKey();
         const owned = new Set(c.ownedAccs || ["none"]);
+        const curBf = getActiveCareBuff(c);
+        const peakNow = isPeakResonance(c);
+        const effAura = getEffectiveAura(c, g.lv);
+        const locStages = tt("stages");
+        let buffBannerHtml = "";
+        if (curBf) {
+          const sec = Math.max(1, Math.ceil(curBf.remainMs / 1000));
+          const tFmt = sec >= 60 ? `${Math.floor(sec / 60)}m${String(sec % 60).padStart(2, "0")}s` : `${sec}s`;
+          const bName = tt("care.buffs." + curBf.kind) || curBf.kind;
+          buffBannerHtml = `<div class="buff-banner"><span>${tt("care.buffActive", { name: bName, t: tFmt })}</span></div>`;
+        }
         qpBody.innerHTML = `
           <div class="qp-glass-box" style="padding:6px 9px;">
             <div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;">
               <span>Lv.${g.lv} <strong style="color:#f4d898;font-weight:550;">${g.stage.name}</strong> <span style="font-size:10px;color:${moodSt.color};margin-left:4px;">${moodSt.label}</span></span>
-              <span style="font-size:10.5px;color:#fde68a;">✦ ${c.starCoins || 0} ${tt("care.coinsUnit")}</span>
+              <span style="font-size:10.5px;color:#fde68a;font-weight:550;">✦ ${c.starCoins || 0} ${tt("care.coinsUnit")}</span>
             </div>
             <div class="bond-bar"><span style="width:${g.pct}%;"></span></div>
-            <div style="display:flex;justify-content:space-between;font-size:9.5px;color:var(--ink-muted);margin-top:3px;">
-              <span>${tt("care.exp")} ${g.exp} / ${g.nextMin} · ${g.stage.perk}</span>
-              <span>${tt("care.streak", { n: c.checkInStreak || 0 })}</span>
+            <div style="display:flex;justify-content:space-between;font-size:9.5px;color:var(--ink-muted);margin-top:3px;gap:6px;">
+              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${tt("care.exp")} ${g.exp} / ${g.nextMin} · ${g.stage.perk}</span>
+              <span style="flex:none;">${tt("care.streak", { n: c.checkInStreak || 0 })}</span>
             </div>
           </div>
+          ${buffBannerHtml}
           <div class="vital-grid">
-            <div class="vital-card">
-              <div class="vital-top"><span>${tt("care.hunger")}</span><span style="color:#fde68a;">${c.hunger ?? 82}</span></div>
+            <div class="vital-card" data-vital="hunger" data-low="${(c.hunger ?? 82) < 35 ? "1" : "0"}" data-peak="${peakNow ? "1" : "0"}" title="${tt("care.vitalClickTip")}">
+              <div class="vital-top"><span>🐟 ${tt("care.hunger")}</span><span style="color:#fde68a;">${c.hunger ?? 82}</span></div>
               <div class="vital-bar"><span style="width:${c.hunger ?? 82}%;background:linear-gradient(90deg,#fbbf24,#fde68a);"></span></div>
             </div>
-            <div class="vital-card">
-              <div class="vital-top"><span>${tt("care.energy")}</span><span style="color:#93c5fd;">${c.energy ?? 88}</span></div>
+            <div class="vital-card" data-vital="energy" data-low="${(c.energy ?? 88) < 30 ? "1" : "0"}" data-peak="${peakNow ? "1" : "0"}" title="${tt("care.vitalClickTip")}">
+              <div class="vital-top"><span>⚡ ${tt("care.energy")}</span><span style="color:#93c5fd;">${c.energy ?? 88}</span></div>
               <div class="vital-bar"><span style="width:${c.energy ?? 88}%;background:linear-gradient(90deg,#60a5fa,#67e8f9);"></span></div>
             </div>
-            <div class="vital-card">
-              <div class="vital-top"><span>${tt("care.mood")}</span><span style="color:#f9a8d4;">${c.mood ?? 86}</span></div>
+            <div class="vital-card" data-vital="mood" data-low="${(c.mood ?? 86) < 35 ? "1" : "0"}" data-peak="${peakNow ? "1" : "0"}" title="${tt("care.vitalClickTip")}">
+              <div class="vital-top"><span>♥ ${tt("care.mood")}</span><span style="color:#f9a8d4;">${c.mood ?? 86}</span></div>
               <div class="vital-bar"><span style="width:${c.mood ?? 86}%;background:linear-gradient(90deg,#f472b6,#fbcfe8);"></span></div>
             </div>
           </div>
           <div class="qp-strip">
             <button class="qp-chip ${checkedToday ? "" : "active"}" data-cmd="checkin" style="flex:1;">${checkedToday ? tt("care.checkedToday") : tt("care.checkinBtn")}</button>
-            <button class="qp-chip" data-cmd="feed" style="flex:1;">${tt("care.feedBtn")}</button>
+            <button class="qp-chip" data-cmd="smartFeed" style="flex:1;">${tt("care.feedBtn")}</button>
             <button class="qp-chip" data-cmd="groom" style="flex:1;">${tt("care.groomBtn")}</button>
             <button class="qp-chip ${Date.now() < napUntil ? "active" : ""}" data-cmd="nap" style="flex:1;">${Date.now() < napUntil ? tt("care.wakeBtn") : tt("care.napBtn")}</button>
+          </div>
+          <div class="qp-sec-title"><span>${tt("care.supplyTitle")}</span></div>
+          <div class="supply-grid">
+            ${SUPPLY_ITEMS.map((it) => {
+              const bagN = c.bag?.[it.id] || 0;
+              const locked = g.lv < it.minLv && bagN <= 0;
+              const itName = tt("items." + it.id + ".name") || it.id;
+              const itEff = tt("items." + it.id + ".eff") || "";
+              return `
+                <div class="sup-card ${locked ? "locked" : ""}" ${it.fullSpan ? 'style="grid-column:1 / -1;background:linear-gradient(135deg,rgba(46,24,62,0.56),rgba(18,24,56,0.56));border-color:rgba(253,230,138,0.28);"' : ""}>
+                  <div class="sup-top">
+                    <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${it.icon} ${itName}</span>
+                    <span class="sup-bag ${bagN > 0 ? "" : "empty"}">${locked ? tt("care.lockedLv", { lv: it.minLv }) : tt("care.bagTag", { n: bagN })}</span>
+                  </div>
+                  <div class="sup-eff">${itEff}</div>
+                  <div class="sup-acts">
+                    <button class="sup-btn ${bagN > 0 ? "has-bag" : ""}" data-use-item="${it.id}" type="button" ${locked ? "disabled" : ""}>
+                      ${locked ? `🔒 Lv.${it.minLv}` : bagN > 0 ? tt("care.useFreeBtn") : tt("care.buyUseBtn", { n: it.cost })}
+                    </button>
+                    ${locked ? "" : `<button class="sup-btn stock" data-buy-item="${it.id}" type="button" title="${it.cost} ${tt("care.coinsUnit")}">${tt("care.stockBtn")} ${it.cost}</button>`}
+                  </div>
+                </div>
+              `;
+            }).join("")}
+          </div>
+          <div class="qp-sec-title">
+            <span>${tt("care.stageTreeTitle")}</span>
+            <span style="display:inline-flex;gap:3px;">
+              <button class="egg-cat-pill ${(c.activeAura || "auto") === "auto" ? "active" : ""}" data-aura="auto" type="button" style="padding:1px 6px;font-size:9px;">${tt("care.auraAutoBtn")}</button>
+              <button class="egg-cat-pill ${c.activeAura === "none" ? "active" : ""}" data-aura="none" type="button" style="padding:1px 6px;font-size:9px;">${tt("care.auraNoneBtn")}</button>
+            </span>
+          </div>
+          <div class="stage-list">
+            ${GROWTH_STAGES.map((st, idx) => {
+              const unlocked = g.lv >= st.minLv;
+              const loc = Array.isArray(locStages) && locStages[idx] ? locStages[idx] : st;
+              const isCurAura = unlocked && ((st.aura === "none" && effAura === "none") || (st.aura !== "none" && effAura === st.aura));
+              return `
+                <button class="stage-row ${unlocked ? "" : "locked"} ${isCurAura ? "active-aura" : ""}" data-aura="${st.aura}" type="button">
+                  <span class="stage-lv">Lv.${st.minLv}</span>
+                  <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+                    <strong style="font-weight:550;color:${unlocked ? "#f8fafc" : "var(--ink-muted)"};">${loc.name || st.name}</strong>
+                    <span style="color:#93c5fd;margin-left:4px;">[${loc.auraName || st.auraName}]</span>
+                    <span style="color:var(--ink-muted);margin-left:4px;">${loc.perk || st.perk}</span>
+                  </span>
+                  <span style="font-size:9px;flex:none;color:${isCurAura ? "#fde68a" : unlocked ? "#6ee7b7" : "var(--ink-muted)"};">
+                    ${isCurAura ? `✦ ${tt("care.auraEquipped")}` : unlocked ? "✓" : `🔒`}
+                  </span>
+                </button>
+              `;
+            }).join("")}
           </div>
           <div class="qp-sec-title"><span>${tt("care.questsTitle")}</span></div>
           <div style="display:flex;flex-direction:column;gap:4px;">
@@ -5922,17 +6809,20 @@
             ${ACCESSORIES.map((a) => {
               const isOwned = owned.has(a.id);
               const isEq = (c.equippedAcc || "none") === a.id;
+              const lvLocked = !isOwned && g.lv < (a.minLv || 1);
               return `
-                <button class="acc-btn ${isEq ? "equipped" : ""}" data-acc="${a.id}" type="button">
-                  <span>${tt("accs." + a.id + ".name") || a.name}</span>
-                  <span style="font-size:9.5px;color:${isEq ? "#fde68a" : isOwned ? "#93c5fd" : "var(--ink-muted)"};">${isEq ? tt("care.equipped") : isOwned ? tt("care.clickEquip") : tt("care.unlockCoins", { n: a.cost })}</span>
+                <button class="acc-btn ${isEq ? "equipped" : ""} ${lvLocked ? "locked" : ""}" data-acc="${a.id}" type="button">
+                  <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;">${tt("accs." + a.id + ".name") || a.name}</span>
+                  <span style="font-size:9px;color:${isEq ? "#fde68a" : isOwned ? "#93c5fd" : lvLocked ? "#fda4af" : "var(--ink-muted)"};">
+                    ${isEq ? tt("care.equipped") : isOwned ? tt("care.clickEquip") : (a.minLv > 1 ? tt("care.unlockLvCoins", { lv: a.minLv, n: a.cost }) : tt("care.unlockCoins", { n: a.cost }))}
+                  </span>
                 </button>
               `;
             }).join("")}
           </div>
         `;
       } else if (activeTab === "shortcuts") {
-        const curVer = updateState?.currentVersion || "10.82";
+        const curVer = updateState?.currentVersion || "10.83";
         qpBody.innerHTML = `
           <div class="qp-grid">
             <button class="qp-card-btn" data-agv="new_chat" data-label="${tt("sc.newChat")}">${ICONS.plus}<span>${tt("sc.newChat")}</span></button>
@@ -6154,7 +7044,7 @@
           <div class="qp-glass-box" style="display:flex;flex-direction:column;gap:5px;${updReadyRestart ? "border-color:rgba(110,231,183,0.52);background:linear-gradient(135deg,rgba(16,185,129,0.12),rgba(59,130,246,0.08));" : ""}">
             <div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;gap:6px;">
               <span style="font-weight:500;">🚀 ${tt("set.updateTitle")}</span>
-              <span style="font-size:10px;color:${upd.error ? "#fda4af" : updReadyRestart ? "#6ee7b7" : upd.hasUpdate ? "#fde68a" : "#6ee7b7"};">v${upd.currentVersion || "10.82"}${(upd.hasUpdate || updReadyRestart || updRestarting) && updTargetVer ? ` → v${updTargetVer}${updReadyRestart ? " ✓" : ""}` : ""}</span>
+              <span style="font-size:10px;color:${upd.error ? "#fda4af" : updReadyRestart ? "#6ee7b7" : upd.hasUpdate ? "#fde68a" : "#6ee7b7"};">v${upd.currentVersion || "10.83"}${(upd.hasUpdate || updReadyRestart || updRestarting) && updTargetVer ? ` → v${updTargetVer}${updReadyRestart ? " ✓" : ""}` : ""}</span>
             </div>
             <div style="font-size:10px;color:var(--ink-muted);line-height:1.35;">${formatUpdateStageLine()}${(upd.hasUpdate || upd.installing || updReadyRestart) ? `<br/><span style="color:#e6ecff;">${getUpdateNotesText()}</span>` : ""}</div>
             ${(upd.installing || updReadyRestart || updRestarting) ? `<div class="bond-bar" style="height:4px;"><span style="width:${(updReadyRestart || updRestarting) ? 100 : Math.max(8, upd.progressPct || (upd.stage === "extracting" ? 72 : upd.stage === "overwriting" ? 86 : 15))}%;background:${(updReadyRestart || updRestarting) ? "linear-gradient(90deg,#34d399,#60a5fa,#fde68a)" : "linear-gradient(90deg,#60a5fa,#f5a6d8,#fde68a)"};"></span></div>` : ""}
@@ -6306,6 +7196,10 @@
       qpBody.querySelectorAll("[data-egg]").forEach((btn) => btn.addEventListener("click", () => sendPetCmd("egg", btn.dataset.egg)));
       qpBody.querySelectorAll("[data-quest]").forEach((btn) => btn.addEventListener("click", () => sendPetCmd("claimQuest", btn.dataset.quest)));
       qpBody.querySelectorAll("[data-acc]").forEach((btn) => btn.addEventListener("click", () => sendPetCmd("acc", btn.dataset.acc)));
+      qpBody.querySelectorAll("[data-use-item]").forEach((btn) => btn.addEventListener("click", () => sendPetCmd("useItem", btn.dataset.useItem)));
+      qpBody.querySelectorAll("[data-buy-item]").forEach((btn) => btn.addEventListener("click", () => sendPetCmd("buyItem", btn.dataset.buyItem)));
+      qpBody.querySelectorAll("[data-vital]").forEach((btn) => btn.addEventListener("click", () => sendPetCmd("smartFeed", btn.dataset.vital)));
+      qpBody.querySelectorAll("[data-aura]").forEach((btn) => btn.addEventListener("click", () => sendPetCmd("setAura", btn.dataset.aura)));
       qpBody.querySelectorAll("[data-cat]").forEach((btn) => btn.addEventListener("click", () => { activeEggCat = btn.dataset.cat; renderQuickPanel(); }));
 
       const spellInp = qpBody.querySelector("#spell-inp");
@@ -6850,10 +7744,15 @@
           const shape = flavor === "matcha" ? "heart" : "star4";
           spawnBurst(W / 2, H * 0.48, 14, s.colors, shape);
           spawnTextPopup(W / 2, H * 0.34, `+${s.aff} ♥ ${s.name}`, s.dotColor);
-          savePrefsPatch({ feeds: (prefs.feeds || 0) + 1, affinity: (prefs.affinity || 0) + s.aff });
-          const hungerGain = flavor === "matcha" ? 26 : flavor === "marshmallow" ? 22 : flavor === "espresso" ? 12 : 18;
-          const energyGain = flavor === "espresso" ? 35 : 4;
-          mutateCare({ exp: 8, coins: 3, hunger: hungerGain, energy: energyGain, mood: 10, dailyFeeds: 1 });
+          const nowT = Date.now();
+          const canGainMini = nowT - (window.__lastSnackSampleAt || 0) >= 12000;
+          if (canGainMini) {
+            window.__lastSnackSampleAt = nowT;
+            savePrefsPatch({ feeds: (prefs.feeds || 0) + 1, affinity: (prefs.affinity || 0) + s.aff });
+            mutateCare({ exp: 3, hunger: 5, energy: flavor === "espresso" ? 8 : 2, mood: 4 });
+          } else {
+            savePrefsPatch({ feeds: (prefs.feeds || 0) + 1 });
+          }
           if (s.buff === "zoomie") { activeBuff = { kind: "zoomie", until: performance.now() + 12000 }; synthPlay("starChime"); }
           else if (s.buff === "float") { activeBuff = { kind: "float", until: performance.now() + 10000 }; synthPlay("zeroGWoosh"); }
 
@@ -7775,7 +8674,10 @@
     });
     document.getElementById("btn-feed").addEventListener("click", (e) => {
       e.stopPropagation();
-      handleFeed(QUICK_SNACK_ROT[quickSnackIdx++ % QUICK_SNACK_ROT.length]);
+      const c = ensureCareObj();
+      const totalBag = Object.values(c.bag || {}).reduce((s, v) => s + (Number(v) || 0), 0);
+      if (totalBag > 0) smartReplenishVital("auto");
+      else handleFeed(QUICK_SNACK_ROT[quickSnackIdx++ % QUICK_SNACK_ROT.length]);
     });
     btnWand.addEventListener("click", (e) => { e.stopPropagation(); toggleWandMode(); });
     document.getElementById("btn-dim").addEventListener("click", (e) => { e.stopPropagation(); cycleBrightnessWithFeedback(); });

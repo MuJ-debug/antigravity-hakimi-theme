@@ -1,11 +1,17 @@
-// Antigravity Hakimi Starlight — Tectonic Crystal Monolith Live-Coding Splash (v10.82 Sci-Fi Precision Edition)
-// Features:
-//  - 3D Chiseled Extrusion Side-Walls, Sub-Surface Tectonic Fault Core Filament & Oblique Specular Light Sweep
-//  - Recursive BSP Tectonic Fracturing, Value-Inversion Fault, 45deg Micro-Engraved Louver Hatching & Seam Flakes
-//  - Zero-G Antigravity Vertical Flux Streamlines, Dual-DOF Graviton Diamond Motes & Damped 3D Cursor Parallax
-//  - Procedural Multi-Track Stereo WebAudio Sci-Fi Antigravity Soundscape (Sub-G Field Ignition, Quantum FM Telemetry,
-//    Crystalline Shear Convergence, Magnetic Phase-Lock Impact + Lydian Space Reverb Bloom, Zero-G Air Dissolve)
-//  - Supports "full" (4.85s) and "fast" (2.65s) modes, plus instant 1-click "Don't auto-show" opt-out.
+// Antigravity Hakimi Starlight — Tectonic Crystal Monolith Live-Coding Splash (v10.83 Cinema Director's Cut)
+// Visual Architecture:
+//  - True Inverse-Gravity 3D Ascent (pitch/yaw foreshortening + gravity-release trajectory + AO depth shadows)
+//  - 3D Chiseled Extrusion Side-Walls, Internal Birefringent Quartz Caustics & Oblique Specular Light Sweep
+//  - Depth-Occluded Tilted 3D Equatorial Zero-G Orbit Halo (back/front arcs + counter-orbiting diamond satellites)
+//  - Live Code-to-Monolith 45deg/90deg Laser Telemetry Tether shooting data packets from TECTONIC.BOOT.TS into the Fault
+//  - 0.000g Singularity Prismatic Shockwave Ring, Anamorphic Horizon Flare & Aerospace Datum Leader Callouts
+//  - Center-Outward Staggered Optical Wordmark Reveal + Live 7-Bar Audio/Field Spectrum Micro-HUD
+// Audio Architecture (Calibrated -6.5 dBFS Cinema Loudness for Laptop Speakers & Headphones):
+//  - Near-Field Custom Mechanical Keyboard Live-Coding Synthesis (PBT keycap cavity thock + cushioned switch stem + Enter key)
+//  - Warm Magnetic Waveshaper Sub-Bass Exciter + LFO Anti-Gravity Reactor Core (audible down to 41Hz/55Hz/110Hz)
+//  - 24dB Analog-Filtered Wide Stereo Futuristic Synth Pad + Doppler Optical Laser Sweep
+//  - Stereo Ping-Pong Delay (148ms L / 222ms R) + 1.85s Procedural Velvet Space-Cathedral Convolver Reverb
+//  - Bowed-Glass Milestone Swells, Inverse-Gravity Glissando + Vacuum Intake & 0.000g Sub-Drop + Lydian Space Chord Bloom.
 (function installAntigravityHakimiSplash() {
   if (typeof window === "undefined" || typeof document === "undefined") return;
 
@@ -14,46 +20,49 @@
 
   const PRESET_TONES = {
     crystal: {
-      bg0: "#0a091b",
-      bg1: "#12102d",
+      bg0: "#090819",
+      bg1: "#110f2c",
       bg2: "#1a1338",
-      pearl: [245, 243, 255],
-      peri: [164, 188, 255],
+      pearl: [246, 244, 255],
+      peri: [160, 188, 255],
+      cyan: [142, 214, 255],
       lav: [198, 184, 252],
-      sakura: [234, 176, 224],
+      sakura: [236, 174, 226],
       slate: [112, 120, 180],
-      cliffLit: [74, 82, 138],
-      cliffDark: [9, 8, 24],
+      cliffLit: [76, 86, 144],
+      cliffDark: [8, 7, 22],
       obsA: [24, 18, 54],
-      obsB: [11, 10, 30],
+      obsB: [10, 9, 28],
       tag: "CRYSTAL · QUARTZ",
     },
     velvet: {
-      bg0: "#080715",
+      bg0: "#080714",
       bg1: "#110f28",
       bg2: "#1b1230",
       pearl: [248, 242, 232],
       peri: [176, 190, 244],
+      cyan: [164, 212, 246],
       lav: [214, 196, 244],
       sakura: [236, 184, 212],
       slate: [122, 120, 168],
-      cliffLit: [82, 78, 128],
-      cliffDark: [8, 7, 20],
+      cliffLit: [84, 80, 132],
+      cliffDark: [7, 6, 19],
       obsA: [22, 17, 46],
       obsB: [10, 9, 25],
       tag: "VELVET · OBSIDIAN",
     },
     aurora: {
-      bg0: "#090b20",
-      bg1: "#12183e",
+      bg0: "#080a1e",
+      bg1: "#11173c",
       bg2: "#211440",
       pearl: [244, 248, 255],
-      peri: [146, 200, 255],
+      peri: [144, 200, 255],
+      cyan: [130, 228, 255],
       lav: [194, 184, 255],
-      sakura: [240, 172, 228],
+      sakura: [242, 170, 228],
       slate: [110, 130, 194],
-      cliffLit: [68, 92, 152],
-      cliffDark: [8, 10, 26],
+      cliffLit: [70, 96, 156],
+      cliffDark: [7, 9, 24],
       obsA: [22, 20, 58],
       obsB: [10, 11, 32],
       tag: "AURORA · TECTONIC",
@@ -61,11 +70,11 @@
   };
 
   const UI_I18N = {
-    "zh-CN": { skip: "跳过 ESC", mute: "不再自动播放", muted: "已关闭启动开屏" },
-    "zh-TW": { skip: "跳過 ESC", mute: "不再自動播放", muted: "已關閉啟動開屏" },
-    en: { skip: "SKIP · ESC", mute: "DON'T AUTO-SHOW", muted: "STARTUP SPLASH OFF" },
-    ja: { skip: "スキップ ESC", mute: "次回から自動再生しない", muted: "起動演出をオフにしました" },
-    ko: { skip: "건너뛰기 ESC", mute: "다시 자동 재생 안 함", muted: "시작 연출 꺼짐" },
+    "zh-CN": { skip: "跳过 ESC", mute: "不再自动播放", muted: "已关闭启动开屏", sndOn: "音效 ON", sndOff: "音效 OFF" },
+    "zh-TW": { skip: "跳過 ESC", mute: "不再自動播放", muted: "已關閉啟動開屏", sndOn: "音效 ON", sndOff: "音效 OFF" },
+    en: { skip: "SKIP · ESC", mute: "DON'T AUTO-SHOW", muted: "STARTUP SPLASH OFF", sndOn: "SFX ON", sndOff: "SFX OFF" },
+    ja: { skip: "スキップ ESC", mute: "次回から自動再生しない", muted: "起動演出をオフにしました", sndOn: "音 ON", sndOff: "音 OFF" },
+    ko: { skip: "건너뛰기 ESC", mute: "다시 자동 재생 안 함", muted: "시작 연출 꺼짐", sndOn: "사운드 ON", sndOff: "사운드 OFF" },
   };
 
   let activeDestroy = null;
@@ -230,7 +239,7 @@
     const faultAngles = [1.50, -0.62, 0.78, -1.08, 1.12, -0.36, 0.44, -0.84];
 
     let cells = [{ pts: baseA, depth: 0, sideTag: 0 }];
-    // Primary vertical-oblique value-inversion tectonic fault (exact reference geometry!)
+    // Primary vertical-oblique value-inversion tectonic fault
     {
       const nx = 0.9977, ny = -0.068, d = -0.02;
       const gap = 0.0095;
@@ -244,7 +253,7 @@
       cells = next;
     }
 
-    // Recursive fractal BSP cuts (identical PRNG sequence & proportions to reference monolith!)
+    // Recursive fractal BSP cuts
     for (let step = 1; step < faultAngles.length; step++) {
       const ang = faultAngles[step];
       const nx = Math.cos(ang), ny = Math.sin(ang);
@@ -275,6 +284,7 @@
 
     const plates = [];
     let hatchCount = 0;
+    let causticCount = 0;
     for (let i = 0; i < cells.length; i++) {
       const cell = cells[i];
       const st = polyStats(cell.pts);
@@ -286,21 +296,23 @@
       const pts = cell.pts.map((p) => ({ x: p.x + fx * permShift, y: p.y + fy * permShift }));
       const pcx = st.cx + fx * permShift;
       const pcy = st.cy + fy * permShift;
-      const insetPts = st.area > 0.0085
+      const insetPts = st.area > 0.0082
         ? pts.map((p) => ({ x: pcx + (p.x - pcx) * 0.76, y: pcy + (p.y - pcy) * 0.76 }))
         : null;
-      // Prominent lower-right leg louver engraving + 4 mid/upper crystal hatched facets (matches reference monolith!)
       const isRightLegLouver = pcx > 0.18 && pcy > 0.10 && st.area > 0.010;
       const hasHatch = isRightLegLouver || (st.area > 0.010 && hatchCount < 5 && (i % 3 === 1));
       if (hasHatch && !isRightLegLouver) hatchCount++;
 
-      const z = (isLit ? 0.032 : 0.012) + (rand() - 0.5) * 0.044;
-      const bright = isLit ? 0.15 + rand() * 0.21 : 0.58 + rand() * 0.24;
+      // Internal birefringent quartz caustic cleavage ray angle for large lit slabs
+      const hasCaustic = isLit && st.area > 0.008 && causticCount < 9;
+      if (hasCaustic) causticCount++;
+
+      const z = (isLit ? 0.034 : 0.012) + (rand() - 0.5) * 0.048;
+      const bright = isLit ? 0.16 + rand() * 0.22 : 0.58 + rand() * 0.24;
       const phase = rand() * Math.PI * 2;
-      const amp = 0.0024 + rand() * 0.0044;
+      const amp = 0.0024 + rand() * 0.0045;
       const distFromSpine = Math.abs(pcx) + Math.abs(pcy + 0.08) * 0.45;
-      // 3D chiseled slab thickness (in normalized S units)
-      const depthThick = st.area > 0.014 ? 0.0145 : st.area > 0.006 ? 0.0105 : 0.0070;
+      const depthThick = st.area > 0.014 ? 0.0155 : st.area > 0.006 ? 0.0110 : 0.0072;
       plates.push({
         pts,
         insetPts,
@@ -312,30 +324,33 @@
         isLit,
         bright,
         hasHatch,
+        hasCaustic,
+        causticAng: -0.58 + (((i * 19) % 13) / 12) * 0.64,
         louverDense: isRightLegLouver,
         isMicro: false,
         fx,
         fy,
         phase,
         amp,
-        order: clamp01(distFromSpine * 0.85 + ((i * 17) % 11) * 0.014),
-        rot0: (((i * 29) % 19) / 18 - 0.5) * 0.34,
+        order: clamp01(distFromSpine * 0.84 + ((i * 17) % 11) * 0.014),
+        rot0: (((i * 29) % 19) / 18 - 0.5) * 0.38,
+        tiltX0: (((i * 13) % 17) / 16 - 0.5) * 1.15,
+        tiltY0: (((i * 23) % 15) / 14 - 0.5) * 0.95,
       });
     }
 
-    // 48 multi-scale razor micro-splinters & inner-fault flakes shearing off the flanks & central canyon
-    for (let i = 0; i < 48; i++) {
+    // 52 multi-scale razor micro-splinters & inner-fault flakes shearing off the flanks & central canyon
+    for (let i = 0; i < 52; i++) {
       const isFaultFlake = i >= 34;
       const isMicro = i >= 14;
       let sx, sy, thrustAng, side, len, wid;
       if (isFaultFlake) {
-        // Fine detached crystal splinters suspended directly along the central tectonic fault & lower arch
-        sy = -0.44 + ((i - 34) / 13) * 0.86 + (rand() - 0.5) * 0.05;
+        sy = -0.46 + ((i - 34) / 17) * 0.90 + (rand() - 0.5) * 0.05;
         const faultCenter = -0.02 + sy * 0.068;
         side = rand() < 0.5 ? -1 : 1;
-        sx = faultCenter + (rand() - 0.5) * 0.055;
-        thrustAng = -1.42 + (rand() - 0.5) * 0.52;
-        len = 0.011 + rand() * 0.026;
+        sx = faultCenter + (rand() - 0.5) * 0.058;
+        thrustAng = -1.42 + (rand() - 0.5) * 0.54;
+        len = 0.011 + rand() * 0.027;
         wid = len * (0.15 + rand() * 0.18);
       } else {
         const u = -0.96 + (1.92 * ((i * 7) % 34)) / 33 + (rand() - 0.5) * 0.12;
@@ -358,7 +373,7 @@
       ];
       const faultX = -0.02 + sy * 0.068;
       const isLit = isFaultFlake ? true : sx < faultX ? rand() < 0.76 : rand() < 0.34;
-      const z = (rand() - 0.32) * 0.18;
+      const z = (rand() - 0.32) * 0.19;
       const bright = isLit ? 0.22 + rand() * 0.28 : 0.52 + rand() * 0.24;
       const fx = ca * side + (rand() - 0.5) * 0.28;
       const fy = sa * side - 0.22;
@@ -375,39 +390,42 @@
         isLit,
         bright,
         hasHatch: false,
+        hasCaustic: false,
+        causticAng: 0,
         louverDense: false,
         isMicro,
         fx,
         fy,
         phase,
         amp,
-        order: clamp01(0.34 + ((i * 13) % 17) * 0.036),
-        rot0: (((i * 23) % 17) / 16 - 0.5) * 0.76,
+        order: clamp01(0.32 + ((i * 13) % 17) * 0.036),
+        rot0: (((i * 23) % 17) / 16 - 0.5) * 0.85,
+        tiltX0: 0.8,
+        tiltY0: -0.6,
       });
     }
 
-    // Sort plates subtly back-to-front by Z so 3D chiseled extrusions layer naturally
     plates.sort((a, b) => a.z - b.z);
 
-    // 17 Ultra-fine 45deg/90deg Twin-Channel Architectural Circuit Traces with hollow diamond nodes & spine hash-ticks
+    // 17 Ultra-fine 45deg/90deg Twin-Channel Architectural Circuit Traces
     const traceSpecs = [
-      { back: false, z: 0.08, w: 0.85, a: 0.66, twin: 0.018, pulse: true, spd: 0.25, ticks: true, diamondIdx: 2, pts: [[-0.045, -1.20], [-0.045, -0.66], [-0.008, -0.623], [-0.008, -0.15], [0.020, -0.122], [0.020, 0.44], [-0.028, 0.488], [-0.028, 1.12]] },
-      { back: true,  z: -0.04, w: 0.52, a: 0.32, twin: 0,     pulse: true, spd: 0.18, ticks: false, diamondIdx: -1, pts: [[0.036, -1.18], [0.036, -0.52], [0.094, -0.462], [0.094, 0.18], [0.046, 0.228], [0.046, 1.12]] },
-      { back: false, z: 0.10, w: 0.82, a: 0.60, twin: -0.016, pulse: true, spd: 0.27, ticks: false, diamondIdx: 1, pts: [[-0.30, -0.68], [-0.115, -0.495], [-0.115, -0.22], [-0.205, -0.13], [-0.205, 0.14]] },
-      { back: false, z: 0.07, w: 0.70, a: 0.50, twin: 0.016, pulse: true, spd: 0.21, ticks: false, diamondIdx: 2, pts: [[0.58, -0.88], [0.58, -0.34], [0.36, -0.12], [0.36, 0.30], [0.49, 0.43], [0.49, 0.98]] },
-      { back: true,  z: -0.05, w: 0.44, a: 0.26, twin: 0,     pulse: false, spd: 0, ticks: false, diamondIdx: -1, pts: [[0.68, -0.78], [0.68, -0.28], [0.45, -0.05], [0.45, 0.36], [0.57, 0.48], [0.57, 0.86]] },
-      { back: true,  z: -0.03, w: 0.52, a: 0.34, twin: 0,     pulse: true, spd: 0.19, ticks: false, diamondIdx: 3, pts: [[-0.82, 0.70], [-0.46, 0.34], [-0.22, 0.34], [0.06, 0.06], [0.28, 0.06], [0.72, -0.38]] },
-      { back: false, z: 0.08, w: 0.62, a: 0.46, twin: 0,     pulse: true, spd: 0.23, ticks: false, diamondIdx: 1, pts: [[-0.62, 0.60], [-0.34, 0.32], [-0.34, 0.14], [-0.18, -0.02]] },
-      { back: true,  z: -0.05, w: 0.44, a: 0.27, twin: 0,     pulse: true, spd: 0.16, ticks: false, diamondIdx: -1, pts: [[-0.56, -0.66], [-0.56, -0.30], [-0.34, -0.08], [-0.12, -0.08], [0.18, 0.22], [0.18, 0.78]] },
-      { back: true,  z: -0.04, w: 0.42, a: 0.24, twin: 0,     pulse: false, spd: 0, ticks: false, diamondIdx: -1, pts: [[0.22, -0.74], [0.22, -0.44], [0.40, -0.26], [0.88, -0.26]] },
-      { back: true,  z: -0.06, w: 0.42, a: 0.22, twin: 0,     pulse: false, spd: 0, ticks: false, diamondIdx: -1, pts: [[-0.72, -0.78], [-0.72, -0.22], [-0.50, 0.00], [-0.50, 0.48], [-0.68, 0.66]] },
-      { back: false, z: 0.09, w: 0.60, a: 0.46, twin: 0,     pulse: false, spd: 0, ticks: false, diamondIdx: 2, pts: [[0.14, 0.42], [0.24, 0.52], [0.46, 0.52], [0.62, 0.68]] },
-      { back: true,  z: -0.06, w: 0.40, a: 0.21, twin: 0,     pulse: false, spd: 0, ticks: false, diamondIdx: -1, pts: [[-0.92, -0.42], [-0.36, -0.42], [-0.28, -0.50]] },
-      { back: true,  z: -0.06, w: 0.40, a: 0.21, twin: 0,     pulse: false, spd: 0, ticks: false, diamondIdx: -1, pts: [[0.18, 0.74], [0.46, 0.74], [0.60, 0.60]] },
-      { back: false, z: 0.06, w: 0.56, a: 0.40, twin: 0,     pulse: true, spd: 0.21, ticks: false, diamondIdx: 1, pts: [[-0.44, 0.46], [-0.28, 0.46], [-0.14, 0.32], [-0.14, 0.16]] },
-      { back: true,  z: -0.05, w: 0.42, a: 0.23, twin: 0,     pulse: false, spd: 0, ticks: false, diamondIdx: -1, pts: [[0.88, -0.10], [0.52, -0.10], [0.36, 0.06], [0.36, 0.56]] },
-      { back: false, z: 0.09, w: 0.52, a: 0.40, twin: 0,     pulse: true, spd: 0.22, ticks: false, diamondIdx: 1, pts: [[0.16, -0.62], [0.04, -0.50], [0.04, -0.26]] },
-      { back: false, z: 0.07, w: 0.50, a: 0.38, twin: 0,     pulse: false, spd: 0, ticks: false, diamondIdx: 2, pts: [[-0.58, 0.18], [-0.42, 0.18], [-0.32, 0.28], [-0.32, 0.66]] },
+      { back: false, z: 0.08, w: 0.86, a: 0.68, twin: 0.018, pulse: true, spd: 0.26, ticks: true, diamondIdx: 2, tag: "FAULT // 86.1°", tagOffX: -26, tagDir: -1, pts: [[-0.045, -1.20], [-0.045, -0.66], [-0.008, -0.623], [-0.008, -0.15], [0.020, -0.122], [0.020, 0.44], [-0.028, 0.488], [-0.028, 1.12]] },
+      { back: true,  z: -0.04, w: 0.52, a: 0.32, twin: 0,     pulse: true, spd: 0.18, ticks: false, diamondIdx: -1, tag: "", pts: [[0.036, -1.18], [0.036, -0.52], [0.094, -0.462], [0.094, 0.18], [0.046, 0.228], [0.046, 1.12]] },
+      { back: false, z: 0.10, w: 0.82, a: 0.60, twin: -0.016, pulse: true, spd: 0.28, ticks: false, diamondIdx: 1, tag: "ΔZ +0.042", tagOffX: -18, tagDir: -1, pts: [[-0.30, -0.68], [-0.115, -0.495], [-0.115, -0.22], [-0.205, -0.13], [-0.205, 0.14]] },
+      { back: false, z: 0.07, w: 0.70, a: 0.52, twin: 0.016, pulse: true, spd: 0.22, ticks: false, diamondIdx: 2, tag: "0.000G // SYNC", tagOffX: 46, tagDir: 1, pts: [[0.58, -0.88], [0.58, -0.34], [0.36, -0.12], [0.36, 0.30], [0.49, 0.43], [0.49, 0.98]] },
+      { back: true,  z: -0.05, w: 0.44, a: 0.26, twin: 0,     pulse: false, spd: 0, ticks: false, diamondIdx: -1, tag: "", pts: [[0.68, -0.78], [0.68, -0.28], [0.45, -0.05], [0.45, 0.36], [0.57, 0.48], [0.57, 0.86]] },
+      { back: true,  z: -0.03, w: 0.52, a: 0.34, twin: 0,     pulse: true, spd: 0.19, ticks: false, diamondIdx: 3, tag: "", pts: [[-0.82, 0.70], [-0.46, 0.34], [-0.22, 0.34], [0.06, 0.06], [0.28, 0.06], [0.72, -0.38]] },
+      { back: false, z: 0.08, w: 0.62, a: 0.46, twin: 0,     pulse: true, spd: 0.23, ticks: false, diamondIdx: 1, tag: "", pts: [[-0.62, 0.60], [-0.34, 0.32], [-0.34, 0.14], [-0.18, -0.02]] },
+      { back: true,  z: -0.05, w: 0.44, a: 0.27, twin: 0,     pulse: true, spd: 0.16, ticks: false, diamondIdx: -1, tag: "", pts: [[-0.56, -0.66], [-0.56, -0.30], [-0.34, -0.08], [-0.12, -0.08], [0.18, 0.22], [0.18, 0.78]] },
+      { back: true,  z: -0.04, w: 0.42, a: 0.24, twin: 0,     pulse: false, spd: 0, ticks: false, diamondIdx: -1, tag: "", pts: [[0.22, -0.74], [0.22, -0.44], [0.40, -0.26], [0.88, -0.26]] },
+      { back: true,  z: -0.06, w: 0.42, a: 0.22, twin: 0,     pulse: false, spd: 0, ticks: false, diamondIdx: -1, tag: "", pts: [[-0.72, -0.78], [-0.72, -0.22], [-0.50, 0.00], [-0.50, 0.48], [-0.68, 0.66]] },
+      { back: false, z: 0.09, w: 0.60, a: 0.46, twin: 0,     pulse: false, spd: 0, ticks: false, diamondIdx: 2, tag: "", pts: [[0.14, 0.42], [0.24, 0.52], [0.46, 0.52], [0.62, 0.68]] },
+      { back: true,  z: -0.06, w: 0.40, a: 0.21, twin: 0,     pulse: false, spd: 0, ticks: false, diamondIdx: -1, tag: "", pts: [[-0.92, -0.42], [-0.36, -0.42], [-0.28, -0.50]] },
+      { back: true,  z: -0.06, w: 0.40, a: 0.21, twin: 0,     pulse: false, spd: 0, ticks: false, diamondIdx: -1, tag: "", pts: [[0.18, 0.74], [0.46, 0.74], [0.60, 0.60]] },
+      { back: false, z: 0.06, w: 0.56, a: 0.40, twin: 0,     pulse: true, spd: 0.21, ticks: false, diamondIdx: 1, tag: "", pts: [[-0.44, 0.46], [-0.28, 0.46], [-0.14, 0.32], [-0.14, 0.16]] },
+      { back: true,  z: -0.05, w: 0.42, a: 0.23, twin: 0,     pulse: false, spd: 0, ticks: false, diamondIdx: -1, tag: "", pts: [[0.88, -0.10], [0.52, -0.10], [0.36, 0.06], [0.36, 0.56]] },
+      { back: false, z: 0.09, w: 0.52, a: 0.40, twin: 0,     pulse: true, spd: 0.22, ticks: false, diamondIdx: 1, tag: "", pts: [[0.16, -0.62], [0.04, -0.50], [0.04, -0.26]] },
+      { back: false, z: 0.07, w: 0.50, a: 0.38, twin: 0,     pulse: false, spd: 0, ticks: false, diamondIdx: 2, tag: "", pts: [[-0.58, 0.18], [-0.42, 0.18], [-0.32, 0.28], [-0.32, 0.66]] },
     ];
     const traces = traceSpecs.map((sp) => {
       const segLens = [0];
@@ -441,40 +459,38 @@
       });
     }
 
-    // Dual-DOF Antigravity Graviton Particles (micro-diamonds + soft bokeh orbs)
     const dust = [];
-    for (let i = 0; i < 92; i++) {
+    for (let i = 0; i < 96; i++) {
       const isDiamond = i % 4 === 0;
       dust.push({
-        x: (rand() * 2 - 1) * 1.05,
+        x: (rand() * 2 - 1) * 1.08,
         y: (rand() * 2 - 1) * 1.18,
-        z: (rand() - 0.35) * 0.28,
-        vy: -(0.028 + rand() * 0.065),
+        z: (rand() - 0.35) * 0.30,
+        vy: -(0.030 + rand() * 0.068),
         vx: (rand() - 0.5) * 0.011,
-        r: isDiamond ? 1.35 + rand() * 1.25 : 0.55 + Math.pow(rand(), 2.1) * 1.55,
+        r: isDiamond ? 1.40 + rand() * 1.30 : 0.55 + Math.pow(rand(), 2.1) * 1.60,
         isDiamond,
         tw: rand() * Math.PI * 2,
       });
     }
 
-    // 14 Vertical Zero-G Lift Flux Filaments
     const fluxLines = [];
-    for (let i = 0; i < 14; i++) {
+    for (let i = 0; i < 16; i++) {
       fluxLines.push({
-        x: -1.05 + (i / 13) * 2.10 + (rand() - 0.5) * 0.08,
+        x: -1.10 + (i / 15) * 2.20 + (rand() - 0.5) * 0.08,
         yOff: rand() * 2.4,
-        len: 0.22 + rand() * 0.38,
-        spd: 0.22 + rand() * 0.26,
-        a: 0.055 + rand() * 0.075,
+        len: 0.24 + rand() * 0.40,
+        spd: 0.24 + rand() * 0.28,
+        a: 0.06 + rand() * 0.08,
         z: -0.08 + rand() * 0.14,
       });
     }
 
-    cachedMonolith = { perm, plates, traces, bgShards, dust, fluxLines };
+    cachedMonolith = { perm, baseA, plates, traces, bgShards, dust, fluxLines };
     return cachedMonolith;
   }
 
-  // Fast 2D Perlin FBM for mineral mist (evaluated ONCE into a compact 360x360 offscreen texture)
+  // Fast 2D Perlin FBM for mineral mist
   const GX = [1, -1, 1, -1, 1, -1, 0, 0];
   const GY = [1, 1, -1, -1, 0, 0, 1, -1];
   function perlin2(perm, x, y) {
@@ -521,27 +537,26 @@
       const faultX = -0.02 + ly * 0.068;
       for (let x = 0; x < MW; x++) {
         const lx = (x - MW * 0.5) / sm;
-        const dA = Math.hypot(lx * 1.06, (ly + 0.03) * 0.76);
-        const env = Math.exp(-dA * dA * 1.78);
+        const dA = Math.hypot(lx * 1.05, (ly + 0.03) * 0.75);
+        const env = Math.exp(-dA * dA * 1.74);
         if (env < 0.020) continue;
         const wx = fbm2(mono.perm, lx * 2.15 + 3.4, ly * 2.15 - 1.8);
         const wy = fbm2(mono.perm, lx * 2.15 - 5.2, ly * 2.15 + 6.1);
         const n = fbm2(mono.perm, lx * 2.4 + wx * 1.2, ly * 2.4 + wy * 1.2);
-        const cloud = clamp01((n + 0.32) * 1.42);
-        const density = Math.pow(cloud, 2.25) * env;
+        const cloud = clamp01((n + 0.32) * 1.44);
+        const density = Math.pow(cloud, 2.22) * env;
         if (density < 0.013) continue;
         const faultGlow = Math.exp(-Math.pow((lx - faultX) / 0.25, 2));
-        const col = lerpRgb(tone.slate, bCol, 0.36 + faultGlow * 0.56);
+        const col = lerpRgb(tone.slate, bCol, 0.36 + faultGlow * 0.58);
         const o = (y * MW + x) * 4;
         d[o] = col[0];
         d[o + 1] = col[1];
         d[o + 2] = col[2];
-        d[o + 3] = Math.round(Math.min(0.34, density * 0.46) * 255);
+        d[o + 3] = Math.round(Math.min(0.35, density * 0.47) * 255);
       }
     }
     mc.putImageData(img, 0, 0);
 
-    // Optically blurred deep-field bokeh crystal shards baked into the mineral mist
     mc.save();
     mc.filter = "blur(5.5px)";
     for (let i = 0; i < mono.bgShards.length; i++) {
@@ -563,7 +578,6 @@
     return cvs;
   }
 
-  // Restrained watchmaker-delicate syntax highlighter
   function highlightMinimal(raw) {
     if (raw.trimStart().startsWith("//")) {
       return `<span class="ghs-cm">${escapeHtml(raw)}</span>`;
@@ -586,37 +600,40 @@
   }
 
   // ============================================================================
-  // PROCEDURAL MULTI-TRACK STEREO WEBAUDIO SCI-FI ANTIGRAVITY SOUND ENGINE
+  // CINEMA-CALIBRATED (-7 dBFS) MULTI-BUS STEREO SCI-FI ANTIGRAVITY SOUND ENGINE
   // ============================================================================
-  // Layers:
-  //  1. Sub-Gravity Field Ignition: Detuned A1 (55Hz) + E2 (82.4Hz) inverse-gravity pitch-lift drone
-  //     + stereo vacuum depressurization air-lift bandpass sweep
-  //  2. Quantum Telemetry Micro-Pulses: High-tech glassy FM quartz transients + bus-lock harmonic chirps
-  //  3. Tectonic Crystal Shear Convergence: Inharmonic FM quartz resonance + magnetic harmonic riser
-  //  4. Phase-Lock Singularity Impact: Tight sci-fi sub-bass drop (142Hz -> 38Hz) + diamond bevel snap
-  //     + lush stereo Lydian space chord (A2-E3-B3-D#4-E4-B4) through procedural Space Convolver Reverb
-  //  5. Zero-G Dissolve Air Tail: Weightless high-altitude harmonic shimmer release
-  function createAntigravitySoundEngine(enabled, totalDur) {
-    const noop = {
-      igniteField() {},
-      telemetryTick() {},
-      stageLock() {},
-      tectonicConverge() {},
-      phaseLockImpact() {},
-      dissolveTail() {},
-      fadeOutAndClose() {},
-    };
-    if (!enabled) return noop;
-
+  // Engineered for authoritative clarity on BOTH MacBook/laptop speakers AND studio headphones:
+  //  - Warm Magnetic Waveshaper Sub-Exciter (projects 45-55Hz Zero-G field into 110Hz/165Hz upper harmonics)
+  //  - Electromagnetic Allpass Phaser Thruster + Inverse-Doppler Pitch-Lift Levitation Riser
+  //  - Stereo Ping-Pong Space Delay (128ms L / 192ms R) + 1.6s Velvet Space Convolver Reverb
+  //  - Tactile Quantum FM Telemetry Pulses + 6 Staggered Modal Quartz Slab Pings
+  //  - Pre-Lock Reverse Vacuum Intake -> 0.000g Sub-Gravity Singularity Impact + Wide Lydian Space Chord
+  function createAntigravitySoundEngine(initialEnabled, totalDur) {
+    let enabled = Boolean(initialEnabled);
     let ac = null;
     let masterGain = null;
+    let analyser = null;
     let dryBus = null;
+    let delayBus = null;
     let wetBus = null;
+    let subExciter = null;
+    let keyTransientBuf = null;
     let closing = false;
-    let panFlip = 1;
+    let freqBins = null;
+
+    const makeSaturationCurve = (drive) => {
+      const n = 512;
+      const curve = new Float32Array(n);
+      const norm = Math.tanh(drive);
+      for (let i = 0; i < n; i++) {
+        const x = (i * 2) / (n - 1) - 1;
+        curve[i] = Math.tanh(x * drive) / norm;
+      }
+      return curve;
+    };
 
     const initGraph = () => {
-      if (closing) return null;
+      if (closing || !enabled) return null;
       if (ac) {
         if (ac.state === "suspended") ac.resume().catch(() => {});
         return ac;
@@ -627,25 +644,66 @@
         ac = new Ctx();
         if (ac.state === "suspended") ac.resume().catch(() => {});
 
+        const t0 = ac.currentTime;
         const comp = ac.createDynamicsCompressor();
-        comp.threshold.setValueAtTime(-14, ac.currentTime);
-        comp.knee.setValueAtTime(18, ac.currentTime);
-        comp.ratio.setValueAtTime(4, ac.currentTime);
-        comp.attack.setValueAtTime(0.004, ac.currentTime);
-        comp.release.setValueAtTime(0.18, ac.currentTime);
+        comp.threshold.setValueAtTime(-10, t0);
+        comp.knee.setValueAtTime(14, t0);
+        comp.ratio.setValueAtTime(4.5, t0);
+        comp.attack.setValueAtTime(0.003, t0);
+        comp.release.setValueAtTime(0.16, t0);
 
         masterGain = ac.createGain();
-        masterGain.gain.setValueAtTime(0.82, ac.currentTime);
+        masterGain.gain.setValueAtTime(0.62, t0);
+
+        analyser = ac.createAnalyser();
+        analyser.fftSize = 64;
+        analyser.smoothingTimeConstant = 0.72;
+        freqBins = new Uint8Array(analyser.frequencyBinCount);
 
         dryBus = ac.createGain();
-        dryBus.gain.setValueAtTime(0.86, ac.currentTime);
+        dryBus.gain.setValueAtTime(0.92, t0);
 
+        // Warm Magnetic Sub-Bass Harmonic Exciter (makes Zero-G sub-bass rich & audible on laptop speakers!)
+        subExciter = ac.createWaveShaper();
+        subExciter.curve = makeSaturationCurve(1.85);
+        subExciter.oversample = "2x";
+        const subPostLp = ac.createBiquadFilter();
+        subPostLp.type = "lowpass";
+        subPostLp.frequency.setValueAtTime(460, t0);
+        subExciter.connect(subPostLp);
+        subPostLp.connect(dryBus);
+
+        // Stereo Ping-Pong Space Delay (148ms Left <-> 222ms Right)
+        delayBus = ac.createGain();
+        delayBus.gain.setValueAtTime(0.38, t0);
+        const dL = ac.createDelay(0.5);
+        const dR = ac.createDelay(0.5);
+        dL.delayTime.setValueAtTime(0.148, t0);
+        dR.delayTime.setValueAtTime(0.222, t0);
+        const fbL = ac.createGain();
+        const fbR = ac.createGain();
+        fbL.gain.setValueAtTime(0.34, t0);
+        fbR.gain.setValueAtTime(0.30, t0);
+        const dFilter = ac.createBiquadFilter();
+        dFilter.type = "bandpass";
+        dFilter.frequency.setValueAtTime(1180, t0);
+        dFilter.Q.setValueAtTime(0.75, t0);
+        const merger = ac.createChannelMerger(2);
+
+        delayBus.connect(dFilter);
+        dFilter.connect(dL);
+        dL.connect(fbL);
+        fbL.connect(dR);
+        dR.connect(fbR);
+        fbR.connect(dL);
+        dL.connect(merger, 0, 0);
+        dR.connect(merger, 0, 1);
+
+        // 1.85s Stereo Velvet Space-Cathedral Convolver Reverb
         wetBus = ac.createGain();
-        wetBus.gain.setValueAtTime(0.42, ac.currentTime);
-
-        // Build compact 1.35s stereo space-cathedral impulse response in <2ms
+        wetBus.gain.setValueAtTime(0.58, t0);
         const sr = ac.sampleRate || 48000;
-        const irLen = Math.floor(sr * 1.35);
+        const irLen = Math.floor(sr * 1.85);
         const irBuf = ac.createBuffer(2, irLen, sr);
         const chL = irBuf.getChannelData(0);
         const chR = irBuf.getChannelData(1);
@@ -653,27 +711,45 @@
         let s = 918273645;
         for (let i = 0; i < irLen; i++) {
           const u = i / irLen;
-          // Smooth 22ms pre-swell into weightless exponential tail
-          const env = Math.min(1, i / (sr * 0.022)) * Math.pow(1 - u, 2.65);
+          const env = Math.min(1, i / (sr * 0.024)) * Math.pow(1 - u, 2.45);
           s = (s * 1664525 + 1013904223) >>> 0;
           const nL = (s / 2147483648) - 1;
           s = (s * 1664525 + 1013904223) >>> 0;
           const nR = (s / 2147483648) - 1;
-          // Progressive high-frequency air absorption
-          const damp = 0.24 + (1 - u) * 0.42;
+          const damp = 0.22 + (1 - u) * 0.46;
           lpL += (nL - lpL) * damp;
           lpR += (nR - lpR) * damp;
-          chL[i] = lpL * env * 0.55;
-          chR[i] = lpR * env * 0.55;
+          chL[i] = lpL * env * 0.58;
+          chR[i] = lpR * env * 0.58;
         }
         const convolver = ac.createConvolver();
         convolver.buffer = irBuf;
 
+        merger.connect(comp);
+        merger.connect(wetBus);
         dryBus.connect(comp);
         wetBus.connect(convolver);
         convolver.connect(comp);
         comp.connect(masterGain);
+        masterGain.connect(analyser);
         masterGain.connect(ac.destination);
+
+        // Pre-bake 45ms full-bandwidth high-definition white-impulse buffer for CRISP mechanical keystroke synthesis
+        {
+          const kLen = Math.max(256, Math.floor(sr * 0.045));
+          keyTransientBuf = ac.createBuffer(1, kLen, sr);
+          const kd = keyTransientBuf.getChannelData(0);
+          let prev = 0;
+          let ks = 135792468;
+          for (let i = 0; i < kLen; i++) {
+            ks = (ks * 1664525 + 1013904223) >>> 0;
+            const w = (ks / 2147483648) - 1;
+            // Slight high-frequency pre-emphasis for ultra-crisp tactile switch snap
+            const hp = w - prev * 0.52;
+            prev = w;
+            kd[i] = Math.max(-1, Math.min(1, hp * 0.78));
+          }
+        }
         return ac;
       } catch {
         ac = null;
@@ -687,20 +763,19 @@
       const buf = ctx.createBuffer(1, len, sr);
       const data = buf.getChannelData(0);
       let b0 = 0, b1 = 0, b2 = 0;
-      let s = 135792468;
+      let s = 246813579;
       for (let i = 0; i < len; i++) {
         s = (s * 1664525 + 1013904223) >>> 0;
         const w = (s / 2147483648) - 1;
-        // Pink-tilted sci-fi air texture (smooth, zero harsh white-noise hiss!)
         b0 = 0.997 * b0 + w * 0.029;
         b1 = 0.985 * b1 + w * 0.032;
         b2 = 0.950 * b2 + w * 0.048;
-        data[i] = (b0 + b1 + b2 + w * 0.04) * 2.6;
+        data[i] = (b0 + b1 + b2 + w * 0.04) * 2.8;
       }
       return buf;
     };
 
-    const connectPanned = (ctx, srcNode, panVal, dryAmt, wetAmt) => {
+    const routeStereo = (ctx, srcNode, panVal, dryAmt, wetAmt, delayAmt = 0) => {
       let tail = srcNode;
       if (typeof ctx.createStereoPanner === "function") {
         const p = ctx.createStereoPanner();
@@ -720,314 +795,632 @@
         tail.connect(gw);
         gw.connect(wetBus);
       }
+      if (delayAmt > 0 && delayBus) {
+        const gdl = ctx.createGain();
+        gdl.gain.setValueAtTime(delayAmt, ctx.currentTime);
+        tail.connect(gdl);
+        gdl.connect(delayBus);
+      }
     };
 
     return {
-      // Stage 0: Deep Zero-G Sub-Gravity Field Ignition + Vacuum Depressurization Lift
+      isEnabled() {
+        return enabled;
+      },
+      setEnabled(next) {
+        enabled = Boolean(next);
+        if (!enabled && ac && masterGain) {
+          try {
+            const t = ac.currentTime;
+            masterGain.gain.cancelScheduledValues(t);
+            masterGain.gain.setValueAtTime(masterGain.gain.value || 0.9, t);
+            masterGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.08);
+          } catch {}
+        } else if (enabled) {
+          const ctx = initGraph();
+          if (ctx && masterGain) {
+            try {
+              const t = ctx.currentTime;
+              masterGain.gain.cancelScheduledValues(t);
+              masterGain.gain.linearRampToValueAtTime(0.62, t + 0.08);
+            } catch {}
+          }
+        }
+      },
+      readSpectrum7(out7) {
+        if (!analyser || !freqBins || !enabled || closing) {
+          for (let i = 0; i < 7; i++) out7[i] = 0.08;
+          return;
+        }
+        try {
+          analyser.getByteFrequencyData(freqBins);
+          const mapIdx = [1, 2, 3, 5, 7, 10, 14];
+          for (let i = 0; i < 7; i++) {
+            out7[i] = Math.max(0.08, Math.min(1, (freqBins[mapIdx[i]] || 0) / 215));
+          }
+        } catch {
+          for (let i = 0; i < 7; i++) out7[i] = 0.08;
+        }
+      },
+
+      // ======================================================================
+      // LAYER 1 + LAYER 2 + LAYER 3A (t = 0.00s):
+      //  - Layer 1 [Sub-Reactor Core, 41->55Hz + 110Hz]: LFO-pulsed anti-gravity coil spin-up
+      //  - Layer 2 [Analog-Futuristic Stereo Synth Pad, 110-720Hz]: Detuned sawtooth/triangle
+      //            through cascaded 24dB resonant lowpass filter swell (deep sci-fi cinema bed!)
+      //  - Layer 3a [Doppler Optical Laser Sweep]: Moving stereo resonant air-flux pass
+      // ======================================================================
       igniteField() {
         const ctx = initGraph();
-        if (!ctx || closing) return;
+        if (!ctx || closing || !enabled) return;
         try {
           const t0 = ctx.currentTime + 0.01;
-          const dur = Math.min(3.4, totalDur * 0.72);
+          const dur = Math.min(3.4, totalDur * 0.70);
 
-          // 1a. Sub-bass inverse-gravity levitation hum (41.2Hz E1 -> 55.0Hz A1 + 82.41Hz E2 fifth)
-          const subLp = ctx.createBiquadFilter();
-          subLp.type = "lowpass";
-          subLp.Q.setValueAtTime(2.4, t0);
-          subLp.frequency.setValueAtTime(75, t0);
-          subLp.frequency.exponentialRampToValueAtTime(340, t0 + dur * 0.52);
-          subLp.frequency.exponentialRampToValueAtTime(130, t0 + dur);
+          // Layer 1: Sub-Gravity Reactor Core with accelerating magnetic coil LFO pulse (2.0Hz -> 5.4Hz)
+          const subEnv = ctx.createGain();
+          subEnv.gain.setValueAtTime(0.0001, t0);
+          subEnv.gain.linearRampToValueAtTime(0.22, t0 + 0.36);
+          subEnv.gain.setValueAtTime(0.20, t0 + dur * 0.65);
+          subEnv.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
 
-          const subG = ctx.createGain();
-          subG.gain.setValueAtTime(0.0001, t0);
-          subG.gain.linearRampToValueAtTime(0.115, t0 + 0.34);
-          subG.gain.setValueAtTime(0.105, t0 + dur * 0.58);
-          subG.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+          const subModNode = ctx.createGain();
+          subModNode.gain.setValueAtTime(0.78, t0);
+          const lfo = ctx.createOscillator();
+          const lfoDepth = ctx.createGain();
+          lfo.type = "sine";
+          lfo.frequency.setValueAtTime(2.0, t0);
+          lfo.frequency.exponentialRampToValueAtTime(5.4, t0 + dur * 0.85);
+          lfoDepth.gain.setValueAtTime(0.22, t0);
+          lfo.connect(lfoDepth);
+          lfoDepth.connect(subModNode.gain);
+          lfo.start(t0);
+          lfo.stop(t0 + dur + 0.05);
 
-          const voices = [
-            { type: "sine", f0: 41.20, f1: 55.00, gain: 0.75 },
-            { type: "triangle", f0: 41.55, f1: 55.38, gain: 0.42 },
-            { type: "triangle", f0: 61.74, f1: 82.41, gain: 0.34 },
-          ];
-          voices.forEach((v) => {
+          [
+            { type: "sine",     f0: 41.20, f1: 55.00, g: 0.76 },
+            { type: "triangle", f0: 82.41, f1: 110.00, g: 0.44 },
+          ].forEach((v) => {
             const osc = ctx.createOscillator();
             const vg = ctx.createGain();
             osc.type = v.type;
             osc.frequency.setValueAtTime(v.f0, t0);
-            osc.frequency.exponentialRampToValueAtTime(v.f1, t0 + Math.min(1.15, dur * 0.38));
-            vg.gain.setValueAtTime(v.gain, t0);
+            osc.frequency.exponentialRampToValueAtTime(v.f1, t0 + Math.min(1.3, dur * 0.48));
+            vg.gain.setValueAtTime(v.g, t0);
             osc.connect(vg);
-            vg.connect(subLp);
+            vg.connect(subModNode);
             osc.start(t0);
             osc.stop(t0 + dur + 0.05);
           });
-          subLp.connect(subG);
-          connectPanned(ctx, subG, 0, 0.95, 0.32);
+          subModNode.connect(subEnv);
+          if (subExciter) subEnv.connect(subExciter);
 
-          // 1b. Stereo vacuum depressurization air-lift sweep
+          // Layer 2: Wide Stereo Detuned Analog-Futuristic Synth Pad (24dB dual-cascaded resonant lowpass!)
+          const lp1 = ctx.createBiquadFilter();
+          const lp2 = ctx.createBiquadFilter();
+          lp1.type = "lowpass";
+          lp2.type = "lowpass";
+          lp1.Q.setValueAtTime(2.1, t0);
+          lp2.Q.setValueAtTime(1.4, t0);
+          lp1.frequency.setValueAtTime(155, t0);
+          lp1.frequency.exponentialRampToValueAtTime(920, t0 + dur * 0.58);
+          lp1.frequency.exponentialRampToValueAtTime(420, t0 + dur);
+          lp2.frequency.setValueAtTime(175, t0);
+          lp2.frequency.exponentialRampToValueAtTime(1080, t0 + dur * 0.58);
+          lp2.frequency.exponentialRampToValueAtTime(480, t0 + dur);
+          lp1.connect(lp2);
+
+          const padEnv = ctx.createGain();
+          padEnv.gain.setValueAtTime(0.0001, t0);
+          padEnv.gain.linearRampToValueAtTime(0.145, t0 + 0.45);
+          padEnv.gain.setValueAtTime(0.135, t0 + dur * 0.65);
+          padEnv.gain.exponentialRampToValueAtTime(0.0001, t0 + dur + 0.15);
+          lp2.connect(padEnv);
+          routeStereo(ctx, padEnv, 0, 0.76, 0.86, 0.24);
+
+          // Lush wide-detuned A2 + E3 + B3 sci-fi fifth/ninth suspension
+          const padVoices = [
+            { f: 110.00, cents: -8, type: "sawtooth", g: 0.34, pan: -0.46 },
+            { f: 110.00, cents: +8, type: "sawtooth", g: 0.34, pan: +0.46 },
+            { f: 164.81, cents: -6, type: "sawtooth", g: 0.26, pan: +0.36 },
+            { f: 164.81, cents: +6, type: "triangle", g: 0.28, pan: -0.36 },
+            { f: 246.94, cents: +3, type: "triangle", g: 0.20, pan: +0.20 },
+          ];
+          padVoices.forEach((pv) => {
+            const osc = ctx.createOscillator();
+            const vg = ctx.createGain();
+            osc.type = pv.type;
+            osc.frequency.setValueAtTime(pv.f * 0.985, t0);
+            osc.frequency.exponentialRampToValueAtTime(pv.f, t0 + 0.42);
+            osc.detune.setValueAtTime(pv.cents, t0);
+            vg.gain.setValueAtTime(pv.g, t0);
+            osc.connect(vg);
+            if (typeof ctx.createStereoPanner === "function") {
+              const sp = ctx.createStereoPanner();
+              sp.pan.setValueAtTime(pv.pan, t0);
+              vg.connect(sp);
+              sp.connect(lp1);
+            } else {
+              vg.connect(lp1);
+            }
+            osc.start(t0);
+            osc.stop(t0 + dur + 0.2);
+          });
+
+          // Layer 3a: Stereo Doppler Optical Laser Trace Sweep (-0.55 -> +0.48)
+          const sweepDur = Math.min(1.35, dur * 0.46);
           const nSrc = ctx.createBufferSource();
-          nSrc.buffer = makeNoiseBuffer(ctx, Math.min(1.6, dur * 0.5));
+          nSrc.buffer = makeNoiseBuffer(ctx, sweepDur + 0.1);
           const bp = ctx.createBiquadFilter();
           bp.type = "bandpass";
-          bp.Q.setValueAtTime(3.6, t0);
-          bp.frequency.setValueAtTime(190, t0);
-          bp.frequency.exponentialRampToValueAtTime(1520, t0 + Math.min(1.35, dur * 0.45));
+          bp.Q.setValueAtTime(5.2, t0);
+          bp.frequency.setValueAtTime(240, t0);
+          bp.frequency.exponentialRampToValueAtTime(1780, t0 + sweepDur);
           const ng = ctx.createGain();
           ng.gain.setValueAtTime(0.0001, t0);
-          ng.gain.linearRampToValueAtTime(0.048, t0 + 0.18);
-          ng.gain.exponentialRampToValueAtTime(0.0001, t0 + Math.min(1.45, dur * 0.48));
+          ng.gain.linearRampToValueAtTime(0.115, t0 + sweepDur * 0.28);
+          ng.gain.exponentialRampToValueAtTime(0.0001, t0 + sweepDur);
           nSrc.connect(bp);
           bp.connect(ng);
-          connectPanned(ctx, ng, -0.18, 0.65, 0.65);
+          if (typeof ctx.createStereoPanner === "function") {
+            const dp = ctx.createStereoPanner();
+            dp.pan.setValueAtTime(-0.55, t0);
+            dp.pan.linearRampToValueAtTime(0.48, t0 + sweepDur);
+            ng.connect(dp);
+            routeStereo(ctx, dp, 0, 0.72, 0.78, 0.30);
+          } else {
+            routeStereo(ctx, ng, -0.2, 0.72, 0.78, 0.30);
+          }
           nSrc.start(t0);
         } catch {}
       },
 
-      // Stage 1a: Crisp Quantum FM Crystal Micro-Transient during live-coding stream
-      telemetryTick(stepIdx = 0) {
+      // ======================================================================
+      // CRISP TACTILE MECHANICAL KEYBOARD LIVE-CODING SYNTHESIS ("清脆段落机械轴打字音"):
+      //  - Engineered in the crisp 1.3kHz - 6.8kHz near-field pocket so every single
+      //    keystroke cuts cleanly and crisply above the deep 41-920Hz Sci-Fi Antigravity score!
+      //  - 4 Physical Micro-Components (zero sustained pitch -> zero electronic beep!):
+      //      1) Razor-Crisp Switch Click-Bar / Leaf Snap (4.2-5.4kHz, 0.3ms attack, 7.5ms decay)
+      //      2) Crisp PBT/ABS Keycap Shell Clack on Aluminum Plate (1.5-2.3kHz, 12ms decay)
+      //      3) Tight Plate Bottom-Out Transient (560Hz -> 195Hz in 14ms)
+      //      4) Crisp Mechanical Switch Reset Micro-Tick (+24ms double-action tactile feel)
+      // ======================================================================
+      typingKey(charStr = "a", keyIdx = 0, lineProg = 0) {
         const ctx = initGraph();
-        if (!ctx || closing) return;
+        if (!ctx || closing || !enabled || !keyTransientBuf) return;
         try {
           const t0 = ctx.currentTime;
-          const baseFreqs = [2480, 2790, 3136, 3322, 2960, 3520];
-          const cf = baseFreqs[stepIdx % baseFreqs.length];
+          const isSpace = charStr === " ";
+          const isSym = !isSpace && /[{}();.,:="\/@]/.test(charStr);
+          const determ = ((keyIdx * 37 + (charStr.charCodeAt(0) || 97) * 13) % 19) / 18; // 0..1
+          const jitter = 0.93 + determ * 0.14;
+          const vel = isSpace ? 1.08 : (0.90 + ((keyIdx * 23) % 7) * 0.032);
+          const pan = -0.28 + clamp01(lineProg) * 0.26;
 
-          // 2-operator glassy FM quartz micro-click (18ms — zero toy beep, pure sci-fi precision!)
-          const mod = ctx.createOscillator();
-          const modG = ctx.createGain();
-          mod.type = "sine";
-          mod.frequency.setValueAtTime(cf * 1.414, t0);
-          modG.gain.setValueAtTime(cf * 0.65, t0);
-          modG.gain.exponentialRampToValueAtTime(1, t0 + 0.016);
+          const voiceSum = ctx.createGain();
+          voiceSum.gain.setValueAtTime(1.0, t0);
 
-          const car = ctx.createOscillator();
-          car.type = "sine";
-          car.frequency.setValueAtTime(cf, t0);
-          mod.connect(modG);
-          modG.connect(car.frequency);
+          // 1) Razor-Crisp Tactile Click-Leaf Snap (4.1kHz - 5.5kHz, 0.35ms instant attack -> crystal-clear "咔哒" crispness!)
+          const clickSrc = ctx.createBufferSource();
+          clickSrc.buffer = keyTransientBuf;
+          const clickBp = ctx.createBiquadFilter();
+          clickBp.type = "bandpass";
+          clickBp.frequency.setValueAtTime((isSpace ? 3750 : isSym ? 5150 : 4580) * jitter, t0);
+          clickBp.Q.setValueAtTime(2.0, t0);
+          const clickG = ctx.createGain();
+          clickG.gain.setValueAtTime(0.0001, t0);
+          clickG.gain.linearRampToValueAtTime(0.24 * vel, t0 + 0.00035);
+          clickG.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.0085);
+          clickSrc.connect(clickBp);
+          clickBp.connect(clickG);
+          clickG.connect(voiceSum);
+          clickSrc.start(t0);
+          clickSrc.stop(t0 + 0.013);
 
-          const hp = ctx.createBiquadFilter();
-          hp.type = "highpass";
-          hp.frequency.setValueAtTime(1750, t0);
+          // 2) Crisp Keycap Shell & Aluminum Plate Clack (1.55kHz - 2.25kHz snappy body, 13ms tight decay)
+          const shellSrc = ctx.createBufferSource();
+          shellSrc.buffer = keyTransientBuf;
+          const shellBp = ctx.createBiquadFilter();
+          shellBp.type = "bandpass";
+          shellBp.frequency.setValueAtTime((isSpace ? 1280 : isSym ? 2120 : 1780) * jitter, t0);
+          shellBp.Q.setValueAtTime(2.3, t0);
+          const shellG = ctx.createGain();
+          shellG.gain.setValueAtTime(0.0001, t0);
+          shellG.gain.linearRampToValueAtTime(0.21 * vel, t0 + 0.0005);
+          shellG.gain.exponentialRampToValueAtTime(0.0001, t0 + (isSpace ? 0.018 : 0.0135));
+          shellSrc.connect(shellBp);
+          shellBp.connect(shellG);
+          shellG.connect(voiceSum);
+          shellSrc.start(t0);
+          shellSrc.stop(t0 + 0.022);
 
-          const g = ctx.createGain();
-          g.gain.setValueAtTime(0.0001, t0);
-          g.gain.linearRampToValueAtTime(0.018, t0 + 0.002);
-          g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.024);
+          // 3) Tight Snappy Keycap Bottom-Out Knock (drops 1.5 octaves in 14ms — punchy mechanical feel, zero muddy boom!)
+          const bodyOsc = ctx.createOscillator();
+          const bodyG = ctx.createGain();
+          bodyOsc.type = "triangle";
+          const fStart = (isSpace ? 440 : isSym ? 660 : 590) * jitter;
+          const fEnd = (isSpace ? 155 : isSym ? 235 : 205) * jitter;
+          const bodyDur = isSpace ? 0.019 : 0.014;
+          bodyOsc.frequency.setValueAtTime(fStart, t0);
+          bodyOsc.frequency.exponentialRampToValueAtTime(fEnd, t0 + bodyDur);
+          bodyG.gain.setValueAtTime(0.0001, t0);
+          bodyG.gain.linearRampToValueAtTime(0.105 * vel, t0 + 0.0006);
+          bodyG.gain.exponentialRampToValueAtTime(0.0001, t0 + bodyDur + 0.003);
+          bodyOsc.connect(bodyG);
+          bodyG.connect(voiceSum);
+          bodyOsc.start(t0);
+          bodyOsc.stop(t0 + bodyDur + 0.006);
 
-          car.connect(hp);
-          hp.connect(g);
-          panFlip = -panFlip;
-          connectPanned(ctx, g, panFlip * 0.24, 0.85, 0.22);
+          // 4) Crisp Tactile Switch Upstroke Reset Tick (+24ms authentic mechanical click-bar release)
+          const upT = t0 + (isSpace ? 0.028 : 0.023);
+          const upSrc = ctx.createBufferSource();
+          upSrc.buffer = keyTransientBuf;
+          const upBp = ctx.createBiquadFilter();
+          upBp.type = "bandpass";
+          upBp.frequency.setValueAtTime(4950 * jitter, upT);
+          upBp.Q.setValueAtTime(2.5, upT);
+          const upG = ctx.createGain();
+          upG.gain.setValueAtTime(0.0001, upT);
+          upG.gain.linearRampToValueAtTime(0.058 * vel, upT + 0.0004);
+          upG.gain.exponentialRampToValueAtTime(0.0001, upT + 0.006);
+          upSrc.connect(upBp);
+          upBp.connect(upG);
+          upG.connect(voiceSum);
+          upSrc.start(upT);
+          upSrc.stop(upT + 0.010);
 
-          mod.start(t0);
-          car.start(t0);
-          mod.stop(t0 + 0.028);
-          car.stop(t0 + 0.028);
+          routeStereo(ctx, voiceSum, pan, 0.96, 0.06, 0.0);
         } catch {}
       },
 
-      // Stage 1b: Subtle Quantum Data-Bus Confirmation Chirp when each code statement locks
-      stageLock(stageIdx = 0) {
+      // Crisp Stabilized 2.25u Enter / Return Key Clack when executing each TECTONIC.BOOT.TS statement
+      typingEnter(lineIdx = 0) {
         const ctx = initGraph();
-        if (!ctx || closing) return;
+        if (!ctx || closing || !enabled || !keyTransientBuf) return;
         try {
           const t0 = ctx.currentTime;
-          const pairs = [
-            [880.0, 1318.51],   // A5 -> E6
-            [987.77, 1479.98],  // B5 -> F#6
-            [1108.73, 1661.22], // C#6 -> G#6
-            [1318.51, 1975.53], // E6 -> B6
+          const jitter = 0.97 + (lineIdx % 3) * 0.025;
+          const voiceSum = ctx.createGain();
+          voiceSum.gain.setValueAtTime(1.0, t0);
+
+          // Crisp Return switch click-bar snap (3.9kHz)
+          const clickSrc = ctx.createBufferSource();
+          clickSrc.buffer = keyTransientBuf;
+          const clickBp = ctx.createBiquadFilter();
+          clickBp.type = "bandpass";
+          clickBp.frequency.setValueAtTime(3950 * jitter, t0);
+          clickBp.Q.setValueAtTime(1.9, t0);
+          const clickG = ctx.createGain();
+          clickG.gain.setValueAtTime(0.0001, t0);
+          clickG.gain.linearRampToValueAtTime(0.28, t0 + 0.0004);
+          clickG.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.010);
+          clickSrc.connect(clickBp);
+          clickBp.connect(clickG);
+          clickG.connect(voiceSum);
+          clickSrc.start(t0);
+          clickSrc.stop(t0 + 0.015);
+
+          // Stabilized 2.25u Return keycap crisp plate clack (1.35kHz)
+          const cavSrc = ctx.createBufferSource();
+          cavSrc.buffer = keyTransientBuf;
+          const cavBp = ctx.createBiquadFilter();
+          cavBp.type = "bandpass";
+          cavBp.frequency.setValueAtTime(1360 * jitter, t0);
+          cavBp.Q.setValueAtTime(2.1, t0);
+          const cavG = ctx.createGain();
+          cavG.gain.setValueAtTime(0.0001, t0);
+          cavG.gain.linearRampToValueAtTime(0.25, t0 + 0.0006);
+          cavG.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.022);
+          cavSrc.connect(cavBp);
+          cavBp.connect(cavG);
+          cavG.connect(voiceSum);
+          cavSrc.start(t0);
+          cavSrc.stop(t0 + 0.028);
+
+          // Authoritative Return key bottom-out knock
+          const retOsc = ctx.createOscillator();
+          const retG = ctx.createGain();
+          retOsc.type = "triangle";
+          retOsc.frequency.setValueAtTime(410 * jitter, t0);
+          retOsc.frequency.exponentialRampToValueAtTime(128 * jitter, t0 + 0.024);
+          retG.gain.setValueAtTime(0.0001, t0);
+          retG.gain.linearRampToValueAtTime(0.145, t0 + 0.0007);
+          retG.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.027);
+          retOsc.connect(retG);
+          retG.connect(voiceSum);
+          retOsc.start(t0);
+          retOsc.stop(t0 + 0.032);
+
+          // Crisp stabilizer upstroke reset click (+32ms)
+          const upT = t0 + 0.032;
+          const upSrc = ctx.createBufferSource();
+          upSrc.buffer = keyTransientBuf;
+          const upBp = ctx.createBiquadFilter();
+          upBp.type = "bandpass";
+          upBp.frequency.setValueAtTime(4450 * jitter, upT);
+          upBp.Q.setValueAtTime(2.3, upT);
+          const upG = ctx.createGain();
+          upG.gain.setValueAtTime(0.0001, upT);
+          upG.gain.linearRampToValueAtTime(0.075, upT + 0.0004);
+          upG.gain.exponentialRampToValueAtTime(0.0001, upT + 0.007);
+          upSrc.connect(upBp);
+          upBp.connect(upG);
+          upG.connect(voiceSum);
+          upSrc.start(upT);
+          upSrc.stop(upT + 0.012);
+
+          routeStereo(ctx, voiceSum, -0.06, 0.96, 0.08, 0.0);
+        } catch {}
+      },
+
+      // Smooth Bowed-Glass Harmonic Swell on Major Telemetry Milestones (ZERO percussive tapping!)
+      stageLock(stageIdx = 0) {
+        const ctx = initGraph();
+        if (!ctx || closing || !enabled) return;
+        try {
+          const t0 = ctx.currentTime;
+          // Soft 65ms bow-like harmonic fifth swells that melt into ping-pong space reverb
+          const dyads = [
+            [329.63, 493.88], // E4 + B4
+            [369.99, 554.37], // F#4 + C#5
+            [440.00, 659.25], // A4 + E5
           ];
-          const pair = pairs[stageIdx % pairs.length];
+          const pair = dyads[stageIdx % dyads.length];
           pair.forEach((freq, k) => {
-            const st = t0 + k * 0.036;
+            const st = t0 + k * 0.05;
             const osc = ctx.createOscillator();
+            const lp = ctx.createBiquadFilter();
             const g = ctx.createGain();
-            osc.type = "sine";
-            osc.frequency.setValueAtTime(freq, st);
+            osc.type = k === 0 ? "triangle" : "sine";
+            osc.frequency.setValueAtTime(freq * 0.997, st);
+            osc.frequency.exponentialRampToValueAtTime(freq, st + 0.14);
+            lp.type = "lowpass";
+            lp.frequency.setValueAtTime(1600, st);
+            // Smooth 65ms non-percussive velvet fade-in!
             g.gain.setValueAtTime(0.0001, st);
-            g.gain.linearRampToValueAtTime(0.024, st + 0.005);
-            g.gain.exponentialRampToValueAtTime(0.0001, st + 0.17);
-            osc.connect(g);
-            connectPanned(ctx, g, (k === 0 ? -0.22 : 0.22), 0.72, 0.55);
+            g.gain.linearRampToValueAtTime(k === 0 ? 0.052 : 0.038, st + 0.065);
+            g.gain.exponentialRampToValueAtTime(0.0001, st + 0.58);
+            osc.connect(lp);
+            lp.connect(g);
+            routeStereo(ctx, g, (k === 0 ? -0.36 : 0.36), 0.48, 0.88, 0.44);
             osc.start(st);
-            osc.stop(st + 0.19);
+            osc.stop(st + 0.62);
           });
         } catch {}
       },
 
-      // Stage 2: Tectonic Crystal Shear & Magnetic Zero-G Convergence Riser
+      // ======================================================================
+      // LAYER 3B (norm = 0.18):
+      //  - Inverse-Gravity Magnetic Levitation Glissando Swell
+      //  - Bowed Crystal Singing-Glass Overtones (75ms soft bow attack — zero clicks!)
+      //  - Pre-Lock Reverse Vacuum Intake Crescendo leading right into 0.000g Singularity
+      // ======================================================================
       tectonicConverge() {
         const ctx = initGraph();
-        if (!ctx || closing) return;
+        if (!ctx || closing || !enabled) return;
         try {
           const t0 = ctx.currentTime;
-          const dur = Math.max(0.75, totalDur * 0.34);
+          const dur = Math.max(0.85, totalDur * 0.36);
 
-          // Shimmering inharmonic cut-quartz partials gliding upward into harmonic alignment
+          // 2a. Inverse-Gravity Levitation Harmonic Glissando
           const partials = [
-            { f0: 293.66, f1: 440.00, pan: -0.42, gain: 0.026 },
-            { f0: 440.00, f1: 659.25, pan: 0.42,  gain: 0.022 },
-            { f0: 622.25, f1: 987.77, pan: -0.25, gain: 0.016 },
+            { f0: 146.83, f1: 220.00, pan: -0.48, gain: 0.072, type: "triangle" },
+            { f0: 220.00, f1: 329.63, pan: +0.48, gain: 0.064, type: "sine" },
+            { f0: 329.63, f1: 493.88, pan: -0.32, gain: 0.048, type: "sine" },
+            { f0: 493.88, f1: 739.99, pan: +0.32, gain: 0.034, type: "sine" },
           ];
           partials.forEach((pt) => {
             const osc = ctx.createOscillator();
-            const mod = ctx.createOscillator();
-            const modG = ctx.createGain();
             const g = ctx.createGain();
-
-            osc.type = "sine";
+            osc.type = pt.type;
             osc.frequency.setValueAtTime(pt.f0, t0);
             osc.frequency.exponentialRampToValueAtTime(pt.f1, t0 + dur);
-
-            mod.type = "sine";
-            mod.frequency.setValueAtTime(pt.f0 * 2.756, t0);
-            modG.gain.setValueAtTime(18, t0);
-            modG.gain.exponentialRampToValueAtTime(0.5, t0 + dur);
-            mod.connect(modG);
-            modG.connect(osc.frequency);
-
             g.gain.setValueAtTime(0.0001, t0);
-            g.gain.linearRampToValueAtTime(pt.gain, t0 + dur * 0.62);
-            g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur + 0.12);
-
+            g.gain.linearRampToValueAtTime(pt.gain, t0 + dur * 0.78);
+            g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur + 0.14);
             osc.connect(g);
-            connectPanned(ctx, g, pt.pan, 0.55, 0.80);
-            mod.start(t0);
+            routeStereo(ctx, g, pt.pan, 0.56, 0.88, 0.36);
             osc.start(t0);
-            mod.stop(t0 + dur + 0.15);
-            osc.stop(t0 + dur + 0.15);
+            osc.stop(t0 + dur + 0.18);
           });
 
-          // Magnetic field shear sweep (resonant bandpass air convergence)
+          // 2b. 3 Slow Bowed-Quartz Harmonic Halo Swells (75ms silky attack — zero tapping!)
+          [880.0, 1108.73, 1318.51].forEach((qf, idx) => {
+            const st = t0 + (idx + 0.4) * (dur * 0.24);
+            const osc = ctx.createOscillator();
+            const osc2 = ctx.createOscillator();
+            const g = ctx.createGain();
+            osc.type = "sine";
+            osc2.type = "sine";
+            osc.frequency.setValueAtTime(qf, st);
+            osc2.frequency.setValueAtTime(qf * 1.003, st); // shimmer chorus beat
+            g.gain.setValueAtTime(0.0001, st);
+            g.gain.linearRampToValueAtTime(0.026, st + 0.075);
+            g.gain.exponentialRampToValueAtTime(0.0001, st + 0.62);
+            osc.connect(g);
+            osc2.connect(g);
+            routeStereo(ctx, g, (idx - 1) * 0.46, 0.36, 0.92, 0.50);
+            osc.start(st);
+            osc2.start(st);
+            osc.stop(st + 0.66);
+            osc2.stop(st + 0.66);
+          });
+
+          // 2c. Pre-Lock Reverse Vacuum Intake Crescendo (pulls energy inward right before 0.000g lock!)
           const nSrc = ctx.createBufferSource();
-          nSrc.buffer = makeNoiseBuffer(ctx, dur + 0.1);
+          nSrc.buffer = makeNoiseBuffer(ctx, dur + 0.08);
           const bp = ctx.createBiquadFilter();
           bp.type = "bandpass";
-          bp.Q.setValueAtTime(5.5, t0);
-          bp.frequency.setValueAtTime(340, t0);
-          bp.frequency.exponentialRampToValueAtTime(1860, t0 + dur);
+          bp.Q.setValueAtTime(4.2, t0);
+          bp.frequency.setValueAtTime(280, t0);
+          bp.frequency.exponentialRampToValueAtTime(2100, t0 + dur);
           const ng = ctx.createGain();
           ng.gain.setValueAtTime(0.0001, t0);
-          ng.gain.linearRampToValueAtTime(0.036, t0 + dur * 0.78);
-          ng.gain.exponentialRampToValueAtTime(0.0001, t0 + dur + 0.06);
+          ng.gain.exponentialRampToValueAtTime(0.125, t0 + dur * 0.94);
+          ng.gain.exponentialRampToValueAtTime(0.0001, t0 + dur + 0.03);
           nSrc.connect(bp);
           bp.connect(ng);
-          connectPanned(ctx, ng, 0.15, 0.55, 0.75);
+          routeStereo(ctx, ng, 0, 0.68, 0.72, 0.24);
           nSrc.start(t0);
         } catch {}
       },
 
-      // Stage 3: Hero Antigravity Phase-Lock Impact + Weightless Lydian Space Chord Bloom
+      // ======================================================================
+      // LAYER 4 (norm = 0.575 — 0.000g SINGULARITY CLIMAX):
+      //  - Deep Rounded Cinema Sub-Drop (118Hz -> 38Hz, 16ms soft-knee attack — zero dry click!)
+      //  - Sleek Prismatic Energy Wave Whoosh (matches visual shockwave ring & anamorphic flare)
+      //  - Multi-Timbral Wide Stereo Sci-Fi Lydian Synth-Brass + Glass Space Chord Bloom
+      // ======================================================================
       phaseLockImpact() {
         const ctx = initGraph();
-        if (!ctx || closing) return;
+        if (!ctx || closing || !enabled) return;
         try {
           const t0 = ctx.currentTime;
 
-          // 3a. Tight Sci-Fi Sub-Bass Singularity Drop (142Hz -> 38Hz punch)
+          // 4a. Deep Rounded Cinema Sub-Gravity Drop (16ms rounded attack -> pure seismic weight, zero click!)
           const sub = ctx.createOscillator();
+          const subOct = ctx.createOscillator();
           const subG = ctx.createGain();
           sub.type = "sine";
-          sub.frequency.setValueAtTime(142, t0);
-          sub.frequency.exponentialRampToValueAtTime(46, t0 + 0.085);
-          sub.frequency.exponentialRampToValueAtTime(36, t0 + 0.36);
-          subG.gain.setValueAtTime(0.0001, t0);
-          subG.gain.linearRampToValueAtTime(0.19, t0 + 0.008);
-          subG.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.42);
+          sub.frequency.setValueAtTime(118, t0);
+          sub.frequency.exponentialRampToValueAtTime(46, t0 + 0.09);
+          sub.frequency.exponentialRampToValueAtTime(36, t0 + 0.52);
+
+          subOct.type = "triangle";
+          subOct.frequency.setValueAtTime(196, t0);
+          subOct.frequency.exponentialRampToValueAtTime(92, t0 + 0.09);
+          subOct.frequency.exponentialRampToValueAtTime(72, t0 + 0.45);
+          const octG = ctx.createGain();
+          octG.gain.setValueAtTime(0.38, t0);
+          subOct.connect(octG);
+          octG.connect(subG);
           sub.connect(subG);
-          connectPanned(ctx, subG, 0, 1.0, 0.18);
+
+          subG.gain.setValueAtTime(0.0001, t0);
+          subG.gain.linearRampToValueAtTime(0.34, t0 + 0.016);
+          subG.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.58);
+          if (subExciter) subG.connect(subExciter);
+          else routeStereo(ctx, subG, 0, 1.0, 0.22, 0);
           sub.start(t0);
-          sub.stop(t0 + 0.45);
+          subOct.start(t0);
+          sub.stop(t0 + 0.62);
+          subOct.stop(t0 + 0.62);
 
-          // 3b. Crystalline Diamond Bevel Lock Snap (3600Hz -> 1320Hz glassy transient)
-          const snap = ctx.createOscillator();
-          const snapMod = ctx.createOscillator();
-          const snapModG = ctx.createGain();
-          const snapG = ctx.createGain();
-          snap.type = "sine";
-          snap.frequency.setValueAtTime(3520, t0);
-          snap.frequency.exponentialRampToValueAtTime(1318.5, t0 + 0.055);
-          snapMod.type = "sine";
-          snapMod.frequency.setValueAtTime(4978, t0);
-          snapModG.gain.setValueAtTime(620, t0);
-          snapModG.gain.exponentialRampToValueAtTime(1, t0 + 0.05);
-          snapMod.connect(snapModG);
-          snapModG.connect(snap.frequency);
-          snapG.gain.setValueAtTime(0.0001, t0);
-          snapG.gain.linearRampToValueAtTime(0.048, t0 + 0.003);
-          snapG.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.18);
-          snap.connect(snapG);
-          connectPanned(ctx, snapG, 0, 0.78, 0.72);
-          snapMod.start(t0);
-          snap.start(t0);
-          snapMod.stop(t0 + 0.20);
-          snap.stop(t0 + 0.20);
+          // 4b. Prismatic Electromagnetic Shockwave Whoosh (smooth 24ms attack sweeping 2400Hz -> 520Hz)
+          const swNoise = ctx.createBufferSource();
+          swNoise.buffer = makeNoiseBuffer(ctx, 0.55);
+          const swBp = ctx.createBiquadFilter();
+          swBp.type = "bandpass";
+          swBp.Q.setValueAtTime(3.4, t0);
+          swBp.frequency.setValueAtTime(2400, t0);
+          swBp.frequency.exponentialRampToValueAtTime(480, t0 + 0.46);
+          const swG = ctx.createGain();
+          swG.gain.setValueAtTime(0.0001, t0);
+          swG.gain.linearRampToValueAtTime(0.135, t0 + 0.024);
+          swG.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.48);
+          swNoise.connect(swBp);
+          swBp.connect(swG);
+          routeStereo(ctx, swG, 0, 0.72, 0.88, 0.42);
+          swNoise.start(t0);
 
-          // 3c. Weightless Lydian Antigravity Space Chord Swell (A2 - E3 - B3 - D#4 - E4 - B4)
-          //     Iconic deep-space levitation harmony with wide stereo imaging & space reverb bloom
-          const chordDur = Math.max(1.25, totalDur * 0.40);
-          const notes = [
-            { f: 110.00, type: "triangle", pan: 0.0,   g: 0.055, d: 0.00 }, // A2
-            { f: 164.81, type: "triangle", pan: -0.35, g: 0.042, d: 0.02 }, // E3
-            { f: 246.94, type: "sine",     pan: 0.35,  g: 0.038, d: 0.04 }, // B3 (add9)
-            { f: 311.13, type: "sine",     pan: -0.52, g: 0.028, d: 0.06 }, // D#4 (Lydian #11 sci-fi color!)
-            { f: 329.63, type: "sine",     pan: 0.48,  g: 0.034, d: 0.07 }, // E4
-            { f: 493.88, type: "sine",     pan: 0.18,  g: 0.024, d: 0.09 }, // B4
-            { f: 880.00, type: "sine",     pan: -0.22, g: 0.015, d: 0.11 }, // A5 crystalline crown
+          // 4c. Multi-Layered Sci-Fi Analog Synth-Strings + Glass Lydian Chord Bloom (A1-E2-A2-E3-B3-D#4-E4-F#4-B4)
+          const chordDur = Math.max(1.55, totalDur * 0.46);
+
+          // Warm Analog Sawtooth Synth-Brass/Strings Core (24dB lowpass opening & gently closing)
+          const brassLp1 = ctx.createBiquadFilter();
+          const brassLp2 = ctx.createBiquadFilter();
+          brassLp1.type = "lowpass";
+          brassLp2.type = "lowpass";
+          brassLp1.Q.setValueAtTime(1.6, t0);
+          brassLp2.Q.setValueAtTime(1.2, t0);
+          brassLp1.frequency.setValueAtTime(360, t0);
+          brassLp1.frequency.exponentialRampToValueAtTime(1480, t0 + 0.22);
+          brassLp1.frequency.exponentialRampToValueAtTime(620, t0 + chordDur);
+          brassLp2.frequency.setValueAtTime(420, t0);
+          brassLp2.frequency.exponentialRampToValueAtTime(1650, t0 + 0.22);
+          brassLp2.frequency.exponentialRampToValueAtTime(680, t0 + chordDur);
+          brassLp1.connect(brassLp2);
+
+          const brassVoices = [
+            { f: 110.00, cents: -9, pan: -0.45, g: 0.078 }, // A2 L
+            { f: 110.00, cents: +9, pan: +0.45, g: 0.078 }, // A2 R
+            { f: 164.81, cents: -7, pan: +0.38, g: 0.068 }, // E3
+            { f: 246.94, cents: +7, pan: -0.38, g: 0.060 }, // B3 (add9)
+            { f: 311.13, cents: -5, pan: +0.52, g: 0.052 }, // D#4 (Lydian #11 sci-fi signature!)
           ];
-          const padLp = ctx.createBiquadFilter();
-          padLp.type = "lowpass";
-          padLp.Q.setValueAtTime(1.2, t0);
-          padLp.frequency.setValueAtTime(2400, t0);
-          padLp.frequency.exponentialRampToValueAtTime(920, t0 + chordDur);
+          brassVoices.forEach((bv) => {
+            const osc = ctx.createOscillator();
+            const g = ctx.createGain();
+            osc.type = "sawtooth";
+            osc.frequency.setValueAtTime(bv.f * 0.996, t0);
+            osc.frequency.exponentialRampToValueAtTime(bv.f, t0 + 0.14);
+            osc.detune.setValueAtTime(bv.cents, t0);
+            g.gain.setValueAtTime(0.0001, t0);
+            g.gain.linearRampToValueAtTime(bv.g, t0 + 0.095);
+            g.gain.exponentialRampToValueAtTime(0.0001, t0 + chordDur);
+            osc.connect(g);
+            if (typeof ctx.createStereoPanner === "function") {
+              const sp = ctx.createStereoPanner();
+              sp.pan.setValueAtTime(bv.pan, t0);
+              g.connect(sp);
+              sp.connect(brassLp1);
+            } else {
+              g.connect(brassLp1);
+            }
+            osc.start(t0);
+            osc.stop(t0 + chordDur + 0.08);
+          });
+          routeStereo(ctx, brassLp2, 0, 0.74, 0.92, 0.30);
 
-          notes.forEach((n) => {
+          // Upper Crystalline Glass Harmonic Crown (silky 90ms swell)
+          const glassNotes = [
+            { f: 55.00,  type: "sine",     pan: 0.0,   g: 0.115, d: 0.00 }, // A1 deep foundation
+            { f: 329.63, type: "triangle", pan: -0.44, g: 0.068, d: 0.03 }, // E4
+            { f: 369.99, type: "sine",     pan: +0.44, g: 0.052, d: 0.05 }, // F#4
+            { f: 493.88, type: "sine",     pan: -0.28, g: 0.050, d: 0.07 }, // B4
+            { f: 659.25, type: "sine",     pan: +0.34, g: 0.036, d: 0.09 }, // E5
+            { f: 987.77, type: "sine",     pan: -0.22, g: 0.022, d: 0.12 }, // B5 starlight crown
+          ];
+          glassNotes.forEach((n) => {
             const st = t0 + n.d;
             const osc = ctx.createOscillator();
             const g = ctx.createGain();
             osc.type = n.type;
-            // Micro-lift pitch bend (+3 cents settling) gives organic zero-G suspension feel
             osc.frequency.setValueAtTime(n.f * 0.996, st);
             osc.frequency.exponentialRampToValueAtTime(n.f, st + 0.12);
             g.gain.setValueAtTime(0.0001, st);
             g.gain.linearRampToValueAtTime(n.g, st + 0.09);
             g.gain.exponentialRampToValueAtTime(0.0001, st + chordDur);
             osc.connect(g);
-            if (n.type === "triangle") {
-              g.connect(padLp);
-            } else {
-              connectPanned(ctx, g, n.pan, 0.52, 0.92);
-            }
+            routeStereo(ctx, g, n.pan, 0.58, 0.96, 0.38);
             osc.start(st);
             osc.stop(st + chordDur + 0.08);
           });
-          connectPanned(ctx, padLp, 0, 0.65, 0.85);
         } catch {}
       },
 
-      // Stage 4: Ethereal Zero-G De-materialization Shimmer Release
+      // ======================================================================
+      // LAYER 5 (DISSOLVE_AT): Weightless High-Altitude Stardust Harmonic Halo
+      // ======================================================================
       dissolveTail() {
         const ctx = initGraph();
-        if (!ctx || closing) return;
+        if (!ctx || closing || !enabled) return;
         try {
           const t0 = ctx.currentTime;
-          [880.0, 1318.51, 1760.0].forEach((f, idx) => {
-            const st = t0 + idx * 0.045;
+          [659.25, 987.77, 1244.51, 1479.98].forEach((f, idx) => {
+            const st = t0 + idx * 0.055;
             const osc = ctx.createOscillator();
             const g = ctx.createGain();
             osc.type = "sine";
             osc.frequency.setValueAtTime(f, st);
-            osc.frequency.exponentialRampToValueAtTime(f * 1.004, st + 0.55);
+            osc.frequency.exponentialRampToValueAtTime(f * 1.004, st + 0.68);
             g.gain.setValueAtTime(0.0001, st);
-            g.gain.linearRampToValueAtTime(0.014 / (idx + 1), st + 0.05);
-            g.gain.exponentialRampToValueAtTime(0.0001, st + 0.62);
+            g.gain.linearRampToValueAtTime(0.032 / (1 + idx * 0.35), st + 0.085);
+            g.gain.exponentialRampToValueAtTime(0.0001, st + 0.78);
             osc.connect(g);
-            connectPanned(ctx, g, (idx - 1) * 0.35, 0.35, 0.95);
+            routeStereo(ctx, g, (idx % 2 === 0 ? -0.48 : 0.48), 0.32, 0.96, 0.48);
             osc.start(st);
-            osc.stop(st + 0.66);
+            osc.stop(st + 0.82);
           });
         } catch {}
       },
@@ -1041,7 +1434,7 @@
           if (masterGain && ctx.state === "running") {
             const t = ctx.currentTime;
             masterGain.gain.cancelScheduledValues(t);
-            masterGain.gain.setValueAtTime(Math.max(0.0001, masterGain.gain.value || 0.8), t);
+            masterGain.gain.setValueAtTime(Math.max(0.0001, masterGain.gain.value || 0.9), t);
             masterGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
             setTimeout(() => {
               try { if (ctx.state !== "closed") ctx.close().catch(() => {}); } catch {}
@@ -1080,9 +1473,9 @@
     const tone = PRESET_TONES[presetKey];
     const lang = String(opts.language || "zh-CN");
     const L = UI_I18N[lang] || UI_I18N["zh-CN"];
-    const version = String(opts.version || "10.82");
+    const version = String(opts.version || "10.83");
     const port = Number(opts.port) || 19829;
-    const soundEnabled = opts.soundEnabled !== false;
+    let soundEnabled = opts.soundEnabled !== false;
 
     const mono = getTectonicMonolith();
     const mistCanvas = getBakedMistCanvas(presetKey, tone, mono);
@@ -1110,9 +1503,9 @@
         -webkit-user-select: none;
         font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", "PingFang SC", sans-serif;
         background:
-          radial-gradient(ellipse 68% 72% at 52% 45%, rgba(${tone.lav.join(",")}, 0.095), transparent 68%),
-          radial-gradient(ellipse 85% 70% at 22% 84%, rgba(${tone.peri.join(",")}, 0.065), transparent 64%),
-          radial-gradient(ellipse 80% 68% at 82% 20%, rgba(${tone.sakura.join(",")}, 0.065), transparent 64%),
+          radial-gradient(ellipse 68% 72% at 52% 45%, rgba(${tone.lav.join(",")}, 0.10), transparent 68%),
+          radial-gradient(ellipse 85% 70% at 22% 84%, rgba(${tone.peri.join(",")}, 0.068), transparent 64%),
+          radial-gradient(ellipse 80% 68% at 82% 20%, rgba(${tone.sakura.join(",")}, 0.068), transparent 64%),
           linear-gradient(160deg, ${tone.bg0} 0%, ${tone.bg1} 54%, ${tone.bg2} 100%);
         -webkit-backdrop-filter: blur(22px) saturate(150%);
         backdrop-filter: blur(22px) saturate(150%);
@@ -1127,7 +1520,6 @@
         display: block;
         pointer-events: none;
       }
-      /* Subtle aperiodic SVG mineral film grain (zero periodic grid Moire on Windows 125%/150% DPI!) */
       #${OVERLAY_ID}::after {
         content: "";
         position: absolute;
@@ -1137,13 +1529,12 @@
         background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.9'/%3E%3C/svg%3E");
         mix-blend-mode: screen;
       }
-      /* Precision Watchmaker Corner L-Reticles */
       #${OVERLAY_ID} .ghs-reticle {
         position: absolute;
         width: 11px;
         height: 11px;
         pointer-events: none;
-        opacity: 0.34;
+        opacity: 0.36;
       }
       #${OVERLAY_ID} .ghs-reticle.tl { top: 18px; left: 22px; border-top: 1px solid ${periCss}; border-left: 1px solid ${periCss}; }
       #${OVERLAY_ID} .ghs-reticle.tr { top: 18px; right: 22px; border-top: 1px solid ${periCss}; border-right: 1px solid ${periCss}; }
@@ -1168,11 +1559,24 @@
         align-items: center;
         gap: 14px;
       }
+      #${OVERLAY_ID} .ghs-eq {
+        display: inline-flex;
+        align-items: flex-end;
+        gap: 2px;
+        height: 10px;
+      }
+      #${OVERLAY_ID} .ghs-eq > i {
+        display: block;
+        width: 1.5px;
+        height: 2px;
+        border-radius: 1px;
+        background: linear-gradient(180deg, ${pearlCss}, ${periCss});
+        opacity: 0.78;
+      }
       #${OVERLAY_ID} .ghs-gvec {
-        color: rgba(${tone.peri.join(",")}, 0.68);
+        color: rgba(${tone.peri.join(",")}, 0.72);
         letter-spacing: 0.16em;
       }
-      /* Frameless Editorial Live-Coding Rail */
       #${OVERLAY_ID} .ghs-rail {
         position: absolute;
         left: clamp(32px, 5.0vw, 80px);
@@ -1180,11 +1584,11 @@
         width: min(492px, calc(100vw - 64px));
         padding-left: 14px;
         padding-bottom: 8px;
-        border-left: 1px solid rgba(${tone.peri.join(",")}, 0.26);
+        border-left: 1px solid rgba(${tone.peri.join(",")}, 0.28);
         font-family: "JetBrains Mono", "Cascadia Code", "SF Mono", Consolas, ui-monospace, Menlo, monospace;
         font-size: 11.2px;
         line-height: 1.76;
-        color: rgba(${tone.pearl.join(",")}, 0.82);
+        color: rgba(${tone.pearl.join(",")}, 0.84);
         pointer-events: none;
         will-change: opacity, transform;
       }
@@ -1195,12 +1599,12 @@
         height: 1px;
         width: 0%;
         background: linear-gradient(90deg, ${periCss}, ${lavCss} 55%, ${sakuraCss});
-        box-shadow: 0 0 8px rgba(${tone.peri.join(",")}, 0.55);
+        box-shadow: 0 0 8px rgba(${tone.peri.join(",")}, 0.60);
       }
       #${OVERLAY_ID} .ghs-rail-head {
         font-size: 9.5px;
         letter-spacing: 0.20em;
-        color: rgba(${tone.peri.join(",")}, 0.58);
+        color: rgba(${tone.peri.join(",")}, 0.60);
         margin-bottom: 6px;
         display: flex;
         align-items: center;
@@ -1222,7 +1626,7 @@
         opacity: 0;
       }
       #${OVERLAY_ID} .ghs-rln {
-        color: rgba(${tone.peri.join(",")}, 0.30);
+        color: rgba(${tone.peri.join(",")}, 0.32);
         font-size: 9.8px;
         width: 14px;
         flex: none;
@@ -1236,7 +1640,7 @@
         flex: none;
         font-size: 9.5px;
         letter-spacing: 0.10em;
-        color: rgba(${tone.lav.join(",")}, 0.72);
+        color: rgba(${tone.lav.join(",")}, 0.76);
       }
       #${OVERLAY_ID} .ghs-caret {
         display: inline-block;
@@ -1257,7 +1661,7 @@
       #${OVERLAY_ID} .ghs-title {
         position: absolute;
         left: 50%;
-        bottom: clamp(54px, 8.2vh, 88px);
+        bottom: clamp(52px, 8.0vh, 86px);
         transform: translateX(-50%);
         text-align: center;
         pointer-events: none;
@@ -1265,23 +1669,37 @@
         will-change: opacity, transform;
       }
       #${OVERLAY_ID} .ghs-word {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
         font-size: clamp(19px, 2.5vw, 30px);
         font-weight: 300;
         letter-spacing: 0.58em;
         padding-left: 0.58em;
-        background: linear-gradient(90deg, rgba(${tone.pearl.join(",")}, 0.98) 0%, ${periCss} 48%, ${sakuraCss} 100%);
+        filter: drop-shadow(0 0 20px rgba(${tone.peri.join(",")}, 0.25));
+      }
+      #${OVERLAY_ID} .ghs-ch {
+        display: inline-block;
+        background: linear-gradient(180deg, #ffffff 0%, ${periCss} 60%, ${sakuraCss} 100%);
         -webkit-background-clip: text;
         background-clip: text;
         color: transparent;
-        filter: drop-shadow(0 0 18px rgba(${tone.peri.join(",")}, 0.22));
+        will-change: opacity, transform;
+      }
+      #${OVERLAY_ID} .ghs-horizon {
+        width: min(320px, 52vw);
+        height: 1px;
+        margin: 8px auto 7px;
+        background: linear-gradient(90deg, transparent 0%, rgba(${tone.peri.join(",")}, 0.48) 28%, rgba(${tone.pearl.join(",")}, 0.85) 50%, rgba(${tone.sakura.join(",")}, 0.48) 72%, transparent 100%);
+        transform: scaleX(0.2);
+        will-change: transform, opacity;
       }
       #${OVERLAY_ID} .ghs-sub {
-        margin-top: 8px;
         font-family: "JetBrains Mono", "Cascadia Code", "SF Mono", Consolas, ui-monospace, Menlo, monospace;
         font-size: 9.5px;
         letter-spacing: 0.34em;
         padding-left: 0.34em;
-        color: rgba(${tone.peri.join(",")}, 0.52);
+        color: rgba(${tone.peri.join(",")}, 0.54);
       }
       #${OVERLAY_ID} .ghs-actions {
         position: absolute;
@@ -1296,7 +1714,7 @@
         appearance: none;
         border: 1px solid rgba(${tone.peri.join(",")}, 0.22);
         background: rgba(14, 13, 34, 0.52);
-        color: rgba(${tone.pearl.join(",")}, 0.62);
+        color: rgba(${tone.pearl.join(",")}, 0.64);
         font-family: "JetBrains Mono", "Cascadia Code", "SF Mono", Consolas, ui-monospace, Menlo, monospace;
         font-size: 9.8px;
         letter-spacing: 0.12em;
@@ -1320,10 +1738,15 @@
           bottom: 58px;
           font-size: 10.2px;
         }
-        #${OVERLAY_ID} .ghs-gvec { display: none; }
+        #${OVERLAY_ID} .ghs-gvec, #${OVERLAY_ID} .ghs-eq { display: none; }
       }
     `;
     (document.head || document.documentElement).appendChild(style);
+
+    const WORD_STR = "ANTIGRAVITY";
+    const wordSpansHtml = WORD_STR.split("")
+      .map((ch) => `<span class="ghs-ch">${ch}</span>`)
+      .join("");
 
     const root = document.createElement("div");
     root.id = OVERLAY_ID;
@@ -1336,6 +1759,7 @@
       <div class="ghs-meta-top">
         <span>ANTIGRAVITY // TECTONIC MONOLITH</span>
         <span class="ghs-meta-right">
+          <span class="ghs-eq" id="ghs-eq"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
           <span class="ghs-gvec" id="ghs-gvec">G: 1.000g</span>
           <span id="ghs-clock">${tone.tag} · v${escapeHtml(version)}</span>
         </span>
@@ -1346,10 +1770,12 @@
         <div class="ghs-rail-prog" id="ghs-rail-prog"></div>
       </div>
       <div class="ghs-title" id="ghs-title">
-        <div class="ghs-word">ANTIGRAVITY</div>
+        <div class="ghs-word" id="ghs-word">${wordSpansHtml}</div>
+        <div class="ghs-horizon" id="ghs-horizon"></div>
         <div class="ghs-sub">HAKIMI STARLIGHT · ZERO-G LOCKED · v${escapeHtml(version)}</div>
       </div>
       <div class="ghs-actions">
+        <button type="button" class="ghs-btn" id="ghs-btn-snd">${escapeHtml(soundEnabled ? L.sndOn : L.sndOff)}</button>
         <button type="button" class="ghs-btn" id="ghs-btn-mute">${escapeHtml(L.mute)}</button>
         <button type="button" class="ghs-btn" id="ghs-btn-skip">${escapeHtml(L.skip)}</button>
       </div>
@@ -1362,12 +1788,15 @@
     const railLinesEl = root.querySelector("#ghs-rail-lines");
     const railProgEl = root.querySelector("#ghs-rail-prog");
     const titleEl = root.querySelector("#ghs-title");
+    const horizonEl = root.querySelector("#ghs-horizon");
+    const charEls = Array.from(root.querySelectorAll("#ghs-word .ghs-ch"));
+    const eqBars = Array.from(root.querySelectorAll("#ghs-eq > i"));
     const clockEl = root.querySelector("#ghs-clock");
     const gvecEl = root.querySelector("#ghs-gvec");
+    const btnSnd = root.querySelector("#ghs-btn-snd");
     const btnMute = root.querySelector("#ghs-btn-mute");
     const btnSkip = root.querySelector("#ghs-btn-skip");
 
-    // Concise, architectural code statements mapped 1:1 to the tectonic crystal stages (zero truncation!)
     const SCRIPT = [
       { s: 0.03, e: 0.15, txt: 'import { Fault, Monolith, Starlight } from "@agy/core";', stat: "" },
       { s: 0.15, e: 0.28, txt: 'await Fault.route({ axis: -0.02, traces: 17 });', stat: "17 TRACES" },
@@ -1390,6 +1819,7 @@
     });
 
     const sound = createAntigravitySoundEngine(soundEnabled, TOTAL_DUR);
+    const spec7 = new Float32Array(7);
     let viewW = 1280, viewH = 800, curDpr = 1;
     let lastRenderPerf = -1;
     let mouseTargetX = 0, mouseTargetY = 0, mouseCurX = 0, mouseCurY = 0;
@@ -1416,8 +1846,9 @@
     let skipAt = -1;
     let rafId = 0;
     let destroyed = false;
-    let lastTickSnd = -1;
-    let tickCount = 0;
+    let lastKeyElapsed = -1;
+    let nextKeyGap = 0.052;
+    let keyCount = 0;
     let cueIgnited = false;
     let cueConverge = false;
     let cuePhaseLock = false;
@@ -1430,6 +1861,17 @@
       sound.fadeOutAndClose();
     };
 
+    btnSnd.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      soundEnabled = !soundEnabled;
+      sound.setEnabled(soundEnabled);
+      btnSnd.textContent = soundEnabled ? L.sndOn : L.sndOff;
+      fetch(`http://127.0.0.1:${port}/api/pet-prefs`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ soundEnabled }),
+      }).catch(() => {});
+    });
     btnSkip.addEventListener("click", (ev) => {
       ev.stopPropagation();
       triggerSkip();
@@ -1480,7 +1922,6 @@
       const elapsed = (nowPerf - startPerf) / 1000;
       const norm = clamp01(elapsed / TOTAL_DUR);
 
-      // Smooth damped 3D mouse parallax
       mouseCurX += (mouseTargetX - mouseCurX) * 0.08;
       mouseCurY += (mouseTargetY - mouseCurY) * 0.08;
 
@@ -1504,35 +1945,58 @@
         root.style.pointerEvents = "none";
         const dp = clamp01((elapsed - DISSOLVE_AT) / (TOTAL_DUR - DISSOLVE_AT));
         masterAlpha = 1 - easeInOutCubic(dp);
-        masterScale = 1 + 0.026 * easeOutCubic(dp);
+        masterScale = 1 + 0.028 * easeOutCubic(dp);
         if (dp >= 1) { destroy(); return; }
       }
       root.style.opacity = masterAlpha.toFixed(3);
       root.style.transform = `scale(${masterScale.toFixed(4)})`;
 
-      // Update live-coding rail — fades out cleanly BEFORE editorial wordmark enters
-      const railFadeOut = easeInOutCubic(clamp01((norm - 0.60) / 0.07));
-      railEl.style.opacity = (easeOutCubic(clamp01(norm / 0.07)) * (1 - railFadeOut)).toFixed(3);
-      railEl.style.transform = `translateY(${(railFadeOut * 8).toFixed(1)}px)`;
-      railProgEl.style.width = `${(clamp01(norm / 0.58) * 72).toFixed(1)}%`;
+      // Update live 7-bar audio/gravity spectrum micro-meter
+      sound.readSpectrum7(spec7);
+      for (let b = 0; b < eqBars.length; b++) {
+        const v = soundEnabled
+          ? spec7[b]
+          : 0.14 + 0.22 * Math.abs(Math.sin(elapsed * 2.4 + b * 0.7));
+        eqBars[b].style.height = `${Math.max(2, Math.round(v * 10))}px`;
+      }
 
+      // Live-coding rail
+      const railFadeOut = easeInOutCubic(clamp01((norm - 0.60) / 0.07));
+      const railAlpha = easeOutCubic(clamp01(norm / 0.07)) * (1 - railFadeOut);
+      railEl.style.opacity = railAlpha.toFixed(3);
+      railEl.style.transform = `translateY(${(railFadeOut * 8).toFixed(1)}px)`;
+      railProgEl.style.width = `${(clamp01(norm / 0.57) * 76).toFixed(1)}%`;
+
+      let activeLineIdx = 0;
       for (let i = 0; i < SCRIPT.length; i++) {
         const sp = SCRIPT[i];
         const nd = lineNodes[i];
         if (norm < sp.s) continue;
+        activeLineIdx = i;
         nd.row.style.opacity = "1";
         const f = clamp01((norm - sp.s) / Math.max(0.02, sp.e - sp.s));
         const chars = Math.floor(f * sp.txt.length);
         const typing = f < 1;
         if (chars !== nd.lastChars || (!typing && !nd.statDone)) {
+          const grew = chars > nd.lastChars;
           nd.lastChars = chars;
           nd.txt.innerHTML = highlightMinimal(sp.txt.slice(0, chars)) + (typing ? '<span class="ghs-caret"></span>' : "");
-          if (typing && skipAt < 0 && elapsed - lastTickSnd > 0.068) {
-            lastTickSnd = elapsed;
-            sound.telemetryTick(tickCount++);
+          if (typing && grew && chars > 0 && skipAt < 0 && (elapsed - lastKeyElapsed >= nextKeyGap)) {
+            const ch = sp.txt[Math.max(0, chars - 1)] || "a";
+            sound.typingKey(ch, keyCount, f);
+            lastKeyElapsed = elapsed;
+            const cadence = [0.044, 0.056, 0.041, 0.068, 0.048, 0.040, 0.062, 0.052];
+            const boundaryBreath = (ch === " " || ch === "," || ch === "{" || ch === "(") ? 0.016 : 0;
+            nextKeyGap = (cadence[keyCount % cadence.length] + boundaryBreath) / Math.sqrt(speedScale);
+            keyCount++;
           }
           if (!typing && !nd.statDone) {
             nd.statDone = true;
+            if (skipAt < 0) {
+              sound.typingEnter(i);
+              lastKeyElapsed = elapsed;
+              nextKeyGap = 0.075 / Math.sqrt(speedScale);
+            }
             if (sp.stat) {
               nd.stat.textContent = sp.stat;
               if (skipAt < 0 && i < SCRIPT.length - 1) sound.stageLock(i);
@@ -1541,67 +2005,78 @@
         }
       }
 
-      if (!cueConverge && skipAt < 0 && norm >= 0.19) {
+      if (!cueConverge && skipAt < 0 && norm >= 0.18) {
         cueConverge = true;
         sound.tectonicConverge();
       }
-      if (!cuePhaseLock && skipAt < 0 && norm >= 0.57) {
+      if (!cuePhaseLock && skipAt < 0 && norm >= 0.575) {
         cuePhaseLock = true;
         sound.phaseLockImpact();
       }
 
-      // Live Antigravity telemetry counter (1.000g -> 0.000g Zero-G Lock)
-      const gFactor = Math.max(0, 1 - easeInOutCubic(clamp01((norm - 0.12) / 0.45)));
+      const gFactor = Math.max(0, 1 - easeInOutCubic(clamp01((norm - 0.12) / 0.455)));
       gvecEl.textContent = gFactor <= 0.002 ? "G: 0.000g [ZERO-G]" : `G: ${gFactor.toFixed(3)}g`;
 
-      // Editorial Wordmark reveal (norm 0.68 -> 0.84, after rail has 100% faded out!)
-      const wordIn = easeOutQuint(clamp01((norm - 0.68) / 0.16));
-      titleEl.style.opacity = wordIn.toFixed(3);
-      titleEl.style.transform = `translateX(-50%) translateY(${((1 - wordIn) * 10).toFixed(1)}px)`;
+      // Center-outward staggered optical letter reveal on ANTIGRAVITY wordmark (norm 0.67 -> 0.85)
+      const wordStage = clamp01((norm - 0.67) / 0.18);
+      titleEl.style.opacity = (wordStage > 0 ? 1 : 0).toString();
+      if (wordStage > 0) {
+        const midIdx = (charEls.length - 1) * 0.5;
+        for (let ci = 0; ci < charEls.length; ci++) {
+          const distFromMid = Math.abs(ci - midIdx) / midIdx; // 0 at center 'R', 1 at outer 'A'/'Y'
+          const cProg = easeOutQuint(clamp01((wordStage - distFromMid * 0.34) / 0.66));
+          charEls[ci].style.opacity = cProg.toFixed(3);
+          charEls[ci].style.transform = `translateY(${((1 - cProg) * 9).toFixed(1)}px)`;
+        }
+        const hzProg = easeOutQuint(clamp01((wordStage - 0.08) / 0.78));
+        horizonEl.style.opacity = hzProg.toFixed(3);
+        horizonEl.style.transform = `scaleX(${(0.18 + 0.82 * hzProg).toFixed(3)})`;
+      }
       clockEl.textContent = `${tone.tag} · T+${elapsed.toFixed(2)}s`;
 
       // ================================================================
-      // CANVAS: 4K 3D CHISELED TECTONIC CRYSTAL MONOLITH & ZERO-G FIELD
+      // CANVAS: 4K CINEMA 3D TECTONIC MONOLITH & ZERO-G FIELD
       // ================================================================
       const W = viewW, H = viewH;
       const c = ctx;
       c.clearRect(0, 0, W, H);
 
       const cx = W * 0.50;
-      const cy = H * 0.455;
-      const S = Math.min(W * 0.34, H * 0.37);
+      const cy = H * 0.450;
+      // Subtle cinema anamorphic camera dolly push-in (0.945 -> 1.00 -> 1.028)
+      const camDolly = 0.945 + 0.055 * easeOutCubic(clamp01(norm / 0.58)) + 0.028 * clamp01((norm - 0.58) / 0.42);
+      const S = Math.min(W * 0.34, H * 0.37) * camDolly;
 
-      const traceDrawProg = easeOutCubic(clamp01((norm - 0.04) / 0.34));
+      const traceDrawProg = easeOutCubic(clamp01((norm - 0.03) / 0.34));
       const mistIn = easeOutCubic(clamp01((norm - 0.05) / 0.32));
-      const lockPulse = Math.exp(-Math.pow((norm - 0.585) / 0.065, 2));
-      const bloom = Math.sin(clamp01((norm - 0.52) / 0.36) * Math.PI) * 0.88 + lockPulse * 0.32;
-      const seamBreath = 0.22 + 0.13 * Math.sin(elapsed * 1.45) + bloom * 0.26;
-      const gl = 1 + bloom * 0.38;
+      const lockPulse = Math.exp(-Math.pow((norm - 0.582) / 0.058, 2));
+      const bloom = Math.sin(clamp01((norm - 0.52) / 0.38) * Math.PI) * 0.90 + lockPulse * 0.36;
+      const seamBreath = 0.21 + 0.13 * Math.sin(elapsed * 1.45) + bloom * 0.26;
+      const gl = 1 + bloom * 0.40;
 
-      // Diagonal optical specular light plane sweeping across crystal facets during phase-lock
-      const sweepActive = norm > 0.38 && norm < 0.86;
-      const sweepPos = -1.25 + clamp01((norm - 0.38) / 0.42) * 2.55;
+      const sweepActive = norm > 0.38 && norm < 0.88;
+      const sweepPos = -1.25 + clamp01((norm - 0.38) / 0.43) * 2.55;
 
-      const camParX = Math.sin(elapsed * 0.65) * 0.16 + mouseCurX * 0.34;
-      const camParY = Math.cos(elapsed * 0.52) * 0.12 + mouseCurY * 0.26;
+      const camParX = Math.sin(elapsed * 0.65) * 0.16 + mouseCurX * 0.36;
+      const camParY = Math.cos(elapsed * 0.52) * 0.12 + mouseCurY * 0.28;
       const pXY = (lx, ly, lz = 0) => ({
-        x: cx + lx * S + camParX * (lz * S * 0.42),
-        y: cy + ly * S + camParY * (lz * S * 0.32),
+        x: cx + lx * S + camParX * (lz * S * 0.44),
+        y: cy + ly * S + camParY * (lz * S * 0.34),
       });
 
       // 0. Deep-Space Zero-G Vertical Antigravity Lift Filaments
-      if (norm > 0.06) {
-        const fluxIn = easeOutCubic(clamp01((norm - 0.06) / 0.30));
+      if (norm > 0.05) {
+        const fluxIn = easeOutCubic(clamp01((norm - 0.05) / 0.30));
         c.save();
         c.lineWidth = 0.45;
-        const boostLift = 1 + lockPulse * 0.8;
+        const boostLift = 1 + lockPulse * 1.1;
         for (let i = 0; i < mono.fluxLines.length; i++) {
           const fl = mono.fluxLines[i];
           const cyc = ((fl.yOff - elapsed * fl.spd * speedScale * boostLift) % 2.4 + 2.4) % 2.4 - 1.2;
           const pTop = pXY(fl.x, cyc - fl.len * 0.5, fl.z);
           const pBot = pXY(fl.x, cyc + fl.len * 0.5, fl.z);
           const edgeEnv = Math.sin(clamp01((cyc + 1.2) / 2.4) * Math.PI);
-          const alpha = fl.a * fluxIn * edgeEnv * (1 + bloom * 0.45);
+          const alpha = fl.a * fluxIn * edgeEnv * (1 + bloom * 0.48);
           if (alpha < 0.008) continue;
           const fg = c.createLinearGradient(pTop.x, pTop.y, pBot.x, pBot.y);
           const col = themeCol(cyc, 0.35);
@@ -1617,7 +2092,78 @@
         c.restore();
       }
 
-      // Helper: draw progressive 45deg/90deg twin-channel traces + hollow micro-diamonds + fault hash-ticks
+      // Helper: Depth-Occluded 3D Tilted Equatorial Antigravity Orbit Halo (back half vs front half!)
+      const orbitIn = easeOutCubic(clamp01((norm - 0.10) / 0.36));
+      const drawOrbitHalo = (isBackHalf) => {
+        if (orbitIn <= 0.01) return;
+        const rx = S * (0.76 + lockPulse * 0.025);
+        const ry = S * 0.165;
+        const tilt = -0.155; // graceful aerospace oblique tilt
+        const cosT = Math.cos(tilt), sinT = Math.sin(tilt);
+        const oyCenter = cy + 0.08 * S + camParY * (isBackHalf ? -6 : 6);
+        const oxCenter = cx + camParX * (isBackHalf ? -8 : 8);
+
+        const a0 = isBackHalf ? Math.PI : 0;
+        const a1 = isBackHalf ? Math.PI * 2 : Math.PI;
+        const steps = 48;
+
+        c.save();
+        // Primary orbital hairline
+        c.beginPath();
+        for (let s = 0; s <= steps; s++) {
+          const a = a0 + ((a1 - a0) * s) / steps;
+          const ex = Math.cos(a) * rx;
+          const ey = Math.sin(a) * ry;
+          const sx = oxCenter + ex * cosT - ey * sinT;
+          const sy = oyCenter + ex * sinT + ey * cosT;
+          if (s === 0) c.moveTo(sx, sy);
+          else c.lineTo(sx, sy);
+        }
+        const baseAlpha = orbitIn * (isBackHalf ? 0.16 : 0.34) * (1 + bloom * 0.45);
+        c.strokeStyle = rgbaStr(isBackHalf ? tone.peri : tone.pearl, Math.min(0.78, baseAlpha));
+        c.lineWidth = isBackHalf ? 0.5 : 0.75;
+        c.stroke();
+
+        // Secondary dashed inner vernier ring
+        c.beginPath();
+        c.setLineDash([2.5, 6.5]);
+        for (let s = 0; s <= steps; s++) {
+          const a = a0 + ((a1 - a0) * s) / steps;
+          const ex = Math.cos(a) * (rx * 0.88);
+          const ey = Math.sin(a) * (ry * 0.88);
+          const sx = oxCenter + ex * cosT - ey * sinT;
+          const sy = oyCenter + ex * sinT + ey * cosT;
+          if (s === 0) c.moveTo(sx, sy);
+          else c.lineTo(sx, sy);
+        }
+        c.strokeStyle = rgbaStr(tone.lav, baseAlpha * 0.65);
+        c.lineWidth = 0.45;
+        c.stroke();
+        c.setLineDash([]);
+
+        // 2 Counter-orbiting diamond micro-satellites riding the primary orbit
+        for (let sat = 0; sat < 2; sat++) {
+          const ang = ((elapsed * (sat === 0 ? 0.85 : -0.62) * speedScale + sat * 3.14) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+          const inThisHalf = isBackHalf ? (ang >= Math.PI) : (ang < Math.PI);
+          if (!inThisHalf) continue;
+          const ex = Math.cos(ang) * rx;
+          const ey = Math.sin(ang) * ry;
+          const sx = oxCenter + ex * cosT - ey * sinT;
+          const sy = oyCenter + ex * sinT + ey * cosT;
+          const r = isBackHalf ? 2.0 : 2.9;
+          c.fillStyle = rgbaStr(tone.pearl, Math.min(0.95, baseAlpha * 2.2));
+          c.beginPath();
+          c.moveTo(sx, sy - r);
+          c.lineTo(sx + r, sy);
+          c.lineTo(sx, sy + r);
+          c.lineTo(sx - r, sy);
+          c.closePath();
+          c.fill();
+        }
+        c.restore();
+      };
+
+      // Helper: draw progressive 45deg/90deg twin-channel traces + hollow micro-diamonds + aerospace datum tags
       const drawTraces = (isBack) => {
         if (traceDrawProg <= 0.005) return;
         for (let i = 0; i < mono.traces.length; i++) {
@@ -1669,7 +2215,6 @@
             strokePartial(ox, 0.44, gt);
           }
 
-          // Watchmaking calibration hash-ticks along the central fault spine
           if (T.ticks && localProg > 0.62 && scr.length >= 6) {
             c.strokeStyle = rgbaStr(tone.pearl, Math.min(0.82, 0.34 * gl * clamp01((localProg - 0.62) * 3)));
             c.lineWidth = 0.50;
@@ -1684,13 +2229,12 @@
             c.stroke();
           }
 
-          // Crisp hollow rotated micro-diamond node (`◇`) + inner core dot at 45deg junction
           if (T.diamondIdx > 0 && T.diamondIdx < scr.length && maxDist >= T.segLens[T.diamondIdx]) {
             const jPt = scr[T.diamondIdx];
             const dR = Math.max(2.7, S * 0.0125);
             c.save();
             c.fillStyle = tone.bg1;
-            c.strokeStyle = rgbaStr(themeCol(T.pts[T.diamondIdx][1], 0.65), Math.min(0.96, 0.76 * gl));
+            c.strokeStyle = rgbaStr(themeCol(T.pts[T.diamondIdx][1], 0.65), Math.min(0.96, 0.78 * gl));
             c.lineWidth = 0.78;
             c.beginPath();
             c.moveTo(jPt.x, jPt.y - dR);
@@ -1700,14 +2244,30 @@
             c.closePath();
             c.fill();
             c.stroke();
-            if (bloom > 0.15) {
-              c.fillStyle = rgbaStr(tone.pearl, Math.min(0.9, bloom * 0.65));
+            if (bloom > 0.12) {
+              c.fillStyle = rgbaStr(tone.pearl, Math.min(0.92, bloom * 0.7));
               c.fillRect(jPt.x - 0.7, jPt.y - 0.7, 1.4, 1.4);
+            }
+            // Micro-etched aerospace coordinate callout beside key diamond nodes (routed cleanly outside vertical traces!)
+            if (T.tag && localProg > 0.85 && W >= 760) {
+              const tagAlpha = clamp01((localProg - 0.85) * 6) * 0.30 * gl;
+              const dir = T.tagDir || (T.pts[T.diamondIdx][0] >= 0 ? 1 : -1);
+              const reach = Math.abs(T.tagOffX || 22);
+              c.strokeStyle = rgbaStr(tone.peri, tagAlpha * 0.75);
+              c.lineWidth = 0.4;
+              c.beginPath();
+              c.moveTo(jPt.x + dir * (dR + 2), jPt.y);
+              c.lineTo(jPt.x + dir * (dR + 9), jPt.y - 5);
+              c.lineTo(jPt.x + dir * (dR + reach), jPt.y - 5);
+              c.stroke();
+              c.font = '500 8px "JetBrains Mono", "SF Mono", Consolas, monospace';
+              c.fillStyle = rgbaStr(tone.pearl, Math.min(0.46, tagAlpha));
+              c.textAlign = dir > 0 ? "left" : "right";
+              c.fillText(T.tag, jPt.x + dir * (dR + reach + 4), jPt.y - 2.5);
             }
             c.restore();
           }
 
-          // Serene silver-pearl signal gliding smoothly along the 45deg/90deg channel
           if (T.pulse && localProg > 0.45) {
             const ph = (elapsed * T.spd * speedScale + T.phase) % 1;
             const dist0 = Math.max(0, ph * T.total - 0.17);
@@ -1738,13 +2298,68 @@
         }
       };
 
-      // 1. Back-layer 45deg/90deg architectural traces
+      // 1. Back-layer traces & Back half of 3D Equatorial Antigravity Orbit Halo
       drawTraces(true);
+      drawOrbitHalo(true);
 
-      // 2. Domain-Warped FBM Twilight Mineral Mist + Optically Blurred Deep-Field Shards
+      // 1b. Live Code-to-Monolith 45deg/90deg Laser Telemetry Bridge (exits cleanly right of TECTONIC.BOOT.TS!)
+      if (railAlpha > 0.04 && W >= 860) {
+        const rr = railEl.getBoundingClientRect();
+        const activeRow = lineNodes[activeLineIdx]?.row;
+        const rowR = activeRow ? activeRow.getBoundingClientRect() : rr;
+        const sx0 = rr.right + 10;
+        const sy0 = rowR.top + rowR.height * 0.5;
+        const faultTarget = pXY(-0.028, 0.52, 0.04);
+        if (faultTarget.x - sx0 > 26) {
+          const dy = sy0 - faultTarget.y;
+          const chamfer = Math.min(Math.abs(dy) * 0.55, Math.max(16, (faultTarget.x - sx0) * 0.42));
+          const j1x = faultTarget.x - chamfer;
+          const j1y = sy0;
+          const j2x = faultTarget.x;
+          const j2y = sy0 - chamfer;
+
+          c.save();
+          const tg = c.createLinearGradient(sx0, sy0, faultTarget.x, faultTarget.y);
+          tg.addColorStop(0, rgbaStr(tone.peri, 0));
+          tg.addColorStop(0.25, rgbaStr(tone.peri, 0.26 * railAlpha));
+          tg.addColorStop(0.85, rgbaStr(tone.lav, 0.38 * railAlpha));
+          tg.addColorStop(1, rgbaStr(tone.pearl, 0.52 * railAlpha));
+          c.strokeStyle = tg;
+          c.lineWidth = 0.6;
+          c.beginPath();
+          c.moveTo(sx0, sy0);
+          c.lineTo(j1x, j1y);
+          c.lineTo(j2x, j2y);
+          c.lineTo(faultTarget.x, faultTarget.y);
+          c.stroke();
+
+          const pkt = (elapsed * 1.65 * speedScale) % 1;
+          let px, py;
+          if (pkt < 0.45) {
+            const u = pkt / 0.45;
+            px = sx0 + (j1x - sx0) * u;
+            py = sy0;
+          } else if (pkt < 0.72) {
+            const u = (pkt - 0.45) / 0.27;
+            px = j1x + (j2x - j1x) * u;
+            py = j1y + (j2y - j1y) * u;
+          } else {
+            const u = (pkt - 0.72) / 0.28;
+            px = j2x;
+            py = j2y + (faultTarget.y - j2y) * u;
+          }
+          c.fillStyle = rgbaStr(tone.pearl, 0.88 * railAlpha);
+          c.beginPath();
+          c.arc(px, py, 1.5, 0, Math.PI * 2);
+          c.fill();
+          c.restore();
+        }
+      }
+
+      // 2. Domain-Warped FBM Twilight Mineral Mist
       if (mistIn > 0.01) {
         c.save();
-        const mistSpan = S * 2.56;
+        const mistSpan = S * 2.58;
         c.globalAlpha = mistIn * Math.min(1, 0.88 + bloom * 0.12);
         c.drawImage(
           mistCanvas,
@@ -1756,29 +2371,50 @@
         c.restore();
       }
 
+      // 2b. Act I Holographic Laser Blueprint Silhouette (awakens before crystal slabs solidify, fades smoothly into monolith)
+      if (norm > 0.03 && norm < 0.46) {
+        const bpIn = easeOutCubic(clamp01((norm - 0.03) / 0.14));
+        const bpOut = 1 - easeInOutCubic(clamp01((norm - 0.24) / 0.22));
+        const bpAlpha = bpIn * bpOut * 0.34;
+        if (bpAlpha > 0.008) {
+          c.save();
+          c.strokeStyle = rgbaStr(tone.cyan, bpAlpha);
+          c.lineWidth = 0.65;
+          c.setLineDash([4, 4]);
+          c.beginPath();
+          for (let k = 0; k < mono.baseA.length; k++) {
+            const pt = pXY(mono.baseA[k].x, mono.baseA[k].y, 0);
+            if (k === 0) c.moveTo(pt.x, pt.y);
+            else c.lineTo(pt.x, pt.y);
+          }
+          c.closePath();
+          c.stroke();
+          c.restore();
+        }
+      }
+
       // 3. Sub-Surface Tectonic Fault Core Glow & Razor Energy Filament
-      if (norm > 0.16) {
-        const seamIn = easeOutCubic(clamp01((norm - 0.16) / 0.30));
-        const rg = c.createRadialGradient(cx - 0.02 * S, cy - 0.04 * S, 0, cx - 0.02 * S, cy - 0.04 * S, 0.64 * S);
-        rg.addColorStop(0, rgbaStr(tone.lav, (0.15 + bloom * 0.13) * seamIn));
-        rg.addColorStop(0.48, rgbaStr(tone.peri, (0.055 + lockPulse * 0.06) * seamIn));
+      if (norm > 0.15) {
+        const seamIn = easeOutCubic(clamp01((norm - 0.15) / 0.30));
+        const rg = c.createRadialGradient(cx - 0.02 * S, cy - 0.04 * S, 0, cx - 0.02 * S, cy - 0.04 * S, 0.65 * S);
+        rg.addColorStop(0, rgbaStr(tone.lav, (0.16 + bloom * 0.14) * seamIn));
+        rg.addColorStop(0.48, rgbaStr(tone.peri, (0.058 + lockPulse * 0.07) * seamIn));
         rg.addColorStop(1, rgbaStr(tone.peri, 0));
         c.fillStyle = rg;
         c.fillRect(cx - S, cy - S, S * 2, S * 2);
 
-        // Anisotropic sub-surface fault filament inside the central value-inversion canyon
         const fTop = pXY(-0.02 + -0.54 * 0.068, -0.54, 0.01);
         const fBot = pXY(-0.02 + 0.54 * 0.068, 0.54, 0.01);
         const fg = c.createLinearGradient(fTop.x, fTop.y, fBot.x, fBot.y);
-        const fAlpha = seamIn * (0.18 + bloom * 0.36 + lockPulse * 0.34);
+        const fAlpha = seamIn * (0.20 + bloom * 0.38 + lockPulse * 0.38);
         fg.addColorStop(0, rgbaStr(tone.peri, 0));
-        fg.addColorStop(0.24, rgbaStr(tone.pearl, fAlpha * 0.85));
-        fg.addColorStop(0.54, rgbaStr(tone.lav, fAlpha));
-        fg.addColorStop(0.82, rgbaStr(tone.sakura, fAlpha * 0.65));
+        fg.addColorStop(0.24, rgbaStr(tone.pearl, Math.min(1, fAlpha * 0.92)));
+        fg.addColorStop(0.54, rgbaStr(tone.lav, Math.min(1, fAlpha)));
+        fg.addColorStop(0.82, rgbaStr(tone.sakura, Math.min(1, fAlpha * 0.70)));
         fg.addColorStop(1, rgbaStr(tone.sakura, 0));
         c.save();
         c.strokeStyle = fg;
-        c.lineWidth = Math.max(1.1, S * 0.0055);
+        c.lineWidth = Math.max(1.15, S * 0.0058);
         c.beginPath();
         c.moveTo(fTop.x, fTop.y);
         c.lineTo(fBot.x, fBot.y);
@@ -1786,8 +2422,8 @@
         c.restore();
       }
 
-      // 4. Hero Antigravity A — 3D Chiseled Extruded Crystal Slabs, Specular Glint Sweep & Micro-Splinters
-      const slabStage = clamp01((norm - 0.15) / 0.43);
+      // 4. Hero Antigravity A — True Inverse-Gravity 3D Ascent, Extruded Side-Walls, Birefringent Caustics & Specular Sweep
+      const slabStage = clamp01((norm - 0.14) / 0.435);
       if (slabStage > 0.005) {
         c.lineCap = "butt";
         c.lineJoin = "miter";
@@ -1796,22 +2432,27 @@
           const localT = clamp01((slabStage - P.order * 0.42) / 0.58);
           if (localT <= 0.004) continue;
           const p = easeOutQuint(localT);
+          const uRem = 1 - p;
 
-          // Subtle upward zero-G buoyancy impulse on micro-splinters right at magnetic lock
-          const lockLift = P.isMicro ? -lockPulse * 0.014 : -lockPulse * 0.003;
-          const levY = Math.sin(elapsed * 0.58 + P.phase) * P.amp + lockLift;
+          // True Inverse-Gravity Lift: slabs rise out of downward gravity sag (+0.15 * uRem^2) into weightless Zero-G!
+          const gravSagY = uRem * uRem * (P.isMicro ? 0.20 : 0.14);
+          const lockLift = P.isMicro ? -lockPulse * 0.016 : -lockPulse * 0.0035;
+          const levY = Math.sin(elapsed * 0.58 + P.phase) * P.amp + gravSagY + lockLift;
           const levX = Math.cos(elapsed * 0.44 + P.phase) * P.amp * 0.55;
-          const disperse = (1 - p) * (P.isMicro ? 0.36 : 0.23) + seamBreath * 0.025;
+          const disperse = uRem * (P.isMicro ? 0.34 : 0.21) + seamBreath * 0.025;
           const zShiftX = camParX * (P.z * S * 0.46);
           const zShiftY = camParY * (P.z * S * 0.35);
           const offX = (levX + P.fx * disperse) * S + zShiftX;
           const offY = (levY + P.fy * disperse) * S + zShiftY;
-          const rot = P.rot0 * (1 - p);
+
+          // 3D Pitch/Yaw Foreshortening during zero-G rotation into alignment!
+          const rot = P.rot0 * uRem;
+          const scale3DX = 0.72 + 0.28 * Math.cos(P.tiltY0 * uRem);
+          const scale3DY = 0.72 + 0.28 * Math.cos(P.tiltX0 * uRem);
           const cScreenX = cx + P.cx * S + offX;
           const cScreenY = cy + P.cy * S + offY;
           const cosR = Math.cos(rot), sinR = Math.sin(rot);
 
-          // Oblique studio specular glint intensity on this slab
           let glint = 0;
           if (sweepActive) {
             const proj = P.cx * 0.72 + P.cy * 0.69;
@@ -1821,8 +2462,8 @@
           const sPts = [];
           let minY = 1e9, maxY = -1e9, minX = 1e9, maxX = -1e9;
           for (let k = 0; k < P.pts.length; k++) {
-            const dx = (P.pts[k].x - P.cx) * S;
-            const dy = (P.pts[k].y - P.cy) * S;
+            const dx = (P.pts[k].x - P.cx) * S * scale3DX;
+            const dy = (P.pts[k].y - P.cy) * S * scale3DY;
             const sx = cScreenX + dx * cosR - dy * sinR;
             const sy = cScreenY + dx * sinR + dy * cosR;
             sPts.push(sx, sy);
@@ -1837,12 +2478,27 @@
           const hiCol = themeCol(P.cy, 0.58);
           const nPts = P.pts.length;
 
-          // 4a. 3D Chiseled Side-Wall Extrusion Depth inside fracture gaps (gives genuine carved-monolith thickness!)
-          if (!P.isMicro && p > 0.25) {
+          // 4a-0. Ambient-Occlusion Cast Depth Shadow behind higher-Z slabs
+          if (!P.isMicro && P.z > 0.015 && p > 0.4) {
+            const shOffX = 2.6 + P.z * 36;
+            const shOffY = 4.2 + P.z * 48;
+            c.fillStyle = rgbaStr(tone.cliffDark, 0.34 * p);
+            c.beginPath();
+            for (let k = 0; k < nPts; k++) {
+              const sx = sPts[k * 2] + shOffX;
+              const sy = sPts[k * 2 + 1] + shOffY;
+              if (k === 0) c.moveTo(sx, sy);
+              else c.lineTo(sx, sy);
+            }
+            c.closePath();
+            c.fill();
+          }
+
+          // 4a. 3D Chiseled Side-Wall Extrusion Depth inside fracture gaps
+          if (!P.isMicro && p > 0.22) {
             const extPx = P.depthThick * S * (0.65 + 0.35 * p);
-            // Perspective + away-from-key-light extrusion vector
-            const exX = extPx * (0.46 - P.cx * 0.28 - mouseCurX * 0.14);
-            const exY = extPx * (0.74 - P.cy * 0.18 - mouseCurY * 0.12);
+            const exX = extPx * (0.46 - P.cx * 0.28 - mouseCurX * 0.15);
+            const exY = extPx * (0.76 - P.cy * 0.18 - mouseCurY * 0.13);
             for (let k = 0; k < nPts; k++) {
               const x1 = sPts[k * 2], y1 = sPts[k * 2 + 1];
               const nk = (k + 1) % nPts;
@@ -1850,13 +2506,11 @@
               const edx = x2 - x1, edy = y2 - y1;
               const el = Math.hypot(edx, edy) || 1;
               const nx = edy / el, ny = -edx / el;
-              // Draw visible side-cliff quads facing toward the extrusion direction
-              const facing = nx * exX + ny * exY;
-              if (facing > 0.05) {
+              if (nx * exX + ny * exY > 0.05) {
                 const cliffCol = P.isLit
-                  ? lerpRgb(tone.cliffDark, tone.cliffLit, clamp01(0.32 + glint * 0.45))
+                  ? lerpRgb(tone.cliffDark, tone.cliffLit, clamp01(0.34 + glint * 0.48))
                   : tone.cliffDark;
-                c.fillStyle = rgbaStr(cliffCol, P.isLit ? 0.68 : 0.84);
+                c.fillStyle = rgbaStr(cliffCol, P.isLit ? 0.72 : 0.86);
                 c.beginPath();
                 c.moveTo(x1, y1);
                 c.lineTo(x2, y2);
@@ -1878,26 +2532,48 @@
 
           if (P.isLit) {
             const g = c.createLinearGradient(minX, minY, maxX, maxY);
-            g.addColorStop(0, rgbaStr(hiCol, Math.min(0.84, (P.bright * 1.40 + bloom * 0.15 + glint * 0.26) * gl)));
-            g.addColorStop(0.55, rgbaStr(tCol, Math.min(0.72, (P.bright * 0.72 + bloom * 0.10 + glint * 0.16) * gl)));
+            g.addColorStop(0, rgbaStr(hiCol, Math.min(0.86, (P.bright * 1.42 + bloom * 0.15 + glint * 0.28) * gl)));
+            g.addColorStop(0.55, rgbaStr(tCol, Math.min(0.74, (P.bright * 0.72 + bloom * 0.10 + glint * 0.16) * gl)));
             g.addColorStop(1, rgbaStr(tone.slate, P.bright * 0.26 + glint * 0.08));
             c.fillStyle = g;
             c.fill();
           } else {
             const g = c.createLinearGradient(minX, minY, maxX, maxY);
-            const darkSheen = glint > 0.02 ? lerpRgb(tone.obsA, tone.cliffLit, glint * 0.42) : tone.obsA;
-            g.addColorStop(0, rgbaStr(darkSheen, Math.min(0.92, P.bright + glint * 0.10)));
-            g.addColorStop(1, rgbaStr(tone.obsB, Math.min(0.93, P.bright + 0.19)));
+            const darkSheen = glint > 0.02 ? lerpRgb(tone.obsA, tone.cliffLit, glint * 0.45) : tone.obsA;
+            g.addColorStop(0, rgbaStr(darkSheen, Math.min(0.92, P.bright + glint * 0.12)));
+            g.addColorStop(1, rgbaStr(tone.obsB, Math.min(0.94, P.bright + 0.19)));
             c.fillStyle = g;
             c.fill();
           }
 
-          // 4c. Selective Clipped 45deg Micro-Engraved Louver / Hatching inside prominent slabs
+          // 4b-2. Internal Birefringent Subsurface Quartz Cleavage Caustics (prism double-refraction inside lit slabs!)
+          if (P.hasCaustic && p > 0.5) {
+            c.save();
+            c.clip();
+            const cSpan = Math.max(maxX - minX, maxY - minY) * 0.85;
+            const cShift = (camParX * 9) + glint * 6;
+            const ca = Math.cos(P.causticAng), sa = Math.sin(P.causticAng);
+            c.lineWidth = 0.55;
+            c.strokeStyle = rgbaStr(tone.cyan, Math.min(0.45, (0.14 + glint * 0.24 + bloom * 0.08) * p));
+            c.beginPath();
+            c.moveTo(cScreenX - ca * cSpan + cShift, cScreenY - sa * cSpan);
+            c.lineTo(cScreenX + ca * cSpan + cShift, cScreenY + sa * cSpan);
+            c.stroke();
+
+            c.strokeStyle = rgbaStr(tone.sakura, Math.min(0.40, (0.11 + glint * 0.20 + bloom * 0.07) * p));
+            c.beginPath();
+            c.moveTo(cScreenX - ca * cSpan + cShift + 2.2, cScreenY - sa * cSpan + 1.4);
+            c.lineTo(cScreenX + ca * cSpan + cShift + 2.2, cScreenY + sa * cSpan + 1.4);
+            c.stroke();
+            c.restore();
+          }
+
+          // 4c. Selective Clipped 45deg Micro-Engraved Louver / Hatching
           if (P.hasHatch && p > 0.45) {
             c.save();
             c.clip();
-            const hatchAlpha = (P.louverDense ? 0.21 : P.isLit ? 0.165 : 0.14) * gl + glint * 0.16;
-            c.strokeStyle = rgbaStr(hiCol, Math.min(0.58, hatchAlpha));
+            const hatchAlpha = (P.louverDense ? 0.22 : P.isLit ? 0.165 : 0.14) * gl + glint * 0.16;
+            c.strokeStyle = rgbaStr(hiCol, Math.min(0.60, hatchAlpha));
             c.lineWidth = Math.max(0.45, S * (P.louverDense ? 0.0022 : 0.0019));
             c.beginPath();
             const span = Math.max(maxX - minX, maxY - minY) + 14;
@@ -1918,15 +2594,15 @@
           }
           c.closePath();
           c.lineWidth = P.isMicro ? 0.40 : Math.max(0.46, S * 0.0020);
-          c.strokeStyle = rgbaStr(tCol, Math.min(0.75, (P.isLit ? 0.30 : 0.25) * gl + glint * 0.22));
+          c.strokeStyle = rgbaStr(tCol, Math.min(0.76, (P.isLit ? 0.30 : 0.25) * gl + glint * 0.22));
           c.stroke();
 
-          // 4e. Directional Upper-Left Key-Lit Pearl Specular Bevel Highlight + Vertex Spark Glint
+          // 4e. Directional Upper-Left Key-Lit Pearl Specular Bevel Highlight + Vertex Star-Glint
           if (!P.isMicro) {
-            c.lineWidth = Math.max(0.80, S * (0.0033 + glint * 0.0012));
+            c.lineWidth = Math.max(0.82, S * (0.0033 + glint * 0.0013));
             c.strokeStyle = rgbaStr(
               tone.pearl,
-              Math.min(0.98, ((P.isLit ? 0.60 : 0.42) + bloom * 0.22 + glint * 0.36) * gl)
+              Math.min(0.98, ((P.isLit ? 0.62 : 0.42) + bloom * 0.22 + glint * 0.36) * gl)
             );
             let bestVx = 0, bestVy = 0, hasLitEdge = false;
             c.beginPath();
@@ -1949,12 +2625,11 @@
             }
             c.stroke();
 
-            // Subtle optical star-glint on top cut-quartz vertex when specular sweep crosses
-            if (hasLitEdge && glint > 0.52 && P.area > 0.009) {
-              const gA = (glint - 0.52) * 1.45;
-              const arm = Math.max(3.5, S * 0.018) * gA;
-              c.strokeStyle = rgbaStr(tone.pearl, Math.min(0.85, gA));
-              c.lineWidth = 0.65;
+            if (hasLitEdge && glint > 0.48 && P.area > 0.0085) {
+              const gA = (glint - 0.48) * 1.48;
+              const arm = Math.max(3.8, S * 0.020) * gA;
+              c.strokeStyle = rgbaStr(tone.pearl, Math.min(0.88, gA));
+              c.lineWidth = 0.68;
               c.beginPath();
               c.moveTo(bestVx - arm, bestVy);
               c.lineTo(bestVx + arm, bestVy);
@@ -1964,12 +2639,12 @@
             }
           }
 
-          // 4f. Recessed inset terrace hairline frame on larger sculptural slabs
+          // 4f. Recessed inset terrace hairline frame
           if (P.insetPts && p > 0.58) {
             c.beginPath();
             for (let k = 0; k < P.insetPts.length; k++) {
-              const dx = (P.insetPts[k].x - P.cx) * S;
-              const dy = (P.insetPts[k].y - P.cy) * S;
+              const dx = (P.insetPts[k].x - P.cx) * S * scale3DX;
+              const dy = (P.insetPts[k].y - P.cy) * S * scale3DY;
               const ix = cScreenX + dx * cosR - dy * sinR;
               const iy = cScreenY + dx * sinR + dy * cosR;
               if (k === 0) c.moveTo(ix, iy);
@@ -1977,7 +2652,7 @@
             }
             c.closePath();
             c.lineWidth = Math.max(0.42, S * 0.00175);
-            c.strokeStyle = rgbaStr(hiCol, Math.min(0.65, (P.isLit ? 0.24 : 0.18) * gl + glint * 0.18));
+            c.strokeStyle = rgbaStr(hiCol, Math.min(0.66, (P.isLit ? 0.24 : 0.18) * gl + glint * 0.18));
             c.stroke();
           }
 
@@ -1985,25 +2660,66 @@
         }
       }
 
-      // 5. Foreground Laser-Fine 45deg/90deg Architectural Traces + Diamond Nodes
+      // 5. Front half of 3D Equatorial Antigravity Orbit Halo & Foreground Circuit Traces
+      drawOrbitHalo(false);
       drawTraces(false);
 
-      // 6. Dual-DOF Upward-Drifting Antigravity Graviton Motes (Micro-Diamonds + Soft Bokeh Dust)
-      if (norm > 0.12) {
-        const dustIn = easeOutCubic(clamp01((norm - 0.12) / 0.25));
+      // 5b. 0.000g Singularity Prismatic Shockwave Ring & Anamorphic Optical Horizon Flare (norm 0.575 -> 0.76)
+      if (norm > 0.57 && norm < 0.78) {
+        const swP = clamp01((norm - 0.57) / 0.19);
+        const swEase = easeOutCubic(swP);
+        const swFade = (1 - swP) * (1 - swP);
+        const swRx = S * (0.14 + swEase * 1.18);
+        const swRy = S * (0.08 + swEase * 0.44);
+
+        c.save();
+        // Chromatic cyan-sapphire inner wavefront
+        c.strokeStyle = rgbaStr(tone.cyan, 0.46 * swFade);
+        c.lineWidth = 1.15;
+        c.beginPath();
+        c.ellipse(cx - 0.01 * S, cy - 0.02 * S, swRx, swRy, -0.15, 0, Math.PI * 2);
+        c.stroke();
+
+        // Chromatic sakura-lavender outer dispersion wavefront
+        c.strokeStyle = rgbaStr(tone.sakura, 0.34 * swFade);
+        c.lineWidth = 0.85;
+        c.beginPath();
+        c.ellipse(cx - 0.01 * S, cy - 0.02 * S, swRx + 3.5, swRy + 1.8, -0.15, 0, Math.PI * 2);
+        c.stroke();
+
+        // Crisp horizontal anamorphic lens streak across the central fault lock node
+        const flareW = S * (0.35 + swEase * 1.35);
+        const flG = c.createLinearGradient(cx - flareW, cy - 0.12 * S, cx + flareW, cy - 0.12 * S);
+        flG.addColorStop(0, rgbaStr(tone.peri, 0));
+        flG.addColorStop(0.35, rgbaStr(tone.cyan, 0.32 * swFade));
+        flG.addColorStop(0.50, rgbaStr(tone.pearl, 0.78 * swFade));
+        flG.addColorStop(0.65, rgbaStr(tone.sakura, 0.32 * swFade));
+        flG.addColorStop(1, rgbaStr(tone.sakura, 0));
+        c.strokeStyle = flG;
+        c.lineWidth = 1.2;
+        c.beginPath();
+        c.moveTo(cx - flareW, cy - 0.122 * S);
+        c.lineTo(cx + flareW, cy - 0.122 * S);
+        c.stroke();
+        c.restore();
+      }
+
+      // 6. Dual-DOF Upward-Drifting Antigravity Graviton Motes
+      if (norm > 0.10) {
+        const dustIn = easeOutCubic(clamp01((norm - 0.10) / 0.25));
         c.save();
         c.globalCompositeOperation = "lighter";
         for (let i = 0; i < mono.dust.length; i++) {
           const m = mono.dust[i];
           const mx = m.x + m.vx * elapsed;
-          let my = m.y + m.vy * elapsed * speedScale - lockPulse * 0.012;
+          let my = m.y + m.vy * elapsed * speedScale - lockPulse * 0.015;
           my = ((((my + 1.18) % 2.36) + 2.36) % 2.36) - 1.18;
           const pt = pXY(mx, my, m.z);
           const tw = 0.45 + 0.55 * Math.sin(elapsed * 2.2 + m.tw);
           const edgeFade = Math.sin(clamp01((my + 1.18) / 2.36) * Math.PI);
-          const a = (0.28 + bloom * 0.22) * tw * edgeFade * dustIn;
+          const a = (0.28 + bloom * 0.24) * tw * edgeFade * dustIn;
           if (a < 0.015) continue;
-          const col = themeCol(my, m.isDiamond ? 0.65 : 0.42);
+          const col = themeCol(my, m.isDiamond ? 0.68 : 0.42);
           c.fillStyle = rgbaStr(col, a);
           if (m.isDiamond) {
             const r = m.r;

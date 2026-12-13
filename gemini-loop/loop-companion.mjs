@@ -25,7 +25,7 @@ if (typeof globalThis.WebSocket !== "function" || typeof globalThis.fetch !== "f
 const IS_MAC = process.platform === "darwin";
 const IS_WIN = process.platform === "win32";
 
-const VERSION = "10.82";
+const VERSION = "10.83";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -300,24 +300,46 @@ function stripThinkingEffortBase(modelName) {
     .trim()
     .toLowerCase();
 }
-const VALID_ACCS = new Set(["none", "halo", "crown", "glasses", "wings", "orbit"]);
+const VALID_ACCS = new Set(["none", "halo", "crown", "glasses", "wings", "orbit", "prism_veil", "singularity_ring"]);
+const VALID_CARE_ITEMS = ["fish_jerky", "star_can", "nebula_coffee", "zero_g_drink", "catnip_ball", "aurora_musicbox", "royal_feast"];
+const VALID_CARE_AURAS = new Set(["auto", "none", "stardust", "aurora_ring", "zero_g_idle", "cyber_pulse", "royal_prism", "antigravity_god", "astral_sovereign", "eternal_genesis"]);
+const VALID_CARE_BUFFS = new Set(["", "satiety", "zoomie", "float", "resonance"]);
 const VALID_WORK_STATES = new Set(["idle", "think", "tool", "wait", "result", "success", "error"]);
+
+function defaultPetBag() {
+  return {
+    fish_jerky: 2,
+    star_can: 0,
+    nebula_coffee: 1,
+    zero_g_drink: 0,
+    catnip_ball: 1,
+    aurora_musicbox: 0,
+    royal_feast: 0,
+  };
+}
 
 function defaultPetCare() {
   return {
     exp: 0,
-    starCoins: 40,
+    starCoins: 50,
     hunger: 82,
     energy: 88,
     mood: 86,
     equippedAcc: "none",
     ownedAccs: ["none"],
+    activeAura: "auto",
+    bag: defaultPetBag(),
+    bagSeeded: true,
+    buffKind: "",
+    buffUntil: 0,
+    totalItemsUsed: 0,
     checkInDate: "",
     checkInStreak: 0,
     dailyDate: "",
     dailyPats: 0,
     dailyFeeds: 0,
     dailySpecial: 0,
+    dailyWork: 0,
     dailyClaimed: [],
     lastCareAt: Date.now(),
   };
@@ -331,9 +353,9 @@ function sanitizePetCare(raw, fallbackAff = 0) {
   }
   if (Number.isFinite(Number(raw.exp))) d.exp = Math.max(0, Math.round(Number(raw.exp)));
   if (Number.isFinite(Number(raw.starCoins))) d.starCoins = Math.max(0, Math.round(Number(raw.starCoins)));
-  if (Number.isFinite(Number(raw.hunger))) d.hunger = Math.max(15, Math.min(100, Math.round(Number(raw.hunger))));
-  if (Number.isFinite(Number(raw.energy))) d.energy = Math.max(10, Math.min(100, Math.round(Number(raw.energy))));
-  if (Number.isFinite(Number(raw.mood))) d.mood = Math.max(20, Math.min(100, Math.round(Number(raw.mood))));
+  if (Number.isFinite(Number(raw.hunger))) d.hunger = Math.max(5, Math.min(100, Math.round(Number(raw.hunger))));
+  if (Number.isFinite(Number(raw.energy))) d.energy = Math.max(5, Math.min(100, Math.round(Number(raw.energy))));
+  if (Number.isFinite(Number(raw.mood))) d.mood = Math.max(5, Math.min(100, Math.round(Number(raw.mood))));
   if (VALID_ACCS.has(raw.equippedAcc)) d.equippedAcc = raw.equippedAcc;
   if (Array.isArray(raw.ownedAccs)) {
     const s = new Set(["none"]);
@@ -341,14 +363,39 @@ function sanitizePetCare(raw, fallbackAff = 0) {
     d.ownedAccs = [...s];
   }
   if (!d.ownedAccs.includes(d.equippedAcc)) d.equippedAcc = "none";
+  if (typeof raw.activeAura === "string" && VALID_CARE_AURAS.has(raw.activeAura)) {
+    d.activeAura = raw.activeAura;
+  }
+  if (raw.bagSeeded && raw.bag && typeof raw.bag === "object") {
+    const cleanBag = {};
+    for (const k of VALID_CARE_ITEMS) {
+      cleanBag[k] = Number.isFinite(Number(raw.bag[k]))
+        ? Math.max(0, Math.min(999, Math.round(Number(raw.bag[k]))))
+        : 0;
+    }
+    d.bag = cleanBag;
+    d.bagSeeded = true;
+  } else {
+    // First upgrade to Care 2.0: grant starter pack so user immediately has items to consume!
+    d.bag = defaultPetBag();
+    d.bagSeeded = true;
+  }
+  if (typeof raw.buffKind === "string" && VALID_CARE_BUFFS.has(raw.buffKind)) d.buffKind = raw.buffKind;
+  if (Number.isFinite(Number(raw.buffUntil))) d.buffUntil = Math.max(0, Math.round(Number(raw.buffUntil)));
+  if (d.buffUntil <= Date.now()) {
+    d.buffKind = "";
+    d.buffUntil = 0;
+  }
+  if (Number.isFinite(Number(raw.totalItemsUsed))) d.totalItemsUsed = Math.max(0, Math.round(Number(raw.totalItemsUsed)));
   if (typeof raw.checkInDate === "string") d.checkInDate = raw.checkInDate.slice(0, 16);
   if (Number.isFinite(Number(raw.checkInStreak))) d.checkInStreak = Math.max(0, Math.round(Number(raw.checkInStreak)));
   if (typeof raw.dailyDate === "string") d.dailyDate = raw.dailyDate.slice(0, 16);
   if (Number.isFinite(Number(raw.dailyPats))) d.dailyPats = Math.max(0, Math.round(Number(raw.dailyPats)));
   if (Number.isFinite(Number(raw.dailyFeeds))) d.dailyFeeds = Math.max(0, Math.round(Number(raw.dailyFeeds)));
   if (Number.isFinite(Number(raw.dailySpecial))) d.dailySpecial = Math.max(0, Math.round(Number(raw.dailySpecial)));
+  if (Number.isFinite(Number(raw.dailyWork))) d.dailyWork = Math.max(0, Math.round(Number(raw.dailyWork)));
   if (Array.isArray(raw.dailyClaimed)) {
-    d.dailyClaimed = [...new Set(raw.dailyClaimed.filter((x) => typeof x === "string").slice(0, 8))];
+    d.dailyClaimed = [...new Set(raw.dailyClaimed.filter((x) => typeof x === "string").slice(0, 12))];
   }
   if (Number.isFinite(Number(raw.lastCareAt))) d.lastCareAt = Number(raw.lastCareAt);
   return d;
@@ -2275,6 +2322,12 @@ function createHttpServer() {
         const reqMode = body?.mode === "fast" || body?.mode === "full"
           ? body.mode
           : (currentPrefs.splashMode === "fast" ? "fast" : "full");
+        const freshSplashSrc = getSplashScriptSource();
+        if (freshSplashSrc) {
+          try {
+            await evalInAllAppTargets(freshSplashSrc);
+          } catch {}
+        }
         broadcastEvent("splash", {
           force: true,
           mode: reqMode,
