@@ -25,7 +25,7 @@ if (typeof globalThis.WebSocket !== "function" || typeof globalThis.fetch !== "f
 const IS_MAC = process.platform === "darwin";
 const IS_WIN = process.platform === "win32";
 
-const VERSION = "10.90";
+const VERSION = "10.91";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -2034,6 +2034,53 @@ async function evalInAllAppTargets(expression) {
   }
 }
 
+async function probeComposerRectViaCdp() {
+  const expr = `(() => {
+    const list = document.querySelectorAll(".surface-composer");
+    let sc = null;
+    for (let i = 0; i < list.length; i++) {
+      const r = list[i].getBoundingClientRect();
+      if (r.width > 120 && r.height > 20) { sc = list[i]; break; }
+    }
+    if (!sc) sc = list[0] || null;
+    if (!sc || document.hidden) return { visible: false };
+    const r = sc.getBoundingClientRect();
+    if (r.width < 120 || r.height < 20) return { visible: false };
+    const iw = Math.max(1, window.innerWidth || 1);
+    const ih = Math.max(1, window.innerHeight || 1);
+    const sx = Number(window.screenX) || 0;
+    const sy = Number(window.screenY) || 0;
+    return {
+      left: Math.round(sx + r.left),
+      top: Math.round(sy + r.top),
+      right: Math.round(sx + r.right),
+      bottom: Math.round(sy + r.bottom),
+      relLeft: Number((r.left / iw).toFixed(4)),
+      relTop: Number((r.top / ih).toFixed(4)),
+      relRight: Number((r.right / iw).toFixed(4)),
+      relBottom: Number((r.bottom / ih).toFixed(4)),
+      innerW: iw,
+      innerH: ih,
+      dpr: Number(window.devicePixelRatio) || 1,
+      visible: true,
+    };
+  })()`;
+  for (const wsUrl of verifiedTargetMap.keys()) {
+    try {
+      const res = await cdpSend(wsUrl, [
+        { method: "Runtime.evaluate", params: { expression: expr, returnByValue: true } },
+      ]);
+      const val = res?.[0]?.result?.result?.value;
+      if (val && val.visible && val.right > val.left) {
+        latestComposerRect = { ...val, updatedAt: Date.now() };
+        broadcastEvent("composer-rect", latestComposerRect);
+        return latestComposerRect;
+      }
+    } catch {}
+  }
+  return latestComposerRect;
+}
+
 async function pushBgDimToAntigravity(bgDim) {
   await evalInAllAppTargets(
     `document.documentElement.style.setProperty("--gh-bg-dim", "${bgDim}"); try { localStorage.setItem("__gh_bg_dim__", "${bgDim}"); } catch {}`
@@ -2547,12 +2594,13 @@ function createHttpServer() {
               ? "desktop"
               : "composer";
         const wasComposer = curDock === "composer";
-        currentPrefs.petDockMode = nextDock;
+        const effectiveDock = nextDock === "composer" && !cdpConnected ? "desktop" : nextDock;
+        currentPrefs.petDockMode = effectiveDock;
         currentPrefs.petVisible = true;
         if (Number.isFinite(Number(body.perchPct))) {
           currentPrefs.petPerchPct = Math.max(6, Math.min(94, Math.round(Number(body.perchPct))));
         }
-        if (nextDock === "desktop") {
+        if (effectiveDock === "desktop") {
           currentPrefs.popOutAt = {
             ts: Date.now(),
             atCursor: Boolean(body.atCursor),
@@ -2563,7 +2611,7 @@ function createHttpServer() {
         }
         savePrefs(currentPrefs);
         broadcastEvent("composer-snap-hover", { active: false });
-        if (nextDock === "desktop") {
+        if (effectiveDock === "desktop") {
           const prevEmb = USE_EMBEDDED_PET;
           await ensureFloatingPetRunning();
           if (USE_EMBEDDED_PET !== prevEmb) {
@@ -2571,15 +2619,21 @@ function createHttpServer() {
           }
         }
         broadcastEvent("prefs", publicPrefs(currentPrefs));
+        const snappedOk = Boolean(body.snapped && effectiveDock === "composer");
         broadcastEvent(
           "visibility",
           buildVisibilityPayload({
-            popOut: wasComposer && nextDock === "desktop",
-            openPanel: Boolean(body.openPanel && nextDock === "desktop"),
-            snapped: Boolean(body.snapped && nextDock === "composer"),
+            popOut: wasComposer && effectiveDock === "desktop",
+            openPanel: Boolean(body.openPanel && effectiveDock === "desktop"),
+            snapped: snappedOk,
             perchPct: currentPrefs.petPerchPct,
           })
         );
+        if (cdpConnected) {
+          evalInAllAppTargets(
+            `window.__ghSyncPetDock && window.__ghSyncPetDock(${JSON.stringify(effectiveDock)}, ${currentPrefs.petPerchPct}, ${snappedOk ? "true" : "false"})`
+          ).catch(() => {});
+        }
       }
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ ok: true, ...buildVisibilityPayload(), perchPct: currentPrefs.petPerchPct }));
@@ -2633,6 +2687,12 @@ function createHttpServer() {
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ ok: true }));
         return;
+      }
+      if (
+        cdpConnected &&
+        (!latestComposerRect || !latestComposerRect.visible || Date.now() - (latestComposerRect.updatedAt || 0) > 12000)
+      ) {
+        await probeComposerRectViaCdp().catch(() => {});
       }
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ ok: true, rect: latestComposerRect }));
@@ -9262,12 +9322,14 @@ function buildInjectionScript(
   let peekDragWinCleanup = null;
   let peekIsSliding = false;
   let lastComposerRectSig = "";
+  let lastComposerRectSentAt = 0;
 
   function reportComposerRect(force = false) {
     const sc = findActiveComposer();
     if (!sc || document.hidden) {
       if (lastComposerRectSig !== "hidden") {
         lastComposerRectSig = "hidden";
+        lastComposerRectSentAt = Date.now();
         fetch("http://127.0.0.1:${PORT}/api/composer-rect", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -9296,15 +9358,21 @@ function buildInjectionScript(
       dpr: Number(window.devicePixelRatio) || 1,
       visible: true,
     };
+    const nowRect = Date.now();
     const sig = [payload.left, payload.top, payload.right, payload.bottom, payload.relLeft, payload.relTop].join(",");
-    if (!force && sig === lastComposerRectSig) return;
+    if (!force && sig === lastComposerRectSig && nowRect - lastComposerRectSentAt < 10000) return;
     lastComposerRectSig = sig;
+    lastComposerRectSentAt = nowRect;
     fetch("http://127.0.0.1:${PORT}/api/composer-rect", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     }).catch(() => {});
   }
+  window.__ghReportComposerRectNow = () => {
+    lastComposerRectSig = "";
+    reportComposerRect(true);
+  };
 
   function renderComposerSnapPreview(active, relPct) {
     const prevZone = document.getElementById(COMPOSER_SNAP_ID);
@@ -9832,10 +9900,48 @@ function buildInjectionScript(
   }
 
   let sidebarEs = null;
+  let sidebarEsReconnectTimer = null;
+  let lastSnapCelebratedAt = 0;
   let agvPanelOpen = Boolean(window.__ghAgvPanelOpen);
+  function applySyncedPetDock(nextDock, nextPerchPct, snapped) {
+    sidebarVisible = true;
+    if (nextDock === "composer" || nextDock === "desktop") petDockMode = nextDock;
+    if (Number.isFinite(Number(nextPerchPct))) {
+      petPerchPct = Math.max(6, Math.min(94, Math.round(Number(nextPerchPct))));
+    }
+    renderComposerSnapPreview(false);
+    renderSidebarState(document.getElementById(SIDEBAR_CTRL_ID));
+    ensureComposerPeek();
+    if (snapped && petDockMode === "composer" && Date.now() - lastSnapCelebratedAt > 800) {
+      lastSnapCelebratedAt = Date.now();
+      nudgeComposerPeekHop();
+      playPeekClip("click_happy", false);
+      const L = SIDEBAR_I18N[sidebarLang] || SIDEBAR_I18N["zh-CN"] || {};
+      showPeekBubble(L.snapLanded || "哒！稳稳吸上聊天框啦~ 悬停展开小开关✦", 2800);
+    }
+  }
+  window.__ghSyncPetDock = applySyncedPetDock;
+
   function connectSidebarEvents() {
+    if (instanceDisposed) return;
+    if (sidebarEsReconnectTimer) {
+      clearTimeout(sidebarEsReconnectTimer);
+      sidebarEsReconnectTimer = null;
+    }
+    if (sidebarEs) {
+      try { sidebarEs.close(); } catch {}
+      sidebarEs = null;
+    }
     try {
       sidebarEs = new EventSource("http://127.0.0.1:${PORT}/api/events");
+      sidebarEs.addEventListener("open", () => {
+        lastComposerRectSig = "";
+        reportComposerRect(true);
+      });
+      sidebarEs.addEventListener("request-composer-rect", () => {
+        lastComposerRectSig = "";
+        reportComposerRect(true);
+      });
       sidebarEs.addEventListener("visibility", (ev) => {
         try {
           const d = JSON.parse(ev.data);
@@ -9847,7 +9953,8 @@ function buildInjectionScript(
           renderComposerSnapPreview(false);
           renderSidebarState(document.getElementById(SIDEBAR_CTRL_ID));
           ensureComposerPeek();
-          if (d?.snapped && petDockMode === "composer") {
+          if (d?.snapped && petDockMode === "composer" && Date.now() - lastSnapCelebratedAt > 800) {
+            lastSnapCelebratedAt = Date.now();
             nudgeComposerPeekHop();
             playPeekClip("click_happy", false);
             const L = SIDEBAR_I18N[sidebarLang] || SIDEBAR_I18N["zh-CN"] || {};
@@ -9988,6 +10095,16 @@ function buildInjectionScript(
         agvPanelOpen = false;
         window.__ghAgvPanelOpen = false;
       });
+      sidebarEs.onerror = () => {
+        if (instanceDisposed) return;
+        try { sidebarEs && sidebarEs.close(); } catch {}
+        sidebarEs = null;
+        if (sidebarEsReconnectTimer) clearTimeout(sidebarEsReconnectTimer);
+        sidebarEsReconnectTimer = setTimeout(() => {
+          sidebarEsReconnectTimer = null;
+          if (!instanceDisposed) connectSidebarEvents();
+        }, 2200);
+      };
     } catch {}
   }
   connectSidebarEvents();
@@ -11982,8 +12099,13 @@ ${getSplashScriptSource()}
     window.removeEventListener("pointerleave", onArtPointerLeave);
     window.removeEventListener("pointerdown", onArtPointerDown, true);
     document.removeEventListener("visibilitychange", onArtVisibility);
+    if (sidebarEsReconnectTimer) {
+      clearTimeout(sidebarEsReconnectTimer);
+      sidebarEsReconnectTimer = null;
+    }
     if (sidebarEs) {
       try { sidebarEs.close(); } catch {}
+      sidebarEs = null;
     }
     clearTimeout(tboTimer1);
     clearTimeout(tboTimer2);
@@ -12026,6 +12148,8 @@ ${getSplashScriptSource()}
     clearInterval(periodicWeeklyInterval);
     delete window.__ghRefreshQuotaSilent;
     delete window.__ghScanQuotaNow;
+    delete window.__ghReportComposerRectNow;
+    delete window.__ghSyncPetDock;
     delete window.__geminiHakimiLoopVersion;
   };
 
@@ -12546,6 +12670,9 @@ async function tick() {
         setCdpConnected(true);
         autoAttachNoCdpPid = "";
         autoAttachNoCdpSince = 0;
+        if (!latestComposerRect) {
+          probeComposerRectViaCdp().catch(() => {});
+        }
         return;
       }
     }

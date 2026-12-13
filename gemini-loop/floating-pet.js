@@ -288,6 +288,7 @@ function run() {
   var dragShakeAt = 0;
   var dragDizzySent = false;
   var composerRectData = null;
+  var composerRectReceivedAt = 0;
   var dragSnapZone = null;
   var dragNearComposer = false;
   var dragSnapRelPct = 16;
@@ -295,31 +296,113 @@ function run() {
   var dragSnapLastSentAt = 0;
   var composerSnapCooldownUntil = 0;
 
+  function fetchComposerRectSync() {
+    try {
+      var url = $.NSURL.URLWithString(companionOrigin + "/api/composer-rect");
+      var req = $.NSURLRequest.requestWithURLCachePolicyTimeoutInterval(
+        url,
+        $.NSURLRequestReloadIgnoringLocalCacheData,
+        0.35
+      );
+      var data = $.NSURLConnection.sendSynchronousRequestReturningResponseError(req, null, null);
+      if (!data) return null;
+      var raw = String(ObjC.unwrap($.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding)) || "");
+      if (!raw) return null;
+      var parsed = JSON.parse(raw);
+      if (parsed && parsed.rect && typeof parsed.rect === "object") {
+        composerRectData = parsed.rect;
+        composerRectReceivedAt = Date.now();
+        return composerRectData;
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function postCompanionJsonSync(pathname, payload, timeoutSec) {
+    try {
+      var url = $.NSURL.URLWithString(companionOrigin + pathname);
+      var req = $.NSMutableURLRequest.requestWithURLCachePolicyTimeoutInterval(
+        url,
+        $.NSURLRequestReloadIgnoringLocalCacheData,
+        timeoutSec || 0.6
+      );
+      req.setHTTPMethod("POST");
+      req.setValueForHTTPHeaderField("application/json", "Content-Type");
+      var jsonStr = $.NSString.stringWithString(JSON.stringify(payload || {}));
+      req.setHTTPBody(jsonStr.dataUsingEncoding($.NSUTF8StringEncoding));
+      var data = $.NSURLConnection.sendSynchronousRequestReturningResponseError(req, null, null);
+      if (!data) return null;
+      var raw = String(ObjC.unwrap($.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding)) || "");
+      if (!raw) return null;
+      return JSON.parse(raw);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function isComposerOccludedByOtherApp(agyPid, cgX, cgY) {
+    try {
+      var raw = $.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly, $.kCGNullWindowID);
+      if (!raw) return false;
+      var list = ObjC.deepUnwrap(ObjC.castRefToObject(raw));
+      if (!list || !list.length) return false;
+      for (var i = 0; i < list.length; i++) {
+        var w = list[i];
+        var pid = w.kCGWindowOwnerPID;
+        if (pid === agyPid) {
+          var ab = w.kCGWindowBounds;
+          if (w.kCGWindowLayer === 0 && ab && ab.Width >= 360 && ab.Height >= 260) {
+            return false;
+          }
+          continue;
+        }
+        if (pid === myPid) continue;
+        if (w.kCGWindowLayer !== 0) continue;
+        if (typeof w.kCGWindowAlpha === "number" && w.kCGWindowAlpha < 0.08) continue;
+        var b = w.kCGWindowBounds;
+        if (!b || b.Width < 40 || b.Height < 40) continue;
+        if (cgX >= b.X && cgX <= b.X + b.Width && cgY >= b.Y && cgY <= b.Y + b.Height) {
+          return true;
+        }
+      }
+    } catch (e) {}
+    return false;
+  }
+
   function computeAppKitComposerSnapZone() {
     try {
-      if (!composerRectData || composerRectData.visible === false) return null;
       if (Date.now() < composerSnapCooldownUntil) return null;
+      if (
+        !composerRectData ||
+        composerRectData.visible === false ||
+        Date.now() - composerRectReceivedAt > 8000
+      ) {
+        fetchComposerRectSync();
+      }
+      if (!composerRectData || composerRectData.visible === false) return null;
       var agy = findAntigravityApp();
       if (!agy || Boolean(agy.isHidden)) return null;
       var agyPid = agy.processIdentifier;
-      var frontApp = $.NSWorkspace.sharedWorkspace.frontmostApplication;
-      var frontPid = frontApp ? frontApp.processIdentifier : -1;
-      if (frontPid !== agyPid && frontPid !== myPid) return null;
       var agyRect = getAntigravityMainWindowAppKitRect(agyPid);
+      var primaryH = getPrimaryScreenHeight();
       if (agyRect && composerRectData.relRight > composerRectData.relLeft && composerRectData.relBottom > composerRectData.relTop) {
         var left = agyRect.x + agyRect.w * composerRectData.relLeft;
         var right = agyRect.x + agyRect.w * composerRectData.relRight;
         var top = agyRect.y + agyRect.h * (1 - composerRectData.relTop);
         var bottom = agyRect.y + agyRect.h * (1 - composerRectData.relBottom);
+        var cgCx = (left + right) * 0.5;
+        var cgCy = primaryH - ((top + bottom) * 0.5);
+        if (isComposerOccludedByOtherApp(agyPid, cgCx, cgCy)) return null;
         return { left: left, right: right, top: top, bottom: bottom, width: Math.max(80, right - left) };
       }
-      var s0 = $.NSScreen.screens.objectAtIndex(0).frame;
-      var primaryH = s0.size.height;
       var l2 = Number(composerRectData.left) || 0;
       var r2 = Number(composerRectData.right) || 0;
       var t2 = primaryH - (Number(composerRectData.top) || 0);
       var b2 = primaryH - (Number(composerRectData.bottom) || 0);
       if (r2 - l2 < 80) return null;
+      if (isComposerOccludedByOtherApp(agyPid, (l2 + r2) * 0.5, ((Number(composerRectData.top) || 0) + (Number(composerRectData.bottom) || 0)) * 0.5)) {
+        return null;
+      }
       return { left: l2, right: r2, top: t2, bottom: b2, width: Math.max(80, r2 - l2) };
     } catch (e) {
       return null;
@@ -419,8 +502,12 @@ function run() {
       evalPetJs("window.__petSetSnapPreview && window.__petSetSnapPreview(false);");
       evalPetJs("window.__petDragEnd && window.__petDragEnd(0,0);");
       postCompanion("/api/composer-snap-hover", { active: false });
-      applyVisibility(false, false, false);
-      postCompanion("/api/pet-dock", { dockMode: "composer", snapped: true, perchPct: snapPct });
+      var dockResp = postCompanionJsonSync("/api/pet-dock", { dockMode: "composer", snapped: true, perchPct: snapPct }, 0.65);
+      if (dockResp && dockResp.ok && dockResp.dockMode === "composer" && dockResp.floatingVisible === false) {
+        applyVisibility(false, false, false);
+      } else {
+        ensurePetOnScreen();
+      }
       return;
     }
     evalPetJs("window.__petSetSnapPreview && window.__petSetSnapPreview(false);");
@@ -785,15 +872,19 @@ function run() {
     try {
       var apps = $.NSWorkspace.sharedWorkspace.runningApplications;
       var count = apps.count;
+      var fallback = null;
       for (var i = 0; i < count; i++) {
         var a = apps.objectAtIndex(i);
         var name = a.localizedName ? String(ObjC.unwrap(a.localizedName)) : "";
         var urlObj = a.bundleURL;
         var pathStr = urlObj && urlObj.path ? String(ObjC.unwrap(urlObj.path)) : "";
-        if (name === "Antigravity" || pathStr.indexOf("/Antigravity.app") !== -1) {
-          return a;
+        if (pathStr.indexOf("/Contents/Frameworks/") !== -1 || name.indexOf("Helper") !== -1) continue;
+        if (name === "Antigravity") return a;
+        if (!fallback && (pathStr.slice(-16) === "/Antigravity.app" || pathStr.slice(-17) === "/Antigravity.app/")) {
+          fallback = a;
         }
       }
+      if (fallback) return fallback;
     } catch (e) {}
     return null;
   }
@@ -1170,7 +1261,10 @@ function run() {
             } else if (type === "composerRect") {
               try {
                 var cr = ObjC.deepUnwrap(body.objectForKey("rect"));
-                if (cr && typeof cr === "object") composerRectData = cr;
+                if (cr && typeof cr === "object") {
+                  composerRectData = cr;
+                  composerRectReceivedAt = Date.now();
+                }
               } catch (e) {}
             } else if (type === "alphaMask") {
               var mw = Number(ObjC.unwrap(body.objectForKey("w"))) || 0;
