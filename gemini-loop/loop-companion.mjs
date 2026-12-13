@@ -2,6 +2,7 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
+import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
@@ -24,7 +25,14 @@ if (typeof globalThis.WebSocket !== "function" || typeof globalThis.fetch !== "f
 const IS_MAC = process.platform === "darwin";
 const IS_WIN = process.platform === "win32";
 
-const VERSION = "10.80";
+const VERSION = "10.81";
+const COMPANION_MTIME = (() => {
+  try {
+    return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
+  } catch {
+    return 0;
+  }
+})();
 const PORT = Number(process.env.HAKIMI_PORT) || 19829;
 const BASE_DIR = path.dirname(fileURLToPath(import.meta.url));
 const THEME_ROOT = path.resolve(BASE_DIR, "..");
@@ -37,6 +45,7 @@ const DIALOGUE_BANK_PATH = path.join(BASE_DIR, "dialogue-bank.js");
 const PET_SCRIPT_PATH = path.join(BASE_DIR, "floating-pet.js");
 const PET_WIN_SRC_PATH = path.join(BASE_DIR, "floating-pet-win.cs");
 const PET_WIN_EXE_PATH = path.join(BASE_DIR, "floating-pet-win.exe");
+const PET_WIN_SHA_PATH = path.join(BASE_DIR, ".floating-pet-win.sha256");
 const I18N_PATH = path.join(BASE_DIR, "i18n.js");
 const SPLASH_SCRIPT_PATH = path.join(BASE_DIR, "splash-choreography.js");
 const VERSION_JSON_PATH = path.join(BASE_DIR, "version.json");
@@ -954,12 +963,38 @@ function restartCompanionAndPet() {
   const loopJs = path.join(BASE_DIR, "loop-companion.mjs");
   if (IS_MAC) {
     const uid = typeof process.getuid === "function" ? process.getuid() : "";
-    const loopPlist = "com.era.gemini-hakimi-loop";
-    const petPlist = "com.era.gemini-hakimi-pet";
     const petKill = `/usr/bin/pkill -f "/usr/bin/osascript -l JavaScript ${PET_SCRIPT_PATH}" >/dev/null 2>&1 || true`;
+    const findLaunchLabels = (kind) => {
+      const labels = new Set(
+        kind === "loop"
+          ? ["com.hakimi.antigravity-loop", "com.era.gemini-hakimi-loop"]
+          : ["com.hakimi.antigravity-pet", "com.era.gemini-hakimi-pet"]
+      );
+      try {
+        const laDir = path.join(os.homedir(), "Library", "LaunchAgents");
+        if (fs.existsSync(laDir)) {
+          const needle = kind === "loop" ? /loop-companion\.mjs|hakimi.*loop/i : /floating-pet\.js|hakimi.*pet/i;
+          for (const name of fs.readdirSync(laDir)) {
+            if (!name.endsWith(".plist")) continue;
+            const full = path.join(laDir, name);
+            try {
+              const raw = fs.readFileSync(full, "utf8");
+              if (!needle.test(name) && !needle.test(raw)) continue;
+              const m = raw.match(/<key>Label<\/key>\s*<string>([^<]+)<\/string>/);
+              if (m && m[1]) labels.add(m[1].trim());
+            } catch {}
+          }
+        }
+      } catch {}
+      return [...labels].filter((l) => /^[a-zA-Z0-9._-]+$/.test(l));
+    };
+    const loopLabels = findLaunchLabels("loop");
+    const petLabels = findLaunchLabels("pet");
+    const loopList = loopLabels.join(" ");
+    const petList = petLabels.join(" ");
     const cmd =
       uid !== ""
-        ? `sleep 0.4; if launchctl print gui/${uid}/${loopPlist} >/dev/null 2>&1; then launchctl kickstart -k gui/${uid}/${loopPlist}; sleep 0.45; launchctl kickstart -k gui/${uid}/${petPlist} >/dev/null 2>&1 || (${petKill}); else ${petKill}; nohup "${process.execPath}" "${loopJs}" >/dev/null 2>&1 & fi`
+        ? `sleep 0.4; KICKED_LOOP=0; for L in ${loopList}; do if launchctl print "gui/${uid}/$L" >/dev/null 2>&1; then launchctl kickstart -k "gui/${uid}/$L"; KICKED_LOOP=1; break; fi; done; if [ "$KICKED_LOOP" = "1" ]; then sleep 0.45; KICKED_PET=0; for P in ${petList}; do if launchctl print "gui/${uid}/$P" >/dev/null 2>&1; then launchctl kickstart -k "gui/${uid}/$P" >/dev/null 2>&1 && KICKED_PET=1 && break; fi; done; if [ "$KICKED_PET" = "0" ]; then ${petKill}; fi; else ${petKill}; nohup "${process.execPath}" "${loopJs}" >/dev/null 2>&1 & fi`
         : `sleep 0.4; ${petKill}; nohup "${process.execPath}" "${loopJs}" >/dev/null 2>&1 &`;
     const child = spawn("/bin/sh", ["-c", cmd], { detached: true, stdio: "ignore" });
     child.unref();
@@ -1668,14 +1703,28 @@ function setWorkState(nextState, source = "api", windowId = "") {
 
 async function ensureWindowsPetBinaryBuilt() {
   if (!IS_WIN) return false;
+  if (!fs.existsSync(PET_WIN_SRC_PATH)) return fs.existsSync(PET_WIN_EXE_PATH);
+  let srcSha = "";
+  try {
+    srcSha = crypto.createHash("sha256").update(fs.readFileSync(PET_WIN_SRC_PATH)).digest("hex");
+  } catch {}
   let needBuild = !fs.existsSync(PET_WIN_EXE_PATH);
-  if (!needBuild && fs.existsSync(PET_WIN_SRC_PATH)) {
+  if (!needBuild && srcSha) {
+    try {
+      const savedSha = fs.existsSync(PET_WIN_SHA_PATH) ? fs.readFileSync(PET_WIN_SHA_PATH, "utf8").trim() : "";
+      if (savedSha !== srcSha) {
+        needBuild = true;
+      }
+    } catch {
+      needBuild = true;
+    }
+  }
+  if (!needBuild) {
     try {
       needBuild = fs.statSync(PET_WIN_SRC_PATH).mtimeMs > fs.statSync(PET_WIN_EXE_PATH).mtimeMs + 1000;
     } catch {}
   }
   if (!needBuild) return true;
-  if (!fs.existsSync(PET_WIN_SRC_PATH)) return false;
   const csc = findWindowsCscPath();
   if (!csc) return fs.existsSync(PET_WIN_EXE_PATH);
 
@@ -1698,11 +1747,26 @@ async function ensureWindowsPetBinaryBuilt() {
       ],
       { windowsHide: true, timeout: 30000 }
     );
-    try {
-      fs.renameSync(tmpExe, PET_WIN_EXE_PATH);
-    } catch {
-      fs.copyFileSync(tmpExe, PET_WIN_EXE_PATH);
-      try { fs.unlinkSync(tmpExe); } catch {}
+    let installed = false;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      try {
+        fs.renameSync(tmpExe, PET_WIN_EXE_PATH);
+        installed = true;
+        break;
+      } catch {
+        try {
+          fs.copyFileSync(tmpExe, PET_WIN_EXE_PATH);
+          try { fs.unlinkSync(tmpExe); } catch {}
+          installed = true;
+          break;
+        } catch {
+          if (attempt < 4) await new Promise((r) => setTimeout(r, 140 * (attempt + 1)));
+        }
+      }
+    }
+    if (!installed) throw new Error("floating-pet-win.exe is locked by a running process");
+    if (srcSha) {
+      try { fs.writeFileSync(PET_WIN_SHA_PATH, srcSha + "\n", "utf8"); } catch {}
     }
     console.log("[loop-companion] Built floating-pet-win.exe ready.");
     return true;
@@ -3337,20 +3401,37 @@ async function runAntigravityShortcut(action) {
       }
     }
 
+    const buildSidebarClickExpr = (reSrc, extraSelector = "") => `(() => {
+      const re = new RegExp(${JSON.stringify(reSrc)}, "i");
+      const sb = document.querySelector('[role="navigation"][aria-label="Sidebar"], [role="navigation"], aside') || document;
+      const hitEl = (root) => {
+        if (${JSON.stringify(extraSelector)}) {
+          const direct = root.querySelector(${JSON.stringify(extraSelector)});
+          if (direct) return direct;
+        }
+        return Array.from(root.querySelectorAll("button, a, [role='button'], [role='menuitem']")).find((el) => {
+          if (el.closest("#gemini-hakimi-sidebar-ctrl, #gemini-hakimi-composer-peek, #gh-codex-effort")) return false;
+          const t1 = (el.innerText || el.textContent || "").trim();
+          const t2 = (el.getAttribute("aria-label") || "").trim();
+          const t3 = (el.getAttribute("title") || "").trim();
+          const t4 = (el.getAttribute("data-testid") || "").trim();
+          return re.test(t1) || re.test(t2) || re.test(t3) || re.test(t4);
+        });
+      };
+      const btn = hitEl(sb) || (sb !== document ? hitEl(document) : null);
+      if (btn) { btn.click(); return "clicked"; }
+      return "not-found";
+    })()`;
+
     const exprMap = {
-      new_chat: `(() => {
-        const btn = Array.from(document.querySelectorAll("button, a")).find((el) => /New Conversation/i.test((el.innerText || "").trim()));
-        if (btn) { btn.click(); return "clicked:new_chat"; }
-        const isMacOs = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent || "");
-        window.dispatchEvent(new KeyboardEvent("keydown", { key: "n", metaKey: isMacOs, ctrlKey: !isMacOs, bubbles: true }));
-        return "key:new_chat";
-      })()`,
-      settings: `(() => {
-        const sb = document.querySelector('[role="navigation"][aria-label="Sidebar"]') || document;
-        const btn = Array.from(sb.querySelectorAll("button, a")).find((el) => (el.innerText || "").trim() === "Settings");
-        if (btn) { btn.click(); return "clicked:settings"; }
-        return "not-found";
-      })()`,
+      new_chat: buildSidebarClickExpr(
+        "(?:^|\\b)(?:New\\s+Conversation|New\\s+Chat|Start\\s+New|新建对话|新对话|新建對話|新對話|新しい会話|新しいチャット|새\\s*대화|new[-_](?:conversation|chat))(?:$|\\b)",
+        '[data-testid*="new-conversation"], [data-testid*="new-chat"]'
+      ),
+      settings: buildSidebarClickExpr(
+        "^(?:Settings|Preferences|设置|設定|설정|settings[-_]?button)$",
+        '[data-testid*="sidebar-settings"], [data-testid="settings-button"]'
+      ),
       models_settings: `(async () => {
         const wait = (ms) => new Promise((r) => setTimeout(r, ms));
         if (typeof window.__ghRefreshQuotaSilent === "function") {
@@ -3363,18 +3444,14 @@ async function runAntigravityShortcut(action) {
         }
         return "busy:harness-active";
       })()`,
-      plugins: `(() => {
-        const sb = document.querySelector('[role="navigation"][aria-label="Sidebar"]') || document;
-        const btn = Array.from(sb.querySelectorAll("button, a")).find((el) => (el.innerText || "").trim() === "Plugins");
-        if (btn) { btn.click(); return "clicked:plugins"; }
-        return "not-found";
-      })()`,
-      automations: `(() => {
-        const sb = document.querySelector('[role="navigation"][aria-label="Sidebar"]') || document;
-        const btn = Array.from(sb.querySelectorAll("button, a")).find((el) => (el.innerText || "").trim() === "Automations");
-        if (btn) { btn.click(); return "clicked:automations"; }
-        return "not-found";
-      })()`,
+      plugins: buildSidebarClickExpr(
+        "^(?:Plugins|Extensions|插件|外掛|擴充功能|プラグイン|플러그인|plugins[-_]?button)$",
+        '[data-testid*="sidebar-plugins"], [data-testid="plugins-button"]'
+      ),
+      automations: buildSidebarClickExpr(
+        "^(?:Automations|Workflows|自动化|自動化|オートメーション|자동화|automations[-_]?button)$",
+        '[data-testid*="sidebar-automations"], [data-testid="automations-button"]'
+      ),
     };
 
     const expression = exprMap[action];
@@ -3383,7 +3460,24 @@ async function runAntigravityShortcut(action) {
       const res = await cdpSend(main.webSocketDebuggerUrl, [
         { method: "Runtime.evaluate", params: { expression, awaitPromise: action === "models_settings", returnByValue: true } },
       ]);
-      const val = res?.[0]?.result?.result?.value || "done";
+      let val = res?.[0]?.result?.result?.value || "done";
+      if (action === "new_chat" && val === "not-found") {
+        // Real Chromium/Electron shortcut fallback via CDP Input.dispatchKeyEvent (Cmd+N on macOS, Ctrl+N on Win/Linux)
+        const modMask = IS_MAC ? 4 : 2;
+        try {
+          await cdpSend(main.webSocketDebuggerUrl, [
+            {
+              method: "Input.dispatchKeyEvent",
+              params: { type: "rawKeyDown", modifiers: modMask, key: "n", code: "KeyN", windowsVirtualKeyCode: 78, nativeVirtualKeyCode: 78 },
+            },
+            {
+              method: "Input.dispatchKeyEvent",
+              params: { type: "keyUp", modifiers: modMask, key: "n", code: "KeyN", windowsVirtualKeyCode: 78, nativeVirtualKeyCode: 78 },
+            },
+          ]);
+          val = "key:new_chat";
+        } catch {}
+      }
       return { ok: true, cdpConnected: true, action, result: val, quota: action === "models_settings" ? buildQuotaPayload() : undefined };
     } catch (e) {
       return { ok: false, cdpConnected: false, error: String(e?.message || e) };
@@ -3869,7 +3963,7 @@ function buildInjectionScript(
   const SILK_TILE_URL = `http://127.0.0.1:${PORT}/theme/plates/silk-weave-tile.png?v=${PLATE_VER}`;
 
   return `(() => {
-  const TARGET_VERSION = "${VERSION}:${assetVersion}:${useEmbeddedPet ? "emb" : "nat"}:${bgEnabled ? "bg1" : "bg0"}:${bgEnabled && hasBgVideo ? "v1" : "v0"}";
+  const TARGET_VERSION = "${VERSION}:${assetVersion}:${useEmbeddedPet ? "emb" : "nat"}:${bgEnabled ? "bg1" : "bg0"}:${bgEnabled && hasBgVideo ? "v1" : "v0"}:${COMPANION_MTIME}";
   const WINDOW_ID =
     window.__ghWindowId || (window.__ghWindowId = "w_" + Math.random().toString(36).slice(2, 10));
   const BG_LAYER_ID = "gemini-hakimi-bg-layer";
@@ -4706,50 +4800,55 @@ function buildInjectionScript(
       backdrop-filter: blur(18px) saturate(150%);
     }
 
-    /* Windows / Linux top-right window controls & header reserve (seamless cosmic header continuation, eliminates #FAFAFA light box) */
+    /* Windows / Linux top-right window controls & header reserve (100% transparent so cosmic header flows seamlessly with zero offset box or double border) */
     html body [data-testid="window-controls-reserve"],
     html body [data-testid="legacy-window-controls-reserve"],
     html body .shrink-0.flex:has(> [data-testid="legacy-window-controls-reserve"]) > div:first-child,
+    html body [data-testid="custom-window-controls"],
+    html body [data-window-controls],
     html .monaco-workbench .part.titlebar .window-controls-container {
       --shell-canvas: transparent !important;
-      background-color: transparent !important;
-      background-image:
-        linear-gradient(90deg, rgba(24, 18, 46, 0.22) 0%, rgba(38, 20, 46, 0.18) 100%) !important;
-      box-shadow:
-        inset 0 1px 0 rgba(232, 240, 255, 0.10),
-        inset 0 -1px 0 rgba(246, 168, 218, 0.10) !important;
-      border-bottom: 1px solid rgba(202, 212, 255, 0.16) !important;
-      -webkit-backdrop-filter: blur(18px) saturate(150%);
-      backdrop-filter: blur(18px) saturate(150%);
-    }
-    html body [data-testid="custom-window-controls"],
-    html body [data-window-controls] {
+      background: transparent !important;
       background-color: transparent !important;
       background-image: none !important;
+      box-shadow: none !important;
+      border: none !important;
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
       color: #eef2ff !important;
     }
-    html body:not(:has([data-testid="window-controls-reserve"])):not(:has([data-testid="legacy-window-controls-reserve"])) [data-testid="custom-window-controls"],
-    html body:not(:has([data-testid="window-controls-reserve"])):not(:has([data-testid="legacy-window-controls-reserve"])) [data-window-controls] {
-      background-image:
-        linear-gradient(135deg, rgba(16, 22, 52, 0.42) 0%, rgba(36, 20, 52, 0.34) 100%) !important;
-      border-bottom-left-radius: 10px !important;
-      border-left: 1px solid rgba(202, 212, 255, 0.16) !important;
-      border-bottom: 1px solid rgba(202, 212, 255, 0.16) !important;
-      box-shadow:
-        inset 0 1px 0 rgba(232, 240, 255, 0.12),
-        0 4px 16px rgba(6, 8, 26, 0.32) !important;
-      -webkit-backdrop-filter: blur(18px) saturate(150%);
-      backdrop-filter: blur(18px) saturate(150%);
-    }
+    /* Keep outer hit-target buttons strictly transparent when an inner icon pill exists (eliminates double misaligned red close boxes on Windows!) */
     html body [data-testid="custom-window-controls"] button,
     html body [data-window-controls] button,
     html body [data-testid="window-control-minimize"],
     html body [data-testid="window-control-maximize"],
     html body [data-testid="window-control-close"] {
       color: rgba(238, 242, 255, 0.90) !important;
+      background: transparent !important;
       background-color: transparent !important;
       background-image: none !important;
-      border-radius: 8px !important;
+      box-shadow: none !important;
+      border: none !important;
+      outline: none !important;
+    }
+    html body [data-testid="custom-window-controls"] button > :not(svg),
+    html body [data-window-controls] button > :not(svg),
+    html body [data-testid="window-control-minimize"] > :not(svg),
+    html body [data-testid="window-control-maximize"] > :not(svg),
+    html body [data-testid="window-control-close"] > :not(svg) {
+      background: transparent !important;
+      background-color: transparent !important;
+      background-image: none !important;
+      border-radius: 7px !important;
+      box-shadow: none !important;
+      transition: background-color 0.14s ease, background-image 0.14s ease, color 0.14s ease, box-shadow 0.14s ease !important;
+    }
+    html body [data-testid="custom-window-controls"] button:not(:has(> :not(svg))),
+    html body [data-window-controls] button:not(:has(> :not(svg))),
+    html body [data-testid="window-control-minimize"]:not(:has(> :not(svg))),
+    html body [data-testid="window-control-maximize"]:not(:has(> :not(svg))),
+    html body [data-testid="window-control-close"]:not(:has(> :not(svg))) {
+      border-radius: 7px !important;
       transition: background-color 0.14s ease, background-image 0.14s ease, color 0.14s ease, box-shadow 0.14s ease !important;
     }
     html body [data-testid="custom-window-controls"] button svg,
@@ -4758,17 +4857,31 @@ function buildInjectionScript(
       stroke: currentColor !important;
     }
     html body [data-testid="custom-window-controls"] button:hover,
-    html body [data-window-controls] button:hover {
+    html body [data-window-controls] button:hover,
+    html body [data-testid="window-control-minimize"]:hover,
+    html body [data-testid="window-control-maximize"]:hover,
+    html body [data-testid="window-control-close"]:hover {
+      color: #ffffff !important;
+    }
+    html body [data-testid="custom-window-controls"] button:has(> :not(svg)):hover > :not(svg),
+    html body [data-window-controls] button:has(> :not(svg)):hover > :not(svg),
+    html body [data-testid="custom-window-controls"] button:not(:has(> :not(svg))):hover,
+    html body [data-window-controls] button:not(:has(> :not(svg))):hover {
+      background-color: transparent !important;
       background-image: linear-gradient(135deg, rgba(132, 174, 255, 0.24), rgba(244, 164, 218, 0.20)) !important;
       color: #ffffff !important;
       box-shadow: inset 0 1px 0 rgba(236, 244, 255, 0.22) !important;
     }
-    html body [data-testid="custom-window-controls"] [data-testid="window-control-close"]:hover,
-    html body [data-window-controls] [data-testid="window-control-close"]:hover,
-    html body [data-testid="window-control-close"]:hover {
-      background-image: linear-gradient(135deg, rgba(225, 29, 72, 0.82), rgba(244, 63, 94, 0.74)) !important;
+    html body [data-testid="custom-window-controls"] [data-testid="window-control-close"]:has(> :not(svg)):hover > :not(svg),
+    html body [data-window-controls] [data-testid="window-control-close"]:has(> :not(svg)):hover > :not(svg),
+    html body [data-testid="window-control-close"]:has(> :not(svg)):hover > :not(svg),
+    html body [data-testid="custom-window-controls"] [data-testid="window-control-close"]:not(:has(> :not(svg))):hover,
+    html body [data-window-controls] [data-testid="window-control-close"]:not(:has(> :not(svg))):hover,
+    html body [data-testid="window-control-close"]:not(:has(> :not(svg))):hover {
+      background-color: transparent !important;
+      background-image: linear-gradient(135deg, rgba(225, 29, 72, 0.86), rgba(244, 63, 94, 0.78)) !important;
       color: #ffffff !important;
-      box-shadow: inset 0 1px 0 rgba(255, 224, 232, 0.34), 0 0 12px rgba(244, 63, 94, 0.30) !important;
+      box-shadow: inset 0 1px 0 rgba(255, 224, 232, 0.34), 0 0 10px rgba(244, 63, 94, 0.32) !important;
     }
     html .monaco-workbench .part.titlebar .window-controls-container .window-icon {
       color: rgba(238, 242, 255, 0.88) !important;
@@ -5507,6 +5620,160 @@ function buildInjectionScript(
     }
     #gemini-hakimi-composer-peek .gh-peek-upd.gh-upd-show {
       display: block !important;
+    }
+    #gemini-hakimi-composer-peek .gh-peek-upd-dialog {
+      position: absolute !important;
+      left: 50% !important;
+      bottom: calc(var(--gh-bub-y) + 4px) !important;
+      transform: translateX(-50%) translateY(6px) scale(0.96) !important;
+      min-width: 224px !important;
+      max-width: 288px !important;
+      padding: 8px 10px 8px 11px !important;
+      border-radius: 12px !important;
+      border: 1px solid rgba(253, 230, 138, 0.50) !important;
+      background:
+        linear-gradient(135deg, rgba(16, 22, 54, 0.94) 0%, rgba(28, 20, 56, 0.92) 55%, rgba(44, 20, 54, 0.94) 100%) !important;
+      box-shadow:
+        0 8px 26px rgba(4, 6, 22, 0.56),
+        0 0 18px rgba(253, 230, 138, 0.20),
+        inset 0 1px 0 rgba(255, 244, 214, 0.26) !important;
+      -webkit-backdrop-filter: blur(22px) saturate(165%) !important;
+      backdrop-filter: blur(22px) saturate(165%) !important;
+      color: #f6f4ff !important;
+      font-size: 11px !important;
+      line-height: 1.35 !important;
+      z-index: 12 !important;
+      opacity: 0 !important;
+      pointer-events: none !important;
+      transition: opacity 0.22s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1) !important;
+    }
+    #gemini-hakimi-composer-peek.gh-peek-open .gh-peek-upd-dialog {
+      bottom: calc(var(--gh-bub-open-y) + 6px) !important;
+    }
+    #gemini-hakimi-composer-peek .gh-peek-upd-dialog.gh-upd-dlg-show {
+      opacity: 1 !important;
+      transform: translateX(-50%) translateY(0) scale(1) !important;
+      pointer-events: auto !important;
+    }
+    #gemini-hakimi-composer-peek .gh-peek-upd-dialog.gh-upd-dlg-ready {
+      border-color: rgba(110, 231, 183, 0.58) !important;
+      box-shadow:
+        0 8px 26px rgba(4, 6, 22, 0.56),
+        0 0 18px rgba(110, 231, 183, 0.22),
+        inset 0 1px 0 rgba(209, 250, 229, 0.28) !important;
+    }
+    #gemini-hakimi-composer-peek .gh-peek-upd-dialog::after {
+      content: "" !important;
+      position: absolute !important;
+      left: 50% !important;
+      bottom: -5px !important;
+      width: 9px !important;
+      height: 9px !important;
+      transform: translateX(-50%) rotate(45deg) !important;
+      background: rgba(30, 21, 56, 0.95) !important;
+      border-right: 1px solid rgba(253, 230, 138, 0.44) !important;
+      border-bottom: 1px solid rgba(253, 230, 138, 0.44) !important;
+    }
+    #gemini-hakimi-composer-peek .gh-peek-upd-dialog.gh-upd-dlg-ready::after {
+      border-right-color: rgba(110, 231, 183, 0.52) !important;
+      border-bottom-color: rgba(110, 231, 183, 0.52) !important;
+    }
+    #gemini-hakimi-composer-peek .gh-peek-upd-head {
+      display: flex !important;
+      align-items: center !important;
+      justify-content: space-between !important;
+      gap: 8px !important;
+      margin-bottom: 5px !important;
+    }
+    #gemini-hakimi-composer-peek .gh-peek-upd-title {
+      display: inline-flex !important;
+      align-items: center !important;
+      gap: 5px !important;
+      font-weight: 600 !important;
+      font-size: 11.5px !important;
+      color: #fef3c7 !important;
+      white-space: nowrap !important;
+    }
+    #gemini-hakimi-composer-peek .gh-peek-upd-dialog.gh-upd-dlg-ready .gh-peek-upd-title {
+      color: #d1fae5 !important;
+    }
+    #gemini-hakimi-composer-peek .gh-peek-upd-close {
+      width: 18px !important;
+      height: 18px !important;
+      padding: 0 !important;
+      border: none !important;
+      border-radius: 5px !important;
+      background: transparent !important;
+      color: rgba(226, 232, 255, 0.62) !important;
+      cursor: pointer !important;
+      display: inline-flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      font-size: 13px !important;
+      line-height: 1 !important;
+    }
+    #gemini-hakimi-composer-peek .gh-peek-upd-close:hover {
+      background: rgba(255, 255, 255, 0.12) !important;
+      color: #ffffff !important;
+    }
+    #gemini-hakimi-composer-peek .gh-peek-upd-foot {
+      display: flex !important;
+      align-items: center !important;
+      justify-content: space-between !important;
+      gap: 8px !important;
+    }
+    #gemini-hakimi-composer-peek .gh-peek-upd-sub {
+      flex: 1 1 auto !important;
+      min-width: 0 !important;
+      font-size: 10.5px !important;
+      color: rgba(226, 232, 255, 0.80) !important;
+      white-space: nowrap !important;
+      overflow: hidden !important;
+      text-overflow: ellipsis !important;
+    }
+    #gemini-hakimi-composer-peek .gh-peek-upd-act {
+      flex: none !important;
+      padding: 3px 9px !important;
+      border-radius: 999px !important;
+      border: 1px solid rgba(253, 230, 138, 0.62) !important;
+      background: linear-gradient(135deg, rgba(114, 166, 255, 0.36), rgba(245, 166, 216, 0.36)) !important;
+      color: #fffbeb !important;
+      font-size: 10.5px !important;
+      font-weight: 600 !important;
+      white-space: nowrap !important;
+      cursor: pointer !important;
+      transition: filter 0.14s ease, transform 0.14s ease !important;
+    }
+    #gemini-hakimi-composer-peek .gh-peek-upd-act:hover:not(:disabled) {
+      filter: brightness(1.16) !important;
+      transform: translateY(-0.5px) !important;
+    }
+    #gemini-hakimi-composer-peek .gh-peek-upd-act:disabled {
+      opacity: 0.72 !important;
+      cursor: default !important;
+    }
+    #gemini-hakimi-composer-peek .gh-peek-upd-dialog.gh-upd-dlg-ready .gh-peek-upd-act {
+      border-color: rgba(110, 231, 183, 0.72) !important;
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.42), rgba(96, 165, 250, 0.36)) !important;
+      color: #ecfdf5 !important;
+    }
+    #gemini-hakimi-composer-peek .gh-peek-upd-bar {
+      display: none !important;
+      height: 2.5px !important;
+      margin-top: 6px !important;
+      border-radius: 999px !important;
+      background: rgba(255, 255, 255, 0.12) !important;
+      overflow: hidden !important;
+    }
+    #gemini-hakimi-composer-peek .gh-peek-upd-bar.show {
+      display: block !important;
+    }
+    #gemini-hakimi-composer-peek .gh-peek-upd-bar-fill {
+      height: 100% !important;
+      width: 0% !important;
+      border-radius: 999px !important;
+      background: linear-gradient(90deg, #93c5fd, #f9a8d4, #fde68a) !important;
+      transition: width 0.25s ease !important;
     }
   \`;
   document.head.appendChild(peekStyle);
@@ -6540,15 +6807,40 @@ function buildInjectionScript(
         if (BG_ENABLED) {
           Promise.resolve(
             en.setTitleBarOverlay({
-              color: "#0c1028",
+              color: "#00000000",
               symbolColor: "#eef2ff",
             })
-          ).catch(() => {});
+          ).catch(() => {
+            try {
+              Promise.resolve(
+                en.setTitleBarOverlay({
+                  color: "#0c1028",
+                  symbolColor: "#eef2ff",
+                })
+              ).catch(() => {});
+            } catch {}
+          });
         } else {
-          const isDarkNative =
+          const hasExplicitLight =
+            document.documentElement.classList.contains("light") ||
+            (document.body && document.body.classList.contains("light")) ||
+            /light/i.test(document.documentElement.dataset.agyTheme || "");
+          let isDarkNative =
             document.documentElement.classList.contains("dark") ||
             (document.body && document.body.classList.contains("dark")) ||
             /dark/i.test(document.documentElement.dataset.agyTheme || "");
+          if (!isDarkNative && !hasExplicitLight) {
+            try {
+              const bg = getComputedStyle(document.body).backgroundColor || "";
+              const m = bg.match(/rgba?\\((\\d+)\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)/i);
+              if (m) {
+                const lum = Number(m[1]) * 0.299 + Number(m[2]) * 0.587 + Number(m[3]) * 0.114;
+                isDarkNative = lum < 128;
+              } else if (window.matchMedia) {
+                isDarkNative = window.matchMedia("(prefers-color-scheme: dark)").matches;
+              }
+            } catch {}
+          }
           Promise.resolve(
             en.setTitleBarOverlay(
               isDarkNative
@@ -7226,7 +7518,7 @@ function buildInjectionScript(
 
     const ctrlEl = document.getElementById(SIDEBAR_CTRL_ID);
     const footerEl =
-      (ctrlEl ? ctrlEl.parentElement : null) ||
+      (ctrlEl && ctrlEl.parentElement && ctrlEl.parentElement !== sb ? ctrlEl.parentElement : ctrlEl) ||
       nonArtChildren[nonArtChildren.length - 1] ||
       nonArtChildren[4];
     const footerTop = footerEl ? footerEl.getBoundingClientRect().top - sbRect.top : sbRect.height - 90;
@@ -7911,21 +8203,68 @@ function buildInjectionScript(
     }
   }
 
+  function isHorizontalFlexOrGrid(el) {
+    if (!el || el === document.body || el === document.documentElement) return false;
+    try {
+      const cs = getComputedStyle(el);
+      const disp = cs.display || "";
+      if (disp.includes("flex")) {
+        return !String(cs.flexDirection || "").startsWith("column");
+      }
+      if (disp.includes("grid")) {
+        const cols = String(cs.gridTemplateColumns || "").trim().split(/\\s+/).filter(Boolean);
+        return cols.length > 1;
+      }
+    } catch {}
+    return false;
+  }
+
   function ensureSidebarControl() {
     let existing = document.getElementById(SIDEBAR_CTRL_ID);
     if (existing && document.body.contains(existing)) {
-      renderSidebarState(existing);
-      return;
+      if (!isHorizontalFlexOrGrid(existing.parentElement)) {
+        renderSidebarState(existing);
+        return;
+      }
+      existing.remove();
     }
     const sidebarNav = document.querySelector('[role="navigation"][aria-label="Sidebar"]');
     const candidates = Array.from((sidebarNav || document).querySelectorAll("button, a"));
-    const settingsBtn = candidates.find((el) => /^(Settings|设置|設定|설정)$/i.test((el.textContent || "").trim()));
+    const settingsBtn = candidates.find((el) => {
+      const txt = (el.textContent || "").trim();
+      const lbl = (el.getAttribute("aria-label") || el.getAttribute("title") || "").trim();
+      return /^(Settings|设置|設定|설정)$/i.test(txt) || /^(Settings|设置|設定|설정)$/i.test(lbl);
+    });
     if (!settingsBtn || !settingsBtn.parentElement) return;
+
+    // Walk up out of any horizontal flex/grid footer row (e.g. Windows Antigravity icon toolbar)
+    // so the Hakimi row always sits cleanly on its own full-width line above Settings, matching macOS!
+    let mountAnchor = settingsBtn;
+    let mountParent = settingsBtn.parentElement;
+    let steppedOutOfHorizontal = false;
+    while (mountParent && mountParent !== sidebarNav && isHorizontalFlexOrGrid(mountParent) && mountParent.parentElement) {
+      mountAnchor = mountParent;
+      mountParent = mountParent.parentElement;
+      steppedOutOfHorizontal = true;
+    }
+
+    let padL = "";
+    let padR = "";
+    if (steppedOutOfHorizontal) {
+      try {
+        const acs = getComputedStyle(mountAnchor);
+        if (acs.paddingLeft && acs.paddingLeft !== "0px") padL = acs.paddingLeft;
+        if (acs.paddingRight && acs.paddingRight !== "0px") padR = acs.paddingRight;
+      } catch {}
+    }
 
     const row = document.createElement("div");
     row.id = SIDEBAR_CTRL_ID;
     row.style.cssText =
-      "display:flex;align-items:center;gap:1px;width:100%;box-sizing:border-box;padding-top:6px;margin-top:4px;";
+      "display:flex;align-items:center;gap:1px;width:100%;flex:none;box-sizing:border-box;padding-top:6px;margin-top:4px;" +
+      (padL ? "padding-left:" + padL + ";" : "") +
+      (padR ? "padding-right:" + padR + ";" : "") +
+      (steppedOutOfHorizontal ? "padding-bottom:2px;" : "");
 
     const toggleBtn = document.createElement("button");
     toggleBtn.type = "button";
@@ -7946,6 +8285,22 @@ function buildInjectionScript(
       toggleBtn.style.background = "transparent";
       toggleBtn.style.color = sidebarBgEnabled ? "rgba(238, 242, 255, 0.80)" : "var(--sidebar-foreground, currentColor)";
     });
+    const flashSidebarOfflineTip = (btn) => {
+      try {
+        const el = ensureHoverTipEl();
+        activeTipTarget = btn;
+        el.textContent = "哈基米后台服务未运行，请重新启动主题服务";
+        positionHoverTip(btn);
+        el.setAttribute("aria-hidden", "false");
+        el.classList.add("gh-tip-show");
+        if (hoverTipTimer) clearTimeout(hoverTipTimer);
+        hoverTipTimer = setTimeout(() => {
+          hoverTipTimer = null;
+          if (activeTipTarget === btn) hideHoverTip();
+        }, 2600);
+      } catch {}
+    };
+
     toggleBtn.addEventListener("click", () => {
       fetch("http://127.0.0.1:${PORT}/api/pet-toggle", { method: "POST" })
         .then((r) => r.json())
@@ -7957,7 +8312,7 @@ function buildInjectionScript(
             ensureComposerPeek();
           }
         })
-        .catch(() => {});
+        .catch(() => flashSidebarOfflineTip(toggleBtn));
     });
 
     const wpBtn = document.createElement("button");
@@ -7998,6 +8353,7 @@ function buildInjectionScript(
         })
         .catch(() => {
           sidebarBgEnabled = prev;
+          flashSidebarOfflineTip(wpBtn);
         })
         .finally(() => {
           sidebarBgPending = false;
@@ -8040,7 +8396,7 @@ function buildInjectionScript(
           renderSidebarState(row);
           ensureComposerPeek();
         })
-        .catch(() => {});
+        .catch(() => flashSidebarOfflineTip(dockBtn));
     });
 
     const dimBtn = document.createElement("button");
@@ -8059,7 +8415,7 @@ function buildInjectionScript(
       dimBtn.style.color = "rgba(243,244,246,0.52)";
     });
     dimBtn.addEventListener("click", () => {
-      fetch("http://127.0.0.1:${PORT}/api/bg-dim", { method: "POST" }).catch(() => {});
+      fetch("http://127.0.0.1:${PORT}/api/bg-dim", { method: "POST" }).catch(() => flashSidebarOfflineTip(dimBtn));
     });
 
     const blurBtn = document.createElement("button");
@@ -8078,7 +8434,7 @@ function buildInjectionScript(
       blurBtn.style.color = "rgba(243,244,246,0.52)";
     });
     blurBtn.addEventListener("click", () => {
-      fetch("http://127.0.0.1:${PORT}/api/bg-blur", { method: "POST" }).catch(() => {});
+      fetch("http://127.0.0.1:${PORT}/api/bg-blur", { method: "POST" }).catch(() => flashSidebarOfflineTip(blurBtn));
     });
 
     let matClicks = 0;
@@ -8113,7 +8469,7 @@ function buildInjectionScript(
         }).catch(() => {});
         return;
       }
-      fetch("http://127.0.0.1:${PORT}/api/theme-preset", { method: "POST" }).catch(() => {});
+      fetch("http://127.0.0.1:${PORT}/api/theme-preset", { method: "POST" }).catch(() => flashSidebarOfflineTip(matBtn));
     });
 
     row.style.flexWrap = "nowrap";
@@ -8145,7 +8501,7 @@ function buildInjectionScript(
     row.appendChild(blurBtn);
     row.appendChild(dimBtn);
     row.appendChild(updBtn);
-    settingsBtn.parentElement.insertBefore(row, settingsBtn);
+    mountParent.insertBefore(row, mountAnchor);
     renderSidebarState(row);
     applySidebarI18n(row);
     if (BG_ENABLED) syncSidebarArtBounds();
@@ -8438,6 +8794,11 @@ function buildInjectionScript(
     return list[0];
   }
 
+  let peekDismissedUpdateVer = "";
+  let peekDismissedRestartVer = "";
+  let peekAutoAnnouncedUpdateVer = "";
+  let peekAutoAnnouncedRestartVer = "";
+
   function applyComposerPeekI18n() {
     const wrap = document.getElementById(COMPOSER_PEEK_ID);
     if (!wrap) return;
@@ -8448,6 +8809,7 @@ function buildInjectionScript(
     const dm = wrap.querySelector('[data-gh-peek-role="dim"]');
     const sp = wrap.querySelector('[data-gh-peek-role="splash"]');
     const up = wrap.querySelector(".gh-peek-upd");
+    const dlg = wrap.querySelector(".gh-peek-upd-dialog");
     if (cat) cat.title = L.peekToggleTitle || L.toggleTitle || "轻点摸头/看额度 · 悬停展开小开关 · 双击或上拖跳出 · 右键开面板";
     if (mt && L.matTitle) setGhTip(mt, L.matTitle);
     if (bl && L.blurTitle) setGhTip(bl, L.blurTitle);
@@ -8456,14 +8818,15 @@ function buildInjectionScript(
       if (L.splashOrbTitle) setGhTip(sp, L.splashOrbTitle);
       sp.dataset.splashOff = splashMode === "off" ? "1" : "0";
     }
+    const st = sidebarUpdateState || {};
+    const isReadyRestart = Boolean(st.pendingRestart || st.stage === "ready_to_restart");
+    const isRestarting = Boolean(st.restarting || st.stage === "restarting");
+    const rv = st.installedVersion || st.remoteVersion || "";
+    const fmt = (tpl, vars) => String(tpl || "").replace(/\\{(\\w+)\\}/g, (_, k) => (vars[k] !== undefined ? String(vars[k]) : ""));
     if (up) {
-      const st = sidebarUpdateState || {};
-      const isReadyRestart = Boolean(st.pendingRestart || st.stage === "ready_to_restart");
-      const showUpd = Boolean((st.hasUpdate && !st.installing) || (isReadyRestart && !st.restarting));
+      const showUpd = Boolean((st.hasUpdate && !st.installing) || (isReadyRestart && !isRestarting));
       up.classList.toggle("gh-upd-show", showUpd);
       if (showUpd) {
-        const rv = st.installedVersion || st.remoteVersion || "";
-        const fmt = (tpl, vars) => String(tpl || "").replace(/\\{(\\w+)\\}/g, (_, k) => (vars[k] !== undefined ? String(vars[k]) : ""));
         setGhTip(
           up,
           isReadyRestart
@@ -8473,6 +8836,56 @@ function buildInjectionScript(
         up.style.background = isReadyRestart
           ? "linear-gradient(135deg,#34d399,#60a5fa)"
           : "";
+      }
+    }
+    if (dlg) {
+      const shouldShowRestart = Boolean((isReadyRestart || isRestarting) && rv && (isRestarting || rv !== peekDismissedRestartVer));
+      const shouldShowUpdate = Boolean((st.hasUpdate || st.installing) && rv && (st.installing || rv !== peekDismissedUpdateVer));
+      const showDlg = shouldShowRestart || shouldShowUpdate;
+      const wasShown = dlg.classList.contains("gh-upd-dlg-show");
+      dlg.classList.toggle("gh-upd-dlg-show", showDlg);
+      dlg.classList.toggle("gh-upd-dlg-ready", isReadyRestart || isRestarting);
+      if (showDlg) {
+        const titleEl = dlg.querySelector(".gh-peek-upd-title");
+        const subEl = dlg.querySelector(".gh-peek-upd-sub");
+        const actBtn = dlg.querySelector(".gh-peek-upd-act");
+        const closeBtn = dlg.querySelector(".gh-peek-upd-close");
+        const bar = dlg.querySelector(".gh-peek-upd-bar");
+        const barFill = dlg.querySelector(".gh-peek-upd-bar-fill");
+        const pct = typeof st.progressPct === "number" ? Math.max(0, Math.min(100, Math.round(st.progressPct))) : 0;
+        if (closeBtn) closeBtn.title = L.updDlgClose || "稍后再提醒";
+        if (isRestarting) {
+          if (titleEl) titleEl.textContent = "✨ " + fmt(L.updDlgReadyTitle || "v{v} 已经装好啦✨", { v: rv });
+          if (subEl) subEl.textContent = L.updDlgRestarting || "重启中…";
+          if (actBtn) { actBtn.textContent = L.updDlgRestarting || "重启中…"; actBtn.disabled = true; }
+          if (bar) bar.classList.remove("show");
+        } else if (isReadyRestart) {
+          if (titleEl) titleEl.textContent = "✨ " + fmt(L.updDlgReadyTitle || "v{v} 已经装好啦✨", { v: rv });
+          if (subEl) subEl.textContent = L.updDlgReadySub || "点一下立即重启生效（不关窗口）";
+          if (actBtn) { actBtn.textContent = "↻ " + (L.updDlgRestartBtn || "立即重启"); actBtn.disabled = false; }
+          if (bar) bar.classList.remove("show");
+          if (rv && rv !== peekAutoAnnouncedRestartVer) {
+            peekAutoAnnouncedRestartVer = rv;
+            nudgeComposerPeekHop();
+            playPeekClip("click_happy", false);
+          }
+        } else if (st.installing) {
+          if (titleEl) titleEl.textContent = "✨ " + fmt(L.updDlgTitle || "喵~ 发现新版本 v{v} 啦！", { v: rv });
+          if (subEl) subEl.textContent = fmt(L.updDlgInstalling || "更新中 {pct}%", { pct });
+          if (actBtn) { actBtn.textContent = fmt(L.updDlgInstalling || "更新中 {pct}%", { pct }); actBtn.disabled = true; }
+          if (bar) bar.classList.add("show");
+          if (barFill) barFill.style.width = Math.max(8, pct) + "%";
+        } else {
+          if (titleEl) titleEl.textContent = "✨ " + fmt(L.updDlgTitle || "喵~ 发现新版本 v{v} 啦！", { v: rv });
+          if (subEl) subEl.textContent = st.error ? String(st.error) : (L.updDlgSub || "点按钮即可一键更新✦");
+          if (actBtn) { actBtn.textContent = st.error ? (L.updDlgRetryBtn || "重试") : (L.updDlgBtn || "一键更新"); actBtn.disabled = false; }
+          if (bar) bar.classList.remove("show");
+          if (!wasShown && rv && rv !== peekAutoAnnouncedUpdateVer) {
+            peekAutoAnnouncedUpdateVer = rv;
+            nudgeComposerPeekHop();
+            playPeekClip("click_happy", false);
+          }
+        }
       }
     }
   }
@@ -9011,6 +9424,40 @@ function buildInjectionScript(
       e.stopPropagation();
       const st = sidebarUpdateState || {};
       if (st.installing || st.restarting) return;
+      const dlgEl = wrap.querySelector(".gh-peek-upd-dialog");
+      if (dlgEl && !dlgEl.classList.contains("gh-upd-dlg-show")) {
+        peekDismissedUpdateVer = "";
+        peekDismissedRestartVer = "";
+        applyComposerPeekI18n();
+        return;
+      }
+      if (st.pendingRestart || st.stage === "ready_to_restart") {
+        fetch("http://127.0.0.1:${PORT}/api/update/restart", { method: "POST" }).catch(() => {});
+        return;
+      }
+      fetch("http://127.0.0.1:${PORT}/api/update/apply", { method: "POST" }).catch(() => {});
+    });
+
+    const updDialog = document.createElement("div");
+    updDialog.className = "gh-peek-upd-dialog";
+    updDialog.innerHTML =
+      '<div class="gh-peek-upd-head"><span class="gh-peek-upd-title"></span><button type="button" class="gh-peek-upd-close" aria-label="Close">×</button></div>' +
+      '<div class="gh-peek-upd-foot"><span class="gh-peek-upd-sub"></span><button type="button" class="gh-peek-upd-act"></button></div>' +
+      '<div class="gh-peek-upd-bar"><div class="gh-peek-upd-bar-fill"></div></div>';
+    updDialog.addEventListener("mousedown", (e) => e.stopPropagation());
+    updDialog.addEventListener("click", (e) => e.stopPropagation());
+    updDialog.querySelector(".gh-peek-upd-close")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const st = sidebarUpdateState || {};
+      const rv = st.installedVersion || st.remoteVersion || "";
+      if (st.pendingRestart || st.stage === "ready_to_restart") peekDismissedRestartVer = rv;
+      else peekDismissedUpdateVer = rv;
+      updDialog.classList.remove("gh-upd-dlg-show");
+    });
+    updDialog.querySelector(".gh-peek-upd-act")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const st = sidebarUpdateState || {};
+      if (st.installing || st.restarting) return;
       if (st.pendingRestart || st.stage === "ready_to_restart") {
         fetch("http://127.0.0.1:${PORT}/api/update/restart", { method: "POST" }).catch(() => {});
         return;
@@ -9027,6 +9474,7 @@ function buildInjectionScript(
     wrap.appendChild(dimOrb);
     wrap.appendChild(splashOrb);
     wrap.appendChild(updDot);
+    wrap.appendChild(updDialog);
     composer.appendChild(wrap);
     applyComposerPeekI18n();
   }
@@ -11146,8 +11594,8 @@ async function getCandidatePorts() {
             timeout: 3000,
           });
           for (const line of stdout.split(/\r?\n/)) {
-            if (!/LISTENING/i.test(line)) continue;
-            const m = line.match(/127\.0\.0\.1:(\d+)\s+\S+\s+LISTENING\s+(\d+)/i);
+            if (!/(?:LISTENING|侦听)/i.test(line)) continue;
+            const m = line.match(/(?:127\.0\.0\.1|\[::1\]):(\d+)\s+\S+\s+(?:LISTENING|侦听)\s+(\d+)/i);
             if (m && pids.has(m[2])) {
               ports.add(Number(m[1]));
             }
@@ -11542,7 +11990,7 @@ async function tick() {
               primaryEmbeddedWsUrl = wsUrl;
             }
             const allowEmb = USE_EMBEDDED_PET && wsUrl === primaryEmbeddedWsUrl;
-            chosenTargetKey = `${VERSION}:${assetVersion}:${allowEmb ? "emb" : "nat"}:${currentPrefs.bgEnabled ? "bg1" : "bg0"}:${currentPrefs.bgEnabled && hasBgVideo ? "v1" : "v0"}`;
+            chosenTargetKey = `${VERSION}:${assetVersion}:${allowEmb ? "emb" : "nat"}:${currentPrefs.bgEnabled ? "bg1" : "bg0"}:${currentPrefs.bgEnabled && hasBgVideo ? "v1" : "v0"}:${COMPANION_MTIME}`;
             if (info.ver === chosenTargetKey) {
               return { mount: false, alreadyMounted: true };
             }

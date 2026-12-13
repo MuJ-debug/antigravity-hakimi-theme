@@ -164,11 +164,26 @@ function removeAutostartArtifacts() {
   }
 
   if (IS_WIN) {
-    const targets = [];
+    const targets = new Set();
     if (process.env.APPDATA) {
-      targets.push(path.join(process.env.APPDATA, "Microsoft", "Windows", "Start Menu", "Programs", "Startup", "Antigravity Hakimi Theme.lnk"));
+      targets.add(path.join(process.env.APPDATA, "Microsoft", "Windows", "Start Menu", "Programs", "Startup", "Antigravity Hakimi Theme.lnk"));
     }
-    targets.push(path.join(os.homedir(), "Desktop", "Antigravity (哈基米主题).lnk"));
+    targets.add(path.join(os.homedir(), "Desktop", "Antigravity (哈基米主题).lnk"));
+    try {
+      const out = execFileSync(
+        "powershell.exe",
+        [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; Write-Output ([Environment]::GetFolderPath('Startup')); Write-Output ([Environment]::GetFolderPath('Desktop'))",
+        ],
+        { encoding: "utf8", windowsHide: true, timeout: 4000 }
+      );
+      const [startupDir, desktopDir] = out.trim().split(/\r?\n/).map((s) => s.trim());
+      if (startupDir) targets.add(path.join(startupDir, "Antigravity Hakimi Theme.lnk"));
+      if (desktopDir) targets.add(path.join(desktopDir, "Antigravity (哈基米主题).lnk"));
+    } catch {}
     for (const lnk of targets) {
       if (!fs.existsSync(lnk)) continue;
       if (DRY_RUN) {
@@ -249,6 +264,7 @@ function cleanCachesAndTemp() {
   if (IS_WIN && process.env.LOCALAPPDATA) {
     toRemove.push(path.join(process.env.LOCALAPPDATA, "AntigravityHakimiPet"));
     toRemove.push(path.join(BASE_DIR, "floating-pet-win.exe"));
+    toRemove.push(path.join(BASE_DIR, ".floating-pet-win.sha256"));
   }
   toRemove.push(path.join(BASE_DIR, "floating-pet.pid"));
 

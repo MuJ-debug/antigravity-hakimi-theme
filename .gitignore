@@ -8,6 +8,12 @@ desktop.ini
 gemini-loop/prefs.json
 gemini-loop/prefs.json.bak
 gemini-loop/floating-pet-win.exe
+gemini-loop/.floating-pet-win.sha256
+gemini-loop/floating-pet.pid
+gemini-loop/*.tmp-*
+gemini-loop/*.tmp.exe
+*.bleve/
+gemini-loop/docs/index.bleve/
 
 # Legacy / backup large media not needed at runtime
 gemini-loop/webm/

@@ -396,6 +396,190 @@
     #pet-bubble[data-tone="error"] .b-dot { display: inline-block; background: #fda4af; box-shadow: 0 0 6px #fda4af; }
     #pet-bubble[data-tone="egg"] .b-dot { display: inline-block; background: #fde68a; box-shadow: 0 0 8px #fde68a; }
 
+    #pet-update-dialog {
+      position: absolute;
+      top: 4px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-6px) scale(0.96);
+      box-sizing: border-box;
+      width: max-content;
+      min-width: 244px;
+      max-width: calc(100% - 24px);
+      padding: 7px 10px 7.5px 11px;
+      border-radius: 12px;
+      background-image:
+        var(--gh-grain-img),
+        linear-gradient(90deg, transparent 8%, rgba(253, 230, 138, 0.52) 32%, rgba(246, 176, 224, 0.48) 68%, transparent 92%),
+        radial-gradient(ellipse 70% 80% at 12% 0%, rgba(132, 182, 255, 0.26), transparent 72%),
+        radial-gradient(ellipse 70% 80% at 92% 100%, rgba(248, 160, 218, 0.24), transparent 72%),
+        linear-gradient(135deg, rgba(15, 21, 52, 0.94) 0%, rgba(27, 19, 54, 0.92) 55%, rgba(42, 19, 52, 0.94) 100%);
+      background-size: var(--gh-grain-size), 100% 1px, 100% 100%, 100% 100%, 100% 100%;
+      background-repeat: repeat, no-repeat, no-repeat, no-repeat, no-repeat;
+      background-position: 0 0, top center, 0 0, 0 0, 0 0;
+      border: 1px solid rgba(253, 230, 138, 0.54);
+      color: var(--ink);
+      -webkit-backdrop-filter: blur(26px) saturate(185%);
+      backdrop-filter: blur(26px) saturate(185%);
+      box-shadow:
+        0 6px 20px rgba(4, 6, 22, 0.52),
+        0 0 20px rgba(253, 230, 138, 0.22),
+        inset 0 1px 0 rgba(255, 244, 214, 0.28);
+      z-index: 18;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    #pet-update-dialog::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      bottom: -5px;
+      width: 9px;
+      height: 9px;
+      transform: translateX(-50%) rotate(45deg);
+      background: rgba(29, 20, 54, 0.95);
+      border-right: 1px solid rgba(253, 230, 138, 0.46);
+      border-bottom: 1px solid rgba(253, 230, 138, 0.46);
+      pointer-events: none;
+    }
+    #pet-update-dialog.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0) scale(1);
+      pointer-events: auto;
+    }
+    #pet-update-dialog.ready-restart {
+      border-color: rgba(110, 231, 183, 0.60);
+      box-shadow:
+        0 6px 20px rgba(4, 6, 22, 0.52),
+        0 0 20px rgba(110, 231, 183, 0.24),
+        inset 0 1px 0 rgba(209, 250, 229, 0.30);
+    }
+    #pet-update-dialog.ready-restart::after {
+      border-right-color: rgba(110, 231, 183, 0.52);
+      border-bottom-color: rgba(110, 231, 183, 0.52);
+    }
+    #pet-update-dialog.has-error {
+      border-color: rgba(253, 164, 175, 0.58);
+    }
+    #pet-update-dialog .pud-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+    #pet-update-dialog .pud-title-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+    #pet-update-dialog .pud-dot {
+      width: 6.5px;
+      height: 6.5px;
+      border-radius: 999px;
+      flex: none;
+      background: #fde68a;
+      box-shadow: 0 0 8px rgba(253, 230, 138, 0.9);
+    }
+    #pet-update-dialog.ready-restart .pud-dot {
+      background: #6ee7b7;
+      box-shadow: 0 0 8px rgba(110, 231, 183, 0.9);
+    }
+    #pet-update-dialog.has-error .pud-dot {
+      background: #fda4af;
+      box-shadow: 0 0 8px rgba(253, 164, 175, 0.9);
+    }
+    #pud-title {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: #fef3c7;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    #pet-update-dialog.ready-restart #pud-title { color: #d1fae5; }
+    #pet-update-dialog.has-error #pud-title { color: #ffe4e6; }
+    #pet-update-dialog .pud-close {
+      width: 18px;
+      height: 18px;
+      flex: none;
+      border: none;
+      border-radius: 5px;
+      background: transparent;
+      color: rgba(226, 232, 255, 0.62);
+      font-size: 13px;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background 0.14s ease, color 0.14s ease;
+    }
+    #pet-update-dialog .pud-close:hover {
+      background: rgba(255, 255, 255, 0.12);
+      color: #ffffff;
+    }
+    #pet-update-dialog .pud-body {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 9px;
+    }
+    #pet-update-dialog .pud-sub {
+      flex: 1 1 auto;
+      min-width: 0;
+      font-size: 10.5px;
+      color: rgba(228, 234, 255, 0.82);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    #pet-update-dialog .pud-act {
+      flex: none;
+      padding: 3px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(253, 230, 138, 0.66);
+      background: linear-gradient(135deg, rgba(114, 166, 255, 0.40), rgba(245, 166, 216, 0.40));
+      color: #fffbeb;
+      font-size: 10.5px;
+      font-weight: 600;
+      line-height: 1.3;
+      white-space: nowrap;
+      cursor: pointer;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 2px 8px rgba(8, 10, 32, 0.36);
+      transition: filter 0.14s ease, transform 0.14s ease;
+    }
+    #pet-update-dialog .pud-act:hover:not(:disabled) {
+      filter: brightness(1.15);
+      transform: translateY(-0.5px);
+    }
+    #pet-update-dialog .pud-act:disabled {
+      opacity: 0.72;
+      cursor: default;
+    }
+    #pet-update-dialog.ready-restart .pud-act {
+      border-color: rgba(110, 231, 183, 0.72);
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.44), rgba(96, 165, 250, 0.38));
+      color: #ecfdf5;
+    }
+    #pet-update-dialog .pud-bar {
+      display: none;
+      height: 2.5px;
+      margin-top: 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      overflow: hidden;
+    }
+    #pet-update-dialog .pud-bar.show { display: block; }
+    #pet-update-dialog .pud-bar-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #93c5fd, #f9a8d4, #fde68a);
+      transition: width 0.25s ease;
+    }
+
     #btn-relaunch {
       position: absolute;
       bottom: 12px;
@@ -1006,6 +1190,17 @@
 
   <div id="pet-stage" title="分部位点击互动 · 头顶顺毛撸猫 · 右键/双击打开面板 · 拖拽探索屏幕边缘">
     <div id="pet-bubble" aria-live="polite"><span class="b-dot"></span><span id="bubble-text"></span></div>
+    <div id="pet-update-dialog" role="dialog" aria-live="polite" aria-label="Update available">
+      <div class="pud-head">
+        <span class="pud-title-wrap"><span class="pud-dot"></span><span id="pud-title"></span></span>
+        <button id="pud-close" class="pud-close" type="button" aria-label="Close">×</button>
+      </div>
+      <div class="pud-body">
+        <span id="pud-sub" class="pud-sub"></span>
+        <button id="pud-act" class="pud-act" type="button"></button>
+      </div>
+      <div id="pud-bar" class="pud-bar"><div id="pud-bar-fill" class="pud-bar-fill"></div></div>
+    </div>
     <div id="canvas-box">
       <canvas id="bg-fx-canvas"></canvas>
       <canvas id="pet-canvas"></canvas>
@@ -1081,6 +1276,8 @@
     let lastAutoNotifiedUpdateVer = "";
     let lastNotifiedRestartVer = "";
     let restartBannerDismissed = false;
+    let dismissedUpdateDialogVer = "";
+    let dismissedRestartDialogVer = "";
 
     function curLang() {
       return I18N ? I18N.normLang(prefs?.language) : "zh-CN";
@@ -1146,7 +1343,10 @@
       const show = Boolean(updateState?.hasUpdate || updateState?.installing || restarting || (readyRestart && !restartBannerDismissed));
       ban.classList.toggle("show", show);
       ban.classList.toggle("ready-restart", readyRestart || restarting);
-      if (!show) return;
+      if (!show) {
+        renderUpdateDialog();
+        return;
+      }
       const rv = updateState.installedVersion || updateState.remoteVersion || updateState.currentVersion || "10.74";
       if (restarting) {
         txt.textContent = tt("set.restarting");
@@ -1160,6 +1360,62 @@
         txt.textContent = formatUpdateStageLine();
         btn.disabled = Boolean(updateState.installing);
         btn.textContent = updateState.installing ? tt("set.installingBtn") : tt("set.installBtn");
+      }
+      renderUpdateDialog();
+    }
+    function renderUpdateDialog() {
+      if (IS_PANEL_VIEW) return;
+      const dlg = document.getElementById("pet-update-dialog");
+      if (!dlg) return;
+      if (document.body.classList.contains("orb-mode")) {
+        dlg.classList.remove("show");
+        return;
+      }
+      const u = updateState || {};
+      const readyRestart = isUpdateReadyToRestart(u);
+      const restarting = isUpdateRestarting(u);
+      const rv = u.installedVersion || u.remoteVersion || "";
+      const showRestart = Boolean((readyRestart || restarting) && rv && (restarting || rv !== dismissedRestartDialogVer));
+      const showAvail = Boolean((u.hasUpdate || u.installing) && rv && (u.installing || rv !== dismissedUpdateDialogVer));
+      const show = showRestart || showAvail;
+      dlg.classList.toggle("show", show);
+      dlg.classList.toggle("ready-restart", readyRestart || restarting);
+      dlg.classList.toggle("has-error", Boolean(u.error && !u.installing && !readyRestart && !restarting));
+      if (!show) return;
+      const bub = document.getElementById("pet-bubble");
+      if (bub && bub.classList.contains("show")) {
+        bub.classList.remove("show");
+        bub.removeAttribute("data-tone");
+      }
+      const titleEl = document.getElementById("pud-title");
+      const subEl = document.getElementById("pud-sub");
+      const actBtn = document.getElementById("pud-act");
+      const closeBtn = document.getElementById("pud-close");
+      const bar = document.getElementById("pud-bar");
+      const barFill = document.getElementById("pud-bar-fill");
+      const pct = typeof u.progressPct === "number" ? Math.max(0, Math.min(100, Math.round(u.progressPct))) : 0;
+      if (closeBtn) closeBtn.title = tt("updateDialog.closeTitle");
+      if (restarting) {
+        if (titleEl) titleEl.textContent = tt("updateDialog.readyTitle", { rv });
+        if (subEl) subEl.textContent = tt("set.restarting");
+        if (actBtn) { actBtn.textContent = tt("updateDialog.restartingBtn"); actBtn.disabled = true; }
+        if (bar) bar.classList.remove("show");
+      } else if (readyRestart) {
+        if (titleEl) titleEl.textContent = tt("updateDialog.readyTitle", { rv });
+        if (subEl) subEl.textContent = tt("updateDialog.readySubtitle");
+        if (actBtn) { actBtn.textContent = "↻ " + tt("updateDialog.restartBtn"); actBtn.disabled = false; }
+        if (bar) bar.classList.remove("show");
+      } else if (u.installing) {
+        if (titleEl) titleEl.textContent = tt("updateDialog.title", { rv });
+        if (subEl) subEl.textContent = formatUpdateStageLine();
+        if (actBtn) { actBtn.textContent = tt("updateDialog.installingBtn", { pct }); actBtn.disabled = true; }
+        if (bar) bar.classList.add("show");
+        if (barFill) barFill.style.width = Math.max(8, pct) + "%";
+      } else {
+        if (titleEl) titleEl.textContent = tt("updateDialog.title", { rv });
+        if (subEl) subEl.textContent = u.error ? tt("set.updateErr", { err: u.error }) : tt("updateDialog.subtitle");
+        if (actBtn) { actBtn.textContent = u.error ? tt("updateDialog.retryBtn") : tt("updateDialog.installBtn"); actBtn.disabled = false; }
+        if (bar) bar.classList.remove("show");
       }
     }
     function updateStaticChromeLang() {
@@ -1251,6 +1507,7 @@
     })();
     const bubbleEl = document.getElementById("pet-bubble");
     const bubbleTextEl = document.getElementById("bubble-text");
+    const updateDialogEl = document.getElementById("pet-update-dialog");
     const relaunchBtn = document.getElementById("btn-relaunch");
     const relaunchTxt = document.getElementById("btn-relaunch-txt");
     const restoreOrb = document.getElementById("restore-orb");
@@ -2242,6 +2499,11 @@
     function showBubble(text, tone = "", durationMs = 3600) {
       if (IS_PANEL_VIEW) {
         if (text) sendPetCmd("bubble", { text, tone, ms: durationMs });
+        return;
+      }
+      if (updateDialogEl && updateDialogEl.classList.contains("show") && tone !== "error") {
+        bubbleEl.classList.remove("show");
+        bubbleEl.removeAttribute("data-tone");
         return;
       }
       if (bubbleTimer) { clearTimeout(bubbleTimer); bubbleTimer = null; }
@@ -5358,7 +5620,11 @@
         if (IS_PANEL_VIEW || panelOpen) renderQuickPanel();
         if (manual) {
           if (updateState.error) showBubble(tt("set.updateErr", { err: updateState.error }), "error", 4200);
-          else if (updateState.hasUpdate) showBubble(tt("toast.updateReadyBubble", { rv: updateState.remoteVersion }), "egg", 5200);
+          else if (updateState.hasUpdate) {
+            dismissedUpdateDialogVer = "";
+            renderUpdateDialog();
+            if (IS_PANEL_VIEW) showBubble(tt("toast.updateReadyBubble", { rv: updateState.remoteVersion }), "egg", 5200);
+          }
           else showBubble(tt("toast.noUpdate", { v: updateState.currentVersion }), "success", 2800);
         }
       } catch (e) {
@@ -5447,6 +5713,18 @@
     document.getElementById("qp-update-banner-btn")?.addEventListener("click", () => {
       if (isUpdateReadyToRestart(updateState)) triggerUpdateRestart();
       else triggerUpdateInstall();
+    });
+    document.getElementById("pud-act")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (isUpdateReadyToRestart(updateState)) triggerUpdateRestart();
+      else triggerUpdateInstall();
+    });
+    document.getElementById("pud-close")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const rv = updateState.installedVersion || updateState.remoteVersion || "";
+      if (isUpdateReadyToRestart(updateState)) dismissedRestartDialogVer = rv;
+      else dismissedUpdateDialogVer = rv;
+      renderUpdateDialog();
     });
 
     // --- Automatic Renderer Error Capture -> Companion Ring Buffer ---
@@ -5654,7 +5932,7 @@
           </div>
         `;
       } else if (activeTab === "shortcuts") {
-        const curVer = updateState?.currentVersion || "10.80";
+        const curVer = updateState?.currentVersion || "10.81";
         qpBody.innerHTML = `
           <div class="qp-grid">
             <button class="qp-card-btn" data-agv="new_chat" data-label="${tt("sc.newChat")}">${ICONS.plus}<span>${tt("sc.newChat")}</span></button>
@@ -5876,7 +6154,7 @@
           <div class="qp-glass-box" style="display:flex;flex-direction:column;gap:5px;${updReadyRestart ? "border-color:rgba(110,231,183,0.52);background:linear-gradient(135deg,rgba(16,185,129,0.12),rgba(59,130,246,0.08));" : ""}">
             <div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;gap:6px;">
               <span style="font-weight:500;">🚀 ${tt("set.updateTitle")}</span>
-              <span style="font-size:10px;color:${upd.error ? "#fda4af" : updReadyRestart ? "#6ee7b7" : upd.hasUpdate ? "#fde68a" : "#6ee7b7"};">v${upd.currentVersion || "10.80"}${(upd.hasUpdate || updReadyRestart || updRestarting) && updTargetVer ? ` → v${updTargetVer}${updReadyRestart ? " ✓" : ""}` : ""}</span>
+              <span style="font-size:10px;color:${upd.error ? "#fda4af" : updReadyRestart ? "#6ee7b7" : upd.hasUpdate ? "#fde68a" : "#6ee7b7"};">v${upd.currentVersion || "10.81"}${(upd.hasUpdate || updReadyRestart || updRestarting) && updTargetVer ? ` → v${updTargetVer}${updReadyRestart ? " ✓" : ""}` : ""}</span>
             </div>
             <div style="font-size:10px;color:var(--ink-muted);line-height:1.35;">${formatUpdateStageLine()}${(upd.hasUpdate || upd.installing || updReadyRestart) ? `<br/><span style="color:#e6ecff;">${getUpdateNotesText()}</span>` : ""}</div>
             ${(upd.installing || updReadyRestart || updRestarting) ? `<div class="bond-bar" style="height:4px;"><span style="width:${(updReadyRestart || updRestarting) ? 100 : Math.max(8, upd.progressPct || (upd.stage === "extracting" ? 72 : upd.stage === "overwriting" ? 86 : 15))}%;background:${(updReadyRestart || updRestarting) ? "linear-gradient(90deg,#34d399,#60a5fa,#fde68a)" : "linear-gradient(90deg,#60a5fa,#f5a6d8,#fde68a)"};"></span></div>` : ""}
@@ -6689,9 +6967,11 @@
           if ((d.pendingRestart || d.stage === "ready_to_restart") && readyVer && readyVer !== lastNotifiedRestartVer) {
             lastNotifiedRestartVer = readyVer;
             restartBannerDismissed = false;
+            dismissedRestartDialogVer = "";
             if (!IS_PANEL_VIEW) {
               playSound("nya");
-              showBubble(tt("toast.updateReadyRestartBubble", { rv: readyVer }), "success", 7200);
+              squashX = 1.09;
+              squashY = 0.92;
             }
           }
           if (d.restarting || d.stage === "restarting") {
@@ -6702,8 +6982,13 @@
           if (!IS_PANEL_VIEW && d.hasUpdate && !d.installing && !d.pendingRestart && d.remoteVersion && d.remoteVersion !== lastAutoNotifiedUpdateVer) {
             lastAutoNotifiedUpdateVer = d.remoteVersion;
             setTimeout(() => {
-              showBubble(tt("toast.updateReadyBubble", { rv: d.remoteVersion }), "egg", 6200);
-            }, 900);
+              if (!updateState.hasUpdate || updateState.installing || updateState.remoteVersion !== d.remoteVersion) return;
+              if (dismissedUpdateDialogVer === d.remoteVersion) return;
+              synthPlay("starChime");
+              squashX = 1.09;
+              squashY = 0.92;
+              renderUpdateDialog();
+            }, 650);
           }
           if (!IS_PANEL_VIEW && d.stage === "done" && d.remoteVersion) {
             showBubble(tt("toast.updateDoneBubble", { rv: d.remoteVersion }), "success", 3600);
@@ -6878,6 +7163,7 @@
       if (document.body.classList.contains("orb-mode")) {
         return rectContains(restoreOrb?.getBoundingClientRect(), winX, winY, 4);
       }
+      if (updateDialogEl?.classList.contains("show") && rectContains(updateDialogEl.getBoundingClientRect(), winX, winY, 4)) return true;
       if (pomoPill?.classList.contains("show") && rectContains(pomoPill.getBoundingClientRect(), winX, winY, 3)) return true;
       if (quotaPill?.classList.contains("show") && rectContains(quotaPill.getBoundingClientRect(), winX, winY, 3)) return true;
       if (relaunchBtn?.classList.contains("show") && rectContains(relaunchBtn.getBoundingClientRect(), winX, winY, 3)) return true;
@@ -7136,7 +7422,7 @@
 
     stageEl.addEventListener("mousedown", (e) => {
       if (IS_PANEL_VIEW || e.button !== 0) return;
-      if (e.target.closest("#pet-controls") || e.target.closest("#btn-relaunch") || e.target.closest("#pomo-pill") || e.target.closest("#quota-pill")) return;
+      if (e.target.closest("#pet-controls") || e.target.closest("#pet-update-dialog") || e.target.closest("#btn-relaunch") || e.target.closest("#pomo-pill") || e.target.closest("#quota-pill")) return;
       const rect = canvasBox.getBoundingClientRect();
       const cx = e.clientX - rect.left;
       const cy = e.clientY - rect.top;
@@ -7270,6 +7556,7 @@
         toggleWandMode(false);
         return;
       }
+      if (e.target.closest("#pet-update-dialog")) return;
       const rect = canvasBox.getBoundingClientRect();
       const cx = e.clientX - rect.left, cy = e.clientY - rect.top;
       if (!isPointOnCat(cx, cy) && !e.target.closest("#pet-controls")) return;

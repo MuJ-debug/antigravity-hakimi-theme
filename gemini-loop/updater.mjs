@@ -63,7 +63,7 @@ export function isAllowedArchiveUrl(urlStr) {
   }
 }
 
-export function readLocalVersionMeta(versionJsonPath, fallbackVersion = "10.80") {
+export function readLocalVersionMeta(versionJsonPath, fallbackVersion = "10.81") {
   let meta = {
     version: fallbackVersion,
     repo: DEFAULT_REPO,
@@ -478,6 +478,7 @@ export async function extractZipArchive(zipPath, extractDir) {
   const attempts =
     platform === "win32"
       ? [
+          ["tar.exe", ["-xf", zipPath, "-C", extractDir]],
           [
             "powershell.exe",
             [
@@ -489,7 +490,6 @@ export async function extractZipArchive(zipPath, extractDir) {
               `Expand-Archive -LiteralPath '${zipPath.replace(/'/g, "''")}' -DestinationPath '${extractDir.replace(/'/g, "''")}' -Force`,
             ],
           ],
-          ["tar.exe", ["-xf", zipPath, "-C", extractDir]],
         ]
       : [
           ["/usr/bin/unzip", ["-o", "-q", zipPath, "-d", extractDir]],
@@ -499,7 +499,12 @@ export async function extractZipArchive(zipPath, extractDir) {
         ];
 
   let lastErr = null;
-  for (const [cmd, args] of attempts) {
+  for (let i = 0; i < attempts.length; i++) {
+    const [cmd, args] = attempts[i];
+    if (i > 0) {
+      try { fs.rmSync(extractDir, { recursive: true, force: true }); } catch {}
+      fs.mkdirSync(extractDir, { recursive: true });
+    }
     try {
       await execFileAsync(cmd, args, { windowsHide: true, timeout: 60000 });
       return extractDir;
@@ -529,11 +534,27 @@ export function shouldPreserveRelPath(relPosix, destPath, preserveCustomWallpape
   if (!relPosix) return true;
   if (relPosix === ".git" || relPosix.startsWith(".git/")) return true;
   if (relPosix === "node_modules" || relPosix.startsWith("node_modules/")) return true;
+  if (relPosix === "__MACOSX" || relPosix.startsWith("__MACOSX/")) return true;
+  if (relPosix.includes("/__MACOSX/") || relPosix.endsWith("/__MACOSX")) return true;
+  if (relPosix === "gemini-loop/docs/index.bleve" || relPosix.startsWith("gemini-loop/docs/index.bleve/")) return true;
   const base = path.posix.basename(relPosix);
-  if (base === ".DS_Store" || base === "Thumbs.db") return true;
+  if (base === ".DS_Store" || base === "Thumbs.db" || base === "desktop.ini" || base.startsWith("._")) return true;
+  if (base.endsWith(".bleve")) return true;
   if (base === "prefs.json" || base === "prefs.json.bak" || relPosix === "gemini-loop/prefs.json") return true;
-  if (base === "floating-pet-win.exe" || relPosix === "gemini-loop/floating-pet-win.exe") return true;
-  if (base.endsWith(".log") || base.endsWith(".pid") || base.startsWith("__update_")) {
+  if (
+    base === "floating-pet-win.exe" ||
+    relPosix === "gemini-loop/floating-pet-win.exe" ||
+    base === ".floating-pet-win.sha256"
+  ) {
+    return true;
+  }
+  if (
+    base.endsWith(".log") ||
+    base.endsWith(".pid") ||
+    base.endsWith(".tmp.exe") ||
+    base.includes(".tmp-") ||
+    base.startsWith("__update_")
+  ) {
     return true;
   }
   if (
@@ -544,6 +565,68 @@ export function shouldPreserveRelPath(relPosix, destPath, preserveCustomWallpape
     return true;
   }
   return false;
+}
+
+function sleepSyncMs(ms) {
+  try {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+  } catch {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {}
+  }
+}
+
+function isPosixExecutableRelPath(relPosix) {
+  const lower = relPosix.toLowerCase();
+  if (lower.endsWith(".sh") || lower.endsWith(".command")) return true;
+  const base = path.posix.basename(lower);
+  return base === "install-macos-autostart.mjs" || base === "uninstall.mjs";
+}
+
+function writeFileAtomicallyRobust(srcPath, destPath, relPosix) {
+  const isPosixShell = /\.(?:sh|command)$/i.test(relPosix);
+  const tmpDest = `${destPath}.tmp-${process.pid}-${Math.random().toString(36).slice(2, 6)}`;
+  const copyInto = (target) => {
+    if (isPosixShell) {
+      const txt = fs.readFileSync(srcPath, "utf8").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+      fs.writeFileSync(target, txt, "utf8");
+    } else {
+      fs.copyFileSync(srcPath, target);
+    }
+  };
+
+  let lastErr = null;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      copyInto(tmpDest);
+      try {
+        fs.renameSync(tmpDest, destPath);
+      } catch (renErr) {
+        try { if (fs.existsSync(tmpDest)) fs.unlinkSync(tmpDest); } catch {}
+        copyInto(destPath);
+      }
+      lastErr = null;
+      break;
+    } catch (err) {
+      lastErr = err;
+      try { if (fs.existsSync(tmpDest)) fs.unlinkSync(tmpDest); } catch {}
+      const code = err && err.code;
+      if (process.platform === "win32" && (code === "EBUSY" || code === "EPERM" || code === "EACCES") && attempt < 4) {
+        sleepSyncMs(90 * (attempt + 1));
+        continue;
+      }
+      throw err;
+    }
+  }
+  if (lastErr) throw lastErr;
+
+  if (process.platform !== "win32" && isPosixExecutableRelPath(relPosix)) {
+    try { fs.chmodSync(destPath, 0o755); } catch {}
+  }
+  try {
+    const now = new Date();
+    fs.utimesSync(destPath, now, now);
+  } catch {}
 }
 
 export function copyTreeSafe(srcRoot, destRoot, { preserveCustomWallpaper = false } = {}) {
@@ -565,14 +648,7 @@ export function copyTreeSafe(srcRoot, destRoot, { preserveCustomWallpaper = fals
         walk(srcPath, relPosix);
       } else if (ent.isFile()) {
         fs.mkdirSync(path.dirname(destPath), { recursive: true });
-        const tmpDest = `${destPath}.tmp-${process.pid}`;
-        try {
-          fs.copyFileSync(srcPath, tmpDest);
-          fs.renameSync(tmpDest, destPath);
-        } catch {
-          try { if (fs.existsSync(tmpDest)) fs.unlinkSync(tmpDest); } catch {}
-          fs.copyFileSync(srcPath, destPath);
-        }
+        writeFileAtomicallyRobust(srcPath, destPath, relPosix);
         stats.copied += 1;
         stats.copiedFiles.push(relPosix);
       }

@@ -2135,6 +2135,7 @@ namespace HakimiFloatingPetWin
                 try
                 {
                     var req = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:" + _port + pathname);
+                    req.Proxy = null;
                     req.Method = "POST";
                     req.ContentType = "application/json";
                     req.Timeout = 2500;
@@ -2299,6 +2300,7 @@ namespace HakimiFloatingPetWin
                 try
                 {
                     var req = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:" + _port + "/health");
+                    req.Proxy = null;
                     req.Timeout = 1500;
                     using (var resp = (HttpWebResponse)req.GetResponse())
                     {
@@ -2345,6 +2347,7 @@ namespace HakimiFloatingPetWin
                 try
                 {
                     var req = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:" + _port + "/health");
+                    req.Proxy = null;
                     req.Timeout = 1400;
                     using (var resp = (HttpWebResponse)req.GetResponse())
                     {
@@ -2901,6 +2904,7 @@ namespace HakimiFloatingPetWin
         [STAThread]
         static int Main(string[] args)
         {
+            WebRequest.DefaultWebProxy = null;
             Native.EnablePerMonitorDpi();
 
             int port = 19829;

@@ -9,9 +9,20 @@ $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ThemeRoot = Split-Path -Parent $ScriptDir
 $Port = if ($env:HAKIMI_PORT) { $env:HAKIMI_PORT } else { "19829" }
 
-# 1. Restore live Antigravity DOM immediately before stopping companion
+# 1. Restore live Antigravity DOM immediately before stopping companion (bypass system proxy for 127.0.0.1)
 try {
-  Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:$Port/api/cleanup-dom" -Body "{}" -ContentType "application/json" -TimeoutSec 2 | Out-Null
+  $req = [System.Net.HttpWebRequest]::Create("http://127.0.0.1:$Port/api/cleanup-dom")
+  $req.Method = "POST"
+  $req.ContentType = "application/json"
+  $req.Timeout = 2000
+  $req.Proxy = New-Object System.Net.WebProxy
+  $bytes = [System.Text.Encoding]::UTF8.GetBytes("{}")
+  $req.ContentLength = $bytes.Length
+  $st = $req.GetRequestStream()
+  $st.Write($bytes, 0, $bytes.Length)
+  $st.Close()
+  $resp = $req.GetResponse()
+  $resp.Close()
   Write-Host "[Hakimi] 已即时还原运行中的 Antigravity 原生界面。" -ForegroundColor Cyan
 } catch {}
 
@@ -46,6 +57,8 @@ if (Test-Path $WebViewCache) {
 }
 $PetExe = Join-Path $ScriptDir "floating-pet-win.exe"
 if (Test-Path $PetExe) { Remove-Item $PetExe -Force }
+$PetSha = Join-Path $ScriptDir ".floating-pet-win.sha256"
+if (Test-Path $PetSha) { Remove-Item $PetSha -Force }
 $PetPid = Join-Path $ScriptDir "floating-pet.pid"
 if (Test-Path $PetPid) { Remove-Item $PetPid -Force }
 Get-ChildItem -Path ([System.IO.Path]::GetTempPath()) -Filter "hakimi-update-*" -Directory -ErrorAction SilentlyContinue |

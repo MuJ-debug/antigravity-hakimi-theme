@@ -8,4 +8,8 @@ elif [ -z "$NODE_BIN" ] && [ -x "/opt/homebrew/bin/node" ]; then
 elif [ -z "$NODE_BIN" ] && [ -x "/usr/local/bin/node" ]; then
   NODE_BIN="/usr/local/bin/node"
 fi
-exec "$NODE_BIN" "$SCRIPT_DIR/relaunch-antigravity-themed.mjs"
+if [ -z "$NODE_BIN" ]; then
+  echo "[Hakimi] 未找到 Node.js，请先安装 Node.js 22+ (https://nodejs.org)" >&2
+  exit 1
+fi
+exec "$NODE_BIN" "$SCRIPT_DIR/relaunch-antigravity-themed.mjs" "$@"

@@ -130,11 +130,41 @@ async function findRunningAgyPids(agyBin) {
   if (IS_WIN) {
     try {
       const { stdout } = await execFileAsync(
+        "powershell.exe",
+        [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; " +
+            "$procs = @(Get-CimInstance Win32_Process -Filter \"Name='Antigravity.exe'\" -ErrorAction SilentlyContinue | Select-Object ProcessId,CommandLine); " +
+            "if ($procs.Count -gt 0) { $procs | ConvertTo-Json -Compress }",
+        ],
+        { windowsHide: true, timeout: 4500 }
+      );
+      const raw = stdout.trim();
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        const list = Array.isArray(parsed) ? parsed : [parsed];
+        const hits = list
+          .filter((p) => p && p.ProcessId)
+          .map((p) => {
+            const cmd = String(p.CommandLine || "");
+            return {
+              pid: String(p.ProcessId),
+              cmd,
+              hasCdpFlag: /--remote-debugging-port=/.test(cmd),
+            };
+          });
+        if (hits.length > 0) return hits;
+      }
+    } catch {}
+    try {
+      const { stdout } = await execFileAsync(
         "tasklist.exe",
         ["/FI", "IMAGENAME eq Antigravity.exe", "/NH"],
         { windowsHide: true, timeout: 3000 }
       );
-      return /Antigravity\.exe/i.test(stdout) ? ["win"] : [];
+      return /Antigravity\.exe/i.test(stdout) ? [{ pid: "win", cmd: "", hasCdpFlag: false }] : [];
     } catch {
       return [];
     }
@@ -274,6 +304,23 @@ async function focusAntigravity(agyBin) {
     const appBundle = appBundleMatch ? appBundleMatch[1] : "/Applications/Antigravity.app";
     try {
       await execFileAsync("/usr/bin/open", ["-a", appBundle], { timeout: 6000 });
+    } catch {}
+    return;
+  }
+  if (IS_WIN) {
+    try {
+      const psFocus =
+        "Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; " +
+        "public static class GhWinFocus { " +
+        "[DllImport(\"user32.dll\")] public static extern bool ShowWindowAsync(IntPtr hWnd, int nCmdShow); " +
+        "[DllImport(\"user32.dll\")] public static extern bool SetForegroundWindow(IntPtr hWnd); " +
+        "[DllImport(\"user32.dll\")] public static extern bool IsIconic(IntPtr hWnd); }'; " +
+        "$p = Get-Process -Name 'Antigravity' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1; " +
+        "if ($p) { if ([GhWinFocus]::IsIconic($p.MainWindowHandle)) { [void][GhWinFocus]::ShowWindowAsync($p.MainWindowHandle, 9) }; [void][GhWinFocus]::SetForegroundWindow($p.MainWindowHandle) }";
+      await execFileAsync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", psFocus], {
+        windowsHide: true,
+        timeout: 4500,
+      });
     } catch {}
   }
 }
