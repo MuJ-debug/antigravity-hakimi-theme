@@ -25,7 +25,7 @@ if (typeof globalThis.WebSocket !== "function" || typeof globalThis.fetch !== "f
 const IS_MAC = process.platform === "darwin";
 const IS_WIN = process.platform === "win32";
 
-const VERSION = "10.89";
+const VERSION = "10.90";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -4557,7 +4557,6 @@ function buildInjectionScript(
     html body.theme-light .agy-inset-shell,
     html body[data-agy-theme] .agy-shell,
     html body[data-agy-theme] .agy-inset-shell,
-    html body [data-main-content-header],
     html body [data-testid="pane-titlebar-toolbar"],
     html body [class*="bg-[var(--shell-canvas)]"],
     .agy-inset-shell,
@@ -4896,15 +4895,41 @@ function buildInjectionScript(
       text-shadow: 0 1px 2px rgba(8, 10, 24, 0.44);
     }
 
-    html [class*="titlebar"], html [class*="title-bar"], html [role="toolbar"]:first-of-type {
+    /* Unified full-height frosted header bar (0..46px on Windows where [data-main-content-header] has padding-top:4px, 0..40px on macOS).
+       Uses inset bottom rim instead of 1px border-bottom so inner 28px controls align at exact centerY=25.0px matching Sidebar & Window Controls! */
+    html body [data-main-content-header],
+    html [class*="titlebar"],
+    html [class*="title-bar"],
+    html [role="toolbar"]:first-of-type {
+      --shell-canvas: transparent !important;
+      background-color: transparent !important;
       background-image:
         linear-gradient(90deg, rgba(14, 20, 46, 0.40) 0%, rgba(24, 18, 46, 0.22) 60%, rgba(38, 20, 46, 0.12) 100%) !important;
       box-shadow:
-        inset 0 1px 0 rgba(232, 240, 255, 0.10),
-        inset 0 -1px 0 rgba(246, 168, 218, 0.10) !important;
-      border-bottom: 1px solid rgba(202, 212, 255, 0.16) !important;
+        inset 0 1px 0 rgba(232, 240, 255, 0.16),
+        inset 0 -1px 0 rgba(202, 212, 255, 0.20),
+        inset 0 -2px 0 rgba(246, 168, 218, 0.08) !important;
+      border-top: none !important;
+      border-bottom: none !important;
       -webkit-backdrop-filter: blur(18px) saturate(150%);
       backdrop-filter: blur(18px) saturate(150%);
+    }
+    /* Keep nested @container/titlebar & inner toolbars inside [data-main-content-header] strictly transparent
+       so Windows padding-top:4px never draws a stepped horizontal border at y=4px */
+    html body [data-main-content-header] [class*="titlebar"],
+    html body [data-main-content-header] [class*="title-bar"],
+    html body [data-main-content-header] [role="toolbar"],
+    html [class*="titlebar"] [class*="titlebar"],
+    html [class*="titlebar"] [role="toolbar"],
+    html [class*="title-bar"] [role="toolbar"] {
+      background: transparent !important;
+      background-color: transparent !important;
+      background-image: none !important;
+      box-shadow: none !important;
+      border-top: none !important;
+      border-bottom: none !important;
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
     }
 
     /* Windows / Linux top-right window controls & header reserve (100% transparent so cosmic header flows seamlessly with zero offset box or double border) */
