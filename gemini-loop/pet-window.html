@@ -2997,30 +2997,54 @@
             c.restore();
           }
         } else if (curAura === "supernova_halo") {
-          // Lv.60 Supernova Cantor: dual-color pulsing supernova corona waves strictly behind Hakimi
-          const cx = W * 0.5, cy = H * 0.50;
+          // Lv.60 Supernova Cantor: soft volumetric cyan-sakura breathing nebula glow behind Hakimi + twinkling outer starlight (ZERO bare wire circles!)
+          const cx = W * 0.5, cy = H * 0.56;
+          const pulse = 0.5 + 0.5 * Math.sin(t * 2.0);
           bgFxCtx.save();
-          for (let r = 0; r < 2; r++) {
-            const p = (t * 0.55 + r * 0.5) % 1;
-            const rad = H * (0.18 + p * 0.28);
-            bgFxCtx.strokeStyle = r === 0
-              ? `rgba(103, 232, 249, ${(0.42 * (1 - p)).toFixed(2)})`
-              : `rgba(249, 168, 212, ${(0.40 * (1 - p)).toFixed(2)})`;
-            bgFxCtx.lineWidth = 1.6 * (1 - p * 0.4);
-            bgFxCtx.beginPath();
-            bgFxCtx.arc(cx, cy, rad, 0, Math.PI * 2);
-            bgFxCtx.stroke();
-          }
+          const ng = bgFxCtx.createRadialGradient(cx, cy, H * 0.05, cx, cy, H * (0.34 + pulse * 0.05));
+          ng.addColorStop(0, `rgba(103, 232, 249, ${(0.18 + pulse * 0.08).toFixed(2)})`);
+          ng.addColorStop(0.52, `rgba(244, 168, 220, ${(0.12 + pulse * 0.06).toFixed(2)})`);
+          ng.addColorStop(1, "rgba(196, 181, 253, 0)");
+          bgFxCtx.fillStyle = ng;
+          bgFxCtx.beginPath();
+          bgFxCtx.arc(cx, cy, H * 0.40, 0, Math.PI * 2);
+          bgFxCtx.fill();
           bgFxCtx.restore();
+          for (let k = 0; k < 4; k++) {
+            const a = t * 0.75 + (k * Math.PI) / 2;
+            const sx = cx + Math.cos(a) * W * 0.24;
+            const sy = cy + Math.sin(a) * H * 0.16;
+            const tw = 0.45 + 0.55 * Math.sin(t * 3.4 + k * 1.7);
+            const c = Math.sin(a) >= 0 ? fxCtx : bgFxCtx;
+            c.save();
+            c.globalAlpha = tw * (Math.sin(a) >= 0 ? 0.85 : 0.45);
+            c.fillStyle = k % 2 === 0 ? "#67e8f9" : "#f9a8d4";
+            c.shadowBlur = 8;
+            c.shadowColor = c.fillStyle;
+            drawFourPointStar(c, sx, sy, 4.2 * (0.75 + tw * 0.35), t * 1.8);
+            c.restore();
+          }
         } else if (curAura === "dimension_grid") {
-          // Lv.80 Dimension Weaver: rotating aerospace coordinate sanctuary + 6 holographic prism nodes
+          // Lv.80 Dimension Weaver: luminous 3D holographic floor sanctuary + 6 diamond nodes
           const cx = W * 0.5, cy = H * 0.916, rx = W * 0.24, ry = H * 0.048;
+          bgFxCtx.save();
+          bgFxCtx.translate(cx, cy);
+          bgFxCtx.scale(1, ry / rx);
+          const dg = bgFxCtx.createRadialGradient(0, 0, rx * 0.10, 0, 0, rx * 1.15);
+          dg.addColorStop(0, "rgba(103, 232, 249, 0.16)");
+          dg.addColorStop(0.6, "rgba(196, 181, 253, 0.08)");
+          dg.addColorStop(1, "rgba(103, 232, 249, 0)");
+          bgFxCtx.fillStyle = dg;
+          bgFxCtx.beginPath();
+          bgFxCtx.arc(0, 0, rx * 1.15, 0, Math.PI * 2);
+          bgFxCtx.fill();
+          bgFxCtx.restore();
           [true, false].forEach((isBack) => {
             const c = isBack ? bgFxCtx : fxCtx;
             const a0 = isBack ? Math.PI : 0, a1 = isBack ? Math.PI * 2 : Math.PI;
             c.save();
-            c.strokeStyle = isBack ? "rgba(103, 232, 249, 0.24)" : "rgba(103, 232, 249, 0.58)";
-            c.lineWidth = isBack ? 1.0 : 1.4;
+            c.strokeStyle = isBack ? "rgba(103, 232, 249, 0.24)" : "rgba(103, 232, 249, 0.60)";
+            c.lineWidth = isBack ? 1.0 : 1.45;
             c.beginPath();
             c.ellipse(cx, cy, rx, ry, 0, a0, a1);
             c.stroke();
@@ -3038,51 +3062,58 @@
             c.restore();
           });
         } else if (curAura === "antigravity_god" || curAura === "astral_sovereign" || curAura === "eternal_genesis") {
-          // Ground-level 3D Depth-Split Astral Astrolabe Sanctuary (sits cleanly beneath her boots at cy=0.916, NEVER colliding with mid-body Twin Satellites!)
+          // Ground-level 3D Depth-Split Astral Sanctuary Pedestal (soft radial floor bloom + crisp concentric star rings, ZERO floating head wire!)
           const cx = W * 0.5, cy = H * 0.916;
-          const rx = W * (curAura === "eternal_genesis" ? 0.245 : 0.220);
+          const isMax = curAura === "eternal_genesis";
+          const isSov = curAura === "astral_sovereign";
+          const rx = W * (isMax ? 0.245 : isSov ? 0.232 : 0.218);
           const ry = H * 0.045;
+          const pulse = 0.5 + 0.5 * Math.sin(t * 2.0);
+
+          // Soft radiant floor bloom underneath her boots
+          bgFxCtx.save();
+          bgFxCtx.translate(cx, cy);
+          bgFxCtx.scale(1, ry / rx);
+          const fg = bgFxCtx.createRadialGradient(0, 0, rx * 0.08, 0, 0, rx * 1.18);
+          fg.addColorStop(0, isSov ? `rgba(196, 181, 253, ${(0.16 + pulse * 0.06).toFixed(2)})` : `rgba(253, 230, 138, ${(0.15 + pulse * 0.06).toFixed(2)})`);
+          fg.addColorStop(0.55, `rgba(244, 168, 220, ${(0.08 + pulse * 0.04).toFixed(2)})`);
+          fg.addColorStop(1, "rgba(147, 197, 253, 0)");
+          bgFxCtx.fillStyle = fg;
+          bgFxCtx.beginPath();
+          bgFxCtx.arc(0, 0, rx * 1.18, 0, Math.PI * 2);
+          bgFxCtx.fill();
+          bgFxCtx.restore();
+
           [true, false].forEach((isBack) => {
             const c = isBack ? bgFxCtx : fxCtx;
             const a0 = isBack ? Math.PI : 0, a1 = isBack ? Math.PI * 2 : Math.PI;
             c.save();
-            c.strokeStyle = isBack ? "rgba(253, 230, 138, 0.20)" : "rgba(253, 230, 138, 0.56)";
+            c.strokeStyle = isBack ? "rgba(253, 230, 138, 0.22)" : "rgba(253, 230, 138, 0.58)";
             c.lineWidth = isBack ? 1.0 : 1.5;
             c.beginPath();
             c.ellipse(cx, cy, rx, ry, 0, a0, a1);
             c.stroke();
-            if (curAura === "eternal_genesis") {
+            if (isSov || isMax) {
               c.setLineDash([3, 5]);
-              c.strokeStyle = isBack ? "rgba(244, 168, 220, 0.18)" : "rgba(244, 168, 220, 0.48)";
-              c.lineWidth = 0.9;
+              c.strokeStyle = isBack ? "rgba(244, 168, 220, 0.20)" : "rgba(244, 168, 220, 0.52)";
+              c.lineWidth = 0.95;
               c.beginPath();
-              c.ellipse(cx, cy, rx * 0.80, ry * 0.80, 0, a0, a1);
+              c.ellipse(cx, cy, rx * 0.78, ry * 0.78, 0, a0, a1);
               c.stroke();
               c.setLineDash([]);
             }
-            const nNodes = curAura === "eternal_genesis" ? 4 : 2;
+            const nNodes = isMax ? 4 : isSov ? 3 : 2;
             for (let k = 0; k < nNodes; k++) {
               const sa = ((t * 0.85 + (k * Math.PI * 2) / nNodes) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
               if ((Math.sin(sa) < 0) !== isBack) continue;
               const sx = cx + Math.cos(sa) * rx, sy = cy + Math.sin(sa) * ry;
               c.fillStyle = k % 2 === 0 ? "#fde68a" : "#f9a8d4";
-              c.shadowBlur = isBack ? 3 : 8;
+              c.shadowBlur = isBack ? 3 : 9;
               c.shadowColor = c.fillStyle;
               drawFourPointStar(c, sx, sy, isBack ? 3.2 : 4.8, t * 2);
             }
             c.restore();
           });
-          if (curAura === "astral_sovereign" || curAura === "eternal_genesis") {
-            // Subtle high-zenith twin starlight vortex behind head crown
-            const zx = W * 0.5, zy = H * 0.26;
-            bgFxCtx.save();
-            bgFxCtx.strokeStyle = "rgba(196, 181, 253, 0.24)";
-            bgFxCtx.lineWidth = 0.9;
-            bgFxCtx.beginPath();
-            bgFxCtx.arc(zx, zy, W * 0.13, t * 0.7, t * 0.7 + Math.PI * 1.2);
-            bgFxCtx.stroke();
-            bgFxCtx.restore();
-          }
         }
       }
 
@@ -6985,7 +7016,7 @@
           </div>
         `;
       } else if (activeTab === "shortcuts") {
-        const curVer = updateState?.currentVersion || "10.84";
+        const curVer = updateState?.currentVersion || "10.85";
         qpBody.innerHTML = `
           <div class="qp-grid">
             <button class="qp-card-btn" data-agv="new_chat" data-label="${tt("sc.newChat")}">${ICONS.plus}<span>${tt("sc.newChat")}</span></button>
@@ -7207,7 +7238,7 @@
           <div class="qp-glass-box" style="display:flex;flex-direction:column;gap:5px;${updReadyRestart ? "border-color:rgba(110,231,183,0.52);background:linear-gradient(135deg,rgba(16,185,129,0.12),rgba(59,130,246,0.08));" : ""}">
             <div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;gap:6px;">
               <span style="font-weight:500;">🚀 ${tt("set.updateTitle")}</span>
-              <span style="font-size:10px;color:${upd.error ? "#fda4af" : updReadyRestart ? "#6ee7b7" : upd.hasUpdate ? "#fde68a" : "#6ee7b7"};">v${upd.currentVersion || "10.84"}${(upd.hasUpdate || updReadyRestart || updRestarting) && updTargetVer ? ` → v${updTargetVer}${updReadyRestart ? " ✓" : ""}` : ""}</span>
+              <span style="font-size:10px;color:${upd.error ? "#fda4af" : updReadyRestart ? "#6ee7b7" : upd.hasUpdate ? "#fde68a" : "#6ee7b7"};">v${upd.currentVersion || "10.85"}${(upd.hasUpdate || updReadyRestart || updRestarting) && updTargetVer ? ` → v${updTargetVer}${updReadyRestart ? " ✓" : ""}` : ""}</span>
             </div>
             <div style="font-size:10px;color:var(--ink-muted);line-height:1.35;">${formatUpdateStageLine()}${(upd.hasUpdate || upd.installing || updReadyRestart) ? `<br/><span style="color:#e6ecff;">${getUpdateNotesText()}</span>` : ""}</div>
             ${(upd.installing || updReadyRestart || updRestarting) ? `<div class="bond-bar" style="height:4px;"><span style="width:${(updReadyRestart || updRestarting) ? 100 : Math.max(8, upd.progressPct || (upd.stage === "extracting" ? 72 : upd.stage === "overwriting" ? 86 : 15))}%;background:${(updReadyRestart || updRestarting) ? "linear-gradient(90deg,#34d399,#60a5fa,#fde68a)" : "linear-gradient(90deg,#60a5fa,#f5a6d8,#fde68a)"};"></span></div>` : ""}
