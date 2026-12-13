@@ -1,16 +1,16 @@
 {
-  "version": "10.86",
+  "version": "10.87",
   "repo": "hillarybeasley8876-dot/antigravity-hakimi-theme",
   "branch": "main",
   "zipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/archive/refs/heads/main.zip",
-  "releaseZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.86/antigravity-hakimi-theme-v10.86.zip",
-  "codeZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.86/antigravity-hakimi-code-v10.86.zip",
-  "updatedAt": "2026-12-13T18:12:00+08:00",
+  "releaseZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.87/antigravity-hakimi-theme-v10.87.zip",
+  "codeZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.87/antigravity-hakimi-code-v10.87.zip",
+  "updatedAt": "2026-12-13T18:22:00+08:00",
   "notes": {
-    "zh-CN": "1) 修复周额度无法与桌宠实时同步：静默同步新增 RTK Query 精准缓存驱逐（invalidateTags + removeQueryResult）并严格等待最新后端响应，打通 5h 额度变动/每轮对话结束/空闲定时 3 路自动同步与点击桌宠额度胶囊强制刷新，修复隐藏 Portal 误拦与 SSE 胶囊漏刷；2) 深度优化 Windows 启动开屏动画流畅度：移除全屏不透明层冗余 22px backdrop-filter 与 SVG 噪声滤镜、开屏期间暂停底层 4K 壁纸解码与侧边栏 Canvas、消除每帧 getBoundingClientRect 强制回流与 17+ 处多边形 c.clip() 模板遮罩、增加 Windows 智能 DPR 与帧预算自适应降级，启动动画丝滑不卡顿。",
-    "zh-TW": "1) 修復週額度無法與桌寵即時同步：靜默同步新增 RTK Query 精準快取驅逐並嚴格等待最新後端回應，打通 5h 額度變動／每輪對話結束／閒置定時 3 路自動同步與點擊桌寵額度膠囊強制重新整理；2) 深度最佳化 Windows 啟動開屏動畫流暢度：移除全螢幕冗餘 22px backdrop-filter 與 SVG 雜訊濾鏡、開屏期間暫停底層 4K 桌布解碼與側邊欄 Canvas、消除每幀強制回流與多邊形 c.clip() 遮罩、新增 Windows 智慧 DPR 與幀預算自適應。",
-    "en": "1) Fixed real-time Weekly quota sync with Hakimi pet: added surgical RTK Query cache eviction (invalidateTags + removeQueryResult) waiting for a fresh fulfilledTimeStamp, 3 automatic triggers (live 5h delta, turn completion, idle timer), wired /api/quota?refresh=1 to live Antigravity sync, and fixed hidden portal false-blocking & pet pill SSE refresh; 2) Optimized Windows startup splash animation for smooth 60fps: removed redundant fullscreen 22px backdrop-filter & SVG feTurbulence blend pass, paused hidden 4K wallpaper decode & sidebar canvas during opaque splash, eliminated per-frame forced reflows and polygon c.clip() stencil stalls via pre-clipped geometry, and added Windows adaptive DPR.",
-    "ja": "1) 週間枠クォータがペットにリアルタイム同期されない問題を修正（RTK Query キャッシュ無効化・最新タイムスタンプ待機・5時間枠変動/ターン完了/アイドル定期の3経路自動同期・手動リフレッシュ連動）；2) Windows 起動スプラッシュ演出を大幅軽量化（不透明レイヤーの冗長な 22px backdrop-filter・SVG ノイズ除去、再生中の 4K 背景動画/サイドバー Canvas 一時停止、毎フレームのリフローと c.clip() 撤廃、Windows 向け適応 DPR）。",
-    "ko": "1) 주간 할당량이 펫과 실시간 동기화되지 않던 문제 수정(RTK Query 캐시 무효화·최신 응답 대기·5시간 변동/대화 완료/유휴 주기 3중 자동 동기화 및 수동 새로고침 연동); 2) Windows 시작 스플래시 애니메이션 60fps 최적화(불필요한 전체 화면 22px backdrop-filter 및 SVG 노이즈 제거, 재생 중 4K 배경 영상·사이드바 캔버스 일시 중지, 매 프레임 강제 리플로우 및 c.clip() 제거, Windows 적응형 DPR 적용)."
+    "zh-CN": "全仓库 5 语言文案巡检与精修：1) 清理思考强度滑块悬浮提示、设置开关、Toast 与文档中误留的「Codex」品牌字样；2) 同步 Lv.45（双环星阵态）与 Lv.60（超新星云态）光环形态文案与最新柔光视效一致；3) 修复顺毛飘字硬编码旧数值问题；4) 补全繁中（zh-TW）简繁映射表 44 处漏转简字与词组（双层/星阵/棱镜/委托/回复/闪烁/零食铺等）；5) 同步台词库与文档中的彩蛋数量（59 个）与台词规模（912+ 条）。",
+    "zh-TW": "全專案 5 語言文案巡檢與精修：1) 清理思考強度滑桿懸浮提示、設定開關、Toast 與文件中誤留的「Codex」字樣；2) 同步 Lv.45（雙環星陣態）與 Lv.60（超新星雲態）光環文案與最新柔光視效一致；3) 修復順毛飄字硬編碼舊數值問題；4) 補全繁中（zh-TW）簡繁對照表 44 處漏轉簡字與詞組；5) 同步台詞庫與文件中的彩蛋數量（59 個）與台詞規模（912+ 條）。",
+    "en": "Full 5-language copy & localization audit: 1) Removed stray 'Codex' branding from Thinking Effort slider tooltips, settings toggle, toasts, and docs across all 5 languages; 2) Synced Lv.45 (Dual-Ring Star Array) & Lv.60 (Supernova Nebula) aura descriptions with the latest soft-glow visuals; 3) Fixed stale hardcoded numbers in grooming popup text across all languages; 4) Completed 44 missing zh-TW Simplified-to-Traditional character & phrase mappings; 5) Updated easter-egg (59) & dialogue (912+) counts in dialogue bank and docs.",
+    "ja": "全5言語テキスト総点検・修正：1) 思考強度スライダーのツールチップ・設定・通知・ドキュメントに残っていた「Codex」表記を全言語から削除；2) Lv.45・Lv.60 オーラ説明文を最新ビジュアルと同期；3) ブラッシング時ポップアップの古い固定数値を修正；4) 繁体字（zh-TW）変換漏れ44件を補完；5) イースターエッグ数（59個）とセリフ数（912+件）の記載を最新化。",
+    "ko": "전체 5개 언어 문구 점검 및 수정: 1) 사고 강도 슬라이더 툴팁·설정·토스트·문서에 남아 있던 'Codex' 표기 전면 제거; 2) Lv.45·Lv.60 오라 설명을 최신 비주얼에 맞춰 동기화; 3) 털 빗어주기 팝업의 구형 고정 수치 문구 수정; 4) 번체 중국어(zh-TW) 누락 변환 44건 보완; 5) 이스터에그 수(59개) 및 대사 수(912+개) 최신화."
   }
 }
