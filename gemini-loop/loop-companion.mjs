@@ -24,7 +24,7 @@ if (typeof globalThis.WebSocket !== "function" || typeof globalThis.fetch !== "f
 const IS_MAC = process.platform === "darwin";
 const IS_WIN = process.platform === "win32";
 
-const VERSION = "10.75";
+const VERSION = "10.76";
 const PORT = Number(process.env.HAKIMI_PORT) || 19829;
 const BASE_DIR = path.dirname(fileURLToPath(import.meta.url));
 const THEME_ROOT = path.resolve(BASE_DIR, "..");
@@ -9436,11 +9436,20 @@ function buildInjectionScript(
       return;
     }
 
-    // Mount right beside the model selector wrapper inside the composer toolbar flex row
+    // Walk upward until anchor.parentElement is the horizontal flex toolbar row (immune to Base-UI popover sentinels!)
     let anchor = btn;
-    if (anchor.parentElement && anchor.parentElement.children.length === 1) anchor = anchor.parentElement;
-    if (anchor.parentElement && anchor.parentElement.children.length === 1) anchor = anchor.parentElement;
-    const rowParent = anchor.parentElement;
+    for (let step = 0; step < 6 && anchor && anchor.parentElement; step++) {
+      const pcs = window.getComputedStyle(anchor.parentElement);
+      if (
+        (pcs.display === "flex" || pcs.display === "inline-flex") &&
+        pcs.flexDirection !== "column" &&
+        pcs.flexDirection !== "column-reverse"
+      ) {
+        break;
+      }
+      anchor = anchor.parentElement;
+    }
+    const rowParent = anchor ? anchor.parentElement : null;
     if (!rowParent) return;
 
     let wrap = document.getElementById(CODEX_SLIDER_ID);
