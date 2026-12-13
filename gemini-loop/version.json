@@ -1,16 +1,16 @@
 {
-  "version": "10.80",
+  "version": "10.81",
   "repo": "hillarybeasley8876-dot/antigravity-hakimi-theme",
   "branch": "main",
   "zipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/archive/refs/heads/main.zip",
-  "releaseZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.80/antigravity-hakimi-theme-v10.80.zip",
-  "codeZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.80/antigravity-hakimi-code-v10.80.zip",
-  "updatedAt": "2026-12-13T14:38:00+08:00",
+  "releaseZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.81/antigravity-hakimi-theme-v10.81.zip",
+  "codeZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.81/antigravity-hakimi-code-v10.81.zip",
+  "updatedAt": "2026-12-13T15:30:00+08:00",
   "notes": {
-    "zh-CN": "为所有功能键小图标新增即时星海琉璃悬浮提示气泡（#gh-hover-tip / #pet-ctrl-tip，~40ms 丝滑浮现、支持 5 语言本地化与原版浅/深色自适应，覆盖左侧边栏壁纸/趴窝/材质/模糊/暗度图标、输入框趴窝放射小圆球、思考强度滑块以及桌宠底部快捷功能栏）；同时包含 v10.78 社区单行精简「壁纸 / 原版界面」切换图标。",
-    "zh-TW": "為所有功能鍵小圖示新增即時星海琉璃懸浮提示氣泡（#gh-hover-tip / #pet-ctrl-tip，~40ms 絲滑浮現、支援 5 語言在地化與原版淺/深色自適應，涵蓋左側邊欄桌布/趴窩/材質/模糊/暗度圖示、輸入框趴窩放射小圓球、思考強度滑桿以及桌寵底部快捷功能列）；同時包含 v10.78 社群單行精簡「桌布 / 原版介面」切換圖示。",
-    "en": "Added instant Starlight Glass hover tooltips (~40ms fade-in, 5-language localized, adaptive to native light/dark Original UI) across all compact function-key icon buttons — including left-sidebar Wallpaper / Perch / Material / Blur / Dim icons, Composer-perched radial halo orbs, Codex thinking-effort slider, and the Desktop Pet bottom toolbar (fixing missing tooltips in macOS non-activating panels).",
-    "ja": "すべての機能アイコンボタン（左サイドバーの壁紙・吸着・質感・ぼかし・暗さアイコン、入力欄吸着ハキミの放射オーブ、思考強度スライダー、デスクトップペット下部ツールバー）に即座に表示される星海ガラス風ホバーツールチップを追加（5言語対応・オリジナルライト/ダーク自動適応）。",
-    "ko": "모든 기능 아이콘 버튼(좌측 사이드바 배경화면·부착·재질·블러·어두움 아이콘, 입력창 부착 방사형 오브, 사고 강도 슬라이더, 데스크톱 펫 하단 툴바)에 즉시 표시되는 스타라이트 글래스 호버 툴팁 추가(5개 국어 지원 및 기본 라이트/다크 모드 호환)."
+    "zh-CN": "1) 修复 Windows 左下角侧边栏图标行与 Settings 冲突，对齐 macOS 独立换行布局；修复 Windows 右上角窗口控制按钮突出黑块与关闭按钮双重红框；2) 哈基米桌宠与输入框趴窝猫猫支持新版本自动弹出星海琉璃更新对话卡片，内置进度条一键更新与一键热重启；3) 全面加固 macOS 与 Windows 跨平台鲁棒性：修复 macOS 脚本 CRLF/权限与一键重启 LaunchAgent 识别（兼容 com.hakimi.antigravity-*）、修复 Windows 启动脚本 Job Object 脱离与系统代理/VPN 导致 127.0.0.1 通信/切原版界面失败、SHA-256 校验自动重编桌宠二进制、多语言快捷动作与 CDP 原生快捷键兜底。",
+    "zh-TW": "1) 修復 Windows 左下角側邊欄圖示列與 Settings 衝突，對齊 macOS 獨立換行版面；修復 Windows 右上角視窗控制按鈕突出黑塊與關閉按鈕雙重紅框；2) 哈基米桌寵與輸入框趴窩貓貓支援新版本自動彈出星海琉璃更新對話卡片，內建進度條一鍵更新與一鍵熱重啟；3) 全面加固 macOS 與 Windows 跨平台強健性：修復 macOS 腳本 CRLF/權限與一鍵重啟 LaunchAgent 辨識、修復 Windows 啟動腳本 Job Object 脫離與系統代理/VPN 導致 127.0.0.1 通訊/切原版介面失敗、SHA-256 校驗自動重編桌寵執行檔、多語言快捷動作與 CDP 原生快捷鍵兜底。",
+    "en": "1) Fixed Windows bottom-left sidebar icon collision with Settings (matching macOS clean stacked row) and top-right window control overlay/double close-hover boxes; 2) Added auto-popup Starlight Glass update dialog cards above both Desktop and Composer-perched Hakimi pets with 1-click update, live progress bar, and 1-click hot restart; 3) Hardened macOS & Windows cross-platform robustness: added .gitattributes & pure LF/0755 macOS scripts, fixed macOS LaunchAgent restart detection (com.hakimi.antigravity-*), detached Windows companion via Win32_Process.Create (Job-Object-proof) & bypassed system/VPN proxy for 127.0.0.1 in PS1 + floating-pet-win.cs, SHA-256 pet binary rebuild checks, multilingual shortcut matching & CDP native key fallback.",
+    "ja": "1) Windows 左下サイドバーのアイコン衝突と右上ウィンドウ制御の二重赤枠・暗背景ずれを修正し macOS と統一；2) デスクトップ＆入力欄吸着ハキミの頭上に新バージョン自動ポップアップ更新ダイアログ（進捗バー・ワンクリック更新・ワンクリック再起動）を追加；3) macOS/Windows クロスプラットフォーム堅牢性を強化（LF/0755 統一、macOS LaunchAgent 動的検出、Windows Job Object 独立起動、127.0.0.1 プロキシ回避、SHA-256 自動再ビルド、多言語ショートカット＆CDP ネイティブキー対応）。",
+    "ko": "1) Windows 좌측 하단 사이드바 아이콘 충돌 및 우측 상단 창 제어 버튼 이중 빨간 박스/배경 어긋남 수정(macOS와 통일); 2) 데스크톱 및 입력창 부착 하키미 펫에 새 버전 자동 팝업 업데이트 대화 카드(진행률 바·원클릭 업데이트·원클릭 핫 재시작) 추가; 3) macOS/Windows 크로스플랫폼 견고성 강화(LF/0755 정규화, macOS LaunchAgent 동적 감지, Windows Job Object 분리 실행, 127.0.0.1 프록시 우회, SHA-256 펫 바이너리 자동 재빌드, 다국어 단축키 및 CDP 네이티브 키 폴백)."
   }
 }
