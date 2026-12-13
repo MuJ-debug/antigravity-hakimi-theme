@@ -24,7 +24,7 @@ if (typeof globalThis.WebSocket !== "function" || typeof globalThis.fetch !== "f
 const IS_MAC = process.platform === "darwin";
 const IS_WIN = process.platform === "win32";
 
-const VERSION = "10.76";
+const VERSION = "10.77";
 const PORT = Number(process.env.HAKIMI_PORT) || 19829;
 const BASE_DIR = path.dirname(fileURLToPath(import.meta.url));
 const THEME_ROOT = path.resolve(BASE_DIR, "..");
@@ -5261,16 +5261,30 @@ function buildInjectionScript(
       box-shadow: 0 0 0 2.5px rgba(255, 217, 142, 0.28), 0 0 12px rgba(255, 212, 138, 0.90);
     }
     #\${CODEX_SLIDER_ID} .gh-ce-val {
+      display: inline-block;
+      width: var(--gh-ce-val-w, 20px);
       font-size: 11px;
       font-weight: 500;
       letter-spacing: 0.02em;
       line-height: 1;
       color: rgba(226, 230, 255, 0.86);
-      min-width: 18px;
-      text-align: right;
+      text-align: center;
       white-space: nowrap;
       pointer-events: none;
+      flex: none;
       transition: color 0.16s ease, text-shadow 0.16s ease;
+    }
+    /* Stabilize adjacent model selector width across Low / Medium / High / Extra High so dragging or clicking never shifts layout or flashes icon */
+    [data-testid="model-selector-trigger"][data-gh-effort-lock="1"] [data-testid="model-selector-trigger-label"] > span:last-child {
+      display: inline-block;
+      min-width: var(--gh-effort-suffix-w, 50px);
+      text-align: left;
+      white-space: pre;
+    }
+    [data-testid="model-selector-trigger"] [data-testid="model-selector-icon"] {
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      transform: translateZ(0);
     }
     #\${CODEX_SLIDER_ID}[data-tier="minimal"] .gh-ce-val,
     #\${CODEX_SLIDER_ID}[data-tier="low"] .gh-ce-val {
@@ -9316,6 +9330,29 @@ function buildInjectionScript(
   let codexSliderDragCleanup = null;
   let codexSliderDragging = false;
   let lastCodexSig = "";
+  let measureCtx = null;
+  const pinnedModelIconCache = new Map();
+
+  function measureTextWidthPx(text, fontCss) {
+    try {
+      if (!measureCtx) {
+        const c = document.createElement("canvas");
+        measureCtx = c.getContext("2d");
+      }
+      if (!measureCtx) return text.length * 8;
+      measureCtx.font = fontCss || '500 13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      return Math.ceil(measureCtx.measureText(text).width);
+    } catch {
+      return text.length * 8;
+    }
+  }
+
+  function clearModelTriggerEffortLock() {
+    document.querySelectorAll('[data-testid="model-selector-trigger"][data-gh-effort-lock]').forEach((b) => {
+      delete b.dataset.ghEffortLock;
+      b.style.removeProperty("--gh-effort-suffix-w");
+    });
+  }
 
   function readModelEffortReactContext(btn) {
     if (!btn) return null;
@@ -9412,6 +9449,7 @@ function buildInjectionScript(
     }
     codexSliderDragging = false;
     lastCodexSig = "";
+    clearModelTriggerEffortLock();
     document.getElementById(CODEX_SLIDER_ID)?.remove();
   }
 
@@ -9431,9 +9469,19 @@ function buildInjectionScript(
     }
     const state = readModelEffortReactContext(btn);
     if (!state) {
+      clearModelTriggerEffortLock();
       const old = document.getElementById(CODEX_SLIDER_ID);
       if (old) old.style.display = "none";
       return;
+    }
+
+    // Pin model icon in Blink MemoryCache so switching tiers never flashes the remote <img>
+    const iconImg = btn.querySelector('img[data-testid="model-selector-icon"]');
+    if (iconImg && iconImg.src && !pinnedModelIconCache.has(iconImg.src)) {
+      const pre = new Image();
+      pre.decoding = "sync";
+      pre.src = iconImg.src;
+      pinnedModelIconCache.set(iconImg.src, pre);
     }
 
     // Walk upward until anchor.parentElement is the horizontal flex toolbar row (immune to Base-UI popover sentinels!)
@@ -9484,20 +9532,19 @@ function buildInjectionScript(
 
         codexSliderDragging = true;
         wrap.dataset.dragging = "1";
-        let previewIdx = live.activeIdx;
         const maxIdx = Math.max(1, live.tiers.length - 1);
         const Lcur = SIDEBAR_I18N[sidebarLang] || SIDEBAR_I18N["zh-CN"] || {};
         const tDict = Lcur.effortTiers || {};
+        // Lock initial rail bounding box at pointerdown so horizontal geometry stays 100% stationary throughout drag!
+        const startRect = railBox.getBoundingClientRect();
 
         const readRel = (clientX) => {
-          const r = railBox.getBoundingClientRect();
-          if (r.width <= 4) return live.activeIdx / maxIdx;
-          return Math.max(0, Math.min(1, (clientX - r.left) / r.width));
+          if (startRect.width <= 4) return live.activeIdx / maxIdx;
+          return Math.max(0, Math.min(1, (clientX - startRect.left) / startRect.width));
         };
 
         const applyScrub = (rel, snapVisual, commitModel) => {
           const nearest = Math.max(0, Math.min(maxIdx, Math.round(rel * maxIdx)));
-          previewIdx = nearest;
           const tier = live.tiers[nearest];
           if (!tier) return;
           const pct = (snapVisual ? (nearest / maxIdx) : rel) * 100;
@@ -9522,10 +9569,11 @@ function buildInjectionScript(
           }
         };
 
-        applyScrub(readRel(e.clientX), true, true);
+        // Preview smoothly during pointerdown & pointermove WITHOUT mutating React state mid-drag (zero icon re-render/flash!)
+        applyScrub(readRel(e.clientX), false, false);
 
         const onMove = (ev) => {
-          applyScrub(readRel(ev.clientX), false, true);
+          applyScrub(readRel(ev.clientX), false, false);
         };
         const onUp = (ev) => {
           window.removeEventListener("pointermove", onMove, true);
@@ -9534,6 +9582,7 @@ function buildInjectionScript(
           codexSliderDragCleanup = null;
           codexSliderDragging = false;
           delete wrap.dataset.dragging;
+          // Commit once cleanly on release / click completion
           applyScrub(readRel(ev.clientX), true, true);
           lastCodexSig = "";
           syncCodexEffortSlider();
@@ -9560,6 +9609,27 @@ function buildInjectionScript(
     const pct = ((state.activeIdx / maxIdx) * 100).toFixed(1) + "%";
     const railW = state.tiers.length >= 4 ? "66px" : "50px";
     const activeTier = state.tiers[state.activeIdx] || state.tiers[0];
+
+    // Lock fixed effort suffix width on [data-testid="model-selector-trigger"] & fixed readout width on .gh-ce-val
+    const btnCs = window.getComputedStyle(btn);
+    const btnFont = (btnCs.fontWeight || "500") + " " + (btnCs.fontSize || "14px") + " " + (btnCs.fontFamily || "sans-serif");
+    const suffixNames = { minimal: " Minimal", low: " Low", medium: " Medium", high: " High", xhigh: " Extra High", max: " Max" };
+    let maxSuffixPx = 36;
+    let maxValPx = 18;
+    const valFont = '500 11px -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC", sans-serif';
+    for (let i = 0; i < state.tiers.length; i++) {
+      const tk = state.tiers[i].key;
+      const sTxt = suffixNames[tk] || (" " + tk);
+      const sw = measureTextWidthPx(sTxt, btnFont) + 2;
+      if (sw > maxSuffixPx) maxSuffixPx = sw;
+      const vTxt = tierDict[tk] || tk.toUpperCase();
+      const vw = measureTextWidthPx(vTxt, valFont) + 3;
+      if (vw > maxValPx) maxValPx = vw;
+    }
+    btn.dataset.ghEffortLock = "1";
+    btn.style.setProperty("--gh-effort-suffix-w", maxSuffixPx + "px");
+    wrap.style.setProperty("--gh-ce-val-w", maxValPx + "px");
+
     wrap.style.setProperty("--gh-ce-w", railW);
     wrap.style.setProperty("--gh-ce-pct", pct);
     wrap.dataset.tier = activeTier ? activeTier.key : "medium";
