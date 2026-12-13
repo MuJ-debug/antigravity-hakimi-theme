@@ -1,16 +1,16 @@
 {
-  "version": "10.88",
+  "version": "10.89",
   "repo": "hillarybeasley8876-dot/antigravity-hakimi-theme",
   "branch": "main",
   "zipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/archive/refs/heads/main.zip",
-  "releaseZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.88/antigravity-hakimi-theme-v10.88.zip",
-  "codeZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.88/antigravity-hakimi-code-v10.88.zip",
-  "updatedAt": "2026-12-13T19:30:00+08:00",
+  "releaseZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.89/antigravity-hakimi-theme-v10.89.zip",
+  "codeZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.89/antigravity-hakimi-code-v10.89.zip",
+  "updatedAt": "2026-12-13T20:28:00+08:00",
   "notes": {
-    "zh-CN": "彻底根治 Windows 启动开屏动画与界面卡顿（实测冷启动首帧初始化从 ~1100ms 降至 ~13ms，帧率从 ~10.7 FPS 跃升至满帧 60 FPS）：1) 将开屏 CSS 与 HUD 完整隔离至零 Light-DOM 改写的 Shadow DOM（#gh-splash-host）并采用预分词节点零 innerHTML 渲染，彻底消除每帧 52–135ms 的全局 :has(...) 样式重算；2) 移除首帧 canvas.toDataURL 触发的 Windows D3D11 GPU→CPU 同步纹理回读与 PNG 压缩阻塞（消除首秒 200–1100ms 卡死），复用内存缓存颗粒贴图；3) 修复侧边栏晶体雕塑在热重载/更新时重复注册 rAF 导致数十个僵尸循环叠加吃满主线程的泄漏，并移除 c.clip()/ctx.filter；4) 开屏期间延后 2.4s 静默额度菜单同步与后台 DOM 巡检、暂停 4K 壁纸解码，并加入冷启动 VSync 稳态门控。",
-    "zh-TW": "徹底根治 Windows 啟動開屏動畫與介面卡頓（實測冷啟動首幀初始化從 ~1100ms 降至 ~13ms，幀率從 ~10.7 FPS 躍升至滿幀 60 FPS）：1) 將開屏 CSS 與 HUD 完整隔離至零 Light-DOM 改寫的 Shadow DOM（#gh-splash-host）並採用預分詞節點零 innerHTML 渲染，徹底消除每幀 52–135ms 的全域 :has(...) 樣式重算；2) 移除首幀 canvas.toDataURL 觸發的 Windows D3D11 GPU→CPU 同步紋理回讀與 PNG 壓縮阻塞，複用記憶體快取顆粒貼圖；3) 修復側邊欄晶體雕塑在熱重載/更新時重複註冊 rAF 導致數十個殭屍迴圈疊加佔滿主執行緒的洩漏，並移除 c.clip()/ctx.filter；4) 開屏期間延後 2.4s 靜默額度選單同步與背景 DOM 巡檢、暫停 4K 桌布解碼，並加入冷啟動 VSync 穩態門控。",
-    "en": "Eliminated Windows startup splash & UI stutter (cold first-frame init cut from ~1100ms to ~13ms; frame rate jumped from ~10.7 FPS to locked 60 FPS): 1) Encapsulated splash CSS & live-coding HUD inside a zero-Light-DOM-mutation ShadowRoot (#gh-splash-host) with pre-tokenized spans, eliminating 52-135ms/frame Blink global :has(...) RecalcStyle stalls; 2) Removed synchronous canvas.toDataURL('image/png') D3D11 GPU-to-CPU readback & zlib compression stall (200-1100ms freeze on frame 0) by reusing cached grain-tile.png; 3) Fixed leaked immortal renderSidebarArtFrame rAF loops across hot-reloads/updates and removed remaining c.clip()/ctx.filter calls; 4) Deferred 2.4s silent quota menu sync, background DOM observers, and 4K video decoding until splash exit, plus added a cold-boot VSync settle gate.",
-    "ja": "Windows の起動スプラッシュ演出および UI のカクつきを根本解消（コールド初回初期化 ~1100ms → ~13ms、フレームレート ~10.7 FPS → 60 FPS 張り付き）：1) スプラッシュの CSS と HUD を Light-DOM 無変更の Shadow DOM（#gh-splash-host）に完全隔離し、事前トークン化により毎フレーム 52〜135ms 発生していたグローバル :has(...) スタイル再計算を解消；2) 初回フレームで Windows D3D11 の同期 GPU→CPU テクスチャ読み戻し（200〜1100ms 停止）を引き起こしていた canvas.toDataURL を撤去しキャッシュ済みノイズタイルを再利用；3) サイドバー結晶アートの rAF 多重リーク修正および c.clip()/ctx.filter 撤去；4) 演出中の自動枠同期・DOM 監視・4K 壁紙デコード待機とコールドブート VSync 安定化ゲートを追加。",
-    "ko": "Windows 시작 오프닝 애니메이션 및 UI 끊김 근본 해결(콜드 첫 프레임 초기화 ~1100ms → ~13ms, 프레임레이트 ~10.7 FPS → 60 FPS 고정): 1) 오프닝 CSS와 라이브 코딩 HUD를 Light-DOM 무변경 Shadow DOM(#gh-splash-host)으로 완전 격리하고 사전 토큰화로 프레임당 52~135ms씩 발생하던 전역 :has(...) 스타일 재계산 병목 해소; 2) 첫 프레임에서 Windows D3D11 동기 GPU→CPU 텍스처 역읽기(200~1100ms 멈춤)를 유발하던 canvas.toDataURL을 제거하고 캐시된 그레인 타일 재사용; 3) 사이드바 크리스탈 아트의 rAF 루프 중복 누수 수정 및 c.clip()/ctx.filter 제거; 4) 오프닝 재생 중 자동 한도 동기화·백그라운드 DOM 폴링·4K 비디오 디코딩 유예 및 콜드 부트 VSync 안정화 게이트 추가."
+    "zh-CN": "修复切换为「原版 UI」后思考强度滑块未同步黑白原生配色的问题：1) 精准检测 Antigravity 原生深色/浅色主题（同步监听 html 与 body 的 dark/light 类及 data-agy-theme 切换，修复此前仅检查 html.dark 导致深色原版误命中浅紫配色的问题）；2) 原版 UI 下思考强度滑块、轨道填充、刻度点、圆点滑块与数值文字全面切换为纯黑白灰原生质感（移除星海蓝紫粉金渐变与发光）；3) 原版 UI 下的悬浮提示气泡与会话产物右键菜单同步适配纯净黑白深浅双色。",
+    "zh-TW": "修復切換為「原版 UI」後思考強度滑桿未同步黑白原生配色的問題：1) 精準偵測 Antigravity 原生深色／淺色主題（同步監聽 html 與 body 的 dark/light 類別）；2) 原版 UI 下思考強度滑桿、軌道填充、刻度、圓點滑塊與文字全面切換為純黑白灰原生質感；3) 懸浮提示氣泡與右鍵選單同步適配純淨黑白雙色。",
+    "en": "Fixed Thinking Effort slider not switching to native monochrome black/white when using Original UI: 1) Accurately detect Antigravity's native Dark/Light mode on both html and body (fixing the bug where checking html:not(.dark) wrongly applied light-lavender styling in Dark mode); 2) Converted effort slider pill, rail fill, ticks, circular thumb, icon, and label to crisp native monochrome in both Dark & Light Original UI (no starlight purple/pink/gold gradients or glow); 3) Also adapted hover tooltips and file context menus to pure monochrome in Original UI.",
+    "ja": "オリジナル UI 切替時に思考強度スライダーがモノクロ配色に切り替わらない問題を修正：1) html・body 両方のダーク／ライトテーマを正確に検出しリアルタイム追従；2) オリジナル UI ではスライダー本体・ゲージ・目盛り・円形つまみ・文字を完全モノクロ（ダーク／ライト両対応）に統一；3) ホバーツールチップと右クリックメニューもオリジナル UI のモノクロ配色に統一。",
+    "ko": "오리지널 UI 전환 시 사고 강도 슬라이더가 기본 흑백 스타일로 바뀌지 않던 문제 수정: 1) html과 body 모두에서 Antigravity 기본 다크/라이트 모드를 정확히 감지해 실시간 반영; 2) 오리지널 UI에서 슬라이더·게이지·눈금·원형 노브·라벨을 순수 흑백(다크/라이트 대응)으로 전환; 3) 호버 툴팁과 파일 우클릭 메뉴도 오리지널 UI 흑백 톤으로 통일."
   }
 }
