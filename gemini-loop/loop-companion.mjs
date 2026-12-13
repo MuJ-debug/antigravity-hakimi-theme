@@ -24,7 +24,7 @@ if (typeof globalThis.WebSocket !== "function" || typeof globalThis.fetch !== "f
 const IS_MAC = process.platform === "darwin";
 const IS_WIN = process.platform === "win32";
 
-const VERSION = "10.77";
+const VERSION = "10.78";
 const PORT = Number(process.env.HAKIMI_PORT) || 19829;
 const BASE_DIR = path.dirname(fileURLToPath(import.meta.url));
 const THEME_ROOT = path.resolve(BASE_DIR, "..");
@@ -3072,6 +3072,7 @@ function createHttpServer() {
         }
         if (needReinject) {
           registeredVersions.clear();
+          scheduleNextTick(5);
           tick().catch(() => {});
         }
       }
@@ -3862,7 +3863,7 @@ function buildInjectionScript(
   const SILK_TILE_URL = `http://127.0.0.1:${PORT}/theme/plates/silk-weave-tile.png?v=${PLATE_VER}`;
 
   return `(() => {
-  const TARGET_VERSION = "${VERSION}:${assetVersion}:${useEmbeddedPet ? "emb" : "nat"}";
+  const TARGET_VERSION = "${VERSION}:${assetVersion}:${useEmbeddedPet ? "emb" : "nat"}:${bgEnabled ? "bg1" : "bg0"}:${bgEnabled && hasBgVideo ? "v1" : "v0"}";
   const WINDOW_ID =
     window.__ghWindowId || (window.__ghWindowId = "w_" + Math.random().toString(36).slice(2, 10));
   const BG_LAYER_ID = "gemini-hakimi-bg-layer";
@@ -3921,6 +3922,7 @@ function buildInjectionScript(
   document.documentElement.style.setProperty("--gh-bg-pos", "right center");
   document.documentElement.style.setProperty("--gh-hole-clip", "none");
   delete document.documentElement.dataset.ghBrowserHole;
+  document.documentElement.dataset.ghBg = BG_ENABLED ? "1" : "0";
   document.documentElement.dataset.ghPreset = "${safePreset}";
   document.documentElement.dataset.ghTexture = "${textureEnabled ? "1" : "0"}";
   document.documentElement.dataset.ghSpecular = "${specularGlow ? "1" : "0"}";
@@ -5302,6 +5304,62 @@ function buildInjectionScript(
       color: #ffe09e;
       text-shadow: 0 0 9px rgba(255, 214, 138, 0.42);
     }
+    /* Adapt Codex Effort Slider & Composer Peek Wallpaper Orbs when switched to Original UI (Light / Dark) */
+    html[data-gh-bg="0"]:not(.dark) #\${CODEX_SLIDER_ID} {
+      border-color: rgba(112, 124, 184, 0.28);
+      background: linear-gradient(135deg, rgba(244, 246, 254, 0.94), rgba(238, 236, 250, 0.92));
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 1px 5px rgba(24, 28, 56, 0.08);
+    }
+    html[data-gh-bg="0"]:not(.dark) #\${CODEX_SLIDER_ID}:hover,
+    html[data-gh-bg="0"]:not(.dark) #\${CODEX_SLIDER_ID}[data-dragging="1"] {
+      border-color: rgba(124, 108, 218, 0.46);
+      background: linear-gradient(135deg, rgba(248, 249, 255, 0.98), rgba(242, 238, 254, 0.96));
+    }
+    html[data-gh-bg="0"]:not(.dark) #\${CODEX_SLIDER_ID} .gh-ce-rail-bg {
+      background: rgba(96, 110, 168, 0.24);
+    }
+    html[data-gh-bg="0"]:not(.dark) #\${CODEX_SLIDER_ID} .gh-ce-node {
+      border-color: rgba(118, 130, 188, 0.48);
+      background: #f4f6ff;
+    }
+    html[data-gh-bg="0"]:not(.dark) #\${CODEX_SLIDER_ID} .gh-ce-node.lit {
+      border-color: #7c6ee6;
+      background: #8b7cf0;
+    }
+    html[data-gh-bg="0"]:not(.dark) #\${CODEX_SLIDER_ID} .gh-ce-icon {
+      color: #4f6ef2;
+      filter: none;
+    }
+    html[data-gh-bg="0"]:not(.dark) #\${CODEX_SLIDER_ID}[data-tier="high"] .gh-ce-icon {
+      color: #b832a8;
+    }
+    html[data-gh-bg="0"]:not(.dark) #\${CODEX_SLIDER_ID}[data-tier="xhigh"] .gh-ce-icon,
+    html[data-gh-bg="0"]:not(.dark) #\${CODEX_SLIDER_ID}[data-tier="max"] .gh-ce-icon {
+      color: #c27803;
+    }
+    html[data-gh-bg="0"]:not(.dark) #\${CODEX_SLIDER_ID} .gh-ce-val {
+      color: #3f4672;
+      text-shadow: none;
+    }
+    html[data-gh-bg="0"]:not(.dark) #\${CODEX_SLIDER_ID}[data-tier="minimal"] .gh-ce-val,
+    html[data-gh-bg="0"]:not(.dark) #\${CODEX_SLIDER_ID}[data-tier="low"] .gh-ce-val {
+      color: #2563eb;
+    }
+    html[data-gh-bg="0"]:not(.dark) #\${CODEX_SLIDER_ID}[data-tier="medium"] .gh-ce-val {
+      color: #4f46e5;
+    }
+    html[data-gh-bg="0"]:not(.dark) #\${CODEX_SLIDER_ID}[data-tier="high"] .gh-ce-val {
+      color: #a21caf;
+    }
+    html[data-gh-bg="0"]:not(.dark) #\${CODEX_SLIDER_ID}[data-tier="xhigh"] .gh-ce-val,
+    html[data-gh-bg="0"]:not(.dark) #\${CODEX_SLIDER_ID}[data-tier="max"] .gh-ce-val {
+      color: #b45309;
+    }
+    html[data-gh-bg="0"] #gemini-hakimi-composer-peek.gh-peek-open .gh-peek-orb:not([data-gh-peek-role="splash"]),
+    html[data-gh-bg="0"] #gemini-hakimi-composer-peek:focus-within .gh-peek-orb:not([data-gh-peek-role="splash"]) {
+      opacity: 0.46 !important;
+      filter: saturate(0.4);
+    }
 
     /* --- Right-Click Conversation Outputs Context Menu (#gh-file-ctx-menu) --- */
     #\${FILE_CTX_MENU_ID} {
@@ -6431,12 +6489,26 @@ function buildInjectionScript(
     try {
       const en = window.electronNative;
       if (en && typeof en.setTitleBarOverlay === "function" && en.customWindowControls !== true) {
-        Promise.resolve(
-          en.setTitleBarOverlay({
-            color: "#0c1028",
-            symbolColor: "#eef2ff",
-          })
-        ).catch(() => {});
+        if (BG_ENABLED) {
+          Promise.resolve(
+            en.setTitleBarOverlay({
+              color: "#0c1028",
+              symbolColor: "#eef2ff",
+            })
+          ).catch(() => {});
+        } else {
+          const isDarkNative =
+            document.documentElement.classList.contains("dark") ||
+            (document.body && document.body.classList.contains("dark")) ||
+            /dark/i.test(document.documentElement.dataset.agyTheme || "");
+          Promise.resolve(
+            en.setTitleBarOverlay(
+              isDarkNative
+                ? { color: "#18181b", symbolColor: "#f4f4f5" }
+                : { color: "#ffffff", symbolColor: "#18181b" }
+            )
+          ).catch(() => {});
+        }
       }
     } catch {}
   }
@@ -7605,28 +7677,49 @@ function buildInjectionScript(
     if (!document.hidden) artRaf = requestAnimationFrame(renderSidebarArtFrame);
   }
 
-  // --- Antigravity Sidebar Pet Toggle (above Settings) ---
+  // --- Antigravity Sidebar Wallpaper & Pet Toggles (above Settings; includes community contribution from @wangwei-028) ---
   let sidebarVisible = ${currentPrefs.petVisible ? "true" : "false"};
+  let sidebarBgEnabled = BG_ENABLED;
+  let sidebarBgPending = false;
+
+  function paintSidebarSwitch(track, knob, on) {
+    if (!track || !knob) return;
+    track.style.background = on
+      ? "linear-gradient(90deg, rgba(114, 158, 255, 0.56), rgba(176, 148, 244, 0.52) 55%, rgba(238, 156, 210, 0.58))"
+      : "rgba(156, 168, 204, 0.18)";
+    track.style.boxShadow = on
+      ? "inset 0 0 0 1px rgba(214, 228, 255, 0.28)"
+      : "inset 0 0 0 1px rgba(156, 168, 204, 0.24)";
+    knob.style.transform = on ? "translateX(10px)" : "translateX(0px)";
+    knob.style.background = on ? "#f6f8ff" : "rgba(198, 208, 236, 0.68)";
+  }
 
   function renderSidebarState(row) {
     if (!row) return;
-    const track = row.querySelector("[data-gh-sw-track]");
-    const knob = row.querySelector("[data-gh-sw-knob]");
-    if (track && knob) {
-      track.style.background = sidebarVisible
-        ? "linear-gradient(90deg, rgba(114, 158, 255, 0.56), rgba(176, 148, 244, 0.52) 55%, rgba(238, 156, 210, 0.58))"
-        : "rgba(196, 210, 255, 0.11)";
-      track.style.boxShadow = sidebarVisible
-        ? "inset 0 0 0 1px rgba(214, 228, 255, 0.28)"
-        : "inset 0 0 0 1px rgba(196, 210, 255, 0.14)";
-      knob.style.transform = sidebarVisible ? "translateX(10px)" : "translateX(0px)";
-      knob.style.background = sidebarVisible ? "#f6f8ff" : "rgba(220, 228, 255, 0.52)";
+    paintSidebarSwitch(row.querySelector("[data-gh-sw-track]"), row.querySelector("[data-gh-sw-knob]"), sidebarVisible);
+    const baseColor = sidebarBgEnabled ? "rgba(238, 242, 255, 0.80)" : "var(--sidebar-foreground, currentColor)";
+    const wpEl = row.querySelector('[data-gh-role="wallpaper"]');
+    const tgEl = row.querySelector('[data-gh-role="toggle"]');
+    if (tgEl && !tgEl.matches(":hover")) tgEl.style.color = baseColor;
+    if (wpEl) {
+      wpEl.innerHTML = sidebarBgEnabled
+        ? '<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.5" fill="currentColor" stroke="none"/><path d="M21 16l-5.2-5.2L6 20"/></svg>'
+        : '<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h9.5A2.5 2.5 0 0 1 21 6.5V16"/><path d="M21 20H5.5A2.5 2.5 0 0 1 3 17.5v-11c0-.6.2-1.1.6-1.5"/><path d="M16.5 16.5L13.5 13.5 6 20"/><line x1="3" y1="3" x2="21" y2="21"/></svg>';
+      if (!wpEl.matches(":hover")) {
+        if (sidebarBgEnabled) {
+          wpEl.style.color = "rgba(186, 206, 255, 0.82)";
+          wpEl.style.opacity = "1";
+        } else {
+          wpEl.style.color = "var(--sidebar-foreground, currentColor)";
+          wpEl.style.opacity = "0.68";
+        }
+      }
     }
     const perched = sidebarVisible && petDockMode === "composer";
-    // When perched on composer, hide duplicate sidebar mat/blur/dim icons (they live on Hakimi's hover halo!)
+    // Hide mat/blur/dim icons when wallpaper is disabled OR when perched on composer (halo provides them)
     ["mat", "blur", "dim"].forEach((role) => {
       const el = row.querySelector('[data-gh-role="' + role + '"]');
-      if (el) el.style.display = perched ? "none" : "flex";
+      if (el) el.style.display = (!sidebarBgEnabled || perched) ? "none" : "flex";
     });
     const dockBtn = row.querySelector('[data-gh-role="dock"]');
     if (dockBtn) {
@@ -7637,7 +7730,15 @@ function buildInjectionScript(
       dockBtn.title = perched
         ? (L.unperchTitle || "让哈基米从输入框跳回桌面")
         : (L.perchTitle || "让哈基米爬到输入框上趴着");
-      dockBtn.style.color = perched ? "rgba(246, 198, 236, 0.88)" : "rgba(243,244,246,0.52)";
+      if (!dockBtn.matches(":hover")) {
+        if (sidebarBgEnabled) {
+          dockBtn.style.color = perched ? "rgba(246, 198, 236, 0.88)" : "rgba(243,244,246,0.52)";
+          dockBtn.style.opacity = "1";
+        } else {
+          dockBtn.style.color = perched ? "#c026d3" : "var(--sidebar-foreground, currentColor)";
+          dockBtn.style.opacity = perched ? "0.92" : "0.68";
+        }
+      }
     }
   }
 
@@ -7655,26 +7756,26 @@ function buildInjectionScript(
     const row = document.createElement("div");
     row.id = SIDEBAR_CTRL_ID;
     row.style.cssText =
-      "display:flex;align-items:center;gap:2px;width:100%;box-sizing:border-box;padding-top:6px;margin-top:4px;";
+      "display:flex;align-items:center;gap:1px;width:100%;box-sizing:border-box;padding-top:6px;margin-top:4px;";
 
     const toggleBtn = document.createElement("button");
     toggleBtn.type = "button";
     toggleBtn.title = "显示 / 隐藏 哈基米桌宠";
     toggleBtn.style.cssText =
-      "flex:1;height:30px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 8px;border-radius:6px;border:none;background:transparent;color:rgba(238,242,255,0.80);font-size:13px;font-weight:400;cursor:pointer;transition:background 0.14s ease,color 0.14s ease;";
+      "flex:1 1 auto;min-width:0;height:30px;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0 6px 0 8px;border-radius:6px;border:none;background:transparent;color:rgba(238,242,255,0.80);font-size:13px;font-weight:400;cursor:pointer;transition:background 0.14s ease,color 0.14s ease;";
     toggleBtn.innerHTML =
-      '<span style="display:flex;align-items:center;gap:8px;white-space:nowrap;">' +
+      '<span style="display:flex;align-items:center;gap:7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' +
       '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" style="flex:none;"><rect x="3.5" y="3.5" width="9" height="9" transform="rotate(45 8 8)" stroke="rgba(164,202,255,0.72)" stroke-width="1"/><circle cx="8" cy="8" r="1.4" fill="rgba(238,218,172,0.88)"/><path d="M8 1V3.2M8 12.8V15M1 8H3.2M12.8 8H15" stroke="rgba(242,166,216,0.58)" stroke-width="0.9"/></svg>' +
       '<span>哈基米</span></span>' +
-      '<span data-gh-sw-track style="width:24px;height:14px;border-radius:999px;padding:2px;box-sizing:border-box;display:inline-flex;align-items:center;transition:background 0.16s ease,box-shadow 0.16s ease;">' +
+      '<span data-gh-sw-track style="flex:none;width:24px;height:14px;border-radius:999px;padding:2px;box-sizing:border-box;display:inline-flex;align-items:center;transition:background 0.16s ease,box-shadow 0.16s ease;">' +
       '<span data-gh-sw-knob style="width:10px;height:10px;border-radius:999px;transition:transform 0.16s ease,background 0.16s ease;"></span></span>';
     toggleBtn.addEventListener("mouseenter", () => {
-      toggleBtn.style.background = "rgba(255, 255, 255, 0.06)";
-      toggleBtn.style.color = "#ffffff";
+      toggleBtn.style.background = sidebarBgEnabled ? "rgba(255, 255, 255, 0.06)" : "rgba(128, 136, 168, 0.12)";
+      toggleBtn.style.color = sidebarBgEnabled ? "#ffffff" : "var(--sidebar-foreground, currentColor)";
     });
     toggleBtn.addEventListener("mouseleave", () => {
       toggleBtn.style.background = "transparent";
-      toggleBtn.style.color = "rgba(243,244,246,0.78)";
+      toggleBtn.style.color = sidebarBgEnabled ? "rgba(238, 242, 255, 0.80)" : "var(--sidebar-foreground, currentColor)";
     });
     toggleBtn.addEventListener("click", () => {
       fetch("http://127.0.0.1:${PORT}/api/pet-toggle", { method: "POST" })
@@ -7690,18 +7791,71 @@ function buildInjectionScript(
         .catch(() => {});
     });
 
+    const wpBtn = document.createElement("button");
+    wpBtn.type = "button";
+    wpBtn.dataset.ghRole = "wallpaper";
+    wpBtn.title = "切换 主题壁纸 / 原版界面";
+    wpBtn.style.cssText =
+      "width:22px;height:30px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:6px;border:none;background:transparent;color:rgba(186,206,255,0.82);cursor:pointer;transition:background 0.14s ease,color 0.14s ease,opacity 0.14s ease;";
+    wpBtn.addEventListener("mouseenter", () => {
+      wpBtn.style.background = sidebarBgEnabled ? "rgba(255, 255, 255, 0.06)" : "rgba(128, 136, 168, 0.12)";
+      wpBtn.style.color = sidebarBgEnabled ? "#ffffff" : "var(--sidebar-foreground, currentColor)";
+      wpBtn.style.opacity = "1";
+    });
+    wpBtn.addEventListener("mouseleave", () => {
+      wpBtn.style.background = "transparent";
+      if (sidebarBgEnabled) {
+        wpBtn.style.color = "rgba(186, 206, 255, 0.82)";
+        wpBtn.style.opacity = "1";
+      } else {
+        wpBtn.style.color = "var(--sidebar-foreground, currentColor)";
+        wpBtn.style.opacity = "0.68";
+      }
+    });
+    wpBtn.addEventListener("click", () => {
+      if (sidebarBgPending) return;
+      const prev = sidebarBgEnabled;
+      sidebarBgEnabled = !prev;
+      sidebarBgPending = true;
+      renderSidebarState(row);
+      fetch("http://127.0.0.1:${PORT}/api/wallpaper", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bgEnabled: sidebarBgEnabled }),
+      })
+        .then((r) => r.json())
+        .then((d) => {
+          if (typeof d?.bgEnabled === "boolean") sidebarBgEnabled = d.bgEnabled;
+        })
+        .catch(() => {
+          sidebarBgEnabled = prev;
+        })
+        .finally(() => {
+          sidebarBgPending = false;
+          renderSidebarState(document.getElementById(SIDEBAR_CTRL_ID));
+        });
+    });
+
     const dockBtn = document.createElement("button");
     dockBtn.type = "button";
     dockBtn.dataset.ghRole = "dock";
     dockBtn.style.cssText =
-      "width:24px;height:30px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:6px;border:none;background:transparent;color:rgba(243,244,246,0.52);cursor:pointer;transition:background 0.14s ease,color 0.14s ease;";
+      "width:22px;height:30px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:6px;border:none;background:transparent;color:rgba(243,244,246,0.52);cursor:pointer;transition:background 0.14s ease,color 0.14s ease,opacity 0.14s ease;";
     dockBtn.addEventListener("mouseenter", () => {
-      dockBtn.style.background = "rgba(255, 255, 255, 0.06)";
-      dockBtn.style.color = "#ffffff";
+      dockBtn.style.background = sidebarBgEnabled ? "rgba(255, 255, 255, 0.06)" : "rgba(128, 136, 168, 0.12)";
+      dockBtn.style.color = sidebarBgEnabled ? "#ffffff" : "var(--sidebar-foreground, currentColor)";
+      dockBtn.style.opacity = "1";
     });
     dockBtn.addEventListener("mouseleave", () => {
       dockBtn.style.background = "transparent";
-      dockBtn.style.color = (sidebarVisible && petDockMode === "composer") ? "rgba(246, 198, 236, 0.88)" : "rgba(243,244,246,0.52)";
+      const perched = sidebarVisible && petDockMode === "composer";
+      if (sidebarBgEnabled) {
+        dockBtn.style.color = perched ? "rgba(246, 198, 236, 0.88)" : "rgba(243,244,246,0.52)";
+        dockBtn.style.opacity = "1";
+      } else {
+        dockBtn.style.color = perched ? "#c026d3" : "var(--sidebar-foreground, currentColor)";
+        dockBtn.style.opacity = perched ? "0.92" : "0.68";
+      }
     });
     dockBtn.addEventListener("click", () => {
       const nextDock = petDockMode === "composer" ? "desktop" : "composer";
@@ -7726,7 +7880,7 @@ function buildInjectionScript(
     dimBtn.innerHTML =
       '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
     dimBtn.style.cssText =
-      "width:28px;height:30px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:6px;border:none;background:transparent;color:rgba(243,244,246,0.52);cursor:pointer;transition:background 0.14s ease,color 0.14s ease;";
+      "width:23px;height:30px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:6px;border:none;background:transparent;color:rgba(243,244,246,0.52);cursor:pointer;transition:background 0.14s ease,color 0.14s ease;";
     dimBtn.addEventListener("mouseenter", () => {
       dimBtn.style.background = "rgba(255, 255, 255, 0.06)";
       dimBtn.style.color = "#ffffff";
@@ -7745,7 +7899,7 @@ function buildInjectionScript(
     blurBtn.innerHTML =
       '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>';
     blurBtn.style.cssText =
-      "width:26px;height:30px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:6px;border:none;background:transparent;color:rgba(243,244,246,0.52);cursor:pointer;transition:background 0.14s ease,color 0.14s ease;";
+      "width:22px;height:30px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:6px;border:none;background:transparent;color:rgba(243,244,246,0.52);cursor:pointer;transition:background 0.14s ease,color 0.14s ease;";
     blurBtn.addEventListener("mouseenter", () => {
       blurBtn.style.background = "rgba(255, 255, 255, 0.06)";
       blurBtn.style.color = "#ffffff";
@@ -7766,7 +7920,7 @@ function buildInjectionScript(
     matBtn.innerHTML =
       '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 21 9 12 22 3 9 12 2"/><line x1="3" y1="9" x2="21" y2="9"/></svg>';
     matBtn.style.cssText =
-      "width:24px;height:30px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:6px;border:none;background:transparent;color:rgba(243,244,246,0.52);cursor:pointer;transition:background 0.14s ease,color 0.14s ease;";
+      "width:22px;height:30px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:6px;border:none;background:transparent;color:rgba(243,244,246,0.52);cursor:pointer;transition:background 0.14s ease,color 0.14s ease;";
     matBtn.addEventListener("mouseenter", () => {
       matBtn.style.background = "rgba(255, 255, 255, 0.06)";
       matBtn.style.color = "#ffffff";
@@ -7793,7 +7947,7 @@ function buildInjectionScript(
       fetch("http://127.0.0.1:${PORT}/api/theme-preset", { method: "POST" }).catch(() => {});
     });
 
-    row.style.flexWrap = "wrap";
+    row.style.flexWrap = "nowrap";
     row.style.rowGap = "4px";
     toggleBtn.dataset.ghRole = "toggle";
     matBtn.dataset.ghRole = "mat";
@@ -7817,6 +7971,7 @@ function buildInjectionScript(
 
     row.appendChild(toggleBtn);
     row.appendChild(dockBtn);
+    row.appendChild(wpBtn);
     row.appendChild(matBtn);
     row.appendChild(blurBtn);
     row.appendChild(dimBtn);
@@ -7824,16 +7979,21 @@ function buildInjectionScript(
     settingsBtn.parentElement.insertBefore(row, settingsBtn);
     renderSidebarState(row);
     applySidebarI18n(row);
+    if (BG_ENABLED) syncSidebarArtBounds();
   }
 
   function applySidebarI18n(rowEl) {
     if (!rowEl) return;
     const L = SIDEBAR_I18N[sidebarLang] || SIDEBAR_I18N["zh-CN"] || {};
     const tg = rowEl.querySelector('[data-gh-role="toggle"]');
+    const wp = rowEl.querySelector('[data-gh-role="wallpaper"]');
     const mt = rowEl.querySelector('[data-gh-role="mat"]');
     const bl = rowEl.querySelector('[data-gh-role="blur"]');
     const dm = rowEl.querySelector('[data-gh-role="dim"]');
     const up = rowEl.querySelector('[data-gh-role="update"]');
+    if (wp && L.wallpaperTitle) {
+      wp.title = L.wallpaperTitle;
+    }
     if (tg) {
       tg.title = L.toggleTitle || tg.title;
       if (!tg.__ghLabelNode) {
@@ -7854,6 +8014,7 @@ function buildInjectionScript(
       const isRestarting = Boolean(st.restarting || st.stage === "restarting");
       const showUpd = Boolean(st.hasUpdate || st.installing || isReadyRestart || isRestarting);
       up.style.display = showUpd ? "inline-flex" : "none";
+      rowEl.style.flexWrap = showUpd ? "wrap" : "nowrap";
       if (showUpd) {
         const rv = st.installedVersion || st.remoteVersion || "";
         const fmt = (tpl, vars) => String(tpl || "").replace(/\\{(\\w+)\\}/g, (_, k) => (vars[k] !== undefined ? String(vars[k]) : ""));
@@ -8699,7 +8860,7 @@ function buildInjectionScript(
   }
 
   let sidebarEs = null;
-  let agvPanelOpen = false;
+  let agvPanelOpen = Boolean(window.__ghAgvPanelOpen);
   function connectSidebarEvents() {
     try {
       sidebarEs = new EventSource("http://127.0.0.1:${PORT}/api/events");
@@ -8758,6 +8919,10 @@ function buildInjectionScript(
       sidebarEs.addEventListener("prefs", (ev) => {
         try {
           const p = JSON.parse(ev.data);
+          if (typeof p?.bgEnabled === "boolean" && !sidebarBgPending && p.bgEnabled !== sidebarBgEnabled) {
+            sidebarBgEnabled = p.bgEnabled;
+            renderSidebarState(document.getElementById(SIDEBAR_CTRL_ID));
+          }
           if (typeof p?.bgDim === "number") {
             document.documentElement.style.setProperty("--gh-bg-dim", String(p.bgDim));
           }
@@ -8841,11 +9006,15 @@ function buildInjectionScript(
       sidebarEs.addEventListener("panel-state", (ev) => {
         try {
           const d = JSON.parse(ev.data);
-          if (typeof d?.open === "boolean") agvPanelOpen = d.open;
+          if (typeof d?.open === "boolean") {
+            agvPanelOpen = d.open;
+            window.__ghAgvPanelOpen = agvPanelOpen;
+          }
         } catch {}
       });
       sidebarEs.addEventListener("panel-close", () => {
         agvPanelOpen = false;
+        window.__ghAgvPanelOpen = false;
       });
     } catch {}
   }
@@ -9943,13 +10112,14 @@ function buildInjectionScript(
     let petSizeH = INIT_PET_SIZE;
     let petW = calcEmbW(petSizeH);
     let petH = Math.round(petSizeH + EXTRA_H);
-    let petX = Math.max(12, window.innerWidth - petW - 14);
-    let petY = Math.max(12, window.innerHeight - petH - 28);
-    let savedFullPos = { x: petX, y: petY };
+    const prevEmb = window.__ghSavedEmbPetState && typeof window.__ghSavedEmbPetState === "object" ? window.__ghSavedEmbPetState : null;
+    let petX = Number.isFinite(prevEmb?.petX) ? prevEmb.petX : Math.max(12, window.innerWidth - petW - 14);
+    let petY = Number.isFinite(prevEmb?.petY) ? prevEmb.petY : Math.max(12, window.innerHeight - petH - 28);
+    let savedFullPos = (prevEmb?.savedFullPos && Number.isFinite(prevEmb.savedFullPos.x)) ? prevEmb.savedFullPos : { x: petX, y: petY };
     let floatOffX = 0;
     let floatOffY = 0;
     let embVisible = INIT_PET_VISIBLE;
-    let embOrb = false;
+    let embOrb = Boolean(prevEmb?.embOrb);
     let embPanelOpen = false;
     let embWand = false;
     let embDragging = false;
@@ -10541,6 +10711,7 @@ function buildInjectionScript(
     applyPetBox();
 
     cleanupEmbeddedPet = () => {
+      window.__ghSavedEmbPetState = { petX, petY, savedFullPos, embOrb };
       stopEmbStroll();
       if (embDragRaf) { cancelAnimationFrame(embDragRaf); embDragRaf = 0; }
       if (embCoastRaf) { cancelAnimationFrame(embCoastRaf); embCoastRaf = 0; }
@@ -10570,6 +10741,7 @@ function buildInjectionScript(
       return;
     }
     agvPanelOpen = false;
+    window.__ghAgvPanelOpen = false;
     if (typeof embeddedClosePanel === "function") embeddedClosePanel();
     fetch("http://127.0.0.1:${PORT}/api/panel-close", { method: "POST" }).catch(() => {});
   };
@@ -10693,6 +10865,7 @@ ${getSplashScriptSource()}
     document.documentElement.style.removeProperty("--gh-bg-ear-mask");
     document.documentElement.style.removeProperty("--gh-hole-clip");
     delete document.documentElement.dataset.ghBrowserHole;
+    delete document.documentElement.dataset.ghBg;
     delete document.documentElement.dataset.ghPreset;
     delete document.documentElement.dataset.ghTexture;
     delete document.documentElement.dataset.ghSpecular;
@@ -11187,7 +11360,7 @@ async function tick() {
               primaryEmbeddedWsUrl = wsUrl;
             }
             const allowEmb = USE_EMBEDDED_PET && wsUrl === primaryEmbeddedWsUrl;
-            chosenTargetKey = `${VERSION}:${assetVersion}:${allowEmb ? "emb" : "nat"}`;
+            chosenTargetKey = `${VERSION}:${assetVersion}:${allowEmb ? "emb" : "nat"}:${currentPrefs.bgEnabled ? "bg1" : "bg0"}:${currentPrefs.bgEnabled && hasBgVideo ? "v1" : "v0"}`;
             if (info.ver === chosenTargetKey) {
               return { mount: false, alreadyMounted: true };
             }

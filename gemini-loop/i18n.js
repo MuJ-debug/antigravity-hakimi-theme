@@ -454,6 +454,8 @@
       sidebar: {
         hakimi: "哈基米",
         toggleTitle: "显示 / 隐藏 哈基米桌宠",
+        wallpaper: "壁纸",
+        wallpaperTitle: "切换 主题壁纸 / 原版界面",
         peekToggleTitle: "左右拖动沿聊天框丝滑平移 · 向上拉出或双击跳回桌面 · 轻点摸头/看额度 · 悬停展开开关 · 右键开面板",
         perchTitle: "让哈基米爬到输入框上趴着",
         unperchTitle: "让哈基米从输入框跳回桌面",
@@ -750,6 +752,8 @@
       sidebar: {
         hakimi: "Hakimi",
         toggleTitle: "Show / Hide Hakimi Pet",
+        wallpaper: "Wallpaper",
+        wallpaperTitle: "Toggle Theme Wallpaper / Original UI",
         peekToggleTitle: "Drag left/right to slide smoothly · Pull up or double-click to pop out · Click to pat · Hover for switches · Right-click for panel",
         perchTitle: "Perch Hakimi on composer input",
         unperchTitle: "Pop Hakimi back onto desktop",
@@ -1046,6 +1050,8 @@
       sidebar: {
         hakimi: "ハキミ",
         toggleTitle: "ハキミ表示切替",
+        wallpaper: "壁紙",
+        wallpaperTitle: "テーマ壁紙 / オリジナル表示 切替",
         peekToggleTitle: "左右ドラッグで入力欄を滑らか移動 · 上へ引き抜く/ダブルクリックで飛び出す · クリックでなでる · ホバーで小スイッチ · 右クリックでパネル",
         perchTitle: "ハキミを入力欄の上に乗せる",
         unperchTitle: "ハキミをデスクトップへ戻す",
@@ -1342,6 +1348,8 @@
       sidebar: {
         hakimi: "하키미",
         toggleTitle: "하키미 펫 표시 / 숨기기",
+        wallpaper: "배경화면",
+        wallpaperTitle: "테마 배경화면 / 기본 UI 전환",
         peekToggleTitle: "좌우 드래그로 채팅창 위 부드럽게 이동 · 위로 끌어당기기/더블클릭 시 튀어나옴 · 클릭 쓰다듬기 · 호버 스위치 · 우클릭 패널",
         perchTitle: "하키미를 입력창 위로 올리기",
         unperchTitle: "하키미를 데스크톱으로 꺼내기",
