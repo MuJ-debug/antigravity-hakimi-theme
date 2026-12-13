@@ -1,16 +1,16 @@
 {
-  "version": "10.78",
+  "version": "10.79",
   "repo": "hillarybeasley8876-dot/antigravity-hakimi-theme",
   "branch": "main",
   "zipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/archive/refs/heads/main.zip",
-  "releaseZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.78/antigravity-hakimi-theme-v10.78.zip",
-  "codeZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.78/antigravity-hakimi-code-v10.78.zip",
-  "updatedAt": "2026-12-13T14:15:00+08:00",
+  "releaseZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.79/antigravity-hakimi-theme-v10.79.zip",
+  "codeZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.79/antigravity-hakimi-code-v10.79.zip",
+  "updatedAt": "2026-12-13T14:32:00+08:00",
   "notes": {
-    "zh-CN": "合入社区 Fork 贡献（@wangwei-028）并重构为单行精简图标：在 Antigravity 左侧边栏「哈基米」开关同行右侧新增「壁纸 / 原版界面」一键快捷小图标（零额外行高、支持 5 语言提示、原生浅/深色自适应，切至原版界面时自动收纳材质子按钮），隐藏桌宠或开会投屏时也能秒切原版界面与 4K 主题；同时包含 v10.77 思考强度滑块零闪烁固定宽度、实时额度对齐、晶体断层开屏与会话文件右键访达/资源管理器显示。",
-    "zh-TW": "合入社群 Fork 貢獻（@wangwei-028）並重構為單行精簡圖示：在 Antigravity 左側邊欄「哈基米」開關同行右側新增「桌布 / 原版介面」一鍵快捷小圖示（零額外行高、支援 5 語言提示、原生淺/深色自適應，切至原版介面時自動收納材質子按鈕），隱藏桌寵或開會投影時也能秒切原版介面與 4K 主題；同時包含 v10.77 思考強度滑桿零閃爍固定寬度、即時額度對齊、晶體斷層開屏與會話檔案右鍵 Finder/檔案總管顯示。",
-    "en": "Merged & refined community fork contribution (@wangwei-028) into a zero-extra-height single-row compact icon: added a 1-click 'Wallpaper / Original UI' toggle icon inline next to the Hakimi switch in Antigravity's left sidebar (5-language localized, adaptive to native light/dark mode, and auto-collapses glass sub-icons in vanilla UI), plus all v10.77 zero-flicker Codex effort slider, live Redux quota sync, 1:1 Tectonic Monolith splash & right-click Reveal in Explorer/Finder upgrades.",
-    "ja": "コミュニティFork貢献（@wangwei-028）を単一行コンパクトアイコンとして統合：Antigravity左サイドバーの「ハキミ」スイッチ横に行高を増やさず「壁紙 / オリジナル表示」ワンクリック切替アイコンを追加（5言語対応・標準ライト/ダーク自動適応）。v10.77の無点滅思考強度スライダー・リアルタイム残量同期・結晶断層スプラッシュ・右クリック表示機能も収録。",
-    "ko": "커뮤니티 Fork 기여(@wangwei-028)를 단일 행 컴팩트 아이콘으로 정제·병합: Antigravity 좌측 사이드바 '하키미' 스위치 옆에 추가 행 높이 없이 '배경화면 / 기본 UI' 원클릭 전환 아이콘 추가(5개 국어 지원 및 기본 라이트/다크 모드 호환), v10.77 무깜빡임 사고 강도 슬라이더·실시간 잔여량 동기화·크리스탈 오프닝·우클릭 탐색기 표시 포함."
+    "zh-CN": "为所有功能键小图标新增即时星海琉璃悬浮提示气泡（#gh-hover-tip / #pet-ctrl-tip，~40ms 丝滑浮现、支持 5 语言本地化与原版浅/深色自适应，覆盖左侧边栏壁纸/趴窝/材质/模糊/暗度图标、输入框趴窝放射小圆球、思考强度滑块以及桌宠底部快捷功能栏）；同时包含 v10.78 社区单行精简「壁纸 / 原版界面」切换图标。",
+    "zh-TW": "為所有功能鍵小圖示新增即時星海琉璃懸浮提示氣泡（#gh-hover-tip / #pet-ctrl-tip，~40ms 絲滑浮現、支援 5 語言在地化與原版淺/深色自適應，涵蓋左側邊欄桌布/趴窩/材質/模糊/暗度圖示、輸入框趴窩放射小圓球、思考強度滑桿以及桌寵底部快捷功能列）；同時包含 v10.78 社群單行精簡「桌布 / 原版介面」切換圖示。",
+    "en": "Added instant Starlight Glass hover tooltips (~40ms fade-in, 5-language localized, adaptive to native light/dark Original UI) across all compact function-key icon buttons — including left-sidebar Wallpaper / Perch / Material / Blur / Dim icons, Composer-perched radial halo orbs, Codex thinking-effort slider, and the Desktop Pet bottom toolbar (fixing missing tooltips in macOS non-activating panels).",
+    "ja": "すべての機能アイコンボタン（左サイドバーの壁紙・吸着・質感・ぼかし・暗さアイコン、入力欄吸着ハキミの放射オーブ、思考強度スライダー、デスクトップペット下部ツールバー）に即座に表示される星海ガラス風ホバーツールチップを追加（5言語対応・オリジナルライト/ダーク自動適応）。",
+    "ko": "모든 기능 아이콘 버튼(좌측 사이드바 배경화면·부착·재질·블러·어두움 아이콘, 입력창 부착 방사형 오브, 사고 강도 슬라이더, 데스크톱 펫 하단 툴바)에 즉시 표시되는 스타라이트 글래스 호버 툴팁 추가(5개 국어 지원 및 기본 라이트/다크 모드 호환)."
   }
 }
