@@ -25,7 +25,7 @@ if (typeof globalThis.WebSocket !== "function" || typeof globalThis.fetch !== "f
 const IS_MAC = process.platform === "darwin";
 const IS_WIN = process.platform === "win32";
 
-const VERSION = "10.87";
+const VERSION = "10.88";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -4059,6 +4059,22 @@ function buildInjectionScript(
   if (typeof window.__geminiHakimiLoopCleanup === "function") {
     try { window.__geminiHakimiLoopCleanup(); } catch {}
   }
+  const MOUNT_GEN = (window.__ghMountGen = (Number(window.__ghMountGen) || 0) + 1);
+  let instanceDisposed = false;
+  const willPlayBootSplash = (() => {
+    try {
+      if (splashMode === "off") return false;
+      if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
+      if (window.__ghSplashPlayed) return false;
+      if (window.sessionStorage && window.sessionStorage.getItem("__ghSplashDone") === "1") return false;
+      return window.innerWidth >= 560 && window.innerHeight >= 360;
+    } catch {
+      return false;
+    }
+  })();
+  if (willPlayBootSplash) {
+    window.__ghSplashActive = true;
+  }
   document.getElementById("gemini-hakimi-loop-root")?.remove();
   document.getElementById("gemini-hakimi-loop-style")?.remove();
 
@@ -6661,7 +6677,7 @@ function buildInjectionScript(
     if (HAS_BG_VIDEO) {
       bgVideo = document.createElement("video");
       bgVideo.id = BG_VIDEO_ID;
-      bgVideo.autoplay = true;
+      bgVideo.autoplay = !willPlayBootSplash;
       bgVideo.loop = true;
       bgVideo.muted = true;
       bgVideo.playsInline = true;
@@ -6669,6 +6685,7 @@ function buildInjectionScript(
       bgVideo.src = BG_VIDEO_URL;
 
       const ensureBgPlay = () => {
+        if (instanceDisposed || window.__ghSplashActive) return;
         if (bgVideo && bgVideo.paused) {
           bgVideo.play().catch(() => {});
         }
@@ -6837,9 +6854,11 @@ function buildInjectionScript(
 
   let frameTimer = null;
   function scheduleBgFraming() {
+    if (instanceDisposed || window.__ghSplashActive) return;
     if (frameTimer) return;
     frameTimer = setTimeout(() => {
       frameTimer = null;
+      if (instanceDisposed || window.__ghSplashActive) return;
       updateBgFraming();
       if (BG_ENABLED) ensureSidebarArtMounted();
     }, 80);
@@ -6916,6 +6935,7 @@ function buildInjectionScript(
   });
 
   const mo = new MutationObserver((mutations) => {
+    if (instanceDisposed || window.__ghSplashActive) return;
     scheduleBgFraming();
     if (sidebarVisible && petDockMode === "composer" && !document.getElementById(COMPOSER_PEEK_ID)) {
       if (typeof ensureComposerPeek === "function") ensureComposerPeek();
@@ -6944,8 +6964,11 @@ function buildInjectionScript(
     if (mainBodyEl) ro.observe(mainBodyEl);
   }
   window.addEventListener("resize", scheduleBgFraming);
-  const frameInterval = setInterval(updateBgFraming, 600);
-  updateBgFraming();
+  const frameInterval = setInterval(() => {
+    if (instanceDisposed || window.__ghSplashActive) return;
+    updateBgFraming();
+  }, 600);
+  if (!window.__ghSplashActive) updateBgFraming();
 
   // --- Restrained Fractal Abstract Antigravity Sidebar Sculpture (live, interactive) ---
   const SIDEBAR_ART_ID = "gemini-hakimi-sidebar-art";
@@ -7315,6 +7338,44 @@ function buildInjectionScript(
       cells = next;
     }
 
+    function clipAkLineToPoly(pts, ox, oy, dx, dy) {
+      const ts = [];
+      const n = pts.length;
+      for (let i = 0; i < n; i++) {
+        const a = pts[i], b = pts[(i + 1) % n];
+        const ex = b.x - a.x, ey = b.y - a.y;
+        const denom = dx * ey - dy * ex;
+        if (Math.abs(denom) < 1e-9) continue;
+        const wx = a.x - ox, wy = a.y - oy;
+        const u = (wx * dy - wy * dx) / denom;
+        if (u >= 0 && u < 1) ts.push((wx * ey - wy * ex) / denom);
+      }
+      if (ts.length < 2) return [];
+      ts.sort((a, b) => a - b);
+      const segs = [];
+      for (let k = 0; k + 1 < ts.length; k += 2) {
+        const t0 = ts[k], t1 = ts[k + 1];
+        if (t1 - t0 > 0.002) segs.push(ox + dx * t0, oy + dy * t0, ox + dx * t1, oy + dy * t1);
+      }
+      return segs;
+    }
+    function buildAkPreClippedHatch(pts) {
+      let minS = 1e9, maxS = -1e9;
+      const inv2 = 0.70710678;
+      for (let i = 0; i < pts.length; i++) {
+        const s = (pts[i].x + pts[i].y) * inv2;
+        if (s < minS) minS = s;
+        if (s > maxS) maxS = s;
+      }
+      const step = 0.017;
+      const out = [];
+      for (let d = minS + step * 0.5; d < maxS; d += step) {
+        const segs = clipAkLineToPoly(pts, d * inv2, d * inv2, inv2, -inv2);
+        for (let j = 0; j < segs.length; j++) out.push(segs[j]);
+      }
+      return out.length >= 4 ? new Float32Array(out) : null;
+    }
+
     // Build chiseled crystal slabs with precomputed recessed inset terrace polygons & selective micro-engraving
     let hatchCount = 0;
     for (let i = 0; i < cells.length; i++) {
@@ -7334,6 +7395,7 @@ function buildInjectionScript(
         : null;
       const hasHatch = st.area > 0.011 && hatchCount < 4 && (i % 3 === 1);
       if (hasHatch) hatchCount++;
+      const hatchSegs = hasHatch ? buildAkPreClippedHatch(pts) : null;
 
       AK_PLATES.push({
         pts,
@@ -7344,7 +7406,8 @@ function buildInjectionScript(
         z: (isLit ? 0.028 : 0.010) + (artRand() - 0.5) * 0.04,
         isLit,
         bright: isLit ? (0.14 + artRand() * 0.20) : (0.56 + artRand() * 0.24),
-        hasHatch,
+        hasHatch: Boolean(hatchSegs),
+        hatchSegs,
         isMicro: false,
         fx,
         fy,
@@ -7516,22 +7579,29 @@ function buildInjectionScript(
     }
     mc.putImageData(img, 0, 0);
 
-    mc.save();
-    mc.filter = "blur(4px)";
+    // Soft multi-pass DOF background shards without ctx.filter (avoids Windows D3D11 software filter stall)
+    const shardScales = [1.22, 1.0, 0.76];
+    const shardWeights = [0.26, 0.44, 0.30];
     for (let i = 0; i < AK_BG_SHARDS.length; i++) {
       const sh = AK_BG_SHARDS[i];
-      mc.fillStyle = rgbaStr(akThemeCol(sh.cy, 0.1), sh.a);
-      mc.beginPath();
-      for (let k = 0; k < sh.pts.length; k++) {
-        const px = cxm + sh.pts[k][0] * sm;
-        const py = cym + sh.pts[k][1] * sm;
-        if (k === 0) mc.moveTo(px, py);
-        else mc.lineTo(px, py);
+      const col = akThemeCol(sh.cy, 0.1);
+      let scx = 0, scy = 0;
+      for (let k = 0; k < sh.pts.length; k++) { scx += sh.pts[k][0]; scy += sh.pts[k][1]; }
+      scx /= sh.pts.length; scy /= sh.pts.length;
+      for (let pass = 0; pass < 3; pass++) {
+        const sc = shardScales[pass];
+        mc.fillStyle = rgbaStr(col, sh.a * shardWeights[pass]);
+        mc.beginPath();
+        for (let k = 0; k < sh.pts.length; k++) {
+          const px = cxm + (scx + (sh.pts[k][0] - scx) * sc) * sm;
+          const py = cym + (scy + (sh.pts[k][1] - scy) * sc) * sm;
+          if (k === 0) mc.moveTo(px, py);
+          else mc.lineTo(px, py);
+        }
+        mc.closePath();
+        mc.fill();
       }
-      mc.closePath();
-      mc.fill();
     }
-    mc.restore();
     void dpr;
   }
 
@@ -7605,7 +7675,7 @@ function buildInjectionScript(
   }
 
   function ensureSidebarArtMounted() {
-    if (!BG_ENABLED) return;
+    if (instanceDisposed || window.__ghMountGen !== MOUNT_GEN || !BG_ENABLED || window.__ghSplashActive) return;
     const sb = document.querySelector('[role="navigation"][aria-label="Sidebar"]');
     if (!sb) return;
     let existing = document.getElementById(SIDEBAR_ART_ID);
@@ -7630,7 +7700,10 @@ function buildInjectionScript(
   }
 
   function renderSidebarArtFrame(now) {
-    if (!BG_ENABLED) return;
+    if (instanceDisposed || window.__ghMountGen !== MOUNT_GEN || !BG_ENABLED) {
+      artRaf = 0;
+      return;
+    }
     if (document.hidden) {
       artRaf = 0;
       return;
@@ -7896,20 +7969,17 @@ function buildInjectionScript(
           c.fill();
         }
 
-        // Selective clipped 45deg micro-engraved hatching inside 3-4 larger slabs (restrained gallery texture!)
-        if (P.hasHatch) {
-          c.save();
-          c.clip();
+        // Pre-clipped 45deg micro-engraved hatching inside 3-4 larger slabs (zero c.clip() -> zero Windows Skia stencil stall!)
+        if (P.hatchSegs) {
+          const segs = P.hatchSegs;
           c.strokeStyle = rgbaStr(hiCol, (P.isLit ? 0.14 : 0.11) * gl);
           c.lineWidth = 0.35;
           c.beginPath();
-          const span = Math.max(maxX - minX, maxY - minY) + 12;
-          for (let d = -span; d <= span; d += 3.0) {
-            c.moveTo(minX + d, maxY + 4);
-            c.lineTo(minX + d + span, maxY + 4 - span);
+          for (let j = 0; j < segs.length; j += 4) {
+            c.moveTo(p0Ref.x + segs[j] * S + baseOffX, p0Ref.y + segs[j + 1] * S + baseOffY);
+            c.lineTo(p0Ref.x + segs[j + 2] * S + baseOffX, p0Ref.y + segs[j + 3] * S + baseOffY);
           }
           c.stroke();
-          c.restore();
         }
 
         // Whisper-thin full base rim (never thick cartoon outlines!)
@@ -8060,8 +8130,7 @@ function buildInjectionScript(
     window.addEventListener("pointerleave", onArtPointerLeave, { passive: true });
     window.addEventListener("pointerdown", onArtPointerDown, true);
     document.addEventListener("visibilitychange", onArtVisibility);
-    ensureSidebarArtMounted();
-    if (!document.hidden) artRaf = requestAnimationFrame(renderSidebarArtFrame);
+    if (!window.__ghSplashActive) ensureSidebarArtMounted();
   }
 
   // --- Antigravity Sidebar Wallpaper & Pet Toggles (above Settings; includes community contribution from @wangwei-028) ---
@@ -10147,6 +10216,8 @@ function buildInjectionScript(
     const forceRefetch = opts?.forceRefetch !== false;
     const allowWhileRunning = Boolean(opts?.allowWhileRunning);
     const manual = Boolean(opts?.manual);
+    if (instanceDisposed) return "disposed";
+    if (!manual && window.__ghSplashActive) return "busy:splash";
     if (silentRefreshBusy) return "busy:inflight";
     if (hasVisibleBlockingOverlay()) {
       return "busy:overlay";
@@ -10267,16 +10338,27 @@ function buildInjectionScript(
     }, waitMs);
   }
 
-  // Auto-populate Weekly + 5h quota once 2.4s after mount (or force refresh if cached query is stale > 60s)
-  const autoQuotaBootTimer = setTimeout(() => {
-    try {
-      const store = getAntigravityReduxStore();
-      const latestTs = getLatestModelQuotaFulfilledTs(store);
-      if ((!latestTs || Date.now() - latestTs > 60000) && !document.hidden) {
-        refreshAntigravityQuotaSilent({ forceRefetch: true, allowWhileRunning: true, manual: false }).catch(() => {});
+  // Auto-populate Weekly + 5h quota once after mount (never mid-splash, so opening Model Selector never triggers Light-DOM RecalcStyle during splash!)
+  let autoQuotaBootTimer = null;
+  function triggerAutoQuotaBootCheck(delayMs = 2400) {
+    if (autoQuotaBootTimer) clearTimeout(autoQuotaBootTimer);
+    autoQuotaBootTimer = setTimeout(() => {
+      autoQuotaBootTimer = null;
+      if (instanceDisposed) return;
+      if (window.__ghSplashActive) {
+        triggerAutoQuotaBootCheck(1200);
+        return;
       }
-    } catch {}
-  }, 2400);
+      try {
+        const store = getAntigravityReduxStore();
+        const latestTs = getLatestModelQuotaFulfilledTs(store);
+        if ((!latestTs || Date.now() - latestTs > 60000) && !document.hidden) {
+          refreshAntigravityQuotaSilent({ forceRefetch: true, allowWhileRunning: true, manual: false }).catch(() => {});
+        }
+      } catch {}
+    }, delayMs);
+  }
+  triggerAutoQuotaBootCheck(willPlayBootSplash ? 5800 : 2400);
 
   // Periodic gentle background Weekly refresh every 3 minutes when visible & idle
   const periodicWeeklyInterval = setInterval(() => {
@@ -10796,6 +10878,7 @@ function buildInjectionScript(
   window.addEventListener("blur", closeFileCtxMenu);
 
   function detectTaskState() {
+    if (instanceDisposed || window.__ghSplashActive) return;
     ensureComposerObserver();
     ensureSidebarControl();
     ensureComposerPeek();
@@ -11544,26 +11627,39 @@ function buildInjectionScript(
   document.addEventListener("pointerdown", onAgyPointerDown, true);
 
   const taskWatchInterval = setInterval(detectTaskState, 700);
-  detectTaskState();
+  if (!window.__ghSplashActive) detectTaskState();
+
+  // Pre-mount empty click-through Shadow DOM splash host alongside initial theme mount (batches into single startup style pass -> 0ms replay!)
+  if (!document.getElementById("gh-splash-host")) {
+    try {
+      const sh = document.createElement("div");
+      sh.id = "gh-splash-host";
+      sh.style.cssText =
+        "position:fixed;inset:0;z-index:2147483640;display:block;overflow:hidden;contain:strict;pointer-events:none;margin:0;padding:0;border:0;background:transparent;";
+      sh.attachShadow({ mode: "open" });
+      document.documentElement.appendChild(sh);
+    } catch {}
+  }
+
+  window.__ghOnSplashEnd = () => {
+    if (instanceDisposed) return;
+    try {
+      if (bgVideo && bgVideo.paused && BG_ENABLED && HAS_BG_VIDEO) {
+        bgVideo.play().catch(() => {});
+      }
+      updateBgFraming();
+      if (BG_ENABLED) ensureSidebarArtMounted();
+      detectTaskState();
+      triggerAutoQuotaBootCheck(900);
+    } catch {}
+  };
 
   // --- Tectonic Crystal Monolith Live-Coding Choreography Splash (plays once per fresh Antigravity launch; replayable anytime) ---
   try {
 ${getSplashScriptSource()}
   } catch {}
   try {
-    const splashWanted = splashMode !== "off";
-    const reducedMotion = Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-    const alreadyPlayed = Boolean(window.__ghSplashPlayed) || (() => {
-      try { return window.sessionStorage && window.sessionStorage.getItem("__ghSplashDone") === "1"; } catch { return false; }
-    })();
-    if (
-      splashWanted &&
-      !reducedMotion &&
-      !alreadyPlayed &&
-      window.innerWidth >= 560 &&
-      window.innerHeight >= 360 &&
-      typeof window.__ghPlaySplash === "function"
-    ) {
+    if (willPlayBootSplash && typeof window.__ghPlaySplash === "function") {
       window.__ghSplashPlayed = true;
       try { window.sessionStorage && window.sessionStorage.setItem("__ghSplashDone", "1"); } catch {}
       window.__ghPlaySplash({
@@ -11573,13 +11669,25 @@ ${getSplashScriptSource()}
         soundEnabled: ${currentPrefs.soundEnabled !== false ? "true" : "false"},
         version: "${VERSION}",
         port: ${PORT},
+        waitForBoot: true,
       });
+    } else if (willPlayBootSplash) {
+      window.__ghSplashActive = false;
+      window.__ghOnSplashEnd();
     }
-  } catch {}
+  } catch {
+    window.__ghSplashActive = false;
+    try { window.__ghOnSplashEnd(); } catch {}
+  }
 
   window.__geminiHakimiLoopVersion = TARGET_VERSION;
   window.__geminiHakimiLoopCleanup = () => {
-    if (typeof window.__ghStopSplash === "function") {
+    instanceDisposed = true;
+    window.__ghSplashActive = false;
+    delete window.__ghOnSplashEnd;
+    if (typeof window.__ghDisposeSplash === "function") {
+      try { window.__ghDisposeSplash(); } catch {}
+    } else if (typeof window.__ghStopSplash === "function") {
       try { window.__ghStopSplash(); } catch {}
     }
     if (typeof cleanupEmbeddedPet === "function") cleanupEmbeddedPet();

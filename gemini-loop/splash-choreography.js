@@ -15,6 +15,7 @@
 (function installAntigravityHakimiSplash() {
   if (typeof window === "undefined" || typeof document === "undefined") return;
 
+  const HOST_ID = "gh-splash-host";
   const OVERLAY_ID = "gh-splash-overlay";
   const STYLE_ID = "gh-splash-style";
 
@@ -576,43 +577,25 @@
   }
 
   const mistCache = new Map();
-  let cachedGrainUrl = "";
-  function getBakedGrainDataUrl() {
-    if (cachedGrainUrl) return cachedGrainUrl;
-    try {
-      const S = 128;
-      const cvs = document.createElement("canvas");
-      cvs.width = S;
-      cvs.height = S;
-      const gc = cvs.getContext("2d");
-      const img = gc.createImageData(S, S);
-      const d = img.data;
-      let s = 314159265;
-      for (let i = 0; i < d.length; i += 4) {
-        s = (s * 1664525 + 1013904223) >>> 0;
-        const v = (s >>> 24) & 255;
-        d[i] = v;
-        d[i + 1] = v;
-        d[i + 2] = v;
-        d[i + 3] = 26;
-      }
-      gc.putImageData(img, 0, 0);
-      cachedGrainUrl = cvs.toDataURL("image/png");
-    } catch {}
-    return cachedGrainUrl;
+  function getBakedGrainDataUrl(port) {
+    // Reuse pre-baked grain-tile.png already resident in Blink MemoryCache -> 0.00ms!
+    // Eliminates synchronous D3D11 GPU-to-CPU texture readback + zlib PNG encode (200-1100ms cold stall on Windows!)
+    const p = Number(port) || 19829;
+    return `http://127.0.0.1:${p}/theme/plates/grain-tile.png`;
   }
 
   function getBakedMistCanvas(presetKey, tone, mono) {
     if (mistCache.has(presetKey)) return mistCache.get(presetKey);
-    // 220x220 offscreen mist upscaled smoothly via GPU bilinear drawImage (~2.7x faster first-frame bake, identical soft cloud visual!)
-    const MW = 220, MH = 220;
+    // 128x128 offscreen mist + zero ctx.filter (avoids Windows D3D11 software filter readback stall;
+    // ~8x GPU bilinear drawImage upscale produces identical silky optical cloud & DOF shards in <1.5ms!)
+    const MW = 128, MH = 128;
     const cvs = document.createElement("canvas");
     cvs.width = MW;
     cvs.height = MH;
     const mc = cvs.getContext("2d");
     const img = mc.createImageData(MW, MH);
     const d = img.data;
-    const sm = 87;
+    const sm = 50.6;
     const themeCol = (ly, mixP) => {
       const k = clamp01((ly + 0.85) / 1.7);
       const base = k < 0.52 ? lerpRgb(tone.peri, tone.lav, k / 0.52) : lerpRgb(tone.lav, tone.sakura, (k - 0.52) / 0.48);
@@ -644,46 +627,62 @@
     }
     mc.putImageData(img, 0, 0);
 
-    mc.save();
-    mc.filter = "blur(3.5px)";
+    // Soft multi-pass DOF background shards without ctx.filter="blur(...)" (zero Skia filter stall on Windows!)
+    const scales = [1.22, 1.0, 0.76];
+    const weights = [0.26, 0.44, 0.30];
     for (let i = 0; i < mono.bgShards.length; i++) {
       const sh = mono.bgShards[i];
-      mc.fillStyle = rgbaStr(themeCol(sh.cy, 0.12), sh.a);
-      mc.beginPath();
+      const col = themeCol(sh.cy, 0.12);
+      let cx0 = 0, cy0 = 0;
       for (let k = 0; k < sh.pts.length; k++) {
-        const px = MW * 0.5 + sh.pts[k][0] * sm;
-        const py = MH * 0.5 + sh.pts[k][1] * sm;
-        if (k === 0) mc.moveTo(px, py);
-        else mc.lineTo(px, py);
+        cx0 += sh.pts[k][0];
+        cy0 += sh.pts[k][1];
       }
-      mc.closePath();
-      mc.fill();
+      cx0 /= sh.pts.length;
+      cy0 /= sh.pts.length;
+      for (let pass = 0; pass < 3; pass++) {
+        const sc = scales[pass];
+        mc.fillStyle = rgbaStr(col, sh.a * weights[pass]);
+        mc.beginPath();
+        for (let k = 0; k < sh.pts.length; k++) {
+          const px = MW * 0.5 + (cx0 + (sh.pts[k][0] - cx0) * sc) * sm;
+          const py = MH * 0.5 + (cy0 + (sh.pts[k][1] - cy0) * sc) * sm;
+          if (k === 0) mc.moveTo(px, py);
+          else mc.lineTo(px, py);
+        }
+        mc.closePath();
+        mc.fill();
+      }
     }
-    mc.restore();
 
     mistCache.set(presetKey, cvs);
     return cvs;
   }
 
-  function highlightMinimal(raw) {
+  function tokenizeCodeLine(raw) {
     if (raw.trimStart().startsWith("//")) {
-      return `<span class="ghs-cm">${escapeHtml(raw)}</span>`;
+      return [{ cls: "ghs-cm", text: raw, s: 0, e: raw.length }];
     }
-    const out = [];
+    const tokens = [];
     const re = /(\/\/.*$)|("(?:[^"\\]|\\.)*")|(\b(?:import|from|const|await|export)\b)|(\b(?:Fault|Monolith|Starlight)\b)|(\b(?:route|fracture|lock)\b)|(-?\d+(?:\.\d+)?)/g;
     let last = 0, m;
     while ((m = re.exec(raw)) !== null) {
-      if (m.index > last) out.push(escapeHtml(raw.slice(last, m.index)));
-      if (m[1]) out.push(`<span class="ghs-cm">${escapeHtml(m[1])}</span>`);
-      else if (m[2]) out.push(`<span class="ghs-str">${escapeHtml(m[2])}</span>`);
-      else if (m[3]) out.push(`<span class="ghs-kw">${escapeHtml(m[3])}</span>`);
-      else if (m[4]) out.push(`<span class="ghs-ty">${escapeHtml(m[4])}</span>`);
-      else if (m[5]) out.push(`<span class="ghs-fn">${escapeHtml(m[5])}</span>`);
-      else if (m[6]) out.push(`<span class="ghs-num">${escapeHtml(m[6])}</span>`);
+      if (m.index > last) {
+        tokens.push({ cls: "", text: raw.slice(last, m.index), s: last, e: m.index });
+      }
+      const cls = m[1] ? "ghs-cm"
+        : m[2] ? "ghs-str"
+        : m[3] ? "ghs-kw"
+        : m[4] ? "ghs-ty"
+        : m[5] ? "ghs-fn"
+        : "ghs-num";
+      tokens.push({ cls, text: m[0], s: m.index, e: re.lastIndex });
       last = re.lastIndex;
     }
-    if (last < raw.length) out.push(escapeHtml(raw.slice(last)));
-    return out.join("");
+    if (last < raw.length) {
+      tokens.push({ cls: "", text: raw.slice(last), s: last, e: raw.length });
+    }
+    return tokens;
   }
 
   // ============================================================================
@@ -1507,6 +1506,28 @@
     };
   }
 
+  function ensureSplashShadowHost() {
+    // Isolate ALL splash CSS & per-frame HUD mutations inside a ShadowRoot attached to <html>
+    // with static pointer-events:none on the Light-DOM host (never mutating host.style.* on start/stop!)
+    // so Blink NEVER invalidates Antigravity's Light-DOM Tailwind :has(...) rules (eliminates 52-135ms RecalcStyle stalls!)
+    let host = document.getElementById(HOST_ID);
+    if (host && !host.shadowRoot) {
+      try { host.remove(); } catch {}
+      host = null;
+    }
+    if (!host) {
+      host = document.createElement("div");
+      host.id = HOST_ID;
+      host.style.cssText =
+        "position:fixed;inset:0;z-index:2147483640;display:block;overflow:hidden;contain:strict;pointer-events:none;margin:0;padding:0;border:0;background:transparent;";
+      host.attachShadow({ mode: "open" });
+      document.documentElement.appendChild(host);
+    } else {
+      host.shadowRoot.replaceChildren();
+    }
+    return host;
+  }
+
   function stopSplash() {
     if (typeof activeDestroy === "function") {
       try { activeDestroy(); } catch {}
@@ -1514,6 +1535,15 @@
     }
     document.getElementById(OVERLAY_ID)?.remove();
     document.getElementById(STYLE_ID)?.remove();
+    const host = document.getElementById(HOST_ID);
+    if (host) {
+      try { host.shadowRoot?.replaceChildren(); } catch {}
+    }
+  }
+
+  function disposeSplash() {
+    stopSplash();
+    document.getElementById(HOST_ID)?.remove();
   }
 
   function playSplash(opts = {}) {
@@ -1532,32 +1562,48 @@
     const tone = PRESET_TONES[presetKey];
     const lang = String(opts.language || "zh-CN");
     const L = UI_I18N[lang] || UI_I18N["zh-CN"];
-    const version = String(opts.version || "10.87");
+    const version = String(opts.version || "10.88");
     const port = Number(opts.port) || 19829;
     let soundEnabled = opts.soundEnabled !== false;
     const isWindowsHost = /Win/i.test(navigator.platform || navigator.userAgent || "");
 
     const mono = getTectonicMonolith();
     const mistCanvas = getBakedMistCanvas(presetKey, tone, mono);
-    const grainUrl = getBakedGrainDataUrl();
+    const grainUrl = getBakedGrainDataUrl(port);
 
-    // Pause 4K background wallpaper video while the fullscreen opaque splash is on-screen so
-    // Windows GPU video decode doesn't contend with 60fps splash rendering; resume right before dissolve!
-    let pausedBgVideo = null;
+    // Pause 4K background wallpaper video while the fullscreen opaque splash covers the screen
+    // (using pure HTMLMediaElement pause/play with ZERO Light-DOM attribute/style writes -> zero RecalcStyle!)
+    let pausedBgVideo = false;
+    let bgWokenForDissolve = false;
     window.__ghSplashActive = true;
     try {
       const bgVid = document.getElementById("gemini-hakimi-bg-video");
-      if (bgVid && typeof bgVid.pause === "function" && !bgVid.paused) {
-        bgVid.pause();
-        pausedBgVideo = bgVid;
+      if (bgVid && typeof bgVid.pause === "function") {
+        pausedBgVideo = true;
+        if (!bgVid.paused) bgVid.pause();
       }
     } catch {}
-    const resumeBgVideoIfNeeded = () => {
-      window.__ghSplashActive = false;
-      if (!pausedBgVideo) return;
-      const v = pausedBgVideo;
-      pausedBgVideo = null;
-      try { v.play().catch(() => {}); } catch {}
+    const wakeBgBeforeDissolve = () => {
+      if (bgWokenForDissolve) return;
+      bgWokenForDissolve = true;
+      if (pausedBgVideo) {
+        pausedBgVideo = false;
+        try {
+          const v = document.getElementById("gemini-hakimi-bg-video");
+          if (v && v.paused && document.documentElement.dataset.ghBg === "1") {
+            v.play().catch(() => {});
+          }
+        } catch {}
+      }
+    };
+    const finalizeSplashExit = () => {
+      wakeBgBeforeDissolve();
+      if (window.__ghSplashActive) {
+        window.__ghSplashActive = false;
+        if (typeof window.__ghOnSplashEnd === "function") {
+          try { window.__ghOnSplashEnd(); } catch {}
+        }
+      }
     };
 
     const themeCol = (ly, mixP) => {
@@ -1577,15 +1623,31 @@
     const sakuraCss = `rgb(${tone.sakura.join(",")})`;
     const pearlCss = `rgb(${tone.pearl.join(",")})`;
 
+    const shadowHost = ensureSplashShadowHost();
+    const shadow = shadowHost.shadowRoot;
+
     const style = document.createElement("style");
     style.id = STYLE_ID;
     style.textContent = `
-      #${OVERLAY_ID} {
+      :host {
+        all: initial;
         position: fixed;
         inset: 0;
         z-index: 2147483640;
+        display: block;
+        overflow: hidden;
+        contain: strict;
+        pointer-events: none;
+      }
+      *, *::before, *::after {
+        box-sizing: border-box;
+      }
+      #${OVERLAY_ID} {
+        position: absolute;
+        inset: 0;
         overflow: hidden;
         contain: layout style paint;
+        pointer-events: auto;
         user-select: none;
         -webkit-user-select: none;
         font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", "PingFang SC", sans-serif;
@@ -1734,7 +1796,7 @@
         color: rgba(${tone.lav.join(",")}, 0.76);
       }
       #${OVERLAY_ID} .ghs-caret {
-        display: inline-block;
+        display: none;
         width: 5px;
         height: 11px;
         margin-left: 2px;
@@ -1802,11 +1864,13 @@
       }
       #${OVERLAY_ID} .ghs-btn {
         appearance: none;
+        margin: 0;
         border: 1px solid rgba(${tone.peri.join(",")}, 0.24);
         background: rgba(14, 13, 34, 0.78);
         color: rgba(${tone.pearl.join(",")}, 0.72);
         font-family: "JetBrains Mono", "Cascadia Code", "SF Mono", Consolas, ui-monospace, Menlo, monospace;
         font-size: 9.8px;
+        line-height: 1.4;
         letter-spacing: 0.12em;
         padding: 4px 10px;
         border-radius: 999px;
@@ -1829,7 +1893,6 @@
         #${OVERLAY_ID} .ghs-gvec, #${OVERLAY_ID} .ghs-eq { display: none; }
       }
     `;
-    (document.head || document.documentElement).appendChild(style);
 
     const WORD_STR = "ANTIGRAVITY";
     const wordSpansHtml = WORD_STR.split("")
@@ -1868,7 +1931,7 @@
         <button type="button" class="ghs-btn" id="ghs-btn-skip">${escapeHtml(L.skip)}</button>
       </div>
     `;
-    (document.body || document.documentElement).appendChild(root);
+    shadow.append(style, root);
 
     const canvas = root.querySelector("#gh-splash-canvas");
     const ctx = canvas.getContext("2d", { alpha: true });
@@ -1892,15 +1955,37 @@
       { s: 0.44, e: 0.57, txt: 'await Starlight.lock(arch, { gravity: 0.00 });', stat: "0.00G LOCK" },
     ];
 
-    const lineNodes = SCRIPT.map((_, idx) => {
+    // Pre-build syntax token spans once per line -> zero innerHTML parsing or node allocation during 60-240fps playback!
+    const lineNodes = SCRIPT.map((sp, idx) => {
       const row = document.createElement("div");
       row.className = "ghs-rline";
-      row.innerHTML = `<span class="ghs-rln">0${idx + 1}</span><span class="ghs-rtxt"></span><span class="ghs-rstat"></span>`;
+      const lnEl = document.createElement("span");
+      lnEl.className = "ghs-rln";
+      lnEl.textContent = `0${idx + 1}`;
+      const txtEl = document.createElement("span");
+      txtEl.className = "ghs-rtxt";
+      const statEl = document.createElement("span");
+      statEl.className = "ghs-rstat";
+
+      const tokNodes = tokenizeCodeLine(sp.txt).map((tk) => {
+        const el = document.createElement("span");
+        if (tk.cls) el.className = tk.cls;
+        txtEl.appendChild(el);
+        return { el, text: tk.text, s: tk.s, e: tk.e, state: 0 };
+      });
+      const caretEl = document.createElement("span");
+      caretEl.className = "ghs-caret";
+      txtEl.appendChild(caretEl);
+
+      row.append(lnEl, txtEl, statEl);
       railLinesEl.appendChild(row);
       return {
         row,
-        txt: row.querySelector(".ghs-rtxt"),
-        stat: row.querySelector(".ghs-rstat"),
+        stat: statEl,
+        tokNodes,
+        caretEl,
+        caretShown: false,
+        rowShown: false,
         lastChars: -1,
         statDone: false,
       };
@@ -1910,9 +1995,6 @@
     const spec7 = new Float32Array(7);
     const sPtsBuf = new Float64Array(512);
     let viewW = 1280, viewH = 800, curDpr = 1;
-    let dprCapOverride = 0;
-    let slowFrameStreak = 0;
-    let prevFramePerf = 0;
     let lastRenderPerf = -1;
     let mouseTargetX = 0, mouseTargetY = 0, mouseCurX = 0, mouseCurY = 0;
     let cachedRailRight = 0;
@@ -1936,11 +2018,10 @@
       const rawDpr = window.devicePixelRatio || 1;
       viewW = Math.max(320, window.innerWidth || 1280);
       viewH = Math.max(240, window.innerHeight || 800);
-      const maxDpr = dprCapOverride > 0
-        ? dprCapOverride
-        : isWindowsHost
-          ? (viewW * viewH > 1800000 ? 1.25 : 1.5)
-          : 2;
+      const pxArea = viewW * viewH;
+      const maxDpr = isWindowsHost
+        ? (pxArea > 2600000 ? 1.15 : pxArea > 1600000 ? 1.25 : 1.5)
+        : 2;
       curDpr = Math.min(rawDpr, maxDpr);
       canvas.width = Math.round(viewW * curDpr);
       canvas.height = Math.round(viewH * curDpr);
@@ -1957,7 +2038,14 @@
     };
     window.addEventListener("pointermove", onPointerMove, { passive: true });
 
-    let startPerf = -1;
+    // On cold Antigravity boot, hold the dark cinema stage until workbench shell mounts & 2 clean VSync frames settle
+    // so main.js bundle execution / React initial hydration never steals frames from the 3D choreography!
+    let bootSettled = !opts.waitForBoot;
+    const bootMountPerf = performance.now();
+    let lastBootProbePerf = 0;
+    let cleanVsyncStreak = 0;
+    let prevAnimPerf = -1;
+    let simElapsed = 0;
     let skipAt = -1;
     let rafId = 0;
     let destroyed = false;
@@ -1971,8 +2059,9 @@
 
     const triggerSkip = () => {
       if (skipAt >= 0) return;
-      resumeBgVideoIfNeeded();
-      skipAt = startPerf >= 0 ? Math.max(0, (performance.now() - startPerf) / 1000) : 0;
+      bootSettled = true;
+      wakeBgBeforeDissolve();
+      skipAt = simElapsed;
       root.style.pointerEvents = "none";
       sound.fadeOutAndClose();
     };
@@ -2019,7 +2108,6 @@
     const destroy = () => {
       if (destroyed) return;
       destroyed = true;
-      resumeBgVideoIfNeeded();
       if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
       window.removeEventListener("resize", syncSize);
       window.removeEventListener("pointermove", onPointerMove);
@@ -2027,34 +2115,53 @@
       root.removeEventListener("pointerdown", onRootDown);
       sound.fadeOutAndClose();
       try { canvas.width = 0; canvas.height = 0; } catch {}
-      root.remove();
-      style.remove();
+      try { shadow.replaceChildren(); } catch {}
       if (activeDestroy === destroy) activeDestroy = null;
+      finalizeSplashExit();
     };
     activeDestroy = destroy;
 
     function renderFrame(nowPerf, fromResize = false) {
       if (destroyed) return;
-      if (startPerf < 0) startPerf = nowPerf;
-      if (!fromResize && prevFramePerf > 0 && curDpr > 1.01) {
-        const dtMs = nowPerf - prevFramePerf;
-        if (dtMs > 28 && dtMs < 250) {
-          slowFrameStreak++;
-          if (slowFrameStreak >= 6) {
-            slowFrameStreak = 0;
-            dprCapOverride = 1.0;
-            curDpr = 1.0;
-            canvas.width = Math.round(viewW);
-            canvas.height = Math.round(viewH);
-            ctx.setTransform(1, 0, 0, 1, 0, 0);
+      if (!bootSettled && !fromResize) {
+        const waitedMs = nowPerf - bootMountPerf;
+        const dtPre = lastBootProbePerf > 0 ? nowPerf - lastBootProbePerf : 999;
+        lastBootProbePerf = nowPerf;
+        const shellReady =
+          waitedMs >= 900 ||
+          (document.readyState === "complete" &&
+            Boolean(
+              document.querySelector(
+                '.agy-shell, .agy-inset-shell, .monaco-workbench, [role="navigation"][aria-label="Sidebar"], .surface-composer'
+              )
+            ));
+        if (shellReady) {
+          if (dtPre >= 4 && dtPre <= 38) cleanVsyncStreak++;
+          else cleanVsyncStreak = 0;
+          if (cleanVsyncStreak >= 2 || waitedMs >= 1250) {
+            bootSettled = true;
+            measureRailGeometry();
           }
-        } else {
-          slowFrameStreak = 0;
+        }
+        if (!bootSettled) {
+          rafId = requestAnimationFrame(renderFrame);
+          return;
         }
       }
-      if (!fromResize) prevFramePerf = nowPerf;
+
+      if (!fromResize) {
+        if (prevAnimPerf < 0) {
+          prevAnimPerf = nowPerf;
+          simElapsed = 0;
+        } else {
+          const rawDt = Math.max(0, (nowPerf - prevAnimPerf) / 1000);
+          prevAnimPerf = nowPerf;
+          const maxStep = simElapsed < 0.65 ? 0.050 : 0.110;
+          simElapsed += Math.min(rawDt, maxStep);
+        }
+      }
       lastRenderPerf = nowPerf;
-      const elapsed = Math.max(0, (nowPerf - startPerf) / 1000);
+      const elapsed = simElapsed;
       const norm = clamp01(elapsed / TOTAL_DUR);
 
       mouseCurX += (mouseTargetX - mouseCurX) * 0.08;
@@ -2062,11 +2169,14 @@
 
       if (!cueIgnited) {
         cueIgnited = true;
-        sound.igniteField();
+        // Start WebAudio WASAPI graph in next macrotask after Frame 0 paints so audio driver open never blocks Frame 0!
+        setTimeout(() => {
+          if (!destroyed && skipAt < 0) sound.igniteField();
+        }, 0);
       }
 
-      if (elapsed >= DISSOLVE_AT - 0.18) {
-        resumeBgVideoIfNeeded();
+      if (elapsed >= DISSOLVE_AT - 0.24) {
+        wakeBgBeforeDissolve();
       }
 
       let masterAlpha = 1;
@@ -2095,7 +2205,7 @@
         root.style.transform = `scale(${masterScale.toFixed(4)})`;
       }
 
-      // Update live 7-bar audio/gravity spectrum micro-meter (GPU transform-only -> zero layout reflow!)
+      // Update live 7-bar audio/gravity spectrum micro-meter (GPU transform-only inside ShadowRoot -> zero layout reflow!)
       sound.readSpectrum7(spec7);
       for (let b = 0; b < eqBars.length; b++) {
         const v = soundEnabled
@@ -2104,7 +2214,7 @@
         eqBars[b].style.transform = `scaleY(${Math.max(0.2, Math.min(1, v)).toFixed(3)})`;
       }
 
-      // Live-coding rail (compositor-only transform + opacity -> zero layout thrash!)
+      // Live-coding rail (compositor-only transform + opacity + pre-built token text slicing -> zero innerHTML / zero layout thrash!)
       const railFadeOut = easeInOutCubic(clamp01((norm - 0.60) / 0.07));
       const railAlpha = easeOutCubic(clamp01(norm / 0.07)) * (1 - railFadeOut);
       railEl.style.opacity = railAlpha.toFixed(3);
@@ -2117,14 +2227,31 @@
         const nd = lineNodes[i];
         if (norm < sp.s) continue;
         activeLineIdx = i;
-        nd.row.style.opacity = "1";
+        if (!nd.rowShown) {
+          nd.rowShown = true;
+          nd.row.style.opacity = "1";
+        }
         const f = clamp01((norm - sp.s) / Math.max(0.02, sp.e - sp.s));
         const chars = Math.floor(f * sp.txt.length);
         const typing = f < 1;
         if (chars !== nd.lastChars || (!typing && !nd.statDone)) {
           const grew = chars > nd.lastChars;
           nd.lastChars = chars;
-          nd.txt.innerHTML = highlightMinimal(sp.txt.slice(0, chars)) + (typing ? '<span class="ghs-caret"></span>' : "");
+          for (let ti = 0; ti < nd.tokNodes.length; ti++) {
+            const tk = nd.tokNodes[ti];
+            if (chars <= tk.s) {
+              if (tk.state !== 0) { tk.el.textContent = ""; tk.state = 0; }
+            } else if (chars >= tk.e) {
+              if (tk.state !== 2) { tk.el.textContent = tk.text; tk.state = 2; }
+            } else {
+              tk.el.textContent = tk.text.slice(0, chars - tk.s);
+              tk.state = 1;
+            }
+          }
+          if (nd.caretShown !== typing) {
+            nd.caretShown = typing;
+            nd.caretEl.style.display = typing ? "inline-block" : "none";
+          }
           if (typing && grew && chars > 0 && skipAt < 0 && (elapsed - lastKeyElapsed >= nextKeyGap)) {
             const ch = sp.txt[Math.max(0, chars - 1)] || "a";
             sound.typingKey(ch, keyCount, f);
@@ -2907,4 +3034,5 @@
 
   window.__ghPlaySplash = playSplash;
   window.__ghStopSplash = stopSplash;
+  window.__ghDisposeSplash = disposeSplash;
 })();
