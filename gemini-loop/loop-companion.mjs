@@ -25,7 +25,7 @@ if (typeof globalThis.WebSocket !== "function" || typeof globalThis.fetch !== "f
 const IS_MAC = process.platform === "darwin";
 const IS_WIN = process.platform === "win32";
 
-const VERSION = "10.83";
+const VERSION = "10.84";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -300,9 +300,9 @@ function stripThinkingEffortBase(modelName) {
     .trim()
     .toLowerCase();
 }
-const VALID_ACCS = new Set(["none", "halo", "crown", "glasses", "wings", "orbit", "prism_veil", "singularity_ring"]);
-const VALID_CARE_ITEMS = ["fish_jerky", "star_can", "nebula_coffee", "zero_g_drink", "catnip_ball", "aurora_musicbox", "royal_feast"];
-const VALID_CARE_AURAS = new Set(["auto", "none", "stardust", "aurora_ring", "zero_g_idle", "cyber_pulse", "royal_prism", "antigravity_god", "astral_sovereign", "eternal_genesis"]);
+const VALID_ACCS = new Set(["none", "halo", "crown", "glasses", "wings", "orbit", "prism_veil", "singularity_ring", "dimension_lattice", "genesis_wings"]);
+const VALID_CARE_ITEMS = ["fish_jerky", "star_can", "nebula_coffee", "zero_g_drink", "catnip_ball", "aurora_musicbox", "royal_feast", "singularity_elixir"];
+const VALID_CARE_AURAS = new Set(["auto", "none", "stardust", "aurora_ring", "zero_g_idle", "cyber_pulse", "royal_prism", "antigravity_god", "astral_sovereign", "supernova_halo", "dimension_grid", "eternal_genesis"]);
 const VALID_CARE_BUFFS = new Set(["", "satiety", "zoomie", "float", "resonance"]);
 const VALID_WORK_STATES = new Set(["idle", "think", "tool", "wait", "result", "success", "error"]);
 
@@ -315,6 +315,7 @@ function defaultPetBag() {
     catnip_ball: 1,
     aurora_musicbox: 0,
     royal_feast: 0,
+    singularity_elixir: 0,
   };
 }
 

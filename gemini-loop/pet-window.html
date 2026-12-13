@@ -787,14 +787,13 @@
     .sup-btn.stock { flex: none; padding: 2.5px 5.5px; color: #fde68a; border-color: rgba(253, 230, 138, 0.24); }
     .sup-btn:disabled { cursor: not-allowed; opacity: 0.65; }
 
-    .stage-list { display: flex; flex-direction: column; gap: 3.5px; }
+    .stage-list { display: flex; flex-direction: column; gap: 4px; }
     .stage-row {
       display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 6px;
-      padding: 4.5px 7.5px;
-      border-radius: 7.5px;
+      flex-direction: column;
+      gap: 2.5px;
+      padding: 5.5px 8px;
+      border-radius: 8px;
       background: rgba(10, 14, 34, 0.44);
       border: 1px solid rgba(206, 218, 255, 0.11);
       font-size: 10px;
@@ -808,11 +807,13 @@
       background: linear-gradient(135deg, rgba(126, 172, 255, 0.18), rgba(244, 164, 218, 0.16));
       border-color: rgba(244, 222, 172, 0.44);
     }
-    .stage-row.locked { opacity: 0.52; }
+    .stage-row.locked { opacity: 0.56; }
+    .stage-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%; }
+    .stage-perk { font-size: 9.3px; color: var(--ink-muted); line-height: 1.35; padding-left: 2px; }
     .stage-lv {
       font-size: 9px;
       font-weight: 600;
-      padding: 1px 5px;
+      padding: 1px 5.5px;
       border-radius: 99px;
       background: rgba(147, 197, 253, 0.16);
       color: #bae6fd;
@@ -831,19 +832,20 @@
       border: 1px solid rgba(206, 218, 255, 0.12);
       font-size: 10.5px;
     }
-    .acc-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4.5px; }
+    .acc-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; }
     .acc-btn {
       border: 1px solid rgba(208, 218, 255, 0.16);
       background: var(--surface-soft);
       color: rgba(244, 246, 255, 0.90);
       border-radius: 8px;
-      padding: 5px 3px;
-      font-size: 10px;
+      padding: 5.5px 7.5px;
+      font-size: 10.2px;
       cursor: pointer;
       display: flex;
-      flex-direction: column;
+      flex-direction: row;
       align-items: center;
-      gap: 2px;
+      justify-content: space-between;
+      gap: 4px;
       transition: background 0.12s ease, border-color 0.12s ease, opacity 0.12s ease;
     }
     .acc-btn.locked { opacity: 0.56; }
@@ -2011,54 +2013,73 @@
       });
     }
 
-    // 9-Tier Milestone Progression up to Lv.20 Prestige (minExp matches (minLv - 1)^2 * 15 exactly!)
+    // 11-Tier Lv.1 -> Lv.100 Long-Term RPG Progression Curve:
+    // expForLevel(lv) = round(18*(lv-1)^2 + 0.55*(lv-1)^3) -> Lv.5=323, Lv.10=1859, Lv.20=10270, Lv.45=79792, Lv.100=710031
+    const MAX_LEVEL = 100;
+    function expForLevel(lv) {
+      const n = Math.max(0, Math.min(MAX_LEVEL, Math.floor(lv)) - 1);
+      return Math.round(18 * n * n + 0.55 * n * n * n);
+    }
+
     const GROWTH_STAGES = [
-      { stage: 1, minLv: 1,  minExp: 0,    aura: "none",             name: "星尘幼猫",   auraName: "原初呼吸",   perk: "基础补给解锁 · 星轨圣环可兑" },
-      { stage: 2, minLv: 2,  minExp: 15,   aura: "stardust",         name: "微光星灵",   auraName: "星尘呼吸态", perk: "周身飘散星尘微粒 · 摸头星币 +25%" },
-      { stage: 3, minLv: 3,  minExp: 60,   aura: "aurora_ring",      name: "极光绘梦师", auraName: "极光涟漪态", perk: "脚下极光星阵法环 · 解锁豪华猫罐 & 小冠" },
-      { stage: 4, minLv: 4,  minExp: 135,  aura: "zero_g_idle",      name: "星轨漫游者", auraName: "失重微浮态", perk: "待机反重力轻盈悬浮 · 解锁反重力特饮 & 双星" },
-      { stage: 5, minLv: 5,  minExp: 240,  aura: "cyber_pulse",      name: "轨道领航员", auraName: "心流脉冲态", perk: "AI 思考数据星环 · AI 协作星币 ×2 · 极光羽翼" },
-      { stage: 6, minLv: 7,  minExp: 540,  aura: "royal_prism",      name: "星海裁决官", auraName: "鎏金星冕态", perk: "四芒棱镜守护结晶 · 状态消耗减缓 35%" },
-      { stage: 7, minLv: 10, minExp: 1215, aura: "antigravity_god",  name: "反重力星神", auraName: "星神罗盘态", perk: "脚下 3D 星神罗盘法阵 · 解锁皇家星宴 · 收益 +50%" },
-      { stage: 8, minLv: 15, minExp: 2940, aura: "astral_sovereign", name: "星穹主宰",   auraName: "双生星璇态", perk: "天顶星璇光冕 · 解锁零重星环 (480币) · 衰减减半" },
-      { stage: 9, minLv: 20, minExp: 5415, aura: "eternal_genesis",  name: "永恒创世神", auraName: "创世圣辉态", perk: "3D 创世星轮圣域 · 典藏棱镜神冕 (1280币) · 全收益 ×2" },
+      { stage: 1,  minLv: 1,   aura: "none",             name: "星尘幼猫",     auraName: "原初呼吸",   perk: "解锁基础三项补给（小鱼干/冰美式/毛球）与星轨圣环" },
+      { stage: 2,  minLv: 3,   aura: "stardust",         name: "微光星灵",     auraName: "星尘呼吸态", perk: "周身飘散星尘微粒 · 摸头星币 +25% · 解锁赛博星框" },
+      { stage: 3,  minLv: 5,   aura: "aurora_ring",      name: "极光绘梦师",   auraName: "极光涟漪态", perk: "脚下极光星阵法环 · 解锁豪华猫罐 & 星海小冠" },
+      { stage: 4,  minLv: 10,  aura: "zero_g_idle",      name: "星轨漫游者",   auraName: "失重微浮态", perk: "待机反重力轻盈悬浮 · 解锁反重力特饮 & 双子卫星" },
+      { stage: 5,  minLv: 15,  aura: "cyber_pulse",      name: "轨道领航员",   auraName: "心流脉冲态", perk: "AI 思考数据星环 · AI 协作星币 ×2 · 解锁极光八音盒 & 极光羽翼" },
+      { stage: 6,  minLv: 20,  aura: "royal_prism",      name: "星海裁决官",   auraName: "鎏金星冕态", perk: "四芒棱镜守护结晶 · 状态消耗减缓 30% · 解锁星神皇家星宴" },
+      { stage: 7,  minLv: 30,  aura: "antigravity_god",  name: "反重力星神",   auraName: "星神罗盘态", perk: "脚下 3D 星神罗盘法阵 · 全收益 +50% · 解锁零重星环 (480币)" },
+      { stage: 8,  minLv: 45,  aura: "astral_sovereign", name: "星穹主宰",     auraName: "双生星璇态", perk: "天顶双生星璇光冕 · 状态消耗减缓 45% · 解锁棱镜星冕 (980币)" },
+      { stage: 9,  minLv: 60,  aura: "supernova_halo",   name: "超新星咏者",   auraName: "超新星芒态", perk: "脉动超新星极光脉冲 · 全收益 ×2.0 · 解锁时空奇点露 (420币)" },
+      { stage: 10, minLv: 80,  aura: "dimension_grid",   name: "维度织梦者",   auraName: "维度晶格态", perk: "3D 全息棱镜晶格矩阵 · 消耗减缓 60% · 解锁维度星轮 (2400币)" },
+      { stage: 11, minLv: 100, aura: "eternal_genesis",  name: "永恒创世星神", auraName: "创世圣域态", perk: "Lv.100 终极 3D 创世星轮圣域 · 全收益 ×3.0 · 创世神辉翼 (5800币)" },
     ];
 
-    // 7 Star-Coin Supply Consumables mapped to [饱食 / 活力 / 心情 / 全满盛宴]
+    // 8 Star-Coin Supply Consumables mapped across Lv.1 -> Lv.60
     const SUPPLY_ITEMS = [
-      { id: "fish_jerky",      stat: "hunger", minLv: 1,  cost: 12,  icon: "🐟", hunger: 28,  energy: 0,   mood: 6,   exp: 10, aff: 2,  buffKind: "",          buffMs: 0,      dotColor: "#fde68a", colors: ["#fde68a", "#6ee7b7", "#fef3c7"], clip: "eat_token" },
-      { id: "star_can",        stat: "hunger", minLv: 3,  cost: 28,  icon: "🍱", hunger: 60,  energy: 6,   mood: 15,  exp: 24, aff: 4,  buffKind: "satiety",   buffMs: 180000, dotColor: "#fbbf24", colors: ["#fbbf24", "#f9a8d4", "#6ee7b7"], clip: "eat_token" },
-      { id: "nebula_coffee",   stat: "energy", minLv: 1,  cost: 14,  icon: "☕", hunger: 6,   energy: 34,  mood: 4,   exp: 10, aff: 2,  buffKind: "zoomie",    buffMs: 15000,  dotColor: "#67e8f9", colors: ["#67e8f9", "#93c5fd", "#ffffff"], clip: "eat_token" },
-      { id: "zero_g_drink",    stat: "energy", minLv: 4,  cost: 32,  icon: "⚡", hunger: 8,   energy: 68,  mood: 12,  exp: 26, aff: 4,  buffKind: "float",     buffMs: 20000,  dotColor: "#38bdf8", colors: ["#38bdf8", "#c4b5fd", "#f9a8d4"], clip: "click_happy" },
-      { id: "catnip_ball",     stat: "mood",   minLv: 1,  cost: 15,  icon: "🧶", hunger: -2,  energy: -4,  mood: 32,  exp: 12, aff: 3,  buffKind: "",          buffMs: 0,      dotColor: "#f9a8d4", colors: ["#f9a8d4", "#ddd6fe", "#fde68a"], clip: "click_happy" },
-      { id: "aurora_musicbox", stat: "mood",   minLv: 5,  cost: 38,  icon: "🎶", hunger: 0,   energy: 20,  mood: 60,  exp: 32, aff: 6,  buffKind: "resonance", buffMs: 300000, dotColor: "#e879f9", colors: ["#f5a6d8", "#fde68a", "#93c5fd", "#6ee7b7"], clip: "click_wave" },
-      { id: "royal_feast",     stat: "all",    minLv: 10, cost: 180, icon: "👑", hunger: 100, energy: 100, mood: 100, exp: 95, aff: 18, buffKind: "resonance", buffMs: 600000, dotColor: "#fef08a", colors: ["#fef08a", "#f9a8d4", "#67e8f9", "#6ee7b7"], clip: "work_success", fullSpan: true },
+      { id: "fish_jerky",         stat: "hunger", minLv: 1,  cost: 12,  icon: "🐟", hunger: 28,  energy: 0,   mood: 6,   exp: 12,  aff: 2,  buffKind: "",          buffMs: 0,       dotColor: "#fde68a", colors: ["#fde68a", "#6ee7b7", "#fef3c7"], clip: "eat_token" },
+      { id: "star_can",           stat: "hunger", minLv: 5,  cost: 28,  icon: "🍱", hunger: 60,  energy: 6,   mood: 15,  exp: 30,  aff: 4,  buffKind: "satiety",   buffMs: 180000,  dotColor: "#fbbf24", colors: ["#fbbf24", "#f9a8d4", "#6ee7b7"], clip: "eat_token" },
+      { id: "nebula_coffee",      stat: "energy", minLv: 1,  cost: 14,  icon: "☕", hunger: 6,   energy: 34,  mood: 4,   exp: 12,  aff: 2,  buffKind: "zoomie",    buffMs: 15000,   dotColor: "#67e8f9", colors: ["#67e8f9", "#93c5fd", "#ffffff"], clip: "eat_token" },
+      { id: "zero_g_drink",       stat: "energy", minLv: 10, cost: 32,  icon: "⚡", hunger: 8,   energy: 68,  mood: 12,  exp: 34,  aff: 4,  buffKind: "float",     buffMs: 20000,   dotColor: "#38bdf8", colors: ["#38bdf8", "#c4b5fd", "#f9a8d4"], clip: "click_happy" },
+      { id: "catnip_ball",        stat: "mood",   minLv: 1,  cost: 15,  icon: "🧶", hunger: -2,  energy: -4,  mood: 32,  exp: 14,  aff: 3,  buffKind: "",          buffMs: 0,       dotColor: "#f9a8d4", colors: ["#f9a8d4", "#ddd6fe", "#fde68a"], clip: "click_happy" },
+      { id: "aurora_musicbox",    stat: "mood",   minLv: 15, cost: 38,  icon: "🎶", hunger: 0,   energy: 20,  mood: 60,  exp: 42,  aff: 6,  buffKind: "resonance", buffMs: 300000,  dotColor: "#e879f9", colors: ["#f5a6d8", "#fde68a", "#93c5fd", "#6ee7b7"], clip: "click_wave" },
+      { id: "royal_feast",        stat: "all",    minLv: 20, cost: 180, icon: "👑", hunger: 100, energy: 100, mood: 100, exp: 120, aff: 18, buffKind: "resonance", buffMs: 600000,  dotColor: "#fef08a", colors: ["#fef08a", "#f9a8d4", "#67e8f9", "#6ee7b7"], clip: "work_success" },
+      { id: "singularity_elixir", stat: "all",    minLv: 60, cost: 420, icon: "🌌", hunger: 100, energy: 100, mood: 100, exp: 260, aff: 35, buffKind: "resonance", buffMs: 1800000, dotColor: "#c084fc", colors: ["#c084fc", "#67e8f9", "#fef08a", "#f9a8d4"], clip: "work_success" },
     ];
 
     const ACCESSORIES = [
-      { id: "none",             minLv: 1,  name: "原初星姿", cost: 0,    desc: "经典原装" },
-      { id: "halo",             minLv: 1,  name: "星轨圣环", cost: 30,   desc: "悬浮光环" },
-      { id: "glasses",          minLv: 2,  name: "赛博星框", cost: 45,   desc: "蓝粉镜框" },
-      { id: "crown",            minLv: 3,  name: "星海小冠", cost: 65,   desc: "鎏金星冠" },
-      { id: "orbit",            minLv: 4,  name: "双子卫星", cost: 85,   desc: "环绕双星" },
-      { id: "wings",            minLv: 5,  name: "极光羽翼", cost: 120,  desc: "光之小翼" },
-      { id: "singularity_ring", minLv: 15, name: "零重星环", cost: 480,  desc: "赤道神环" },
-      { id: "prism_veil",       minLv: 20, name: "棱镜星冕", cost: 1280, desc: "创世神冕" },
+      { id: "none",              minLv: 1,   name: "原初星姿",   cost: 0,    desc: "经典原装" },
+      { id: "halo",              minLv: 1,   name: "星轨圣环",   cost: 30,   desc: "悬浮光环" },
+      { id: "glasses",           minLv: 3,   name: "赛博星框",   cost: 45,   desc: "蓝粉镜框" },
+      { id: "crown",             minLv: 5,   name: "星海小冠",   cost: 65,   desc: "鎏金星冠" },
+      { id: "orbit",             minLv: 10,  name: "双子卫星",   cost: 90,   desc: "环绕双星" },
+      { id: "wings",             minLv: 15,  name: "极光羽翼",   cost: 140,  desc: "光之小翼" },
+      { id: "singularity_ring",  minLv: 30,  name: "零重星环",   cost: 480,  desc: "赤道神环" },
+      { id: "prism_veil",        minLv: 45,  name: "棱镜星冕",   cost: 980,  desc: "晶簇冠冕" },
+      { id: "dimension_lattice", minLv: 80,  name: "维度星轮",   cost: 2400, desc: "晶格矩阵" },
+      { id: "genesis_wings",     minLv: 100, name: "创世神辉翼", cost: 5800, desc: "六翼星辉" },
     ];
 
     const DAILY_QUESTS = [
-      { id: "q_pat",  label: "摸头或梳毛 3 次",          field: "dailyPats",    target: 3, coins: 20, exp: 15 },
-      { id: "q_feed", label: "消耗补给道具 2 次",        field: "dailyFeeds",   target: 2, coins: 25, exp: 20 },
-      { id: "q_spec", label: "番茄钟 / 逗猫 / 散步 1 次", field: "dailySpecial", target: 1, coins: 30, exp: 25 },
-      { id: "q_work", label: "AI 协作完成回复 2 次",     field: "dailyWork",    target: 2, coins: 35, exp: 30 },
+      { id: "q_pat",  label: "摸头或梳毛 3 次",          field: "dailyPats",    target: 3, coins: 20, exp: 18 },
+      { id: "q_feed", label: "消耗补给道具 2 次",        field: "dailyFeeds",   target: 2, coins: 25, exp: 24 },
+      { id: "q_spec", label: "番茄钟 / 逗猫 / 散步 1 次", field: "dailySpecial", target: 1, coins: 30, exp: 28 },
+      { id: "q_work", label: "AI 协作完成回复 2 次",     field: "dailyWork",    target: 2, coins: 35, exp: 36 },
     ];
 
     function getGrowthInfo(exp) {
       const e = Math.max(0, Number(exp) || 0);
-      const lv = Math.floor(Math.sqrt(e / 15)) + 1;
-      const curMin = (lv - 1) * (lv - 1) * 15;
-      const nextMin = lv * lv * 15;
-      const pct = Math.min(100, Math.round(((e - curMin) / Math.max(1, nextMin - curMin)) * 100));
+      let lo = 1, hi = MAX_LEVEL;
+      while (lo < hi) {
+        const mid = (lo + hi + 1) >> 1;
+        if (expForLevel(mid) <= e) lo = mid;
+        else hi = mid - 1;
+      }
+      const lv = lo;
+      const isMax = lv >= MAX_LEVEL;
+      const curMin = expForLevel(lv);
+      const nextMin = isMax ? curMin : expForLevel(lv + 1);
+      const pct = isMax ? 100 : Math.min(100, Math.round(((e - curMin) / Math.max(1, nextMin - curMin)) * 100));
       const locStages = tt("stages");
       let idx = 0;
       for (let i = 0; i < GROWTH_STAGES.length; i++) if (lv >= GROWTH_STAGES[i].minLv) idx = i;
@@ -2066,7 +2087,9 @@
       const loc = Array.isArray(locStages) && locStages[idx] ? locStages[idx] : {};
       return {
         lv,
+        isMax,
         exp: e,
+        curMin,
         nextMin,
         pct,
         stageIdx: idx,
@@ -2121,10 +2144,13 @@
       const peak = isPeakResonance(c);
       let expMult = peak ? 1.5 : 1.0;
       let coinMult = peak ? 1.5 : 1.0;
-      if (g.lv >= 20) {
+      if (g.lv >= 100) {
+        expMult *= 3.0;
+        coinMult *= 3.0;
+      } else if (g.lv >= 60) {
         expMult *= 2.0;
         coinMult *= 2.0;
-      } else if (g.lv >= 10) {
+      } else if (g.lv >= 30) {
         expMult *= 1.5;
         coinMult *= 1.5;
       }
@@ -2257,7 +2283,7 @@
         equippedAcc: "none",
         ownedAccs: ["none"],
         activeAura: "auto",
-        bag: { fish_jerky: 2, star_can: 0, nebula_coffee: 1, zero_g_drink: 0, catnip_ball: 1, aurora_musicbox: 0 },
+        bag: { fish_jerky: 2, star_can: 0, nebula_coffee: 1, zero_g_drink: 0, catnip_ball: 1, aurora_musicbox: 0, royal_feast: 0, singularity_elixir: 0 },
         bagSeeded: true,
         buffKind: "",
         buffUntil: 0,
@@ -2324,7 +2350,7 @@
     }
 
     function ensureCareObj() {
-      const defBag = { fish_jerky: 2, star_can: 0, nebula_coffee: 1, zero_g_drink: 0, catnip_ball: 1, aurora_musicbox: 0 };
+      const defBag = { fish_jerky: 2, star_can: 0, nebula_coffee: 1, zero_g_drink: 0, catnip_ball: 1, aurora_musicbox: 0, royal_feast: 0, singularity_elixir: 0 };
       if (!prefs.care) {
         prefs.care = {
           exp: 0, starCoins: 50, hunger: 82, energy: 88, mood: 86,
@@ -2368,8 +2394,8 @@
       const hours = Math.max(0, (now - (c.lastCareAt || now)) / 3600000);
       if (hours < 0.025) return; // ~90s tick threshold
       const g = getGrowthInfo(c.exp || 0);
-      // Lv.7+ -35% decay; Lv.15+ -50% decay!
-      const decayMult = g.lv >= 15 ? 0.50 : g.lv >= 7 ? 0.65 : 1.0;
+      // Lv.20 -30% decay; Lv.45 -45% decay; Lv.80 -60% decay!
+      const decayMult = g.lv >= 80 ? 0.40 : g.lv >= 45 ? 0.55 : g.lv >= 20 ? 0.70 : 1.0;
       const bf = getActiveCareBuff(c);
       const satietyLocked = bf && bf.kind === "satiety";
       const isNight = isNightSleepHours();
@@ -2883,7 +2909,7 @@
       if (activeEggFx.kind && now >= activeEggFx.until) activeEggFx.kind = "";
       const hasWand = Boolean(wandMode && wandPos.inside);
       const curAura = !IS_PANEL_VIEW ? getEffectiveAura(prefs.care) : "none";
-      const hasCanvasAura = curAura === "aurora_ring" || curAura === "cyber_pulse" || curAura === "royal_prism" || curAura === "antigravity_god" || curAura === "astral_sovereign" || curAura === "eternal_genesis";
+      const hasCanvasAura = curAura === "aurora_ring" || curAura === "cyber_pulse" || curAura === "royal_prism" || curAura === "antigravity_god" || curAura === "astral_sovereign" || curAura === "supernova_halo" || curAura === "dimension_grid" || curAura === "eternal_genesis";
       const anyFx =
         hasPomo ||
         hasEgg ||
@@ -2970,6 +2996,47 @@
             c.stroke();
             c.restore();
           }
+        } else if (curAura === "supernova_halo") {
+          // Lv.60 Supernova Cantor: dual-color pulsing supernova corona waves strictly behind Hakimi
+          const cx = W * 0.5, cy = H * 0.50;
+          bgFxCtx.save();
+          for (let r = 0; r < 2; r++) {
+            const p = (t * 0.55 + r * 0.5) % 1;
+            const rad = H * (0.18 + p * 0.28);
+            bgFxCtx.strokeStyle = r === 0
+              ? `rgba(103, 232, 249, ${(0.42 * (1 - p)).toFixed(2)})`
+              : `rgba(249, 168, 212, ${(0.40 * (1 - p)).toFixed(2)})`;
+            bgFxCtx.lineWidth = 1.6 * (1 - p * 0.4);
+            bgFxCtx.beginPath();
+            bgFxCtx.arc(cx, cy, rad, 0, Math.PI * 2);
+            bgFxCtx.stroke();
+          }
+          bgFxCtx.restore();
+        } else if (curAura === "dimension_grid") {
+          // Lv.80 Dimension Weaver: rotating aerospace coordinate sanctuary + 6 holographic prism nodes
+          const cx = W * 0.5, cy = H * 0.916, rx = W * 0.24, ry = H * 0.048;
+          [true, false].forEach((isBack) => {
+            const c = isBack ? bgFxCtx : fxCtx;
+            const a0 = isBack ? Math.PI : 0, a1 = isBack ? Math.PI * 2 : Math.PI;
+            c.save();
+            c.strokeStyle = isBack ? "rgba(103, 232, 249, 0.24)" : "rgba(103, 232, 249, 0.58)";
+            c.lineWidth = isBack ? 1.0 : 1.4;
+            c.beginPath();
+            c.ellipse(cx, cy, rx, ry, 0, a0, a1);
+            c.stroke();
+            for (let k = 0; k < 6; k++) {
+              const sa = ((t * 0.72 + (k * Math.PI) / 3) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+              if ((Math.sin(sa) < 0) !== isBack) continue;
+              const sx = cx + Math.cos(sa) * rx, sy = cy + Math.sin(sa) * ry;
+              c.strokeStyle = k % 2 === 0 ? "#67e8f9" : "#c4b5fd";
+              c.lineWidth = 1.1;
+              const d = isBack ? 3.2 : 4.5;
+              c.beginPath();
+              c.moveTo(sx, sy - d); c.lineTo(sx + d, sy); c.lineTo(sx, sy + d); c.lineTo(sx - d, sy);
+              c.closePath(); c.stroke();
+            }
+            c.restore();
+          });
         } else if (curAura === "antigravity_god" || curAura === "astral_sovereign" || curAura === "eternal_genesis") {
           // Ground-level 3D Depth-Split Astral Astrolabe Sanctuary (sits cleanly beneath her boots at cy=0.916, NEVER colliding with mid-body Twin Satellites!)
           const cx = W * 0.5, cy = H * 0.916;
@@ -4390,8 +4457,8 @@
           const H = canvasBox.clientHeight || prefs.sizePx;
           spawnBurst(W / 2, H * 0.46, 14, ["#6ee7b7", "#fde68a", "#93c5fd"], "star4");
           const gInfo = getGrowthInfo(prefs.care?.exp || 0);
-          // Lv.5+ Orbit Navigator passive perk: 2x Star Coins on AI teamwork!
-          const baseCoins = gInfo.lv >= 5 ? 24 : 12;
+          // Lv.15+ Orbit Navigator passive perk: 2x Star Coins on AI teamwork!
+          const baseCoins = gInfo.lv >= 15 ? 24 : 12;
           const mults = getCareMultipliers(prefs.care);
           const shownCoins = Math.max(1, Math.round(baseCoins * mults.coinMult));
           const shownExp = Math.max(1, Math.round(14 * mults.expMult));
@@ -4736,7 +4803,7 @@
     }
 
     function hasBackLayerAccessory(acc) {
-      return acc === "wings" || acc === "orbit" || acc === "singularity_ring";
+      return acc === "wings" || acc === "orbit" || acc === "singularity_ring" || acc === "dimension_lattice" || acc === "genesis_wings";
     }
 
     // 3D Depth-Occluded Tilted Orbit Renderer (isBack=true drawn BEHIND sprite; isBack=false drawn IN FRONT of sprite!)
@@ -4842,6 +4909,53 @@
         drawOrbit3DHalf(targetCtx, W, H, now, true, acc === "singularity_ring");
         return;
       }
+      if (acc === "dimension_lattice") {
+        // Lv.80 Dimension Wheel: back half of counter-tilted holographic dual octahedron rings
+        const t = now / 1000, cx = W * 0.5, cy = H * 0.53;
+        targetCtx.save();
+        for (const [tilt, col] of [[-0.30, "rgba(103, 232, 249, 0.24)"], [0.30, "rgba(196, 181, 253, 0.24)"]]) {
+          targetCtx.strokeStyle = col;
+          targetCtx.lineWidth = 1.1;
+          targetCtx.beginPath();
+          targetCtx.ellipse(cx, cy, W * 0.22, H * 0.075, tilt * (facingLeft ? -1 : 1), Math.PI, Math.PI * 2);
+          targetCtx.stroke();
+        }
+        targetCtx.restore();
+        return;
+      }
+      if (acc === "genesis_wings") {
+        // Lv.100 Genesis Seraph Wings: majestic 6-plume gilded-aurora wings behind Hakimi!
+        const t = now / 1000, flap = Math.sin(t * 3.6) * 0.12;
+        targetCtx.save();
+        for (const side of [-1, 1]) {
+          for (const [tier, rotOff, sx, sy, colA, colB] of [
+            [0, -0.34, 1.24, 1.18, "rgba(254, 240, 138, 0.72)", "rgba(249, 168, 212, 0.28)"],
+            [1, -0.10, 1.05, 1.00, "rgba(147, 197, 253, 0.64)", "rgba(196, 181, 253, 0.26)"],
+            [2,  0.14, 0.82, 0.82, "rgba(110, 231, 183, 0.55)", "rgba(253, 230, 138, 0.20)"],
+          ]) {
+            targetCtx.save();
+            targetCtx.translate(W * (0.5 + side * 0.075), H * (0.52 + tier * 0.035));
+            targetCtx.scale(side * sx, sy);
+            targetCtx.rotate(rotOff + flap * (1 - tier * 0.18));
+            const g = targetCtx.createLinearGradient(0, -22, W * 0.18, 22);
+            g.addColorStop(0, colA);
+            g.addColorStop(1, colB);
+            targetCtx.fillStyle = g;
+            targetCtx.strokeStyle = "rgba(255, 251, 235, 0.68)";
+            targetCtx.lineWidth = 0.95;
+            targetCtx.beginPath();
+            targetCtx.moveTo(0, 0);
+            targetCtx.bezierCurveTo(W * 0.08, -H * 0.14, W * 0.18, -H * 0.07, W * 0.17, H * 0.02);
+            targetCtx.bezierCurveTo(W * 0.12, H * 0.07, W * 0.07, H * 0.11, W * 0.02, H * 0.07);
+            targetCtx.closePath();
+            targetCtx.fill();
+            targetCtx.stroke();
+            targetCtx.restore();
+          }
+        }
+        targetCtx.restore();
+        return;
+      }
       if (acc !== "wings") return;
       const t = now / 1000;
       const flap = Math.sin(t * 4.2) * 0.14;
@@ -4875,6 +4989,52 @@
       if (acc === "none" || acc === "wings") return;
       if (acc === "orbit" || acc === "singularity_ring") {
         drawOrbit3DHalf(targetCtx, W, H, now, false, acc === "singularity_ring");
+        return;
+      }
+      if (acc === "dimension_lattice") {
+        const t = now / 1000, cx = W * 0.5, cy = H * 0.53;
+        targetCtx.save();
+        for (const [tilt, col, spd] of [[-0.30, "#67e8f9", 1.3], [0.30, "#f9a8d4", -1.1]]) {
+          const ttilt = tilt * (facingLeft ? -1 : 1);
+          targetCtx.strokeStyle = col;
+          targetCtx.globalAlpha = 0.64;
+          targetCtx.lineWidth = 1.45;
+          targetCtx.beginPath();
+          targetCtx.ellipse(cx, cy, W * 0.22, H * 0.075, ttilt, 0, Math.PI);
+          targetCtx.stroke();
+          const a = ((t * spd) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+          if (Math.sin(a) >= 0) {
+            const ex = Math.cos(a) * W * 0.22, ey = Math.sin(a) * H * 0.075;
+            const sx = cx + ex * Math.cos(ttilt) - ey * Math.sin(ttilt);
+            const sy = cy + ex * Math.sin(ttilt) + ey * Math.cos(ttilt);
+            targetCtx.globalAlpha = 1;
+            targetCtx.fillStyle = col;
+            targetCtx.shadowBlur = 10;
+            targetCtx.shadowColor = col;
+            drawFourPointStar(targetCtx, sx, sy, 6.0, t * 2.4);
+          }
+        }
+        targetCtx.restore();
+        return;
+      }
+      if (acc === "genesis_wings") {
+        // Floating golden-pearl celestial halo crowning the Lv.100 Genesis Wings!
+        const pose = getLiveHeadPose(W, H, now);
+        const sinA = Math.sin(pose.ang), cosA = Math.cos(pose.ang);
+        const upDist = H * 0.285 - Math.sin((now / 1000) * 2.4) * 2.2;
+        targetCtx.save();
+        targetCtx.translate(pose.x * W + sinA * upDist, pose.y * H - cosA * upDist);
+        targetCtx.rotate(pose.ang);
+        targetCtx.shadowColor = "rgba(254, 240, 138, 0.9)";
+        targetCtx.shadowBlur = 12;
+        targetCtx.strokeStyle = "#fef08a";
+        targetCtx.lineWidth = 2.1;
+        targetCtx.beginPath();
+        targetCtx.ellipse(0, 0, W * 0.095, H * 0.025, 0, 0, Math.PI * 2);
+        targetCtx.stroke();
+        targetCtx.fillStyle = "#ffffff";
+        drawFourPointStar(targetCtx, 0, -H * 0.025, 4.5, now / 500);
+        targetCtx.restore();
         return;
       }
       const t = now / 1000;
@@ -5876,8 +6036,8 @@
       const now = Date.now();
       const canGainCoins = now - lastGroomCoinAt >= 10000;
       const g = getGrowthInfo(prefs.care?.exp || 0);
-      // Lv.2+ Glimmer Sprite passive perk: +25% pat/groom coin bonus (4 -> 5)!
-      const coinGain = canGainCoins ? (g.lv >= 2 ? 5 : 4) : 0;
+      // Lv.3+ Glimmer Sprite passive perk: +25% pat/groom coin bonus (4 -> 5)!
+      const coinGain = canGainCoins ? (g.lv >= 3 ? 5 : 4) : 0;
       const expGain = canGainCoins ? 8 : 2;
       const moodGain = canGainCoins ? 14 : 4;
       if (canGainCoins) lastGroomCoinAt = now;
@@ -6705,12 +6865,12 @@
         qpBody.innerHTML = `
           <div class="qp-glass-box" style="padding:6px 9px;">
             <div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;">
-              <span>Lv.${g.lv} <strong style="color:#f4d898;font-weight:550;">${g.stage.name}</strong> <span style="font-size:10px;color:${moodSt.color};margin-left:4px;">${moodSt.label}</span></span>
+              <span>Lv.${g.lv}${g.isMax ? ' <span style="font-size:9px;color:#fef08a;">MAX</span>' : ""} <strong style="color:#f4d898;font-weight:550;">${g.stage.name}</strong> <span style="font-size:10px;color:${moodSt.color};margin-left:4px;">${moodSt.label}</span></span>
               <span style="font-size:10.5px;color:#fde68a;font-weight:550;">✦ ${c.starCoins || 0} ${tt("care.coinsUnit")}</span>
             </div>
             <div class="bond-bar"><span style="width:${g.pct}%;"></span></div>
             <div style="display:flex;justify-content:space-between;font-size:9.5px;color:var(--ink-muted);margin-top:3px;gap:6px;">
-              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${tt("care.exp")} ${g.exp} / ${g.nextMin} · ${g.stage.perk}</span>
+              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${tt("care.exp")} ${g.isMax ? `${g.exp} (MAX)` : `${g.exp} / ${g.nextMin}`} · ${g.stage.auraName}</span>
               <span style="flex:none;">${tt("care.streak", { n: c.checkInStreak || 0 })}</span>
             </div>
           </div>
@@ -6771,17 +6931,20 @@
               const unlocked = g.lv >= st.minLv;
               const loc = Array.isArray(locStages) && locStages[idx] ? locStages[idx] : st;
               const isCurAura = unlocked && ((st.aura === "none" && effAura === "none") || (st.aura !== "none" && effAura === st.aura));
+              const needExp = Math.max(0, expForLevel(st.minLv) - g.exp);
               return `
                 <button class="stage-row ${unlocked ? "" : "locked"} ${isCurAura ? "active-aura" : ""}" data-aura="${st.aura}" type="button">
-                  <span class="stage-lv">Lv.${st.minLv}</span>
-                  <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
-                    <strong style="font-weight:550;color:${unlocked ? "#f8fafc" : "var(--ink-muted)"};">${loc.name || st.name}</strong>
-                    <span style="color:#93c5fd;margin-left:4px;">[${loc.auraName || st.auraName}]</span>
-                    <span style="color:var(--ink-muted);margin-left:4px;">${loc.perk || st.perk}</span>
-                  </span>
-                  <span style="font-size:9px;flex:none;color:${isCurAura ? "#fde68a" : unlocked ? "#6ee7b7" : "var(--ink-muted)"};">
-                    ${isCurAura ? `✦ ${tt("care.auraEquipped")}` : unlocked ? "✓" : `🔒`}
-                  </span>
+                  <div class="stage-head">
+                    <span style="display:inline-flex;align-items:center;gap:5px;min-width:0;">
+                      <span class="stage-lv">Lv.${st.minLv}</span>
+                      <strong style="font-weight:550;color:${unlocked ? "#f8fafc" : "var(--ink-muted)"};">${loc.name || st.name}</strong>
+                      <span style="color:#93c5fd;">[${loc.auraName || st.auraName}]</span>
+                    </span>
+                    <span style="font-size:9.2px;flex:none;color:${isCurAura ? "#fde68a" : unlocked ? "#6ee7b7" : "var(--ink-muted)"};">
+                      ${isCurAura ? `✦ ${tt("care.auraEquipped")}` : unlocked ? "✓" : `🔒 ${needExp >= 1000 ? (needExp / 1000).toFixed(1) + "k" : needExp} EXP`}
+                    </span>
+                  </div>
+                  <div class="stage-perk">${loc.perk || st.perk}</div>
                 </button>
               `;
             }).join("")}
@@ -6822,7 +6985,7 @@
           </div>
         `;
       } else if (activeTab === "shortcuts") {
-        const curVer = updateState?.currentVersion || "10.83";
+        const curVer = updateState?.currentVersion || "10.84";
         qpBody.innerHTML = `
           <div class="qp-grid">
             <button class="qp-card-btn" data-agv="new_chat" data-label="${tt("sc.newChat")}">${ICONS.plus}<span>${tt("sc.newChat")}</span></button>
@@ -7044,7 +7207,7 @@
           <div class="qp-glass-box" style="display:flex;flex-direction:column;gap:5px;${updReadyRestart ? "border-color:rgba(110,231,183,0.52);background:linear-gradient(135deg,rgba(16,185,129,0.12),rgba(59,130,246,0.08));" : ""}">
             <div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;gap:6px;">
               <span style="font-weight:500;">🚀 ${tt("set.updateTitle")}</span>
-              <span style="font-size:10px;color:${upd.error ? "#fda4af" : updReadyRestart ? "#6ee7b7" : upd.hasUpdate ? "#fde68a" : "#6ee7b7"};">v${upd.currentVersion || "10.83"}${(upd.hasUpdate || updReadyRestart || updRestarting) && updTargetVer ? ` → v${updTargetVer}${updReadyRestart ? " ✓" : ""}` : ""}</span>
+              <span style="font-size:10px;color:${upd.error ? "#fda4af" : updReadyRestart ? "#6ee7b7" : upd.hasUpdate ? "#fde68a" : "#6ee7b7"};">v${upd.currentVersion || "10.84"}${(upd.hasUpdate || updReadyRestart || updRestarting) && updTargetVer ? ` → v${updTargetVer}${updReadyRestart ? " ✓" : ""}` : ""}</span>
             </div>
             <div style="font-size:10px;color:var(--ink-muted);line-height:1.35;">${formatUpdateStageLine()}${(upd.hasUpdate || upd.installing || updReadyRestart) ? `<br/><span style="color:#e6ecff;">${getUpdateNotesText()}</span>` : ""}</div>
             ${(upd.installing || updReadyRestart || updRestarting) ? `<div class="bond-bar" style="height:4px;"><span style="width:${(updReadyRestart || updRestarting) ? 100 : Math.max(8, upd.progressPct || (upd.stage === "extracting" ? 72 : upd.stage === "overwriting" ? 86 : 15))}%;background:${(updReadyRestart || updRestarting) ? "linear-gradient(90deg,#34d399,#60a5fa,#fde68a)" : "linear-gradient(90deg,#60a5fa,#f5a6d8,#fde68a)"};"></span></div>` : ""}
