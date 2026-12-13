@@ -1,16 +1,16 @@
 {
-  "version": "10.85",
+  "version": "10.86",
   "repo": "hillarybeasley8876-dot/antigravity-hakimi-theme",
   "branch": "main",
   "zipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/archive/refs/heads/main.zip",
-  "releaseZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.85/antigravity-hakimi-theme-v10.85.zip",
-  "codeZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.85/antigravity-hakimi-code-v10.85.zip",
-  "updatedAt": "2026-12-13T18:04:00+08:00",
+  "releaseZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.86/antigravity-hakimi-theme-v10.86.zip",
+  "codeZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.86/antigravity-hakimi-code-v10.86.zip",
+  "updatedAt": "2026-12-13T18:12:00+08:00",
   "notes": {
-    "zh-CN": "移除高阶等级光环在猫耳后方生硬突兀的单线细圆弧，升级为柔和星辉柔光底座、双层脚底星阵与呼吸星云光晕，整体视觉更干净精致。",
-    "zh-TW": "移除高階等級光環在貓耳後方生硬突兀的單線細圓弧，升級為柔和星輝柔光底座、雙層腳底星陣與呼吸星雲光暈，整體視覺更乾淨精緻。",
-    "en": "Removed the stray thin arc behind Hakimi's ears on high-tier level auras and upgraded them to soft luminous floor sanctuary blooms, concentric astral rings, and breathing nebula glows.",
-    "ja": "高レベルオーラ時に猫耳の後ろへ出ていた細い単線円弧を撤去し、足元の柔らかな星輝サンクチュアリ発光と二重星陣・呼吸星雲グローへ刷新しました。",
-    "ko": "고레벨 오라에서 고양이 귀 뒤로 어색하게 보이던 얇은 원호 선을 제거하고, 발밑의 은은한 별빛 성역 발광과 이중 성진·호흡 성운 글로우로 개선했습니다."
+    "zh-CN": "1) 修复周额度无法与桌宠实时同步：静默同步新增 RTK Query 精准缓存驱逐（invalidateTags + removeQueryResult）并严格等待最新后端响应，打通 5h 额度变动/每轮对话结束/空闲定时 3 路自动同步与点击桌宠额度胶囊强制刷新，修复隐藏 Portal 误拦与 SSE 胶囊漏刷；2) 深度优化 Windows 启动开屏动画流畅度：移除全屏不透明层冗余 22px backdrop-filter 与 SVG 噪声滤镜、开屏期间暂停底层 4K 壁纸解码与侧边栏 Canvas、消除每帧 getBoundingClientRect 强制回流与 17+ 处多边形 c.clip() 模板遮罩、增加 Windows 智能 DPR 与帧预算自适应降级，启动动画丝滑不卡顿。",
+    "zh-TW": "1) 修復週額度無法與桌寵即時同步：靜默同步新增 RTK Query 精準快取驅逐並嚴格等待最新後端回應，打通 5h 額度變動／每輪對話結束／閒置定時 3 路自動同步與點擊桌寵額度膠囊強制重新整理；2) 深度最佳化 Windows 啟動開屏動畫流暢度：移除全螢幕冗餘 22px backdrop-filter 與 SVG 雜訊濾鏡、開屏期間暫停底層 4K 桌布解碼與側邊欄 Canvas、消除每幀強制回流與多邊形 c.clip() 遮罩、新增 Windows 智慧 DPR 與幀預算自適應。",
+    "en": "1) Fixed real-time Weekly quota sync with Hakimi pet: added surgical RTK Query cache eviction (invalidateTags + removeQueryResult) waiting for a fresh fulfilledTimeStamp, 3 automatic triggers (live 5h delta, turn completion, idle timer), wired /api/quota?refresh=1 to live Antigravity sync, and fixed hidden portal false-blocking & pet pill SSE refresh; 2) Optimized Windows startup splash animation for smooth 60fps: removed redundant fullscreen 22px backdrop-filter & SVG feTurbulence blend pass, paused hidden 4K wallpaper decode & sidebar canvas during opaque splash, eliminated per-frame forced reflows and polygon c.clip() stencil stalls via pre-clipped geometry, and added Windows adaptive DPR.",
+    "ja": "1) 週間枠クォータがペットにリアルタイム同期されない問題を修正（RTK Query キャッシュ無効化・最新タイムスタンプ待機・5時間枠変動/ターン完了/アイドル定期の3経路自動同期・手動リフレッシュ連動）；2) Windows 起動スプラッシュ演出を大幅軽量化（不透明レイヤーの冗長な 22px backdrop-filter・SVG ノイズ除去、再生中の 4K 背景動画/サイドバー Canvas 一時停止、毎フレームのリフローと c.clip() 撤廃、Windows 向け適応 DPR）。",
+    "ko": "1) 주간 할당량이 펫과 실시간 동기화되지 않던 문제 수정(RTK Query 캐시 무효화·최신 응답 대기·5시간 변동/대화 완료/유휴 주기 3중 자동 동기화 및 수동 새로고침 연동); 2) Windows 시작 스플래시 애니메이션 60fps 최적화(불필요한 전체 화면 22px backdrop-filter 및 SVG 노이즈 제거, 재생 중 4K 배경 영상·사이드바 캔버스 일시 중지, 매 프레임 강제 리플로우 및 c.clip() 제거, Windows 적응형 DPR 적용)."
   }
 }
