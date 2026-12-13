@@ -1,11 +1,11 @@
 {
-  "version": "10.79",
+  "version": "10.80",
   "repo": "hillarybeasley8876-dot/antigravity-hakimi-theme",
   "branch": "main",
   "zipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/archive/refs/heads/main.zip",
-  "releaseZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.79/antigravity-hakimi-theme-v10.79.zip",
-  "codeZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.79/antigravity-hakimi-code-v10.79.zip",
-  "updatedAt": "2026-12-13T14:32:00+08:00",
+  "releaseZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.80/antigravity-hakimi-theme-v10.80.zip",
+  "codeZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.80/antigravity-hakimi-code-v10.80.zip",
+  "updatedAt": "2026-12-13T14:38:00+08:00",
   "notes": {
     "zh-CN": "为所有功能键小图标新增即时星海琉璃悬浮提示气泡（#gh-hover-tip / #pet-ctrl-tip，~40ms 丝滑浮现、支持 5 语言本地化与原版浅/深色自适应，覆盖左侧边栏壁纸/趴窝/材质/模糊/暗度图标、输入框趴窝放射小圆球、思考强度滑块以及桌宠底部快捷功能栏）；同时包含 v10.78 社区单行精简「壁纸 / 原版界面」切换图标。",
     "zh-TW": "為所有功能鍵小圖示新增即時星海琉璃懸浮提示氣泡（#gh-hover-tip / #pet-ctrl-tip，~40ms 絲滑浮現、支援 5 語言在地化與原版淺/深色自適應，涵蓋左側邊欄桌布/趴窩/材質/模糊/暗度圖示、輸入框趴窩放射小圓球、思考強度滑桿以及桌寵底部快捷功能列）；同時包含 v10.78 社群單行精簡「桌布 / 原版介面」切換圖示。",
