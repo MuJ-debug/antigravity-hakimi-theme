@@ -1,16 +1,16 @@
 {
-  "version": "10.84",
+  "version": "10.85",
   "repo": "hillarybeasley8876-dot/antigravity-hakimi-theme",
   "branch": "main",
   "zipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/archive/refs/heads/main.zip",
-  "releaseZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.84/antigravity-hakimi-theme-v10.84.zip",
-  "codeZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.84/antigravity-hakimi-code-v10.84.zip",
-  "updatedAt": "2026-12-13T17:58:00+08:00",
+  "releaseZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.85/antigravity-hakimi-theme-v10.85.zip",
+  "codeZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.85/antigravity-hakimi-code-v10.85.zip",
+  "updatedAt": "2026-12-13T18:04:00+08:00",
   "notes": {
-    "zh-CN": "1) 养成等级上限扩展至 Lv.1–Lv.100 长线成长曲线：采用平滑二次+三次 RPG 经验曲线（Lv.100 满级 MAX），重构为 11 阶可自由切换的等级形态光环（新增 Lv.60 超新星芒态 / Lv.80 维度晶格态 / Lv.100 创世圣域态），每阶均绑定真实被动特权（摸头币+25%、AI协作币×2、衰减减缓最高 -60%、全收益最高 ×3.0）；2) 新增 Lv.60 奢华补给「🌌 时空奇点露」（420币 · 三态100+260EXP+30分钟共鸣）以及 Lv.80「💠 维度星轮」(2400币)、Lv.100「👑 创世神辉翼」(5800币) 两款 3D 典藏神装；3) 优化养成面板阶位卡片为双行无截断展示（清晰标注每阶特权与距解锁所需 EXP），配饰栏升级为双列大按钮布局。",
-    "zh-TW": "1) 養成等級上限擴展至 Lv.1–Lv.100 長線成長曲線：採用平滑二次+三次 RPG 經驗曲線（Lv.100 滿級 MAX），重構為 11 階可自由切換的等級形態光環（新增 Lv.60 超新星芒態 / Lv.80 維度晶格態 / Lv.100 創世聖域態），每階均綁定真實被動特權（摸頭幣+25%、AI協作幣×2、衰減減緩最高 -60%、全收益最高 ×3.0）；2) 新增 Lv.60 奢華補給「🌌 時空奇點露」（420幣 · 三態100+260EXP+30分鐘共鳴）以及 Lv.80「💠 維度星輪」(2400幣)、Lv.100「👑 創世神輝翼」(5800幣) 兩款 3D 典藏神裝；3) 最佳化養成面板階位卡片為雙行無截斷展示（清晰標註每階特權與距解鎖所需 EXP），配飾欄升級為雙列大按鈕佈局。",
-    "en": "1) Expanded Pet Care progression to a full Lv.1–Lv.100 RPG curve (Lv.100 MAX) across 11 switchable Aura Morph Stages (new Lv.60 Supernova Pulse, Lv.80 Dimension Lattice & Lv.100 Genesis Sanctuary) with real scaling passive perks up to -60% decay and 3x rewards; 2) Added Lv.60 Singularity Dew consumable (420c · All Stats 100 + 260 EXP + 30m Resonance) and two 3D prestige accessories: Lv.80 Dimension Wheel (2400c) & Lv.100 Genesis Seraph Wings (5800c); 3) Upgraded the Level Roadmap to full 2-line non-truncated cards showing exact EXP remaining to unlock, plus a cleaner 2-column Wardrobe layout.",
-    "ja": "1) 育成レベル上限を Lv.1〜Lv.100（MAX）の長期RPGカーブへ拡張し、11段階の切替可能オーラ形態（新Lv.60超新星パルス・Lv.80次元ラティス・Lv.100創世サンクチュアリ）と最大3倍報酬・減少60%軽減のパッシブ特典を実装；2) Lv.60補給「🌌 時空特異点の露」(420c) と Lv.80「💠 次元星輪」(2400c)・Lv.100「👑 創世神輝翼」(5800c) の3D伝説アクセを追加；3) 育成ツリーのカードを2行表示へ刷新し、省略なしで全特典と解放まで必要な経験値を明示。",
-    "ko": "1) 육성 레벨 상한을 Lv.1~Lv.100(MAX) 장기 RPG 커브로 확장하고 11단계 전환 가능 오라 형태(신규 Lv.60 초신성 펄스·Lv.80 차원 격자진·Lv.100 창세 성역)와 최대 보상 3배·소모 60% 완화 패시브를 구현; 2) Lv.60 고급 보급품「🌌 시공 특이점 이슬」(420c) 및 Lv.80「💠 차원 성륜」(2400c)·Lv.100「👑 창세 신휘익」(5800c) 3D 전설 액세서리 추가; 3) 레벨 특전 카드를 2줄 레이아웃으로 개편해 잘림 없이 전체 특전과 해금 필요 경험치를 표시."
+    "zh-CN": "移除高阶等级光环在猫耳后方生硬突兀的单线细圆弧，升级为柔和星辉柔光底座、双层脚底星阵与呼吸星云光晕，整体视觉更干净精致。",
+    "zh-TW": "移除高階等級光環在貓耳後方生硬突兀的單線細圓弧，升級為柔和星輝柔光底座、雙層腳底星陣與呼吸星雲光暈，整體視覺更乾淨精緻。",
+    "en": "Removed the stray thin arc behind Hakimi's ears on high-tier level auras and upgraded them to soft luminous floor sanctuary blooms, concentric astral rings, and breathing nebula glows.",
+    "ja": "高レベルオーラ時に猫耳の後ろへ出ていた細い単線円弧を撤去し、足元の柔らかな星輝サンクチュアリ発光と二重星陣・呼吸星雲グローへ刷新しました。",
+    "ko": "고레벨 오라에서 고양이 귀 뒤로 어색하게 보이던 얇은 원호 선을 제거하고, 발밑의 은은한 별빛 성역 발광과 이중 성진·호흡 성운 글로우로 개선했습니다."
   }
 }
