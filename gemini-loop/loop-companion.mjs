@@ -24,7 +24,7 @@ if (typeof globalThis.WebSocket !== "function" || typeof globalThis.fetch !== "f
 const IS_MAC = process.platform === "darwin";
 const IS_WIN = process.platform === "win32";
 
-const VERSION = "10.74";
+const VERSION = "10.75";
 const PORT = Number(process.env.HAKIMI_PORT) || 19829;
 const BASE_DIR = path.dirname(fileURLToPath(import.meta.url));
 const THEME_ROOT = path.resolve(BASE_DIR, "..");
@@ -145,6 +145,38 @@ const ALLOWED_PLATE_RE = /^[a-z0-9-]+\.png$/;
 const DIM_LEVELS = [0.38, 0.52, 0.68, 0.78];
 const BLUR_LEVELS = [0, 6, 14, 24];
 const THEME_PRESETS = ["crystal", "velvet", "aurora"];
+const VALID_SPLASH_MODES = ["full", "fast", "off"];
+
+function normalizeLocalTargetPath(rawInput) {
+  if (typeof rawInput !== "string") return "";
+  let s = rawInput.trim().replace(/^["'`]+|["'`]+$/g, "").trim();
+  if (!s || s.length > 1024) return "";
+  if (/^file:\/\//i.test(s)) {
+    try {
+      const u = new URL(s);
+      u.hash = "";
+      u.search = "";
+      s = fileURLToPath(u);
+    } catch {
+      s = decodeURIComponent(s.replace(/^file:\/\/\/?/i, IS_WIN ? "" : "/").split(/[?#]/)[0]);
+    }
+  } else {
+    s = s.replace(/#L\d+(?:-L?\d+)?$/i, "");
+  }
+  if (s === "~") {
+    s = os.homedir();
+  } else if (s.startsWith("~/") || s.startsWith("~\\")) {
+    s = path.join(os.homedir(), s.slice(2));
+  }
+  const looksAbs = path.isAbsolute(s) || (IS_WIN && /^[A-Za-z]:[\\/]/.test(s));
+  if (!looksAbs) return "";
+  let candidate = path.normalize(s);
+  if (fs.existsSync(candidate)) return candidate;
+  // Strip optional trailing :line or :line:col (preserving Windows C:\ drive prefix)
+  const stripped = candidate.replace(/^([A-Za-z]:[\\/].+|\/.+?):(\d+)(?::\d+)?$/, "$1");
+  if (stripped !== candidate && fs.existsSync(stripped)) return stripped;
+  return candidate;
+}
 const VALID_EGG_IDS = new Set([
   // Touch (6)
   "zerog",
@@ -373,7 +405,9 @@ function loadPrefs() {
     petVisible: true,
     boundToAgy: false,
     autoAttachTheme: true,
+    splashMode: "full",
     splashEnabled: true,
+    codexEffortSlider: true,
     soundEnabled: true,
     showBubbles: true,
     autoStroll: false,
@@ -421,7 +455,14 @@ function loadPrefs() {
       if (typeof j?.petVisible === "boolean") defaults.petVisible = j.petVisible;
       if (typeof j?.boundToAgy === "boolean") defaults.boundToAgy = j.boundToAgy;
       if (typeof j?.autoAttachTheme === "boolean") defaults.autoAttachTheme = j.autoAttachTheme;
-      if (typeof j?.splashEnabled === "boolean") defaults.splashEnabled = j.splashEnabled;
+      if (VALID_SPLASH_MODES.includes(j?.splashMode)) {
+        defaults.splashMode = j.splashMode;
+        defaults.splashEnabled = j.splashMode !== "off";
+      } else if (typeof j?.splashEnabled === "boolean") {
+        defaults.splashEnabled = j.splashEnabled;
+        defaults.splashMode = j.splashEnabled ? "full" : "off";
+      }
+      if (typeof j?.codexEffortSlider === "boolean") defaults.codexEffortSlider = j.codexEffortSlider;
       if (typeof j?.soundEnabled === "boolean") defaults.soundEnabled = j.soundEnabled;
       if (typeof j?.showBubbles === "boolean") defaults.showBubbles = j.showBubbles;
       if (typeof j?.autoStroll === "boolean") defaults.autoStroll = j.autoStroll;
@@ -461,6 +502,7 @@ function loadPrefs() {
                   window: typeof m.window === "string" ? m.window.slice(0, 16) : "",
                   pct: Math.max(0, Math.min(100, Math.round(Number(m.pct)))),
                   reset: typeof m.reset === "string" ? m.reset.slice(0, 40) : "",
+                  resetEpochSec: Number.isFinite(Number(m.resetEpochSec)) && Number(m.resetEpochSec) > 0 ? Math.round(Number(m.resetEpochSec)) : 0,
                 }))
             : [],
           updatedAt: Number.isFinite(Number(j.savedQuota.updatedAt)) ? Number(j.savedQuota.updatedAt) : 0,
@@ -1274,6 +1316,53 @@ function translateQuotaReset(raw, lang) {
   return s;
 }
 
+function formatResetFromEpochSec(epochSec, lang) {
+  const sec = Number(epochSec) || 0;
+  if (sec <= 0) return "";
+  const diffMs = sec * 1000 - Date.now();
+  if (diffMs <= 0) return "";
+  const totalMin = Math.max(1, Math.round(diffMs / 60000));
+  const d = Math.floor(totalMin / 1440);
+  const h = Math.floor((totalMin % 1440) / 60);
+  const m = totalMin % 60;
+  if (lang === "en") {
+    const p = [];
+    if (d > 0) p.push(`${d}d`);
+    if (h > 0) p.push(`${h}h`);
+    if (d === 0 && m > 0) p.push(`${m}m`);
+    return p.length ? `Resets in ${p.join(" ")}` : "Resets soon";
+  }
+  if (lang === "ja") {
+    const p = [];
+    if (d > 0) p.push(`${d}日`);
+    if (h > 0) p.push(`${h}時間`);
+    if (d === 0 && m > 0) p.push(`${m}分`);
+    return p.length ? `${p.join("")}後に更新` : "まもなく更新";
+  }
+  if (lang === "ko") {
+    const p = [];
+    if (d > 0) p.push(`${d}일`);
+    if (h > 0) p.push(`${h}시간`);
+    if (d === 0 && m > 0) p.push(`${m}분`);
+    return p.length ? `${p.join(" ")} 후 초기화` : "곧 초기화";
+  }
+  const p = [];
+  if (d > 0) p.push(`${d}天`);
+  if (h > 0) p.push(`${h}小时`);
+  if (d === 0 && m > 0) p.push(`${m}分`);
+  const zh = p.length ? `${p.join("")}后刷新` : "即将刷新";
+  return lang === "zh-TW" ? I18N.toTradZh(zh) : zh;
+}
+
+function resolveEffectiveModelBucket(m, lang) {
+  if (!m) return null;
+  const sec = Number(m.resetEpochSec) || 0;
+  const expired = sec > 0 && Date.now() >= sec * 1000;
+  const pct = expired ? 100 : m.pct;
+  const liveReset = sec > 0 ? formatResetFromEpochSec(sec, lang) : translateQuotaReset(m.reset, lang);
+  return { ...m, pct, reset: expired ? "" : liveReset };
+}
+
 function localizeQuotaModels(models, lang) {
   if (!Array.isArray(models) || models.length === 0) return [];
   const winWeekly = I18N.t(lang, "quotaSrv.weekly");
@@ -1284,7 +1373,8 @@ function localizeQuotaModels(models, lang) {
     ja: { weekly: "週間枠", h5: "5時間" },
     ko: { weekly: "주간 한도", h5: "5시간" },
   }[lang] || { weekly: winWeekly, h5: "5h" };
-  return models.map((m) => {
+  return models.map((rawM) => {
+    const m = resolveEffectiveModelBucket(rawM, lang);
     let name = String(m.name || "");
     if (m.window === "weekly" || /周额度/i.test(name)) {
       name = name.replace(/周额度/g, winMap.weekly);
@@ -1295,7 +1385,6 @@ function localizeQuotaModels(models, lang) {
     return {
       ...m,
       name: lang === "zh-TW" ? I18N.toTradZh(name) : name,
-      reset: translateQuotaReset(m.reset, lang),
     };
   });
 }
@@ -1341,54 +1430,71 @@ function buildQuotaPayload() {
     };
   }
 
-  // Priority 2: Antigravity live synced model quota (from Settings -> Models)
+  // Priority 2: Antigravity live synced model quota (Redux modelQuotaApi + userStatus + Usage popover)
   const agy = quotaRuntime.antigravity;
   if (agy.models.length > 0 || agy.credits) {
     const plan = cfg.planName || agy.planName || qt("planAgy");
     const isClaudeActive = /claude|gpt|opus|sonnet/i.test(shortModel);
+    const localizedModels = localizeQuotaModels(agy.models, lang);
     const findItem = (grpRe, win) =>
-      agy.models.find((m) => grpRe.test(m.group || m.name) && (m.window === win || (win === "5h" ? /5h|5小时/i.test(m.name) : /周|weekly/i.test(m.name))));
+      localizedModels.find((m) => grpRe.test(m.group || m.name) && (m.window === win || (win === "5h" ? /5h|5小时|5時間|5시간/i.test(m.name) : /周|週|weekly|週間|주간/i.test(m.name))));
 
     const gem5h = findItem(/gemini/i, "5h");
     const gemWk = findItem(/gemini/i, "weekly");
     const cl5h = findItem(/claude|gpt/i, "5h");
     const clWk = findItem(/claude|gpt/i, "weekly");
 
-    let primary = (isClaudeActive ? cl5h || clWk : gem5h || gemWk) || agy.models[0] || null;
-    const pct = primary && typeof primary.pct === "number" && Number.isFinite(primary.pct) ? primary.pct : null;
-    const localizedModels = localizeQuotaModels(agy.models, lang);
+    const active5h = isClaudeActive ? cl5h || gem5h : gem5h || cl5h;
+    const activeWk = isClaudeActive ? clWk || gemWk : gemWk || clWk;
+    let primary = activeWk || active5h || localizedModels[0] || null;
+    let pct = null;
+    if (activeWk && active5h && Number.isFinite(activeWk.pct) && Number.isFinite(active5h.pct)) {
+      pct = Math.min(activeWk.pct, active5h.pct);
+    } else if (primary && typeof primary.pct === "number" && Number.isFinite(primary.pct)) {
+      pct = primary.pct;
+    }
 
+    // Match Antigravity Usage popover order: Weekly first, 5h second!
     const headParts = [];
-    if (gem5h || gemWk) {
+    if (gemWk || gem5h) {
       const p = [];
-      if (gem5h) p.push(`5h ${gem5h.pct}%`);
       if (gemWk) p.push(`${qt("weekly")} ${gemWk.pct}%`);
+      if (gem5h) p.push(`5h ${gem5h.pct}%`);
       headParts.push(`Gemini ${p.join(" · ")}`);
     }
-    if (cl5h || clWk) {
+    if (clWk || cl5h) {
       const p = [];
-      if (cl5h) p.push(`5h ${cl5h.pct}%`);
       if (clWk) p.push(`${qt("weekly")} ${clWk.pct}%`);
+      if (cl5h) p.push(`5h ${cl5h.pct}%`);
       headParts.push(`Claude/GPT ${p.join(" · ")}`);
     }
     const headline =
       headParts.length > 0
         ? headParts.join(" | ")
         : pct !== null
-          ? `${plan} · ${localizedModels[0]?.name || primary.name} ${qt("remain")} ${pct}%`
+          ? `${plan} · ${localizedModels[0]?.name || primary?.name || ""} ${qt("remain")} ${pct}%`
           : `${plan} · AI Credits ${agy.credits}`;
 
+    const activeFamShort = isClaudeActive ? "Claude/GPT" : "Gemini";
+    let tapSummary = "";
+    if (activeWk && active5h) {
+      tapSummary = `⚡ ${activeFamShort} ${qt("weekly")} ${activeWk.pct}% · 5h ${active5h.pct}%`;
+    } else if (activeWk) {
+      tapSummary = `⚡ ${activeFamShort} ${qt("weekly")} ${activeWk.pct}%`;
+    } else if (active5h) {
+      tapSummary = `⚡ ${activeFamShort} 5h ${active5h.pct}%`;
+    }
+
     const subParts = [];
-    const active5h = isClaudeActive ? cl5h || gem5h : gem5h || cl5h;
-    const activeWk = isClaudeActive ? clWk || gemWk : gemWk || clWk;
-    if (active5h?.reset) subParts.push(`5h ${translateQuotaReset(active5h.reset, lang)}`);
-    if (activeWk?.reset) subParts.push(`${qt("weekly")} ${translateQuotaReset(activeWk.reset, lang)}`);
-    if (agy.credits) subParts.push(`Credits: ${agy.credits}`);
+    if (activeWk?.reset) subParts.push(`${qt("weekly")} ${activeWk.reset}`);
+    if (active5h?.reset) subParts.push(`5h ${active5h.reset}`);
+    if (agy.credits && agy.credits !== "0") subParts.push(`Credits: ${agy.credits}`);
     return {
       source: "antigravity",
       planName: plan,
       activeModel,
       remainingPct: pct,
+      tapSummary,
       headline,
       subline: subParts.join(" · ") || (shortModel ? qt("curModel", { m: shortModel }) : qt("syncedAgy")),
       models: localizedModels,
@@ -1903,7 +2009,9 @@ function createHttpServer() {
           specularGlow: currentPrefs.specularGlow,
           petVisible: currentPrefs.petVisible,
           autoAttachTheme: currentPrefs.autoAttachTheme !== false,
-          splashEnabled: currentPrefs.splashEnabled !== false,
+          splashMode: VALID_SPLASH_MODES.includes(currentPrefs.splashMode) ? currentPrefs.splashMode : (currentPrefs.splashEnabled === false ? "off" : "full"),
+          splashEnabled: currentPrefs.splashMode ? currentPrefs.splashMode !== "off" : currentPrefs.splashEnabled !== false,
+          codexEffortSlider: currentPrefs.codexEffortSlider !== false,
           macosLauncherPath: findMacosLauncherPath(),
           language: currentPrefs.language || "zh-CN",
           workState: currentWorkState,
@@ -2093,8 +2201,13 @@ function createHttpServer() {
 
     if (reqUrl.pathname === "/api/splash-preview") {
       if (req.method === "POST") {
+        const body = await readJsonBody(req);
+        const reqMode = body?.mode === "fast" || body?.mode === "full"
+          ? body.mode
+          : (currentPrefs.splashMode === "fast" ? "fast" : "full");
         broadcastEvent("splash", {
           force: true,
+          mode: reqMode,
           preset: currentPrefs.themePreset || "crystal",
           language: currentPrefs.language || "zh-CN",
           soundEnabled: currentPrefs.soundEnabled !== false,
@@ -2103,7 +2216,65 @@ function createHttpServer() {
           ts: Date.now(),
         });
         res.writeHead(200, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ ok: true, cdpConnected }));
+        res.end(JSON.stringify({ ok: true, cdpConnected, mode: reqMode }));
+        return;
+      }
+      res.writeHead(405);
+      res.end("Method not allowed");
+      return;
+    }
+
+    if (reqUrl.pathname === "/api/nudge-tick") {
+      scheduleNextTick(5);
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ ok: true, cdpConnected }));
+      return;
+    }
+
+    if (reqUrl.pathname === "/api/reveal-in-explorer") {
+      if (req.method === "POST") {
+        const body = await readJsonBody(req);
+        const action = body?.action === "open" ? "open" : body?.action === "check" ? "check" : "reveal";
+        const resolved = normalizeLocalTargetPath(body?.filePath || "");
+        if (!resolved) {
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ ok: false, exists: false, error: "invalid_path" }));
+          return;
+        }
+        let st = null;
+        try {
+          st = fs.statSync(resolved);
+        } catch {
+          st = null;
+        }
+        if (!st) {
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ ok: false, exists: false, normalizedPath: resolved, error: "not_found" }));
+          return;
+        }
+        if (action === "check") {
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ ok: true, exists: true, isDirectory: st.isDirectory(), normalizedPath: resolved }));
+          return;
+        }
+        try {
+          if (IS_MAC) {
+            const args = action === "reveal" ? ["-R", resolved] : [resolved];
+            execFile("/usr/bin/open", args, () => {});
+          } else if (IS_WIN) {
+            const winPath = path.win32.normalize(resolved);
+            const args = action === "reveal" ? [`/select,${winPath}`] : [winPath];
+            execFile("explorer.exe", args, { windowsHide: false }, () => {});
+          } else {
+            const linuxTarget = action === "reveal" && !st.isDirectory() ? path.dirname(resolved) : resolved;
+            execFile("xdg-open", [linuxTarget], () => {});
+          }
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ ok: true, exists: true, action, normalizedPath: resolved }));
+        } catch (err) {
+          res.writeHead(500, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ ok: false, error: String(err?.message || err) }));
+        }
         return;
       }
       res.writeHead(405);
@@ -2453,7 +2624,23 @@ function createHttpServer() {
             autoAttachNoCdpSince = 0;
           }
         }
-        if (typeof body.splashEnabled === "boolean") currentPrefs.splashEnabled = body.splashEnabled;
+        if (body.splashMode === "cycle") {
+          const curM = VALID_SPLASH_MODES.includes(currentPrefs.splashMode) ? currentPrefs.splashMode : "full";
+          const nextM = VALID_SPLASH_MODES[(VALID_SPLASH_MODES.indexOf(curM) + 1) % VALID_SPLASH_MODES.length];
+          currentPrefs.splashMode = nextM;
+          currentPrefs.splashEnabled = nextM !== "off";
+        } else if (VALID_SPLASH_MODES.includes(body.splashMode)) {
+          currentPrefs.splashMode = body.splashMode;
+          currentPrefs.splashEnabled = body.splashMode !== "off";
+        } else if (typeof body.splashEnabled === "boolean") {
+          currentPrefs.splashEnabled = body.splashEnabled;
+          currentPrefs.splashMode = body.splashEnabled
+            ? (currentPrefs.splashMode === "fast" ? "fast" : "full")
+            : "off";
+        }
+        if (typeof body.codexEffortSlider === "boolean") {
+          currentPrefs.codexEffortSlider = body.codexEffortSlider;
+        }
         if (typeof body.soundEnabled === "boolean") currentPrefs.soundEnabled = body.soundEnabled;
         let dockChanged = false;
         if (typeof body.showBubbles === "boolean") currentPrefs.showBubbles = body.showBubbles;
@@ -2730,10 +2917,13 @@ function createHttpServer() {
           quotaRuntime.antigravity.planName = body.planName.trim().slice(0, 48);
           changed = true;
         }
-        if (typeof body?.credits === "string" && body.credits.trim()) {
-          quotaRuntime.antigravity.credits = body.credits.trim().slice(0, 48);
-          quotaRuntime.antigravity.updatedAt = Date.now();
-          changed = true;
+        if (typeof body?.credits === "string") {
+          const nextCred = body.credits.trim().slice(0, 48);
+          if (nextCred !== quotaRuntime.antigravity.credits) {
+            quotaRuntime.antigravity.credits = nextCred === "0" ? "" : nextCred;
+            quotaRuntime.antigravity.updatedAt = Date.now();
+            changed = true;
+          }
         }
         if (Array.isArray(body?.models) && body.models.length > 0) {
           const clean = [];
@@ -2747,9 +2937,19 @@ function createHttpServer() {
               window: typeof item.window === "string" ? item.window.trim().slice(0, 16) : "",
               pct: Math.max(0, Math.min(100, Math.round(pct))),
               reset: typeof item.reset === "string" ? item.reset.trim().slice(0, 40) : "",
+              resetEpochSec: Number.isFinite(Number(item.resetEpochSec)) && Number(item.resetEpochSec) > 0 ? Math.round(Number(item.resetEpochSec)) : 0,
             });
           }
           if (clean.length > 0) {
+            // Merge cleanly: if incoming payload only has 5h buckets (before first Weekly fetch), preserve existing non-expired Weekly buckets!
+            const hasWeekly = clean.some((m) => m.window === "weekly");
+            if (!hasWeekly && Array.isArray(quotaRuntime.antigravity.models)) {
+              for (const oldM of quotaRuntime.antigravity.models) {
+                if (oldM.window === "weekly" && !clean.some((c) => c.group === oldM.group && c.window === "weekly")) {
+                  clean.push(oldM);
+                }
+              }
+            }
             quotaRuntime.antigravity.models = clean;
             quotaRuntime.antigravity.updatedAt = Date.now();
             currentPrefs.savedQuota = {
@@ -2860,6 +3060,10 @@ function createHttpServer() {
         if (typeof body.specularGlow === "boolean" && body.specularGlow !== currentPrefs.specularGlow) {
           currentPrefs.specularGlow = body.specularGlow;
           needMaterialPush = true;
+        }
+        if (VALID_SPLASH_MODES.includes(body.splashMode)) {
+          currentPrefs.splashMode = body.splashMode;
+          currentPrefs.splashEnabled = body.splashMode !== "off";
         }
         savePrefs(currentPrefs);
         broadcastEvent("prefs", publicPrefs(currentPrefs));
@@ -3142,71 +3346,15 @@ async function runAntigravityShortcut(action) {
       })()`,
       models_settings: `(async () => {
         const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-        if (
-          document.querySelector('[data-testid="input-cancel-button"], button.agy-stop-button') ||
-          document.querySelector('[role="alertdialog"], [role="menu"], [role="listbox"]')
-        ) {
-          return "busy:harness-active";
+        if (typeof window.__ghRefreshQuotaSilent === "function") {
+          const res = await window.__ghRefreshQuotaSilent();
+          if (res === "synced") return "synced:models";
         }
-        const existingDlg = document.querySelector("[role=dialog]");
-        if (existingDlg) {
-          const hasModelsTab = Array.from(existingDlg.querySelectorAll("button, a, [role=tab]")).some((el) =>
-            /^(Models|Model|模型)$/i.test((el.innerText || "").trim())
-          );
-          if (!hasModelsTab) return "busy:other-dialog";
+        if (typeof window.__ghScanQuotaNow === "function") {
+          const ok = Boolean(await window.__ghScanQuotaNow(true));
+          if (ok) return "synced:models";
         }
-        const wasOpen = Boolean(existingDlg);
-        const prevFocus = document.activeElement;
-        let hideStyle = null;
-        if (!wasOpen) {
-          hideStyle = document.createElement("style");
-          hideStyle.id = "gh-silent-quota-sync";
-          hideStyle.textContent = '[role="dialog"], [data-base-ui-backdrop], [data-backdrop] { opacity: 0 !important; pointer-events: none !important; transition: none !important; animation: none !important; }';
-          document.head.appendChild(hideStyle);
-        }
-        try {
-          const clickModels = () => {
-            const dlgScope = document.querySelector("[role=dialog]");
-            if (!dlgScope) return false;
-            const m = Array.from(dlgScope.querySelectorAll("button, a, [role=tab]")).find((el) => /^(Models|Model|Quota|Usage|Plan|Billing|模型|配额)$/i.test((el.innerText || "").trim()));
-            if (m) { m.click(); return true; }
-            return false;
-          };
-          if (!wasOpen) {
-            const sb = document.querySelector('[role="navigation"][aria-label="Sidebar"]') || document;
-            const btn = Array.from(sb.querySelectorAll("button, a")).find((el) => (el.innerText || "").trim() === "Settings");
-            if (!btn) return "not-found";
-            btn.click();
-            for (let i = 0; i < 10; i++) {
-              await wait(45);
-              if (document.querySelector("[role=dialog]")) break;
-            }
-          }
-          clickModels();
-          for (let i = 0; i < 18; i++) {
-            await wait(45);
-            const dlg = document.querySelector("[role=dialog]");
-            if (dlg && /(?:Limit\\s+Remaining|\\d{1,3}%)/i.test(dlg.innerText || "")) break;
-          }
-          let synced = false;
-          if (typeof window.__ghScanQuotaNow === "function") {
-            synced = Boolean(await window.__ghScanQuotaNow(true));
-          }
-          if (!wasOpen && document.querySelector("[role=dialog]")) {
-            const closeBtn =
-              document.querySelector("[role=dialog] button[aria-label*=Close], [role=dialog] button[aria-label*=close]") ||
-              Array.from(document.querySelectorAll("[role=dialog] button")).find((b) => b.getAttribute("aria-label") === "Close");
-            if (closeBtn) closeBtn.click();
-            await wait(30);
-            if (prevFocus && typeof prevFocus.focus === "function" && prevFocus !== document.body) {
-              try { prevFocus.focus({ preventScroll: true }); } catch {}
-            }
-          }
-          return synced ? "synced:models" : "opened:models";
-        } finally {
-          if (hideStyle) hideStyle.remove();
-          document.getElementById("gh-silent-quota-sync")?.remove();
-        }
+        return "busy:harness-active";
       })()`,
       plugins: `(() => {
         const sb = document.querySelector('[role="navigation"][aria-label="Sidebar"]') || document;
@@ -3744,6 +3892,12 @@ function buildInjectionScript(
   const BG_VIDEO_URL = "http://127.0.0.1:${PORT}/theme/bg.mp4?v=${assetVersion}";
   const BG_ENABLED = ${bgEnabled ? "true" : "false"};
   const HAS_BG_VIDEO = ${bgEnabled && hasBgVideo ? "true" : "false"};
+  const CUSTOM_WALLPAPER = ${currentPrefs.customWallpaper ? "true" : "false"};
+  const HOST_PLATFORM = ${JSON.stringify(process.platform)};
+  const CODEX_SLIDER_ID = "gh-codex-effort";
+  const FILE_CTX_MENU_ID = "gh-file-ctx-menu";
+  let splashMode = ${JSON.stringify(VALID_SPLASH_MODES.includes(currentPrefs.splashMode) ? currentPrefs.splashMode : (currentPrefs.splashEnabled === false ? "off" : "full"))};
+  let codexEffortSliderEnabled = ${currentPrefs.codexEffortSlider !== false ? "true" : "false"};
 
   if (
     window.__geminiHakimiLoopVersion === TARGET_VERSION &&
@@ -4024,10 +4178,10 @@ function buildInjectionScript(
       width: var(--gh-bg-w, 100vw);
       z-index: -2;
       pointer-events: none;
-      background-color: #080a18;
-      background-image: url('\${BG_URL}');
-      background-position: var(--gh-bg-pos, right center);
-      background-size: cover;
+      background-color: #090a1c;
+      background-image: \${CUSTOM_WALLPAPER ? \`url('\${BG_URL}')\` : "linear-gradient(90deg, rgb(9, 10, 28) 0%, rgb(14, 17, 34) 58%, rgb(22, 25, 56) 100%)"};
+      background-position: \${CUSTOM_WALLPAPER ? "var(--gh-bg-pos, right center)" : "0 0"};
+      background-size: \${CUSTOM_WALLPAPER ? "cover" : "100% 100%"};
       background-repeat: no-repeat;
       clip-path: var(--gh-hole-clip, none);
       filter: brightness(var(--gh-bg-dim, 0.52)) contrast(1.04) saturate(1.02) blur(var(--gh-bg-blur, 0px));
@@ -4067,20 +4221,32 @@ function buildInjectionScript(
       background-repeat: repeat, no-repeat;
       opacity: 0.65;
     }
+    #\${BG_LAYER_ID} .gh-bg-media-stage {
+      position: absolute;
+      inset: -32px;
+      z-index: 0;
+      pointer-events: none;
+      background: linear-gradient(90deg, rgb(9, 10, 28) 0%, rgb(14, 17, 34) 58%, rgb(22, 25, 56) 100%);
+      filter: brightness(var(--gh-bg-dim, 0.52)) contrast(1.04) saturate(1.02) blur(var(--gh-bg-blur, 0px));
+      transition: filter 0.25s ease;
+    }
     #\${BG_VIDEO_ID},
     #gemini-hakimi-bg-img {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      top: calc(32px + var(--gh-bg-ear-safe, 0px));
       width: 100%;
-      height: 100%;
+      height: calc(100% - 32px - var(--gh-bg-ear-safe, 0px));
       object-fit: cover;
-      object-position: var(--gh-bg-pos, right center);
+      object-position: var(--gh-bg-obj-pos, var(--gh-bg-pos, right center));
       background-image: url('\${BG_URL}');
-      background-position: var(--gh-bg-pos, right center);
+      background-position: var(--gh-bg-obj-pos, var(--gh-bg-pos, right center));
       background-size: cover;
       background-repeat: no-repeat;
-      filter: brightness(var(--gh-bg-dim, 0.52)) contrast(1.04) saturate(1.02) blur(var(--gh-bg-blur, 0px));
-      transform: scale(var(--gh-bg-scale, 1));
-      transform-origin: var(--gh-bg-pos, right center);
-      transition: filter 0.25s ease, transform 0.25s ease;
+      -webkit-mask-image: var(--gh-bg-ear-mask, none);
+      mask-image: var(--gh-bg-ear-mask, none);
       display: block;
     }
 
@@ -4913,19 +5079,271 @@ function buildInjectionScript(
       outline: none !important;
     }
     #gemini-hakimi-composer-peek .gh-peek-orb[data-gh-peek-role="mat"] {
-      --gh-ox: var(--gh-orb-lx, -78px);
-      --gh-oy: var(--gh-orb-sy, -26px);
+      --gh-ox: var(--gh-orb-1x, -76px);
+      --gh-oy: var(--gh-orb-1y, -34px);
       transition-delay: 0ms !important;
     }
     #gemini-hakimi-composer-peek .gh-peek-orb[data-gh-peek-role="blur"] {
-      --gh-ox: 0px;
-      --gh-oy: var(--gh-orb-ty, -74px);
-      transition-delay: 35ms !important;
+      --gh-ox: var(--gh-orb-2x, -28px);
+      --gh-oy: var(--gh-orb-2y, -76px);
+      transition-delay: 28ms !important;
     }
     #gemini-hakimi-composer-peek .gh-peek-orb[data-gh-peek-role="dim"] {
-      --gh-ox: var(--gh-orb-rx, 78px);
-      --gh-oy: var(--gh-orb-sy, -26px);
-      transition-delay: 70ms !important;
+      --gh-ox: var(--gh-orb-3x, 28px);
+      --gh-oy: var(--gh-orb-3y, -76px);
+      transition-delay: 56ms !important;
+    }
+    #gemini-hakimi-composer-peek .gh-peek-orb[data-gh-peek-role="splash"] {
+      --gh-ox: var(--gh-orb-4x, 76px);
+      --gh-oy: var(--gh-orb-4y, -34px);
+      transition-delay: 84ms !important;
+    }
+    #gemini-hakimi-composer-peek .gh-peek-orb[data-gh-peek-role="splash"][data-splash-off="1"] {
+      color: rgba(196, 202, 232, 0.56) !important;
+      border-color: rgba(176, 184, 224, 0.22) !important;
+    }
+
+    /* --- Codex-Style Starlight Tectonic Crystal Effort Slider (#gh-codex-effort) --- */
+    #\${CODEX_SLIDER_ID} {
+      display: inline-flex;
+      align-items: center;
+      height: 24px;
+      margin-left: 3px;
+      padding: 0 9px 0 8px;
+      gap: 7px;
+      border-radius: 999px;
+      border: 1px solid rgba(196, 204, 255, 0.17);
+      background:
+        linear-gradient(180deg, rgba(238, 242, 255, 0.045) 0%, transparent 60%),
+        linear-gradient(135deg, rgba(16, 17, 40, 0.56), rgba(30, 19, 52, 0.48));
+      box-shadow:
+        inset 0 1px 0 rgba(244, 246, 255, 0.10),
+        inset 0 -1px 0 rgba(242, 168, 220, 0.08),
+        0 2px 10px rgba(4, 5, 18, 0.24);
+      -webkit-backdrop-filter: blur(14px) saturate(165%);
+      backdrop-filter: blur(14px) saturate(165%);
+      user-select: none;
+      -webkit-user-select: none;
+      flex: none;
+      transition: border-color 0.18s ease, box-shadow 0.18s ease, opacity 0.16s ease, background 0.18s ease;
+    }
+    #\${CODEX_SLIDER_ID}:hover,
+    #\${CODEX_SLIDER_ID}[data-dragging="1"] {
+      border-color: rgba(226, 194, 252, 0.44);
+      background:
+        linear-gradient(180deg, rgba(244, 246, 255, 0.07) 0%, transparent 65%),
+        linear-gradient(135deg, rgba(22, 24, 54, 0.72), rgba(40, 24, 66, 0.64));
+      box-shadow:
+        inset 0 1px 0 rgba(250, 252, 255, 0.18),
+        0 0 14px rgba(164, 186, 255, 0.20),
+        0 3px 12px rgba(4, 5, 18, 0.34);
+    }
+    #\${CODEX_SLIDER_ID}[data-locked="1"] {
+      opacity: 0.44;
+      cursor: not-allowed;
+    }
+    #\${CODEX_SLIDER_ID} .gh-ce-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 11px;
+      height: 11px;
+      color: #a8bfff;
+      flex: none;
+      pointer-events: none;
+      filter: drop-shadow(0 0 4px rgba(166, 190, 255, 0.45));
+      transition: color 0.18s ease, transform 0.22s ease;
+    }
+    #\${CODEX_SLIDER_ID}:hover .gh-ce-icon {
+      transform: rotate(15deg) scale(1.08);
+    }
+    #\${CODEX_SLIDER_ID}[data-tier="high"] .gh-ce-icon {
+      color: #eeb2e6;
+      filter: drop-shadow(0 0 5px rgba(242, 168, 224, 0.55));
+    }
+    #\${CODEX_SLIDER_ID}[data-tier="xhigh"] .gh-ce-icon,
+    #\${CODEX_SLIDER_ID}[data-tier="max"] .gh-ce-icon {
+      color: #ffd98e;
+      filter: drop-shadow(0 0 6px rgba(255, 217, 142, 0.65));
+    }
+    #\${CODEX_SLIDER_ID} .gh-ce-rail-box {
+      position: relative;
+      width: var(--gh-ce-w, 56px);
+      height: 18px;
+      display: flex;
+      align-items: center;
+      cursor: ew-resize;
+      touch-action: none;
+      flex: none;
+    }
+    #\${CODEX_SLIDER_ID}[data-locked="1"] .gh-ce-rail-box {
+      cursor: not-allowed;
+    }
+    #\${CODEX_SLIDER_ID} .gh-ce-rail-bg {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 50%;
+      height: 2px;
+      margin-top: -1px;
+      border-radius: 99px;
+      background: rgba(190, 200, 248, 0.18);
+      pointer-events: none;
+    }
+    #\${CODEX_SLIDER_ID} .gh-ce-rail-fill {
+      position: absolute;
+      left: 0;
+      top: 50%;
+      height: 2px;
+      margin-top: -1px;
+      width: var(--gh-ce-pct, 50%);
+      border-radius: 99px;
+      background: linear-gradient(90deg, #7fb4ff 0%, #c4a8ff 52%, #f4a4d8 100%);
+      box-shadow: 0 0 7px rgba(178, 184, 255, 0.48);
+      transition: width 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+      pointer-events: none;
+    }
+    #\${CODEX_SLIDER_ID}[data-dragging="1"] .gh-ce-rail-fill {
+      transition: none;
+    }
+    #\${CODEX_SLIDER_ID} .gh-ce-node {
+      position: absolute;
+      top: 50%;
+      width: 4.5px;
+      height: 4.5px;
+      transform: translate(-50%, -50%) rotate(45deg);
+      border: 1px solid rgba(196, 206, 252, 0.36);
+      background: #12112a;
+      pointer-events: none;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    #\${CODEX_SLIDER_ID} .gh-ce-node.lit {
+      border-color: rgba(232, 224, 255, 0.80);
+      background: #c5b4ff;
+    }
+    /* Faceted Cut-Quartz Diamond Thumb echoing Tectonic Monolith ◇ nodes */
+    #\${CODEX_SLIDER_ID} .gh-ce-thumb {
+      position: absolute;
+      top: 50%;
+      left: var(--gh-ce-pct, 50%);
+      width: 8.5px;
+      height: 8.5px;
+      transform: translate(-50%, -50%) rotate(45deg);
+      border-radius: 1.5px;
+      background: linear-gradient(135deg, #ffffff 0%, #d8e2ff 55%, #f4c2e8 100%);
+      border: 1px solid rgba(255, 255, 255, 0.92);
+      box-shadow:
+        0 0 0 2px rgba(154, 182, 255, 0.18),
+        0 0 9px rgba(172, 194, 255, 0.72);
+      transition: left 0.16s cubic-bezier(0.22, 1, 0.36, 1), transform 0.15s ease, box-shadow 0.18s ease, background 0.18s ease;
+      pointer-events: none;
+      z-index: 2;
+    }
+    #\${CODEX_SLIDER_ID}:hover .gh-ce-thumb,
+    #\${CODEX_SLIDER_ID}[data-dragging="1"] .gh-ce-thumb {
+      transform: translate(-50%, -50%) rotate(45deg) scale(1.18);
+    }
+    #\${CODEX_SLIDER_ID}[data-dragging="1"] .gh-ce-thumb {
+      transition: transform 0.12s ease, box-shadow 0.15s ease;
+    }
+    #\${CODEX_SLIDER_ID}[data-tier="minimal"] .gh-ce-thumb,
+    #\${CODEX_SLIDER_ID}[data-tier="low"] .gh-ce-thumb {
+      background: linear-gradient(135deg, #ffffff 0%, #9fd4ff 100%);
+      box-shadow: 0 0 0 2px rgba(114, 198, 255, 0.22), 0 0 10px rgba(114, 198, 255, 0.78);
+    }
+    #\${CODEX_SLIDER_ID}[data-tier="high"] .gh-ce-thumb {
+      background: linear-gradient(135deg, #ffffff 0%, #e0b8ff 48%, #f7b0df 100%);
+      box-shadow: 0 0 0 2px rgba(242, 168, 224, 0.24), 0 0 11px rgba(238, 166, 228, 0.82);
+    }
+    #\${CODEX_SLIDER_ID}[data-tier="xhigh"] .gh-ce-thumb,
+    #\${CODEX_SLIDER_ID}[data-tier="max"] .gh-ce-thumb {
+      background: linear-gradient(135deg, #ffffff 0%, #ffe29e 50%, #f6a6d8 100%);
+      box-shadow: 0 0 0 2.5px rgba(255, 217, 142, 0.28), 0 0 12px rgba(255, 212, 138, 0.90);
+    }
+    #\${CODEX_SLIDER_ID} .gh-ce-val {
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.02em;
+      line-height: 1;
+      color: rgba(226, 230, 255, 0.86);
+      min-width: 18px;
+      text-align: right;
+      white-space: nowrap;
+      pointer-events: none;
+      transition: color 0.16s ease, text-shadow 0.16s ease;
+    }
+    #\${CODEX_SLIDER_ID}[data-tier="minimal"] .gh-ce-val,
+    #\${CODEX_SLIDER_ID}[data-tier="low"] .gh-ce-val {
+      color: #a8d8ff;
+    }
+    #\${CODEX_SLIDER_ID}[data-tier="medium"] .gh-ce-val {
+      color: #ccd0ff;
+    }
+    #\${CODEX_SLIDER_ID}[data-tier="high"] .gh-ce-val {
+      color: #f5bfe8;
+      text-shadow: 0 0 8px rgba(242, 168, 224, 0.32);
+    }
+    #\${CODEX_SLIDER_ID}[data-tier="xhigh"] .gh-ce-val,
+    #\${CODEX_SLIDER_ID}[data-tier="max"] .gh-ce-val {
+      color: #ffe09e;
+      text-shadow: 0 0 9px rgba(255, 214, 138, 0.42);
+    }
+
+    /* --- Right-Click Conversation Outputs Context Menu (#gh-file-ctx-menu) --- */
+    #\${FILE_CTX_MENU_ID} {
+      position: fixed;
+      z-index: 2147483635;
+      min-width: 214px;
+      max-width: 310px;
+      padding: 5px;
+      border-radius: 11px;
+      border: 1px solid rgba(206, 214, 255, 0.28);
+      background: linear-gradient(155deg, rgba(16, 18, 42, 0.94), rgba(28, 19, 50, 0.92));
+      box-shadow: 0 14px 36px rgba(4, 5, 18, 0.68), 0 0 0 0.5px rgba(255, 255, 255, 0.08), inset 0 1px 0 rgba(244, 246, 255, 0.14);
+      -webkit-backdrop-filter: blur(18px) saturate(165%);
+      backdrop-filter: blur(18px) saturate(165%);
+      color: #f4f5ff;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC", sans-serif;
+      font-size: 12px;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    #\${FILE_CTX_MENU_ID} .gh-fcm-head {
+      padding: 4px 8px 5px;
+      margin-bottom: 3px;
+      border-bottom: 1px solid rgba(196, 206, 255, 0.14);
+      font-family: "JetBrains Mono", "Cascadia Code", "SF Mono", Consolas, monospace;
+      font-size: 10.5px;
+      color: rgba(186, 202, 255, 0.78);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    #\${FILE_CTX_MENU_ID} .gh-fcm-item {
+      appearance: none;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 9px;
+      border: none;
+      border-radius: 7px;
+      background: transparent;
+      color: rgba(242, 244, 255, 0.92);
+      font-size: 12px;
+      text-align: left;
+      cursor: pointer;
+      transition: background 0.12s ease, color 0.12s ease;
+    }
+    #\${FILE_CTX_MENU_ID} .gh-fcm-item:hover {
+      background: linear-gradient(90deg, rgba(132, 176, 255, 0.24), rgba(232, 162, 220, 0.20));
+      color: #ffffff;
+    }
+    #\${FILE_CTX_MENU_ID} .gh-fcm-ico {
+      width: 15px;
+      text-align: center;
+      flex: none;
+      opacity: 0.9;
     }
     #gemini-hakimi-composer-peek.gh-peek-open .gh-peek-orb,
     #gemini-hakimi-composer-peek:focus-within .gh-peek-orb {
@@ -5804,6 +6222,8 @@ function buildInjectionScript(
   if (BG_ENABLED) {
     bgLayer = document.createElement("div");
     bgLayer.id = BG_LAYER_ID;
+    const bgStage = document.createElement("div");
+    bgStage.className = "gh-bg-media-stage";
 
     if (HAS_BG_VIDEO) {
       bgVideo = document.createElement("video");
@@ -5826,13 +6246,15 @@ function buildInjectionScript(
       };
       document.addEventListener("visibilitychange", onBgVisibility);
 
-      bgLayer.appendChild(bgVideo);
+      bgStage.appendChild(bgVideo);
+      bgLayer.appendChild(bgStage);
       document.body.insertBefore(bgLayer, document.body.firstChild);
       ensureBgPlay();
     } else {
       const bgImg = document.createElement("div");
       bgImg.id = "gemini-hakimi-bg-img";
-      bgLayer.appendChild(bgImg);
+      bgStage.appendChild(bgImg);
+      bgLayer.appendChild(bgStage);
       document.body.insertBefore(bgLayer, document.body.firstChild);
     }
   }
@@ -5863,6 +6285,8 @@ function buildInjectionScript(
 
   let lastFramingBgW = "";
   let lastFramingBgPos = "";
+  let lastFramingObjPos = "";
+  let lastFramingEarSafe = "";
   let lastFramingHoleClip = "";
   let lastFramingHasHole = null;
 
@@ -5919,6 +6343,31 @@ function buildInjectionScript(
     const nextBgW = splitLeft > 300 ? Math.round(splitLeft) + "px" : "100vw";
     const nextBgPos = splitLeft > 300 ? "74% center" : "right center";
 
+    // Keep Hakimi's upper cat ear tip (y_norm ≈ 0.0083) 5px cleanly below the top header divider in fullscreen & windowed!
+    let earSafePx = 0;
+    let nextObjPos = nextBgPos;
+    if (!CUSTOM_WALLPAPER) {
+      let headerBottom = 40;
+      const hdr =
+        document.querySelector("[data-main-content-header]") ||
+        (document.querySelector('[data-testid="pane-titlebar-toolbar"]')
+          ? document.querySelector('[data-testid="pane-titlebar-toolbar"]').parentElement
+          : null);
+      if (hdr) {
+        const hr = hdr.getBoundingClientRect();
+        if (hr.height >= 22 && hr.bottom >= 22 && hr.bottom <= 76) {
+          headerBottom = Math.round(hr.bottom);
+        }
+      }
+      const bgWpx = splitLeft > 300 ? Math.round(splitLeft) : vw;
+      const boxH = Math.max(200, vh - headerBottom);
+      const renderedMediaH = Math.max(boxH, (bgWpx * 9) / 16);
+      const earOffsetInMedia = renderedMediaH * 0.0083;
+      earSafePx = Math.max(0, Math.min(56, Math.round(headerBottom + 5 - earOffsetInMedia)));
+      nextObjPos = splitLeft > 300 ? "74% top" : "right top";
+    }
+    const nextEarSafeStr = earSafePx + "px";
+
     if (nextHasHoleChanged(hasHole)) {
       lastFramingHasHole = hasHole;
       if (hasHole) document.documentElement.dataset.ghBrowserHole = "1";
@@ -5935,6 +6384,18 @@ function buildInjectionScript(
     if (nextBgPos !== lastFramingBgPos) {
       lastFramingBgPos = nextBgPos;
       document.documentElement.style.setProperty("--gh-bg-pos", nextBgPos);
+    }
+    if (nextObjPos !== lastFramingObjPos) {
+      lastFramingObjPos = nextObjPos;
+      document.documentElement.style.setProperty("--gh-bg-obj-pos", nextObjPos);
+    }
+    if (nextEarSafeStr !== lastFramingEarSafe) {
+      lastFramingEarSafe = nextEarSafeStr;
+      document.documentElement.style.setProperty("--gh-bg-ear-safe", nextEarSafeStr);
+      document.documentElement.style.setProperty(
+        "--gh-bg-ear-mask",
+        earSafePx > 0 ? "linear-gradient(180deg, transparent 0px, #000 7px)" : "none"
+      );
     }
   }
   function nextHasHoleChanged(hasHole) {
@@ -5986,6 +6447,9 @@ function buildInjectionScript(
     scheduleBgFraming();
     if (sidebarVisible && petDockMode === "composer" && !document.getElementById(COMPOSER_PEEK_ID)) {
       if (typeof ensureComposerPeek === "function") ensureComposerPeek();
+    }
+    if (codexEffortSliderEnabled && !document.getElementById(CODEX_SLIDER_ID)) {
+      if (typeof syncCodexEffortSlider === "function") syncCodexEffortSlider();
     }
     for (let i = 0; i < mutations.length; i++) {
       if (mutations[i].type === "attributes" && mutations[i].attributeName === "data-agy-theme") {
@@ -7429,19 +7893,25 @@ function buildInjectionScript(
     const cvsH = Math.round(311 * scale);
     const halfW = Math.round(catW * 0.5);
     const halfH = Math.round(catH * 0.5);
+    const R = Math.max(halfW + 22, halfH + 24);
     return {
       catW,
       catH,
       cvsW,
       cvsH,
       halfW,
-      orbSideX: halfW + 20,
-      orbSideY: -Math.round(halfH * 0.52),
-      orbTopY: -(halfH + 22),
-      bridgeW: catW + 98,
-      bridgeH: catH + 66,
+      orb1X: -Math.round(R * 0.90),
+      orb1Y: -Math.round(R * 0.42),
+      orb2X: -Math.round(R * 0.34),
+      orb2Y: -Math.round(R * 0.94),
+      orb3X: Math.round(R * 0.34),
+      orb3Y: -Math.round(R * 0.94),
+      orb4X: Math.round(R * 0.90),
+      orb4Y: -Math.round(R * 0.42),
+      bridgeW: catW + 108,
+      bridgeH: catH + 70,
       bubY: catH + 14,
-      bubOpenY: catH + 48,
+      bubOpenY: catH + 50,
     };
   }
 
@@ -7454,10 +7924,14 @@ function buildInjectionScript(
     el.style.setProperty("--gh-cvs-w", m.cvsW + "px");
     el.style.setProperty("--gh-cvs-h", m.cvsH + "px");
     el.style.setProperty("--gh-cvs-ml", -Math.round(m.cvsW * 0.5) + "px");
-    el.style.setProperty("--gh-orb-lx", -m.orbSideX + "px");
-    el.style.setProperty("--gh-orb-rx", m.orbSideX + "px");
-    el.style.setProperty("--gh-orb-sy", m.orbSideY + "px");
-    el.style.setProperty("--gh-orb-ty", m.orbTopY + "px");
+    el.style.setProperty("--gh-orb-1x", m.orb1X + "px");
+    el.style.setProperty("--gh-orb-1y", m.orb1Y + "px");
+    el.style.setProperty("--gh-orb-2x", m.orb2X + "px");
+    el.style.setProperty("--gh-orb-2y", m.orb2Y + "px");
+    el.style.setProperty("--gh-orb-3x", m.orb3X + "px");
+    el.style.setProperty("--gh-orb-3y", m.orb3Y + "px");
+    el.style.setProperty("--gh-orb-4x", m.orb4X + "px");
+    el.style.setProperty("--gh-orb-4y", m.orb4Y + "px");
     el.style.setProperty("--gh-bridge-w", m.bridgeW + "px");
     el.style.setProperty("--gh-bridge-h", m.bridgeH + "px");
     el.style.setProperty("--gh-bub-y", m.bubY + "px");
@@ -7628,11 +8102,16 @@ function buildInjectionScript(
     const mt = wrap.querySelector('[data-gh-peek-role="mat"]');
     const bl = wrap.querySelector('[data-gh-peek-role="blur"]');
     const dm = wrap.querySelector('[data-gh-peek-role="dim"]');
+    const sp = wrap.querySelector('[data-gh-peek-role="splash"]');
     const up = wrap.querySelector(".gh-peek-upd");
     if (cat) cat.title = L.peekToggleTitle || L.toggleTitle || "轻点摸头/看额度 · 悬停展开小开关 · 双击或上拖跳出 · 右键开面板";
     if (mt && L.matTitle) mt.title = L.matTitle;
     if (bl && L.blurTitle) bl.title = L.blurTitle;
     if (dm && L.dimTitle) dm.title = L.dimTitle;
+    if (sp) {
+      if (L.splashOrbTitle) sp.title = L.splashOrbTitle;
+      sp.dataset.splashOff = splashMode === "off" ? "1" : "0";
+    }
     if (up) {
       const st = sidebarUpdateState || {};
       const isReadyRestart = Boolean(st.pendingRestart || st.stage === "ready_to_restart");
@@ -8145,6 +8624,36 @@ function buildInjectionScript(
       }
     );
 
+    const splashOrb = makeOrb(
+      "splash",
+      '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5l2.4 7.1 7.1 2.4-7.1 2.4-2.4 7.1-2.4-7.1-7.1-2.4 7.1-2.4L12 2.5z"/></svg>',
+      () => {
+        const order = ["full", "fast", "off"];
+        const nextM = order[(order.indexOf(splashMode) + 1) % order.length];
+        splashMode = nextM;
+        splashOrb.dataset.splashOff = nextM === "off" ? "1" : "0";
+        const L = SIDEBAR_I18N[sidebarLang] || SIDEBAR_I18N["zh-CN"] || {};
+        const msg =
+          nextM === "full"
+            ? (L.splashModeFull || "✦ 启动开屏：完整 5s")
+            : nextM === "fast"
+              ? (L.splashModeFast || "⚡ 启动开屏：极速 2.6s")
+              : (L.splashModeOff || "🌙 启动开屏：已关闭");
+        showPeekBubble(msg, 2400);
+        fetch("http://127.0.0.1:${PORT}/api/pet-prefs", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ splashMode: nextM }),
+        }).catch(() => {});
+      }
+    );
+    splashOrb.addEventListener("contextmenu", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      pulseOrb(splashOrb);
+      fetch("http://127.0.0.1:${PORT}/api/splash-preview", { method: "POST" }).catch(() => {});
+    });
+
     const updDot = document.createElement("button");
     updDot.type = "button";
     updDot.className = "gh-peek-upd";
@@ -8169,6 +8678,7 @@ function buildInjectionScript(
     wrap.appendChild(matOrb);
     wrap.appendChild(blurOrb);
     wrap.appendChild(dimOrb);
+    wrap.appendChild(splashOrb);
     wrap.appendChild(updDot);
     composer.appendChild(wrap);
     applyComposerPeekI18n();
@@ -8209,6 +8719,7 @@ function buildInjectionScript(
           const d = JSON.parse(ev.data || "{}");
           if (typeof window.__ghPlaySplash === "function" && window.innerWidth >= 520 && window.innerHeight >= 320) {
             window.__ghPlaySplash({
+              mode: d.mode === "fast" ? "fast" : "full",
               preset: d.preset || document.documentElement.dataset.ghPreset || "${safePreset}",
               language: d.language || sidebarLang || "zh-CN",
               soundEnabled: d.soundEnabled !== false,
@@ -8257,6 +8768,15 @@ function buildInjectionScript(
             applySidebarI18n(document.getElementById(SIDEBAR_CTRL_ID));
             renderSidebarState(document.getElementById(SIDEBAR_CTRL_ID));
             applyComposerPeekI18n();
+            if (typeof syncCodexEffortSlider === "function") syncCodexEffortSlider();
+          }
+          if (typeof p?.splashMode === "string") {
+            splashMode = p.splashMode;
+            applyComposerPeekI18n();
+          }
+          if (typeof p?.codexEffortSlider === "boolean") {
+            codexEffortSliderEnabled = p.codexEffortSlider;
+            if (typeof syncCodexEffortSlider === "function") syncCodexEffortSlider();
           }
           if (Number.isFinite(Number(p?.sizePx))) {
             peekSizePx = Math.max(180, Math.min(340, Math.round(Number(p.sizePx))));
@@ -8449,16 +8969,72 @@ function buildInjectionScript(
     }
     if (effortCheckTimer1) clearTimeout(effortCheckTimer1);
     if (effortCheckTimer2) clearTimeout(effortCheckTimer2);
-    effortCheckTimer1 = setTimeout(checkModelSelectorFast, 40);
-    effortCheckTimer2 = setTimeout(checkModelSelectorFast, 160);
+    effortCheckTimer1 = setTimeout(() => { checkModelSelectorFast(); syncCodexEffortSlider(); }, 40);
+    effortCheckTimer2 = setTimeout(() => { checkModelSelectorFast(); syncCodexEffortSlider(); }, 160);
   };
   document.addEventListener("click", onModelEffortInteract, true);
   document.addEventListener("keydown", onModelEffortInteract, true);
 
+  let cachedReduxStore = null;
+  function getAntigravityReduxStore() {
+    if (cachedReduxStore && typeof cachedReduxStore.getState === "function") return cachedReduxStore;
+    const root = document.getElementById("root");
+    if (!root) return null;
+    const fk = Object.keys(root).find((k) => k.startsWith("__reactContainer$") || k.startsWith("__reactFiber$"));
+    if (!fk || !root[fk]) return null;
+    const stack = [root[fk]];
+    let visited = 0;
+    while (stack.length && visited < 1200) {
+      const f = stack.pop();
+      if (!f) continue;
+      visited++;
+      if (f.memoizedProps?.store && typeof f.memoizedProps.store.getState === "function") {
+        cachedReduxStore = f.memoizedProps.store;
+        return cachedReduxStore;
+      }
+      if (f.memoizedProps?.value?.store && typeof f.memoizedProps.value.store.getState === "function") {
+        cachedReduxStore = f.memoizedProps.value.store;
+        return cachedReduxStore;
+      }
+      if (f.sibling) stack.push(f.sibling);
+      if (f.child) stack.push(f.child);
+    }
+    return null;
+  }
+
+  function formatDurationZhFromSec(epochSec) {
+    const sec = Number(epochSec) || 0;
+    if (sec <= 0) return "";
+    const diffMs = sec * 1000 - Date.now();
+    if (diffMs <= 0) return "";
+    const totalMin = Math.max(1, Math.round(diffMs / 60000));
+    const d = Math.floor(totalMin / 1440);
+    const h = Math.floor((totalMin % 1440) / 60);
+    const m = totalMin % 60;
+    const p = [];
+    if (d > 0) p.push(d + "天");
+    if (h > 0) p.push(h + "小时");
+    if (d === 0 && m > 0) p.push(m + "分");
+    return p.length ? p.join("") + "后刷新" : "";
+  }
+
+  function normalizeResetStringZh(rawText) {
+    return String(rawText || "")
+      .replace(/\\s*days?/gi, "天")
+      .replace(/\\s*hours?/gi, "小时")
+      .replace(/\\s*minutes?/gi, "分")
+      .replace(/(\\d+)\\s*d\\b/gi, "$1天")
+      .replace(/(\\d+)\\s*h\\b/gi, "$1小时")
+      .replace(/(\\d+)\\s*m\\b/gi, "$1分")
+      .replace(/\\s*,\\s*/g, "")
+      .replace(/\\s+/g, "")
+      .trim() + "后刷新";
+  }
+
   function scanVisibleQuotaDom(force = false) {
     try {
       const now = Date.now();
-      if (!force && now - lastQuotaScanAt < 3500) return Promise.resolve(false);
+      if (!force && now - lastQuotaScanAt < 2500) return Promise.resolve(false);
       lastQuotaScanAt = now;
 
       const { activeModel, thinkingEffort: domEffort } = readActiveModelAndEffortDom();
@@ -8476,84 +9052,156 @@ function buildInjectionScript(
       let credits = "";
       const models = [];
       const seenModels = new Set();
+      const pushModelBucket = (group, win, pctVal, resetStr, resetEpochSec = 0) => {
+        if (!Number.isFinite(pctVal)) return;
+        const winLabel = win === "weekly" ? "周额度" : "5h额度";
+        const label = group ? group + " · " + winLabel : winLabel;
+        if (seenModels.has(label)) return;
+        seenModels.add(label);
+        models.push({
+          name: label,
+          group,
+          window: win,
+          pct: Math.max(0, Math.min(100, Math.round(pctVal))),
+          reset: resetStr || "",
+          resetEpochSec: resetEpochSec > 0 ? Math.round(resetEpochSec) : 0,
+        });
+      };
 
-      // Only inspect open [role="dialog"] (Settings -> Models), NEVER document.body.innerText!
-      let fullTxt = "";
-      const dialogs = document.querySelectorAll('[role="dialog"]');
-      for (const dlg of dialogs) {
-        const t = dlg.innerText || "";
-        if (/Weekly Limit Remaining|Five Hour Limit Remaining|5-Hour Limit Remaining/i.test(t)) {
-          fullTxt = t;
-          break;
+      // 1. Primary Live Memory Source: Antigravity Redux Store (modelQuotaApi + userStatus)
+      const store = getAntigravityReduxStore();
+      if (store) {
+        const st = store.getState() || {};
+        const tierName = st.userStatus?.userTier?.name || "";
+        if (tierName) planName = String(tierName).trim();
+
+        const availCred = Number(st.credits?.availableCredits ?? st.userStatus?.userTier?.availableCredits?.[0]?.creditAmount ?? 0);
+        if (Number.isFinite(availCred) && availCred > 0) {
+          credits = String(availCred);
+        }
+
+        // 1a. Live 5h buckets from userStatus.cascadeModelConfigData.clientModelConfigs (always present 24/7)
+        const live5h = new Map();
+        const cfgs = st.userStatus?.cascadeModelConfigData?.clientModelConfigs;
+        if (Array.isArray(cfgs)) {
+          for (let i = 0; i < cfgs.length; i++) {
+            const c = cfgs[i];
+            const qi = c?.quotaInfo;
+            if (!qi || typeof qi.remainingFraction !== "number") continue;
+            const lbl = String(c.label || "");
+            const grp = /gemini/i.test(lbl) ? "Gemini" : /claude|gpt|opus|sonnet/i.test(lbl) ? "Claude/GPT" : "";
+            if (!grp) continue;
+            const ep = Number(qi.resetTime?.seconds) || 0;
+            const pct = Math.round(qi.remainingFraction * 100);
+            if (!live5h.has(grp) || pct < live5h.get(grp).pct) {
+              live5h.set(grp, { pct, ep });
+            }
+          }
+        }
+
+        // 1b. Full Weekly + 5h summary from modelQuotaApi.queries (populated by View Usage / Settings -> Models)
+        let bestQuery = null;
+        const queries = st.modelQuotaApi?.queries || {};
+        for (const qk of Object.keys(queries)) {
+          const q = queries[qk];
+          if (q?.data?.groups && Array.isArray(q.data.groups)) {
+            if (!bestQuery || (q.fulfilledTimeStamp || 0) > (bestQuery.fulfilledTimeStamp || 0)) {
+              bestQuery = q;
+            }
+          }
+        }
+
+        if (bestQuery?.data?.groups) {
+          const queryAgeMs = now - (bestQuery.fulfilledTimeStamp || now);
+          for (const g of bestQuery.data.groups) {
+            const disp = String(g?.displayName || "");
+            const grp = /gemini/i.test(disp) ? "Gemini" : /claude|gpt/i.test(disp) ? "Claude/GPT" : disp.slice(0, 20);
+            const buckets = Array.isArray(g?.buckets) ? g.buckets : [];
+            for (const b of buckets) {
+              const win = b?.window === "5h" || /5h|five/i.test(String(b?.bucketId || b?.displayName || "")) ? "5h" : "weekly";
+              const frac = typeof b?.remaining?.value === "number"
+                ? b.remaining.value
+                : typeof b?.remainingFraction === "number"
+                  ? b.remainingFraction
+                  : NaN;
+              if (!Number.isFinite(frac)) continue;
+              let pct = Math.round(frac * 100);
+              let ep = Number(b?.resetTime?.seconds) || 0;
+              // If userStatus has an even fresher 5h fraction after new turns, prefer the fresher 5h reading
+              if (win === "5h" && queryAgeMs > 20000 && live5h.has(grp)) {
+                pct = live5h.get(grp).pct;
+                if (live5h.get(grp).ep > 0) ep = live5h.get(grp).ep;
+              }
+              pushModelBucket(grp, win, pct, formatDurationZhFromSec(ep), ep);
+            }
+          }
+        } else if (live5h.size > 0) {
+          for (const [grp, info] of live5h.entries()) {
+            pushModelBucket(grp, "5h", info.pct, formatDurationZhFromSec(info.ep), info.ep);
+          }
         }
       }
-      if (fullTxt) {
-        const pm = fullTxt.match(/\\b(Google AI (?:Ultra|Pro|Plus)|Antigravity (?:Ultra|Pro|Plus)|Enterprise)\\b/i);
-        if (pm) planName = pm[1];
-        const cm = fullTxt.match(/AI\\s*Credits?\\s*[:：]?\\s*([\\$¥]?\\d[\\d,.]*(?:\\s*\\/\\s*[\\$¥]?\\d[\\d,.]*)?)/i);
-        if (cm) credits = cm[1];
 
-        const lines = fullTxt.split(/\\r?\\n/).map((s) => s.trim()).filter(Boolean);
-        let curGroup = "";
-        let curRow = null;
-        const flushRow = () => {
-          if (curRow && Number.isFinite(curRow.pct)) {
-            const label = curRow.group ? (curRow.group + " · " + curRow.windowLabel) : curRow.windowLabel;
-            if (!seenModels.has(label)) {
-              seenModels.add(label);
-              models.push({
-                name: label,
-                group: curRow.group,
-                window: curRow.window,
-                pct: Math.max(0, Math.min(100, Math.round(curRow.pct))),
-                reset: curRow.reset || "",
-              });
-            }
-          }
-          curRow = null;
-        };
-
-        for (let i = 0; i < lines.length; i++) {
-          const line = lines[i];
-          if (/^Gemini\\s+Models?$/i.test(line)) { flushRow(); curGroup = "Gemini"; continue; }
-          if (/^Claude\\s+and\\s+GPT\\s+models?$/i.test(line) || /^Claude\\b.*models?$/i.test(line)) {
-            flushRow(); curGroup = "Claude/GPT"; continue;
-          }
-          if (/^Weekly\\s+Limit\\s+Remaining/i.test(line)) {
-            flushRow();
-            const inlinePct = line.match(/(\\d{1,3})\\s*%/);
-            curRow = { group: curGroup || "Antigravity", window: "weekly", windowLabel: "周额度", pct: inlinePct ? Number(inlinePct[1]) : NaN, reset: "" };
-            continue;
-          }
-          if (/^(?:Five\\s+Hour|5[-\\s]?Hour)\\s+Limit\\s+Remaining/i.test(line)) {
-            flushRow();
-            const inlinePct = line.match(/(\\d{1,3})\\s*%/);
-            curRow = { group: curGroup || "Antigravity", window: "5h", windowLabel: "5h额度", pct: inlinePct ? Number(inlinePct[1]) : NaN, reset: "" };
-            continue;
-          }
-          if (curRow) {
-            const pctMatch = line.match(/^(\\d{1,3})\\s*%$/);
-            if (pctMatch && !Number.isFinite(curRow.pct)) {
-              curRow.pct = Number(pctMatch[1]);
-              continue;
-            }
-            const refMatch = line.match(/(?:fully\\s+)?(?:refresh|reset)s?\\s+in\\s+([^.。]+)/i);
-            if (refMatch && !curRow.reset) {
-              curRow.reset =
-                refMatch[1]
-                  .replace(/\\s*days?/gi, "天")
-                  .replace(/\\s*hours?/gi, "小时")
-                  .replace(/\\s*minutes?/gi, "分")
-                  .replace(/\\s*,\\s*/g, "")
-                  .trim() + "后刷新";
-              continue;
-            }
-            if (line.length > 60 && !/used\\s+some|limit|refresh|reset/i.test(line)) {
-              flushRow();
-            }
+      // 2. DOM Fallback: supports BOTH v2.40+ Usage popover ("Weekly limit" / "5h limit" / "52% left" / "Resets in 1d 2h") AND classic Settings -> Models
+      if (models.length < 2) {
+        let fullTxt = "";
+        const containers = document.querySelectorAll(
+          '[role="dialog"], [role="menu"], [data-base-ui-portal], [data-floating-ui-portal], [data-radix-popper-content-wrapper]'
+        );
+        for (const box of containers) {
+          const t = box.innerText || "";
+          if (/Weekly\\s+limit|5h\\s+limit|Five\\s+Hour\\s+Limit|5-Hour\\s+Limit/i.test(t)) {
+            fullTxt = t;
+            break;
           }
         }
-        flushRow();
+        if (fullTxt) {
+          if (!planName) {
+            const pm = fullTxt.match(/\\b(Google AI (?:Ultra|Pro|Plus)|Antigravity (?:Ultra|Pro|Plus)|Enterprise)\\b/i);
+            if (pm) planName = pm[1];
+          }
+          const lines = fullTxt.split(/\\r?\\n/).map((s) => s.trim()).filter(Boolean);
+          let curGroup = "";
+          let curRow = null;
+          const flushRow = () => {
+            if (curRow && Number.isFinite(curRow.pct)) {
+              pushModelBucket(curRow.group, curRow.window, curRow.pct, curRow.reset || "", 0);
+            }
+            curRow = null;
+          };
+          for (let i = 0; i < lines.length; i++) {
+            const line = lines[i];
+            if (/^Gemini\\s+Models?$/i.test(line)) { flushRow(); curGroup = "Gemini"; continue; }
+            if (/^Claude\\s+and\\s+GPT\\s+models?$/i.test(line) || /^Claude\\b.*models?$/i.test(line)) {
+              flushRow(); curGroup = "Claude/GPT"; continue;
+            }
+            if (/^Weekly\\s+limit(?:\\s+remaining)?/i.test(line)) {
+              flushRow();
+              const inlinePct = line.match(/(\\d{1,3})\\s*%/);
+              curRow = { group: curGroup || "Gemini", window: "weekly", pct: inlinePct ? Number(inlinePct[1]) : NaN, reset: "" };
+              continue;
+            }
+            if (/^(?:Five\\s+Hour|5[-\\s]?Hour|5h)\\s+limit(?:\\s+remaining)?/i.test(line)) {
+              flushRow();
+              const inlinePct = line.match(/(\\d{1,3})\\s*%/);
+              curRow = { group: curGroup || "Gemini", window: "5h", pct: inlinePct ? Number(inlinePct[1]) : NaN, reset: "" };
+              continue;
+            }
+            if (curRow) {
+              const pctMatch = line.match(/^(\\d{1,3})\\s*%(?:\\s*left)?$/i);
+              if (pctMatch && !Number.isFinite(curRow.pct)) {
+                curRow.pct = Number(pctMatch[1]);
+                continue;
+              }
+              const refMatch = line.match(/(?:fully\\s+)?(?:refresh|reset)(?:es|s)?\\s+in\\s+([^.。]+)/i);
+              if (refMatch && !curRow.reset) {
+                curRow.reset = normalizeResetStringZh(refMatch[1]);
+                continue;
+              }
+            }
+          }
+          flushRow();
+        }
       }
 
       const sigObj = {};
@@ -8574,10 +9222,541 @@ function buildInjectionScript(
   }
   window.__ghScanQuotaNow = scanVisibleQuotaDom;
 
+  // Ultra-fast (<110ms) invisible quota sync via Model Selector -> View Usage (populates Redux modelQuotaApi without opening Settings dialog!)
+  let silentRefreshBusy = false;
+  async function refreshAntigravityQuotaSilent() {
+    if (silentRefreshBusy) return "busy";
+    if (
+      document.querySelector('[data-testid="input-cancel-button"], button.agy-stop-button') ||
+      document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]')
+    ) {
+      return "busy";
+    }
+    const trigger =
+      document.querySelector('[data-testid="model-selector-trigger"]') ||
+      document.querySelector('button[aria-label^="Select model"]');
+    if (!trigger) return "no-trigger";
+    silentRefreshBusy = true;
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const prevFocus = document.activeElement;
+    const hideStyle = document.createElement("style");
+    hideStyle.id = "gh-silent-quota-sync";
+    hideStyle.textContent =
+      '[role="menu"], [role="dialog"], [data-base-ui-portal], [data-floating-ui-portal], [data-radix-popper-content-wrapper], [data-base-ui-backdrop] { opacity: 0 !important; pointer-events: none !important; transition: none !important; animation: none !important; }';
+    document.head.appendChild(hideStyle);
+    try {
+      // Find setIsOpen on Model Selector React context for instant zero-focus toggle
+      let setIsOpen = null;
+      const fk = Object.keys(trigger).find((k) => k.startsWith("__reactFiber$"));
+      let cur = fk ? trigger[fk] : null;
+      for (let d = 0; cur && d < 24; d++) {
+        if (typeof cur.memoizedProps?.value?.setIsOpen === "function") {
+          setIsOpen = cur.memoizedProps.value.setIsOpen;
+          break;
+        }
+        cur = cur.return;
+      }
+      if (setIsOpen) setIsOpen(true);
+      else trigger.click();
+
+      let usageItem = null;
+      for (let i = 0; i < 8; i++) {
+        await wait(24);
+        const items = document.querySelectorAll('[role="menuitem"], [data-base-ui-portal] button, [role="menu"] button, [role="menu"] div');
+        for (const it of items) {
+          if (/^View\\s+Usage$/i.test((it.textContent || "").trim())) {
+            usageItem = it;
+            break;
+          }
+        }
+        if (usageItem) break;
+      }
+      if (usageItem) {
+        usageItem.dispatchEvent(new PointerEvent("pointerenter", { bubbles: true }));
+        usageItem.click();
+        const store = getAntigravityReduxStore();
+        for (let i = 0; i < 16; i++) {
+          await wait(35);
+          const q = store?.getState()?.modelQuotaApi?.queries;
+          if (q && Object.values(q).some((v) => v?.status === "fulfilled" && v?.data?.groups)) break;
+        }
+      }
+      if (setIsOpen) setIsOpen(false);
+      else window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      await wait(20);
+      if (prevFocus && typeof prevFocus.focus === "function" && prevFocus !== document.body) {
+        try { prevFocus.focus({ preventScroll: true }); } catch {}
+      }
+      await scanVisibleQuotaDom(true);
+      return "synced";
+    } catch {
+      return "err";
+    } finally {
+      hideStyle.remove();
+      document.getElementById("gh-silent-quota-sync")?.remove();
+      silentRefreshBusy = false;
+    }
+  }
+  window.__ghRefreshQuotaSilent = refreshAntigravityQuotaSilent;
+
+  // Auto-populate Weekly + 5h quota once 2.4s after mount if modelQuotaApi cache hasn't been fetched yet
+  const autoQuotaBootTimer = setTimeout(() => {
+    try {
+      const store = getAntigravityReduxStore();
+      const q = store?.getState()?.modelQuotaApi?.queries || {};
+      const hasFullGroups = Object.values(q).some((v) => v?.data?.groups);
+      if (!hasFullGroups && !document.hidden) {
+        refreshAntigravityQuotaSilent().catch(() => {});
+      }
+    } catch {}
+  }, 2400);
+
+  // --- Codex-Style Thinking Effort Slider Pill (0ms React Fiber Context Switch, Zero Flicker) ---
+  const CANONICAL_EFFORTS = ["minimal", "low", "medium", "high", "xhigh", "max"];
+  let codexSliderDragCleanup = null;
+  let codexSliderDragging = false;
+  let lastCodexSig = "";
+
+  function readModelEffortReactContext(btn) {
+    if (!btn) return null;
+    let fiberKey = "";
+    const keys = Object.keys(btn);
+    for (let i = 0; i < keys.length; i++) {
+      if (keys[i].startsWith("__reactFiber$") || keys[i].startsWith("__reactInternalInstance$")) {
+        fiberKey = keys[i];
+        break;
+      }
+    }
+    if (!fiberKey) return null;
+    let cur = btn[fiberKey];
+    let locked = Boolean(btn.disabled);
+    let ctxVal = null;
+    for (let d = 0; cur && d < 28; d++) {
+      const mp = cur.memoizedProps;
+      if (mp && typeof mp === "object") {
+        if (mp.locked === true || mp.disabled === true) locked = true;
+        const v = mp.value;
+        if (
+          v &&
+          typeof v === "object" &&
+          typeof v.setSelectedModel === "function" &&
+          v.effortIndex &&
+          typeof v.effortIndex.values === "function"
+        ) {
+          ctxVal = v;
+          break;
+        }
+      }
+      cur = cur.return;
+    }
+    if (!ctxVal || ctxVal.hideThinkingEffort || !ctxVal.selectedModel) return null;
+    const sel = ctxVal.selectedModel;
+    let tierMap = null;
+    for (const m of ctxVal.effortIndex.values()) {
+      if (!m || typeof m.entries !== "function") continue;
+      for (const [, opt] of m.entries()) {
+        if (
+          opt &&
+          ((sel.value !== undefined && opt.value === sel.value) ||
+            (sel.modelId && opt.modelId === sel.modelId) ||
+            (sel.label && opt.label === sel.label))
+        ) {
+          tierMap = m;
+          break;
+        }
+      }
+      if (tierMap) break;
+    }
+    if (!tierMap && sel.modelId && typeof ctxVal.effortIndex.get === "function") {
+      const baseSlug = String(sel.modelId).replace(/-(?:minimal|low|medium|standard|high|xhigh|max)$/i, "");
+      tierMap = ctxVal.effortIndex.get(baseSlug) || null;
+    }
+    if (!tierMap || typeof tierMap.entries !== "function") return null;
+
+    const rawEntries = [];
+    for (const [k, opt] of tierMap.entries()) {
+      if (opt && typeof k === "string") {
+        rawEntries.push({ key: k.toLowerCase(), rawKey: k, opt });
+      }
+    }
+    if (rawEntries.length < 2) return null;
+    rawEntries.sort((a, b) => {
+      const ia = CANONICAL_EFFORTS.indexOf(a.key);
+      const ib = CANONICAL_EFFORTS.indexOf(b.key);
+      if (ia === -1 && ib === -1) return 0;
+      if (ia === -1) return 1;
+      if (ib === -1) return -1;
+      return ia - ib;
+    });
+
+    let activeIdx = rawEntries.findIndex(
+      (e) =>
+        (sel.value !== undefined && e.opt.value === sel.value) ||
+        (sel.modelId && e.opt.modelId === sel.modelId) ||
+        (sel.label && e.opt.label === sel.label)
+    );
+    if (activeIdx < 0) activeIdx = 0;
+
+    return {
+      locked,
+      tiers: rawEntries,
+      activeIdx,
+      setSelectedModel: ctxVal.setSelectedModel,
+    };
+  }
+
+  function cleanupCodexEffortSlider() {
+    if (typeof codexSliderDragCleanup === "function") {
+      try { codexSliderDragCleanup(); } catch {}
+      codexSliderDragCleanup = null;
+    }
+    codexSliderDragging = false;
+    lastCodexSig = "";
+    document.getElementById(CODEX_SLIDER_ID)?.remove();
+  }
+
+  function syncCodexEffortSlider() {
+    if (!codexEffortSliderEnabled) {
+      if (document.getElementById(CODEX_SLIDER_ID)) cleanupCodexEffortSlider();
+      return;
+    }
+    const composer = findActiveComposer();
+    const btn = composer
+      ? composer.querySelector('[data-testid="model-selector-trigger"]') ||
+        composer.querySelector('button[aria-label^="Select model"]')
+      : null;
+    if (!btn) {
+      if (document.getElementById(CODEX_SLIDER_ID)) cleanupCodexEffortSlider();
+      return;
+    }
+    const state = readModelEffortReactContext(btn);
+    if (!state) {
+      const old = document.getElementById(CODEX_SLIDER_ID);
+      if (old) old.style.display = "none";
+      return;
+    }
+
+    // Mount right beside the model selector wrapper inside the composer toolbar flex row
+    let anchor = btn;
+    if (anchor.parentElement && anchor.parentElement.children.length === 1) anchor = anchor.parentElement;
+    if (anchor.parentElement && anchor.parentElement.children.length === 1) anchor = anchor.parentElement;
+    const rowParent = anchor.parentElement;
+    if (!rowParent) return;
+
+    let wrap = document.getElementById(CODEX_SLIDER_ID);
+    if (!wrap || wrap.parentElement !== rowParent) {
+      if (wrap) cleanupCodexEffortSlider();
+      wrap = document.createElement("div");
+      wrap.id = CODEX_SLIDER_ID;
+      wrap.className = "gh-codex-effort no-focus-agent-input";
+      wrap.innerHTML =
+        '<span class="gh-ce-icon"><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L14.6 9.4L22 12L14.6 14.6L12 22L9.4 14.6L2 12L9.4 9.4L12 2Z"/></svg></span>' +
+        '<div class="gh-ce-rail-box"><div class="gh-ce-rail-bg"></div><div class="gh-ce-rail-fill"></div><div class="gh-ce-nodes"></div><div class="gh-ce-thumb"></div></div>' +
+        '<span class="gh-ce-val"></span>';
+      anchor.insertAdjacentElement("afterend", wrap);
+
+      const railBox = wrap.querySelector(".gh-ce-rail-box");
+      wrap.addEventListener("mousedown", (e) => {
+        if (e.button === 0) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      });
+      wrap.addEventListener("click", (e) => e.stopPropagation());
+      railBox.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const curBtn =
+          (findActiveComposer() || document).querySelector('[data-testid="model-selector-trigger"]') ||
+          (findActiveComposer() || document).querySelector('button[aria-label^="Select model"]');
+        const live = readModelEffortReactContext(curBtn);
+        if (!live || live.locked) return;
+
+        codexSliderDragging = true;
+        wrap.dataset.dragging = "1";
+        let previewIdx = live.activeIdx;
+        const maxIdx = Math.max(1, live.tiers.length - 1);
+        const Lcur = SIDEBAR_I18N[sidebarLang] || SIDEBAR_I18N["zh-CN"] || {};
+        const tDict = Lcur.effortTiers || {};
+
+        const readRel = (clientX) => {
+          const r = railBox.getBoundingClientRect();
+          if (r.width <= 4) return live.activeIdx / maxIdx;
+          return Math.max(0, Math.min(1, (clientX - r.left) / r.width));
+        };
+
+        const applyScrub = (rel, snapVisual, commitModel) => {
+          const nearest = Math.max(0, Math.min(maxIdx, Math.round(rel * maxIdx)));
+          previewIdx = nearest;
+          const tier = live.tiers[nearest];
+          if (!tier) return;
+          const pct = (snapVisual ? (nearest / maxIdx) : rel) * 100;
+          wrap.style.setProperty("--gh-ce-pct", pct.toFixed(1) + "%");
+          wrap.dataset.tier = tier.key;
+          const valNode = wrap.querySelector(".gh-ce-val");
+          if (valNode) valNode.textContent = tDict[tier.key] || tier.key.toUpperCase();
+          const nodes = railBox.querySelectorAll(".gh-ce-node");
+          for (let i = 0; i < nodes.length; i++) {
+            nodes[i].classList.toggle("lit", i <= nearest);
+          }
+          if (commitModel && nearest !== live.activeIdx) {
+            live.activeIdx = nearest;
+            try {
+              live.setSelectedModel(tier.opt);
+              pendingClickedEffort = tier.key;
+              pendingEffortClickUntil = Date.now() + 2000;
+              setTimeout(() => {
+                checkModelSelectorFast();
+              }, 16);
+            } catch {}
+          }
+        };
+
+        applyScrub(readRel(e.clientX), true, true);
+
+        const onMove = (ev) => {
+          applyScrub(readRel(ev.clientX), false, true);
+        };
+        const onUp = (ev) => {
+          window.removeEventListener("pointermove", onMove, true);
+          window.removeEventListener("pointerup", onUp, true);
+          window.removeEventListener("pointercancel", onUp, true);
+          codexSliderDragCleanup = null;
+          codexSliderDragging = false;
+          delete wrap.dataset.dragging;
+          applyScrub(readRel(ev.clientX), true, true);
+          lastCodexSig = "";
+          syncCodexEffortSlider();
+        };
+        window.addEventListener("pointermove", onMove, true);
+        window.addEventListener("pointerup", onUp, true);
+        window.addEventListener("pointercancel", onUp, true);
+        codexSliderDragCleanup = onUp;
+      });
+      lastCodexSig = "";
+    }
+
+    if (codexSliderDragging) return;
+
+    const L = SIDEBAR_I18N[sidebarLang] || SIDEBAR_I18N["zh-CN"] || {};
+    const tierDict = L.effortTiers || {};
+    const tierKeysStr = state.tiers.map((t) => t.key).join(",");
+    const sig = [sidebarLang, tierKeysStr, state.activeIdx, state.locked ? 1 : 0].join("|");
+    wrap.style.display = "inline-flex";
+    if (sig === lastCodexSig) return;
+    lastCodexSig = sig;
+
+    const maxIdx = Math.max(1, state.tiers.length - 1);
+    const pct = ((state.activeIdx / maxIdx) * 100).toFixed(1) + "%";
+    const railW = state.tiers.length >= 4 ? "66px" : "50px";
+    const activeTier = state.tiers[state.activeIdx] || state.tiers[0];
+    wrap.style.setProperty("--gh-ce-w", railW);
+    wrap.style.setProperty("--gh-ce-pct", pct);
+    wrap.dataset.tier = activeTier ? activeTier.key : "medium";
+    wrap.dataset.locked = state.locked ? "1" : "0";
+    wrap.title = state.locked
+      ? (L.effortLockedTitle || "当前对话运行中，思考强度已锁定")
+      : (L.effortSliderTitle || "拖动或点击切换思考强度");
+
+    const valNode = wrap.querySelector(".gh-ce-val");
+    if (valNode && activeTier) {
+      valNode.textContent = tierDict[activeTier.key] || activeTier.key.toUpperCase();
+    }
+
+    const nodesBox = wrap.querySelector(".gh-ce-nodes");
+    if (nodesBox) {
+      let existingNodes = nodesBox.querySelectorAll(".gh-ce-node");
+      if (existingNodes.length !== state.tiers.length) {
+        nodesBox.innerHTML = "";
+        for (let i = 0; i < state.tiers.length; i++) {
+          const nd = document.createElement("span");
+          nd.className = "gh-ce-node";
+          nd.style.left = ((i / maxIdx) * 100).toFixed(1) + "%";
+          nodesBox.appendChild(nd);
+        }
+        existingNodes = nodesBox.querySelectorAll(".gh-ce-node");
+      }
+      for (let i = 0; i < existingNodes.length; i++) {
+        existingNodes[i].classList.toggle("lit", i <= state.activeIdx);
+      }
+    }
+  }
+
+  // --- Right-Click Conversation Outputs -> Reveal in File Explorer / Finder (#gh-file-ctx-menu) ---
+  function looksLikeLocalPathCandidate(raw) {
+    if (typeof raw !== "string") return false;
+    const s = raw.trim();
+    if (s.length < 2 || s.length > 800 || /[\\r\\n]/.test(s)) return false;
+    if (/^file:\\/\\//i.test(s)) return true;
+    if (/^(?:~\\/|~\\\\)/.test(s)) return true;
+    if (/^[A-Za-z]:[\\\\/]/.test(s)) return true;
+    if (/^\\/(?:Users|home|tmp|var|opt|etc|Volumes|Applications|private|mnt|root|srv| workspace)\\//i.test(s)) return true;
+    return false;
+  }
+
+  function extractConversationOutputFilePath(startNode) {
+    if (!startNode || !(startNode instanceof Element)) return "";
+    // Never hijack Monaco editor, terminal, composer input, or our own menus/controls
+    if (
+      startNode.closest(
+        '.monaco-editor, .xterm, textarea, input, [contenteditable="true"], .surface-composer, #' +
+          FILE_CTX_MENU_ID +
+          ", #" +
+          SIDEBAR_CTRL_ID +
+          ", #" +
+          COMPOSER_PEEK_ID
+      )
+    ) {
+      return "";
+    }
+    let el = startNode;
+    for (let d = 0; el && el !== document.body && d < 7; d++, el = el.parentElement) {
+      const dataFp =
+        el.getAttribute("data-filepath") ||
+        el.getAttribute("data-file-path") ||
+        el.getAttribute("data-uri") ||
+        el.getAttribute("data-path");
+      if (dataFp && looksLikeLocalPathCandidate(dataFp)) return dataFp.trim();
+
+      if (el.tagName === "A") {
+        const href = el.getAttribute("href") || "";
+        if (/^file:\\/\\//i.test(href)) return href.trim();
+      }
+
+      const titleAttr = el.getAttribute("title") || "";
+      if (titleAttr && looksLikeLocalPathCandidate(titleAttr)) return titleAttr.trim();
+
+      // Inside .context-scope-mention wrapper, inspect child button[title] or a[href]
+      if (el.classList && el.classList.contains("context-scope-mention")) {
+        const inner = el.querySelector("[title], a[href^='file:']");
+        if (inner) {
+          const cand = inner.getAttribute("title") || inner.getAttribute("href") || "";
+          if (looksLikeLocalPathCandidate(cand)) return cand.trim();
+        }
+      }
+
+      if (el.tagName === "CODE" && (!el.parentElement || el.parentElement.tagName !== "PRE")) {
+        const txt = (el.textContent || "").trim();
+        if (looksLikeLocalPathCandidate(txt)) return txt;
+      }
+    }
+    return "";
+  }
+
+  function closeFileCtxMenu() {
+    document.getElementById(FILE_CTX_MENU_ID)?.remove();
+  }
+
+  function onConversationOutputContextMenu(ev) {
+    if (ev.shiftKey) return;
+    const rawPath = extractConversationOutputFilePath(ev.target);
+    if (!rawPath) {
+      closeFileCtxMenu();
+      return;
+    }
+    ev.preventDefault();
+    ev.stopPropagation();
+    closeFileCtxMenu();
+
+    const L = SIDEBAR_I18N[sidebarLang] || SIDEBAR_I18N["zh-CN"] || {};
+    const revealLabel =
+      HOST_PLATFORM === "win32"
+        ? (L.ctxRevealWin || "在文件资源管理器中显示")
+        : HOST_PLATFORM === "darwin"
+          ? (L.ctxRevealMac || "在访达中显示")
+          : (L.ctxRevealLinux || "在文件管理器中显示");
+
+    let cleanDisplay = rawPath.replace(/^file:\\/\\/\\/?/i, HOST_PLATFORM === "win32" ? "" : "/");
+    try { cleanDisplay = decodeURIComponent(cleanDisplay); } catch {}
+    cleanDisplay = cleanDisplay.replace(/#L\\d+(?:-L?\\d+)?$/i, "");
+    const baseName = cleanDisplay.split(/[\\\\/]/).filter(Boolean).pop() || cleanDisplay;
+
+    const menu = document.createElement("div");
+    menu.id = FILE_CTX_MENU_ID;
+    const head = document.createElement("div");
+    head.className = "gh-fcm-head";
+    head.textContent = baseName;
+    head.title = cleanDisplay;
+    menu.appendChild(head);
+
+    const addItem = (ico, label, handler) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "gh-fcm-item";
+      const sIco = document.createElement("span");
+      sIco.className = "gh-fcm-ico";
+      sIco.textContent = ico;
+      const sTxt = document.createElement("span");
+      sTxt.textContent = label;
+      b.appendChild(sIco);
+      b.appendChild(sTxt);
+      b.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        handler(sTxt);
+      });
+      menu.appendChild(b);
+    };
+
+    const callExplorerApi = (action, labelNode) => {
+      fetch("http://127.0.0.1:${PORT}/api/reveal-in-explorer", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ filePath: rawPath, action }),
+      })
+        .then((r) => r.json())
+        .then((d) => {
+          if (d && d.ok) {
+            closeFileCtxMenu();
+          } else if (labelNode) {
+            labelNode.textContent = L.ctxMissing || "本地文件不存在或已被移动";
+            setTimeout(closeFileCtxMenu, 1100);
+          }
+        })
+        .catch(() => closeFileCtxMenu());
+    };
+
+    addItem("📂", revealLabel, (lbl) => callExplorerApi("reveal", lbl));
+    addItem("🚀", L.ctxOpenDefault || "用系统默认应用打开", (lbl) => callExplorerApi("open", lbl));
+    addItem("📋", L.ctxCopyPath || "复制完整文件路径", (lbl) => {
+      const toCopy = cleanDisplay;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(toCopy).catch(() => {});
+      }
+      lbl.textContent = "✓ " + (L.ctxCopied || "已复制文件路径");
+      setTimeout(closeFileCtxMenu, 450);
+    });
+
+    document.body.appendChild(menu);
+    const mr = menu.getBoundingClientRect();
+    const x = Math.max(8, Math.min(ev.clientX, (window.innerWidth || 1280) - mr.width - 10));
+    const y = Math.max(8, Math.min(ev.clientY, (window.innerHeight || 800) - mr.height - 10));
+    menu.style.left = x + "px";
+    menu.style.top = y + "px";
+  }
+
+  const onFileCtxDismiss = (ev) => {
+    const m = document.getElementById(FILE_CTX_MENU_ID);
+    if (!m) return;
+    if (ev && ev.type === "keydown") {
+      if (ev.key === "Escape") closeFileCtxMenu();
+      return;
+    }
+    if (ev && ev.target && m.contains(ev.target)) return;
+    closeFileCtxMenu();
+  };
+  document.addEventListener("contextmenu", onConversationOutputContextMenu, true);
+  document.addEventListener("pointerdown", onFileCtxDismiss, true);
+  document.addEventListener("keydown", onFileCtxDismiss, true);
+  window.addEventListener("scroll", closeFileCtxMenu, true);
+  window.addEventListener("blur", closeFileCtxMenu);
+
   function detectTaskState() {
     ensureComposerObserver();
     ensureSidebarControl();
     ensureComposerPeek();
+    syncCodexEffortSlider();
     reportComposerRect();
     ensureSidebarArtMounted();
     checkModelSelectorFast();
@@ -8648,6 +9827,7 @@ function buildInjectionScript(
 
     if (wasRunning) {
       wasRunning = false;
+      setTimeout(() => { scanVisibleQuotaDom(true); }, 1800);
       if (Date.now() - lastUserCancelAt < 4500) {
         lastUserCancelAt = 0;
         pushDomWorkState("idle", true);
@@ -9319,12 +10499,12 @@ function buildInjectionScript(
   const taskWatchInterval = setInterval(detectTaskState, 700);
   detectTaskState();
 
-  // --- 5.2s Starlight Live-Coding Choreography Splash (plays once per fresh Antigravity launch; replayable anytime) ---
+  // --- Tectonic Crystal Monolith Live-Coding Choreography Splash (plays once per fresh Antigravity launch; replayable anytime) ---
   try {
 ${getSplashScriptSource()}
   } catch {}
   try {
-    const splashWanted = ${currentPrefs.splashEnabled !== false ? "true" : "false"};
+    const splashWanted = splashMode !== "off";
     const reducedMotion = Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
     const alreadyPlayed = Boolean(window.__ghSplashPlayed) || (() => {
       try { return window.sessionStorage && window.sessionStorage.getItem("__ghSplashDone") === "1"; } catch { return false; }
@@ -9340,6 +10520,7 @@ ${getSplashScriptSource()}
       window.__ghSplashPlayed = true;
       try { window.sessionStorage && window.sessionStorage.setItem("__ghSplashDone", "1"); } catch {}
       window.__ghPlaySplash({
+        mode: splashMode === "fast" ? "fast" : "full",
         preset: "${safePreset}",
         language: ${JSON.stringify(currentPrefs.language || "zh-CN")},
         soundEnabled: ${currentPrefs.soundEnabled !== false ? "true" : "false"},
@@ -9362,6 +10543,13 @@ ${getSplashScriptSource()}
     clearSpecEl();
     clearInterval(frameInterval);
     clearInterval(taskWatchInterval);
+    document.removeEventListener("contextmenu", onConversationOutputContextMenu, true);
+    document.removeEventListener("pointerdown", onFileCtxDismiss, true);
+    document.removeEventListener("keydown", onFileCtxDismiss, true);
+    window.removeEventListener("scroll", closeFileCtxMenu, true);
+    window.removeEventListener("blur", closeFileCtxMenu);
+    closeFileCtxMenu();
+    cleanupCodexEffortSlider();
     document.removeEventListener("pointerdown", onAgyPointerDown, true);
     document.removeEventListener("pointerdown", onCancelBtnInteract, true);
     document.removeEventListener("keydown", onCancelKeyInteract, true);
@@ -9421,11 +10609,16 @@ ${getSplashScriptSource()}
     document.documentElement.style.removeProperty("--gh-bg-scale");
     document.documentElement.style.removeProperty("--gh-bg-w");
     document.documentElement.style.removeProperty("--gh-bg-pos");
+    document.documentElement.style.removeProperty("--gh-bg-obj-pos");
+    document.documentElement.style.removeProperty("--gh-bg-ear-safe");
+    document.documentElement.style.removeProperty("--gh-bg-ear-mask");
     document.documentElement.style.removeProperty("--gh-hole-clip");
     delete document.documentElement.dataset.ghBrowserHole;
     delete document.documentElement.dataset.ghPreset;
     delete document.documentElement.dataset.ghTexture;
     delete document.documentElement.dataset.ghSpecular;
+    if (autoQuotaBootTimer) clearTimeout(autoQuotaBootTimer);
+    delete window.__ghRefreshQuotaSilent;
     delete window.__ghScanQuotaNow;
     delete window.__geminiHakimiLoopVersion;
   };
@@ -9582,14 +10775,15 @@ function isCandidateWorkbenchTarget(t) {
 function findAppTargets(targets) {
   if (!Array.isArray(targets)) return [];
   const pages = targets.filter(isCandidateWorkbenchTarget);
-  const direct = pages.filter((t) => typeof t.url === "string" && t.url.startsWith("https://127.0.0.1:"));
-  const titled = pages.filter(
+  const agyTitled = pages.filter((t) => typeof t.title === "string" && t.title.includes("Antigravity"));
+  const directLocal = pages.filter(
     (t) =>
-      typeof t.title === "string" &&
-      t.title.includes("Antigravity") &&
-      !direct.includes(t)
+      typeof t.url === "string" &&
+      /^https?:\/\/(?:127\.0\.0\.1|localhost):/i.test(t.url) &&
+      !agyTitled.includes(t)
   );
-  return [...direct, ...titled];
+  const otherLocal = pages.filter((t) => !agyTitled.includes(t) && !directLocal.includes(t));
+  return [...agyTitled, ...directLocal, ...otherLocal];
 }
 
 function findMainTarget(targets) {
@@ -9670,52 +10864,201 @@ const WORKBENCH_PROBE_EXPR = `(() => ({
   )
 }))()`;
 
+// Single-WebSocket Probe + Immediate Mount (eliminates double TCP/WS handshake latency during startup!)
+function cdpProbeAndMount(wsUrl, decidePlan) {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(wsUrl);
+    let settled = false;
+    let probeInfo = null;
+    const finishReject = (err) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try { ws.close(); } catch {}
+      reject(err);
+    };
+    const finishResolve = (payload) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try { ws.close(); } catch {}
+      resolve(payload);
+    };
+    const timer = setTimeout(() => {
+      finishReject(new Error("CDP probe+mount timeout"));
+    }, 4500);
+
+    ws.addEventListener("open", () => {
+      try {
+        ws.send(
+          JSON.stringify({
+            id: 1,
+            method: "Runtime.evaluate",
+            params: { expression: WORKBENCH_PROBE_EXPR, returnByValue: true },
+          })
+        );
+      } catch (err) {
+        finishReject(err);
+      }
+    });
+
+    ws.addEventListener("message", (ev) => {
+      if (settled) return;
+      try {
+        const msg = JSON.parse(String(ev.data));
+        if (msg.id === 1) {
+          probeInfo = msg?.result?.result?.value || null;
+          const plan = decidePlan(probeInfo);
+          if (!plan || !plan.mount || !plan.script) {
+            finishResolve({ info: probeInfo, mounted: false, val: null, plan });
+            return;
+          }
+          ws.send(
+            JSON.stringify({
+              id: 2,
+              method: "Runtime.evaluate",
+              params: { expression: plan.script, returnByValue: true },
+            })
+          );
+        } else if (msg.id === 2) {
+          const val = msg?.result?.result?.value;
+          finishResolve({ info: probeInfo, mounted: true, val });
+        }
+      } catch (err) {
+        finishReject(err);
+      }
+    });
+
+    ws.addEventListener("error", (err) => finishReject(err));
+    ws.addEventListener("close", () => {
+      if (!settled) finishReject(new Error("CDP socket closed before response"));
+    });
+  });
+}
+
+const cachedScriptsByMode = { embKey: "", embCode: "", natKey: "", natCode: "" };
+function getCachedInjectionScript(assetVersion, hasBgVideo, allowEmb) {
+  let splashMtime = 0;
+  try {
+    splashMtime = Math.round(fs.statSync(SPLASH_SCRIPT_PATH).mtimeMs);
+  } catch {}
+  const sig = [
+    VERSION,
+    assetVersion,
+    hasBgVideo ? 1 : 0,
+    currentPrefs.bgDim,
+    currentPrefs.bgEnabled ? 1 : 0,
+    currentPrefs.bgBlur,
+    currentPrefs.themePreset,
+    currentPrefs.textureEnabled ? 1 : 0,
+    currentPrefs.specularGlow ? 1 : 0,
+    currentPrefs.customWallpaper ? 1 : 0,
+    currentPrefs.splashMode || "full",
+    currentPrefs.codexEffortSlider !== false ? 1 : 0,
+    currentPrefs.soundEnabled !== false ? 1 : 0,
+    currentPrefs.language || "zh-CN",
+    currentPrefs.petDockMode || "desktop",
+    currentPrefs.petPerchPct || 16,
+    currentPrefs.sizePx || 240,
+    currentPrefs.petVisible !== false ? 1 : 0,
+    splashMtime,
+    allowEmb ? 1 : 0,
+  ].join("|");
+  if (allowEmb) {
+    if (cachedScriptsByMode.embKey !== sig || !cachedScriptsByMode.embCode) {
+      cachedScriptsByMode.embCode = buildInjectionScript(
+        assetVersion,
+        hasBgVideo,
+        currentPrefs.bgDim,
+        currentPrefs.bgEnabled,
+        currentPrefs.bgBlur,
+        currentPrefs.themePreset,
+        currentPrefs.textureEnabled,
+        currentPrefs.specularGlow,
+        true
+      );
+      cachedScriptsByMode.embKey = sig;
+    }
+    return cachedScriptsByMode.embCode;
+  }
+  if (cachedScriptsByMode.natKey !== sig || !cachedScriptsByMode.natCode) {
+    cachedScriptsByMode.natCode = buildInjectionScript(
+      assetVersion,
+      hasBgVideo,
+      currentPrefs.bgDim,
+      currentPrefs.bgEnabled,
+      currentPrefs.bgBlur,
+      currentPrefs.themePreset,
+      currentPrefs.textureEnabled,
+      currentPrefs.specularGlow,
+      false
+    );
+    cachedScriptsByMode.natKey = sig;
+  }
+  return cachedScriptsByMode.natCode;
+}
+
+function prewarmInjectionCache() {
+  try {
+    const assetVersion = getAssetVersion();
+    const hasBgVideo = currentPrefs.bgMode === "video" && fs.existsSync(BG_VIDEO_PATH);
+    getCachedInjectionScript(assetVersion, hasBgVideo, USE_EMBEDDED_PET);
+  } catch {}
+}
+
 let tickInFlight = false;
+let nextTickTimer = null;
+let pendingFastNudge = false;
+
+function scheduleNextTick(delayMs) {
+  const ms = Math.max(5, Math.round(Number(delayMs) || 350));
+  if (tickInFlight) {
+    if (ms <= 200) pendingFastNudge = true;
+    return;
+  }
+  if (nextTickTimer) clearTimeout(nextTickTimer);
+  nextTickTimer = setTimeout(() => {
+    nextTickTimer = null;
+    tick().catch(() => {});
+  }, ms);
+}
+
+function setupDevToolsPortWatchers() {
+  const watchedDirs = new Set();
+  for (const portFile of DEVTOOLS_ACTIVE_PORT_FILES) {
+    const dir = path.dirname(portFile);
+    if (watchedDirs.has(dir)) continue;
+    try {
+      if (!fs.existsSync(dir)) continue;
+      watchedDirs.add(dir);
+      const w = fs.watch(dir, { persistent: false }, (_eventType, filename) => {
+        if (!filename || String(filename).includes("DevToolsActivePort")) {
+          scheduleNextTick(15);
+        }
+      });
+      w.on("error", () => {});
+    } catch {}
+  }
+}
+
 async function tick() {
   if (tickInFlight || uninstallingPauseTick) return;
   tickInFlight = true;
+  pendingFastNudge = false;
+  let sawBootingTarget = false;
   try {
     const ports = await getCandidatePorts();
     const assetVersion = getAssetVersion();
     const hasBgVideo = currentPrefs.bgMode === "video" && fs.existsSync(BG_VIDEO_PATH);
-    let primaryScriptCache = null;
-    let secondaryScriptCache = null;
-    const getScriptFor = (allowEmb) => {
-      if (allowEmb) {
-        if (!primaryScriptCache) {
-          primaryScriptCache = buildInjectionScript(
-            assetVersion,
-            hasBgVideo,
-            currentPrefs.bgDim,
-            currentPrefs.bgEnabled,
-            currentPrefs.bgBlur,
-            currentPrefs.themePreset,
-            currentPrefs.textureEnabled,
-            currentPrefs.specularGlow,
-            true
-          );
-        }
-        return primaryScriptCache;
-      }
-      if (!secondaryScriptCache) {
-        secondaryScriptCache = buildInjectionScript(
-          assetVersion,
-          hasBgVideo,
-          currentPrefs.bgDim,
-          currentPrefs.bgEnabled,
-          currentPrefs.bgBlur,
-          currentPrefs.themePreset,
-          currentPrefs.textureEnabled,
-          currentPrefs.specularGlow,
-          false
-        );
-      }
-      return secondaryScriptCache;
-    };
+    const getScriptFor = (allowEmb) => getCachedInjectionScript(assetVersion, hasBgVideo, allowEmb);
 
     const now = Date.now();
     for (const port of ports) {
       const targets = await listTargets(port);
+      if (Array.isArray(targets)) {
+        // CDP server is alive on this port! If workbench page isn't ready yet, retry fast (120ms)!
+        if (!cdpConnected) sawBootingTarget = true;
+      }
       const appTargets = findAppTargets(targets);
       if (appTargets.length === 0) continue;
 
@@ -9741,49 +11084,52 @@ async function tick() {
         if (rejectedTargetMap.has(wsUrl)) continue;
 
         try {
-          // Stage 1: tiny 300-byte read-only probe prevents polluting browser-subagent dev servers & avoids sending 150KB every 3s!
-          const probeRes = await cdpSend(wsUrl, [
-            {
-              method: "Runtime.evaluate",
-              params: { expression: WORKBENCH_PROBE_EXPR, returnByValue: true },
-            },
-          ]);
-          const info = probeRes?.[0]?.result?.result?.value;
-          if (!info || typeof info !== "object") continue;
-          if (!info.isAgy) {
-            if (info.ready) {
-              rejectedTargetMap.set(wsUrl, now);
-              if (wsUrl === primaryEmbeddedWsUrl) primaryEmbeddedWsUrl = "";
+          let chosenTargetKey = "";
+          const outcome = await cdpProbeAndMount(wsUrl, (info) => {
+            if (!info || typeof info !== "object") {
+              sawBootingTarget = true;
+              return { mount: false };
             }
-            continue;
-          }
+            if (!info.isAgy) {
+              if (info.ready) {
+                rejectedTargetMap.set(wsUrl, now);
+                if (wsUrl === primaryEmbeddedWsUrl) primaryEmbeddedWsUrl = "";
+              } else {
+                sawBootingTarget = true;
+              }
+              return { mount: false };
+            }
+            if (!info.ready) {
+              sawBootingTarget = true;
+              return { mount: false };
+            }
+            verifiedTargetMap.set(wsUrl, { verifiedAt: now });
+            if (USE_EMBEDDED_PET && !primaryEmbeddedWsUrl) {
+              primaryEmbeddedWsUrl = wsUrl;
+            }
+            const allowEmb = USE_EMBEDDED_PET && wsUrl === primaryEmbeddedWsUrl;
+            chosenTargetKey = `${VERSION}:${assetVersion}:${allowEmb ? "emb" : "nat"}`;
+            if (info.ver === chosenTargetKey) {
+              return { mount: false, alreadyMounted: true };
+            }
+            return { mount: true, script: getScriptFor(allowEmb) };
+          });
 
-          verifiedTargetMap.set(wsUrl, { verifiedAt: now });
-          if (USE_EMBEDDED_PET && !primaryEmbeddedWsUrl) {
-            primaryEmbeddedWsUrl = wsUrl;
-          }
-          const allowEmb = USE_EMBEDDED_PET && wsUrl === primaryEmbeddedWsUrl;
-          const targetKey = `${VERSION}:${assetVersion}:${allowEmb ? "emb" : "nat"}`;
-
-          if (info.ver === targetKey) {
-            registeredVersions.set(wsUrl, targetKey);
+          if (outcome?.plan?.alreadyMounted && chosenTargetKey) {
+            registeredVersions.set(wsUrl, chosenTargetKey);
             anySuccess = true;
             continue;
           }
-
-          // Stage 2: only build & send full theme bundle when unmounted or version/prefs changed
-          const script = getScriptFor(allowEmb);
-          const res = await cdpSend(wsUrl, [
-            {
-              method: "Runtime.evaluate",
-              params: { expression: script, returnByValue: true },
-            },
-          ]);
-          registeredVersions.set(wsUrl, targetKey);
-          anySuccess = true;
-          const val = res?.[0]?.result?.result?.value;
-          if (val && val !== "already-mounted") {
-            console.log(`[loop-companion] Injected into Antigravity CDP (${port}, target #${idx}): ${val}`);
+          if (outcome?.mounted && chosenTargetKey) {
+            if (outcome.val === "not-ready") {
+              sawBootingTarget = true;
+              continue;
+            }
+            registeredVersions.set(wsUrl, chosenTargetKey);
+            anySuccess = true;
+            if (outcome.val && outcome.val !== "already-mounted") {
+              console.log(`[loop-companion] Injected into Antigravity CDP (${port}, target #${idx}): ${outcome.val}`);
+            }
           }
         } catch {
           registeredVersions.delete(wsUrl);
@@ -9801,6 +11147,16 @@ async function tick() {
     await maybeAutoAttachVanillaAntigravity();
   } finally {
     tickInFlight = false;
+    if (!uninstallingPauseTick) {
+      const nextDelay = pendingFastNudge
+        ? 25
+        : cdpConnected
+          ? 3000
+          : sawBootingTarget
+            ? 120
+            : 380;
+      scheduleNextTick(nextDelay);
+    }
   }
 }
 
@@ -9893,7 +11249,7 @@ async function maybeAutoAttachVanillaAntigravity() {
   if (uninstallingPauseTick || updateRuntime.installing || updateRuntime.restarting) return;
   const now = Date.now();
   if (now < relaunchInFlightUntil || now - lastAutoAttachRelaunchAt < 25000) return;
-  if (now - lastAutoAttachScanAt < 2000) return;
+  if (now - lastAutoAttachScanAt < 850) return;
   lastAutoAttachScanAt = now;
 
   while (autoAttachTimestamps.length > 0 && now - autoAttachTimestamps[0] > 5 * 60 * 1000) {
@@ -9915,8 +11271,8 @@ async function maybeAutoAttachVanillaAntigravity() {
     return;
   }
 
-  // Confirmed vanilla Antigravity running without CDP across 2 consecutive ticks (>= 2.2s)
-  if (now - autoAttachNoCdpSince >= 2200) {
+  // Confirmed vanilla Antigravity running without CDP across consecutive checks (>= 950ms)
+  if (now - autoAttachNoCdpSince >= 950) {
     autoAttachAttemptedPids.add(scan.pid);
     if (autoAttachAttemptedPids.size > 24) {
       const oldest = autoAttachAttemptedPids.values().next().value;
@@ -10069,14 +11425,13 @@ function pollTranscriptTaskState() {
 }
 
 createHttpServer();
+setupDevToolsPortWatchers();
+setImmediate(prewarmInjectionCache);
 // Always launch floating-pet-win.exe on Windows in native mode even when petVisible is false,
 // so the System Tray icon & 1-click theme reload remain accessible if Antigravity self-updates without CDP.
 if (!USE_EMBEDDED_PET && IS_WIN) {
   ensureFloatingPetRunning().catch(() => {});
 }
-setInterval(() => {
-  tick().catch(() => {});
-}, 3000);
 tick().catch(() => {});
 setInterval(() => {
   try { pollTranscriptTaskState(); } catch {}

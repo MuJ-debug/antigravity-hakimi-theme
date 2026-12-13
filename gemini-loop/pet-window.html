@@ -1744,7 +1744,9 @@
       petVisible: true,
       boundToAgy: false,
       autoAttachTheme: true,
+      splashMode: "full",
       splashEnabled: true,
+      codexEffortSlider: true,
       soundEnabled: true,
       showBubbles: true,
       autoStroll: false,
@@ -5599,7 +5601,7 @@
           </div>
         `;
       } else if (activeTab === "shortcuts") {
-        const curVer = updateState?.currentVersion || "10.74";
+        const curVer = updateState?.currentVersion || "10.75";
         qpBody.innerHTML = `
           <div class="qp-grid">
             <button class="qp-card-btn" data-agv="new_chat" data-label="${tt("sc.newChat")}">${ICONS.plus}<span>${tt("sc.newChat")}</span></button>
@@ -5733,7 +5735,18 @@
         const dimOpts = [[0.38, tt("wp.dims.0.38")], [0.52, tt("wp.dims.0.52")], [0.68, tt("wp.dims.0.68")], [0.78, tt("wp.dims.0.78")]];
         const blurOpts = [[0, tt("wp.blurs.0")], [6, tt("wp.blurs.6")], [14, tt("wp.blurs.14")], [24, tt("wp.blurs.24")]];
         const curBlur = Number(prefs.bgBlur) || 0;
+        const curSplashM = ["full", "fast", "off"].includes(prefs.splashMode) ? prefs.splashMode : (prefs.splashEnabled === false ? "off" : "full");
+        const splashOpts = [["full", tt("wp.splashModes.full")], ["fast", tt("wp.splashModes.fast")], ["off", tt("wp.splashModes.off")]];
         qpBody.innerHTML = `
+          <div class="qp-row">
+            <span>${tt("wp.splashModeLabel")}</span>
+            <div style="display:inline-flex;align-items:center;gap:5px;">
+              <div class="qp-seg">
+                ${splashOpts.map(([v, lbl]) => `<button class="qp-chip ${curSplashM === v ? "active" : ""}" data-splashmode="${v}">${lbl}</button>`).join("")}
+              </div>
+              <button class="qp-chip" data-cmd="splash-preview" style="padding:2px 6px;font-size:10px;">${tt("set.splashPreviewBtn")}</button>
+            </div>
+          </div>
           <div class="qp-row">
             <span>${tt("wp.presetLabel")}</span>
             <div class="qp-seg">
@@ -5810,7 +5823,7 @@
           <div class="qp-glass-box" style="display:flex;flex-direction:column;gap:5px;${updReadyRestart ? "border-color:rgba(110,231,183,0.52);background:linear-gradient(135deg,rgba(16,185,129,0.12),rgba(59,130,246,0.08));" : ""}">
             <div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;gap:6px;">
               <span style="font-weight:500;">🚀 ${tt("set.updateTitle")}</span>
-              <span style="font-size:10px;color:${upd.error ? "#fda4af" : updReadyRestart ? "#6ee7b7" : upd.hasUpdate ? "#fde68a" : "#6ee7b7"};">v${upd.currentVersion || "10.74"}${(upd.hasUpdate || updReadyRestart || updRestarting) && updTargetVer ? ` → v${updTargetVer}${updReadyRestart ? " ✓" : ""}` : ""}</span>
+              <span style="font-size:10px;color:${upd.error ? "#fda4af" : updReadyRestart ? "#6ee7b7" : upd.hasUpdate ? "#fde68a" : "#6ee7b7"};">v${upd.currentVersion || "10.75"}${(upd.hasUpdate || updReadyRestart || updRestarting) && updTargetVer ? ` → v${updTargetVer}${updReadyRestart ? " ✓" : ""}` : ""}</span>
             </div>
             <div style="font-size:10px;color:var(--ink-muted);line-height:1.35;">${formatUpdateStageLine()}${(upd.hasUpdate || upd.installing || updReadyRestart) ? `<br/><span style="color:#e6ecff;">${getUpdateNotesText()}</span>` : ""}</div>
             ${(upd.installing || updReadyRestart || updRestarting) ? `<div class="bond-bar" style="height:4px;"><span style="width:${(updReadyRestart || updRestarting) ? 100 : Math.max(8, upd.progressPct || (upd.stage === "extracting" ? 72 : upd.stage === "overwriting" ? 86 : 15))}%;background:${(updReadyRestart || updRestarting) ? "linear-gradient(90deg,#34d399,#60a5fa,#fde68a)" : "linear-gradient(90deg,#60a5fa,#f5a6d8,#fde68a)"};"></span></div>` : ""}
@@ -5910,11 +5923,17 @@
           <div class="qp-row"><span>${tt("set.autoAttachLabel")}</span>${switchHtml('data-opt="autoAttachTheme"', prefs.autoAttachTheme !== false)}</div>
           <div class="qp-row">
             <span>${tt("set.splashLabel")}</span>
-            <div style="display:inline-flex;align-items:center;gap:6px;">
-              <button class="qp-chip" data-cmd="splash-preview" style="padding:2px 7px;font-size:10px;">${tt("set.splashPreviewBtn")}</button>
-              ${switchHtml('data-opt="splashEnabled"', prefs.splashEnabled !== false)}
+            <div style="display:inline-flex;align-items:center;gap:5px;">
+              <div class="qp-seg">
+                ${[["full", tt("set.splashModes.full")], ["fast", tt("set.splashModes.fast")], ["off", tt("set.splashModes.off")]].map(([v, lbl]) => {
+                  const cm = ["full", "fast", "off"].includes(prefs.splashMode) ? prefs.splashMode : (prefs.splashEnabled === false ? "off" : "full");
+                  return `<button class="qp-chip ${cm === v ? "active" : ""}" data-splashmode="${v}">${lbl}</button>`;
+                }).join("")}
+              </div>
+              <button class="qp-chip" data-cmd="splash-preview" style="padding:2px 6px;font-size:10px;">${tt("set.splashPreviewBtn")}</button>
             </div>
           </div>
+          <div class="qp-row"><span>${tt("set.codexSliderLabel")}</span>${switchHtml('data-opt="codexEffortSlider"', prefs.codexEffortSlider !== false)}</div>
           ${IS_EMBEDDED_HOST
             ? `<div class="qp-row"><span>${tt("set.hostModeLabel")}</span><span style="font-size:10.5px;color:#93c5fd;">${tt("set.hostModeVal")}</span></div>`
             : `<div class="qp-row"><span>${tt("set.freeDesktopLabel")}</span>${switchHtml('data-opt="freeDesktop"', prefs.boundToAgy === false)}</div>`}
@@ -6019,8 +6038,20 @@
           if (key === "boundToAgy") { postNative({ type: "setBound", bound: val }); showBubble(DB ? DB.pickAction(val ? "attachAgy" : "detachFree") : tt(val ? "toast.attachAgy" : "toast.detachFree"), "", 2600); }
           else if (key === "autoAttachTheme") showBubble(tt(val ? "toast.autoAttachOn" : "toast.autoAttachOff"), "", 2800);
           else if (key === "splashEnabled") showBubble(tt(val ? "toast.splashOn" : "toast.splashOff"), "", 2600);
+          else if (key === "codexEffortSlider") showBubble(tt(val ? "toast.codexSliderOn" : "toast.codexSliderOff"), "", 2400);
           else if (key === "autoStroll") showBubble(tt(val ? "toast.strollOn" : "toast.strollOff"), "", 2200);
           else if (key === "soundEnabled" && val) playSound("nya");
+        });
+      });
+      qpBody.querySelectorAll("[data-splashmode]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const m = btn.dataset.splashmode;
+          prefs.splashMode = m;
+          prefs.splashEnabled = m !== "off";
+          savePrefsPatch({ splashMode: m, splashEnabled: m !== "off" });
+          const toastKey = m === "full" ? "toast.splashModeFull" : m === "fast" ? "toast.splashModeFast" : "toast.splashModeOff";
+          showBubble(tt(toastKey), "", 2500);
+          renderQuickPanel();
         });
       });
       qpBody.querySelectorAll("[data-preset]").forEach((btn) => {
@@ -6420,7 +6451,8 @@
       showQuotaOnPat(false, false);
       if (quotaInfo && typeof quotaInfo.remainingPct === "number") {
         const qpCol = quotaInfo.remainingPct < 20 ? "#fda4af" : quotaInfo.remainingPct < 50 ? "#fde68a" : "#6ee7b7";
-        spawnTextPopup(W / 2, H * 0.24, tt("toast.quotaTapRemain", { n: quotaInfo.remainingPct }), qpCol);
+        const tapTxt = quotaInfo.tapSummary || tt("toast.quotaTapRemain", { n: quotaInfo.remainingPct });
+        spawnTextPopup(W / 2, H * 0.24, tapTxt, qpCol);
       }
 
       if (pokeCount === 4 && manifest?.clips?.click_tsundere) {

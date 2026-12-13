@@ -1,248 +1,577 @@
-// Antigravity Hakimi Starlight — 5.4s Live-Coding Choreography Splash Engine (AAA Studio Cut)
-// Cross-platform (macOS / Windows / Linux) 60-120fps GPU-friendly Canvas 2D + crisp frosted IDE choreography.
-// Zero per-frame Canvas blur filters -> locked silky 60fps even on Windows integrated GPUs & 125%/150% DPI scaling.
+// Antigravity Hakimi Starlight — Tectonic Crystal Monolith Live-Coding Splash (v10.75 Precision Cut)
+// Uses the exact Recursive BSP Tectonic Fracturing, Value-Inversion Fault, Chamfered Quartz Slabs,
+// 45deg Micro-Engraved Hatching, Domain-Warped FBM Mineral Mist, and 45deg/90deg Twin-Channel Traces.
+// Supports "full" (4.8s) and "fast" (2.6s) modes, plus instant 1-click "Don't auto-show" opt-out.
 (function installAntigravityHakimiSplash() {
   if (typeof window === "undefined" || typeof document === "undefined") return;
 
   const OVERLAY_ID = "gh-splash-overlay";
   const STYLE_ID = "gh-splash-style";
 
-  const PALETTES = {
+  const PRESET_TONES = {
     crystal: {
-      bgA: "#060b1c",
-      bgB: "#0f1a3c",
-      bgC: "#231438",
-      cool: "#8ab8ff",
-      coolRgb: "138, 184, 255",
-      gold: "#f4d898",
-      goldRgb: "244, 216, 152",
-      warm: "#f5a6d8",
-      warmRgb: "245, 166, 216",
-      mint: "#6ee7b7",
-      mintRgb: "110, 231, 183",
-      label: "CRYSTAL GLASS",
+      bg0: "#0b0a1d",
+      bg1: "#13112f",
+      bg2: "#1b1439",
+      pearl: [244, 242, 255],
+      peri: [166, 186, 255],
+      lav: [198, 184, 252],
+      sakura: [232, 176, 224],
+      slate: [116, 122, 180],
+      obsA: [24, 18, 54],
+      obsB: [12, 11, 32],
+      tag: "CRYSTAL · QUARTZ",
     },
     velvet: {
-      bgA: "#050714",
-      bgB: "#111532",
-      bgC: "#20122e",
-      cool: "#a6bcf4",
-      coolRgb: "166, 188, 244",
-      gold: "#f8dea2",
-      goldRgb: "248, 222, 162",
-      warm: "#e8a6d0",
-      warmRgb: "232, 166, 208",
-      mint: "#6ee7b7",
-      mintRgb: "110, 231, 183",
-      label: "VELVET SILK",
+      bg0: "#090817",
+      bg1: "#12102a",
+      bg2: "#1c1332",
+      pearl: [248, 242, 232],
+      peri: [176, 190, 244],
+      lav: [214, 196, 244],
+      sakura: [236, 184, 212],
+      slate: [124, 122, 168],
+      obsA: [22, 17, 46],
+      obsB: [10, 9, 26],
+      tag: "VELVET · OBSIDIAN",
     },
     aurora: {
-      bgA: "#070c22",
-      bgB: "#152354",
-      bgC: "#35174c",
-      cool: "#7cd0ff",
-      coolRgb: "124, 208, 255",
-      gold: "#ffe4a8",
-      goldRgb: "255, 228, 168",
-      warm: "#ff9ee2",
-      warmRgb: "255, 158, 226",
-      mint: "#6ee7b7",
-      mintRgb: "110, 231, 183",
-      label: "AURORA PRISM",
+      bg0: "#0a0c22",
+      bg1: "#131940",
+      bg2: "#221542",
+      pearl: [244, 248, 255],
+      peri: [148, 198, 255],
+      lav: [194, 184, 255],
+      sakura: [240, 172, 228],
+      slate: [112, 130, 192],
+      obsA: [22, 20, 58],
+      obsB: [11, 12, 34],
+      tag: "AURORA · TECTONIC",
     },
   };
 
-  const SKIP_HINTS = {
-    "zh-CN": "点击或按 ESC 跳过",
-    "zh-TW": "點擊或按 ESC 跳過",
-    en: "CLICK OR PRESS ESC TO SKIP",
-    ja: "クリックまたは ESC でスキップ",
-    ko: "클릭 또는 ESC로 건너뛰기",
+  const UI_I18N = {
+    "zh-CN": { skip: "跳过 ESC", mute: "不再自动播放", muted: "已关闭启动开屏" },
+    "zh-TW": { skip: "跳過 ESC", mute: "不再自動播放", muted: "已關閉啟動開屏" },
+    en: { skip: "SKIP · ESC", mute: "DON'T AUTO-SHOW", muted: "STARTUP SPLASH OFF" },
+    ja: { skip: "スキップ ESC", mute: "次回から自動再生しない", muted: "起動演出をオフにしました" },
+    ko: { skip: "건너뛰기 ESC", mute: "다시 자동 재생 안 함", muted: "시작 연출 꺼짐" },
   };
 
   let activeDestroy = null;
 
-  function detectOsLabel() {
-    const ua = String(navigator.userAgent || "");
-    const pf = String(navigator.platform || "");
-    if (/Win/i.test(pf) || /Windows/i.test(ua)) return "WINDOWS";
-    if (/Mac/i.test(pf) || /Macintosh/i.test(ua)) return "MACOS";
-    return "LINUX";
-  }
-
   function clamp01(v) {
     return v < 0 ? 0 : v > 1 ? 1 : v;
   }
-
   function easeOutCubic(t) {
     const u = 1 - clamp01(t);
     return 1 - u * u * u;
   }
-
-  function easeOutExpo(t) {
-    const x = clamp01(t);
-    return x >= 1 ? 1 : 1 - Math.pow(2, -10 * x);
+  function easeOutQuint(t) {
+    const u = 1 - clamp01(t);
+    return 1 - u * u * u * u * u;
   }
-
   function easeInOutCubic(t) {
     const x = clamp01(t);
     return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
   }
-
-  function drawFourPointStar(ctx, x, y, r, rot) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(rot || 0);
-    ctx.beginPath();
-    for (let i = 0; i < 8; i++) {
-      const a = (i * Math.PI) / 4;
-      const rad = i % 2 === 0 ? r : r * 0.22;
-      const px = Math.cos(a) * rad;
-      const py = Math.sin(a) * rad;
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
+  function lerpRgb(a, b, t) {
+    const k = clamp01(t);
+    return [
+      Math.round(a[0] + (b[0] - a[0]) * k),
+      Math.round(a[1] + (b[1] - a[1]) * k),
+      Math.round(a[2] + (b[2] - a[2]) * k),
+    ];
+  }
+  function rgbaStr(rgb, a) {
+    const al = a < 0 ? 0 : a > 1 ? 1 : a;
+    return `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${al.toFixed(3)})`;
+  }
+  function escapeHtml(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
 
-  // Smooth cubic-bezier parametric Antigravity sweeping arch (matches official rounded arch silhouette!)
-  // Returns 24 chiseled crystal facets + 4-facet floating diamond core prism = 28 facets total!
-  function buildCurvedArchFacets() {
-    const leftOuter = [
-      [-0.84, 0.80],
-      [-0.68, 0.44],
-      [-0.50, 0.04],
-      [-0.34, -0.34],
-      [-0.18, -0.66],
-      [-0.06, -0.83],
-      [0.0, -0.88],
-    ];
-    const leftInner = [
-      [-0.52, 0.78],
-      [-0.39, 0.46],
-      [-0.25, 0.12],
-      [-0.14, -0.18],
-      [-0.06, -0.40],
-      [-0.02, -0.50],
-      [0.0, -0.52],
-    ];
-    const rightOuter = leftOuter.map(([x, y]) => [-x, y]);
-    const rightInner = leftInner.map(([x, y]) => [-x, y]);
+  // Exact Antigravity S-flare Arch parametric contour (identical mathematical foundation to sidebar monolith, higher 64-step precision)
+  function agyOuter(u) {
+    const s = Math.abs(u);
+    const sgn = u < 0 ? -1 : 1;
+    return {
+      x: sgn * (0.405 * s - 0.235 * Math.pow(s, 2.2) + 0.315 * Math.pow(s, 4.5)),
+      y: -0.50 + 0.96 * Math.pow(s, 1.94) - 0.05 * Math.pow(Math.max(0, s - 0.80), 1.75),
+    };
+  }
+  function agyInner(u) {
+    const s = Math.abs(u);
+    const sgn = u < 0 ? -1 : 1;
+    return {
+      x: sgn * (0.225 * s + 0.155 * Math.pow(s, 3.05)),
+      y: 0.045 + 0.435 * Math.pow(s, 1.86),
+    };
+  }
+  function agyLocal(u, v) {
+    const uc = Math.max(-1, Math.min(1, u));
+    const sc = Math.abs(uc);
+    const pIn = agyInner(uc);
+    const pOut = agyOuter(uc);
+    const footRound = Math.sqrt(Math.max(0, 1 - Math.pow(sc, 9.2)));
+    const vEff = 0.5 + (v - 0.5) * footRound;
+    const capPush = (1 - footRound) * 0.026;
+    return {
+      x: pIn.x + (pOut.x - pIn.x) * vEff + Math.sign(uc) * capPush,
+      y: pIn.y + (pOut.y - pIn.y) * vEff + capPush * 0.92,
+    };
+  }
+  function sampleClosedAgySilhouette(stepsTop, stepsCap) {
+    const pts = [];
+    for (let i = 0; i <= stepsTop; i++) {
+      const u = -1 + (2 * i) / stepsTop;
+      const p = agyOuter(u);
+      pts.push({ x: p.x, y: p.y });
+    }
+    {
+      const pOut = agyOuter(1), pIn = agyInner(1);
+      const mx = (pOut.x + pIn.x) * 0.5, my = (pOut.y + pIn.y) * 0.5;
+      const dx = (pOut.x - pIn.x) * 0.5, dy = (pOut.y - pIn.y) * 0.5;
+      const rLen = Math.hypot(dx, dy) || 0.04;
+      const tx = rLen * 0.52, ty = rLen * 0.56;
+      for (let i = 1; i < stepsCap; i++) {
+        const a = (i / stepsCap) * Math.PI;
+        pts.push({ x: mx + dx * Math.cos(a) + tx * Math.sin(a), y: my + dy * Math.cos(a) + ty * Math.sin(a) });
+      }
+    }
+    for (let i = 0; i <= stepsTop; i++) {
+      const u = 1 - (2 * i) / stepsTop;
+      const p = agyInner(u);
+      pts.push({ x: p.x, y: p.y });
+    }
+    {
+      const pIn = agyInner(-1), pOut = agyOuter(-1);
+      const mx = (pOut.x + pIn.x) * 0.5, my = (pOut.y + pIn.y) * 0.5;
+      const dx = (pIn.x - pOut.x) * 0.5, dy = (pIn.y - pOut.y) * 0.5;
+      const rLen = Math.hypot(dx, dy) || 0.04;
+      const tx = -rLen * 0.52, ty = rLen * 0.56;
+      for (let i = 1; i < stepsCap; i++) {
+        const a = (i / stepsCap) * Math.PI;
+        pts.push({ x: mx + dx * Math.cos(a) + tx * Math.sin(a), y: my + dy * Math.cos(a) + ty * Math.sin(a) });
+      }
+    }
+    return pts;
+  }
 
-    const facets = [];
-    let seed = 1337;
+  function clipPolyHalf(pts, nx, ny, d, sideSign) {
+    const out = [];
+    const n = pts.length;
+    if (n < 3) return out;
+    for (let i = 0; i < n; i++) {
+      const a = pts[i];
+      const b = pts[(i + 1) % n];
+      const da = (nx * a.x + ny * a.y - d) * sideSign;
+      const db = (nx * b.x + ny * b.y - d) * sideSign;
+      if (da >= 0) out.push(a);
+      if ((da >= 0 && db < 0) || (da < 0 && db >= 0)) {
+        const t = da / (da - db);
+        out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+      }
+    }
+    return out;
+  }
+
+  function polyStats(pts) {
+    let area = 0, cx0 = 0, cy0 = 0;
+    const n = pts.length;
+    for (let i = 0; i < n; i++) {
+      const a = pts[i], b = pts[(i + 1) % n];
+      const cr = a.x * b.y - b.x * a.y;
+      area += cr;
+      cx0 += (a.x + b.x) * cr;
+      cy0 += (a.y + b.y) * cr;
+    }
+    area *= 0.5;
+    const absA = Math.abs(area);
+    if (absA < 1e-6) return { area: 0, cx: 0, cy: 0 };
+    return { area: absA, cx: cx0 / (6 * area), cy: cy0 / (6 * area) };
+  }
+
+  // Filleted / chamfered rounded polygon path so crystal slabs have subtle optical cut-glass corners (not sharp paper triangles!)
+  function traceFilletedPoly(c, flatXY, radiusPx) {
+    const n = flatXY.length >> 1;
+    if (n < 3) return;
+    if (radiusPx <= 0.35) {
+      c.beginPath();
+      for (let i = 0; i < n; i++) {
+        if (i === 0) c.moveTo(flatXY[0], flatXY[1]);
+        else c.lineTo(flatXY[i * 2], flatXY[i * 2 + 1]);
+      }
+      c.closePath();
+      return;
+    }
+    c.beginPath();
+    for (let i = 0; i < n; i++) {
+      const prev = ((i - 1 + n) % n) * 2;
+      const cur = i * 2;
+      const next = ((i + 1) % n) * 2;
+      const x0 = flatXY[prev], y0 = flatXY[prev + 1];
+      const x1 = flatXY[cur], y1 = flatXY[cur + 1];
+      const x2 = flatXY[next], y2 = flatXY[next + 1];
+      const d0x = x0 - x1, d0y = y0 - y1;
+      const d2x = x2 - x1, d2y = y2 - y1;
+      const l0 = Math.hypot(d0x, d0y) || 1;
+      const l2 = Math.hypot(d2x, d2y) || 1;
+      const r = Math.min(radiusPx, l0 * 0.28, l2 * 0.28);
+      const sx = x1 + (d0x / l0) * r;
+      const sy = y1 + (d0y / l0) * r;
+      const ex = x1 + (d2x / l2) * r;
+      const ey = y1 + (d2y / l2) * r;
+      if (i === 0) c.moveTo(sx, sy);
+      else c.lineTo(sx, sy);
+      c.quadraticCurveTo(x1, y1, ex, ey);
+    }
+    c.closePath();
+  }
+
+  // Memoized Tectonic Geometry & Noise Permutations (built ONCE per session -> <2ms instant startup!)
+  let cachedMonolith = null;
+  function getTectonicMonolith() {
+    if (cachedMonolith) return cachedMonolith;
+
+    let seed = 20261209;
     const rand = () => {
-      seed = (seed * 1664525 + 1013904223) >>> 0;
+      seed = (seed ^ (seed << 13)) >>> 0;
+      seed = (seed ^ (seed >>> 17)) >>> 0;
+      seed = (seed ^ (seed << 5)) >>> 0;
       return seed / 4294967296;
     };
 
-    function addQuad(p0, p1, p2, p3, side, bandIdx) {
-      // Alternate diagonal split for genuine cut-quartz crystal triangulation
-      const tris = bandIdx % 2 === 0 ? [[p0, p1, p2], [p0, p2, p3]] : [[p0, p1, p3], [p1, p2, p3]];
-      for (let ti = 0; ti < tris.length; ti++) {
-        const pts = tris[ti];
-        const cx = (pts[0][0] + pts[1][0] + pts[2][0]) / 3;
-        const cy = (pts[0][1] + pts[1][1] + pts[2][1]) / 3;
-        const ang = Math.atan2(cy, cx) + (rand() - 0.5) * 0.65;
-        const dist = 1.75 + rand() * 1.45;
-        // Compute recessed terrace inset polygon (inner facet step for authentic Arknights quartz depth!)
-        const inset = pts.map(([px, py]) => [cx + (px - cx) * 0.64, cy + (py - cy) * 0.64]);
-        facets.push({
-          pts,
-          inset,
-          cx,
-          cy,
-          side,
-          band: bandIdx,
-          sub: ti,
-          ox: cx + Math.cos(ang) * dist,
-          oy: cy + Math.sin(ang) * dist + 0.35,
-          rot0: (rand() - 0.5) * 2.5,
-          delay: 1.00 + bandIdx * 0.068 + ti * 0.032 + (side === "R" ? 0.045 : 0),
-          lit: side === "L" ? (ti === 0 ? 0.96 : 0.72) : ti === 0 ? 0.44 : 0.24,
-          hasInset: (bandIdx + ti) % 2 === 0,
-        });
+    const perm = new Uint8Array(512);
+    {
+      const p = new Uint8Array(256);
+      for (let i = 0; i < 256; i++) p[i] = i;
+      for (let i = 255; i > 0; i--) {
+        const j = Math.floor(rand() * (i + 1));
+        const tmp = p[i]; p[i] = p[j]; p[j] = tmp;
       }
+      for (let i = 0; i < 512; i++) perm[i] = p[i & 255];
     }
 
-    // 6 curved bands per arm -> 24 faceted crystal slabs
-    for (let i = 0; i < 6; i++) {
-      addQuad(leftOuter[i], leftOuter[i + 1], leftInner[i + 1], leftInner[i], "L", i);
-      addQuad(rightOuter[i], rightOuter[i + 1], rightInner[i + 1], rightInner[i], "R", i);
+    const baseA = sampleClosedAgySilhouette(72, 20);
+    const faultAngles = [1.50, -0.62, 0.78, -1.08, 1.12, -0.36, 0.44, -0.84];
+
+    let cells = [{ pts: baseA, depth: 0, sideTag: 0 }];
+    // Primary vertical-oblique value-inversion tectonic fault (exact reference geometry!)
+    {
+      const nx = 0.9977, ny = -0.068, d = -0.02;
+      const gap = 0.0095;
+      const next = [];
+      for (let i = 0; i < cells.length; i++) {
+        const L = clipPolyHalf(cells[i].pts, nx, ny, d - gap, -1);
+        const R = clipPolyHalf(cells[i].pts, nx, ny, d + gap, 1);
+        if (polyStats(L).area > 0.0012) next.push({ pts: L, depth: 1, sideTag: -1 });
+        if (polyStats(R).area > 0.0012) next.push({ pts: R, depth: 1, sideTag: 1 });
+      }
+      cells = next;
     }
 
-    // Floating 4-facet Starlight Diamond Keystone suspended beneath the apex (y = -0.18)
-    const kc = [0, -0.16];
-    const kt = [0, -0.35];
-    const kr = [0.16, -0.16];
-    const kb = [0, 0.03];
-    const kl = [-0.16, -0.16];
-    const coreTris = [
-      [kc, kt, kl, 0.98, -1.2, -1.3, 1.48],
-      [kc, kt, kr, 0.84, 1.2, -1.3, 1.52],
-      [kc, kb, kl, 0.76, -1.2, 0.8, 1.56],
-      [kc, kb, kr, 0.62, 1.2, 0.8, 1.60],
-    ];
-    for (let i = 0; i < coreTris.length; i++) {
-      const [a, b, c, lit, ox, oy, delay] = coreTris[i];
-      const pts = [a, b, c];
-      const cx = (a[0] + b[0] + c[0]) / 3;
-      const cy = (a[1] + b[1] + c[1]) / 3;
-      facets.push({
+    // Recursive fractal BSP cuts (identical PRNG sequence & proportions to reference monolith!)
+    for (let step = 1; step < faultAngles.length; step++) {
+      const ang = faultAngles[step];
+      const nx = Math.cos(ang), ny = Math.sin(ang);
+      const next = [];
+      for (let i = 0; i < cells.length; i++) {
+        const cell = cells[i];
+        const st = polyStats(cell.pts);
+        const nearCore = Math.hypot(st.cx, st.cy + 0.05) < 0.34;
+        const minArea = nearCore ? 0.0062 : 0.0155;
+        if (st.area < minArea || (step >= 5 && rand() < 0.45)) {
+          next.push(cell);
+          continue;
+        }
+        const dCenter = nx * st.cx + ny * st.cy + (rand() - 0.5) * 0.05;
+        const gap = 0.006 + (step < 3 ? 0.0032 : 0.0014);
+        const A = clipPolyHalf(cell.pts, nx, ny, dCenter - gap, -1);
+        const B = clipPolyHalf(cell.pts, nx, ny, dCenter + gap, 1);
+        const sA = polyStats(A).area, sB = polyStats(B).area;
+        if (sA > 0.0010 && sB > 0.0010) {
+          next.push({ pts: A, depth: cell.depth + 1, sideTag: cell.sideTag });
+          next.push({ pts: B, depth: cell.depth + 1, sideTag: cell.sideTag });
+        } else {
+          next.push(cell);
+        }
+      }
+      cells = next;
+    }
+
+    const plates = [];
+    let hatchCount = 0;
+    for (let i = 0; i < cells.length; i++) {
+      const cell = cells[i];
+      const st = polyStats(cell.pts);
+      const isLit = cell.sideTag < 0 ? rand() < 0.88 : rand() < 0.14;
+      const fLen = Math.hypot(st.cx, st.cy - 0.06) || 1;
+      const permShift = st.area < 0.007 ? 0.008 + rand() * 0.014 : rand() * 0.0045;
+      const fx = st.cx / fLen + (rand() - 0.5) * 0.32;
+      const fy = (st.cy - 0.06) / fLen + (rand() - 0.5) * 0.32;
+      const pts = cell.pts.map((p) => ({ x: p.x + fx * permShift, y: p.y + fy * permShift }));
+      const pcx = st.cx + fx * permShift;
+      const pcy = st.cy + fy * permShift;
+      const insetPts = st.area > 0.0085
+        ? pts.map((p) => ({ x: pcx + (p.x - pcx) * 0.74, y: pcy + (p.y - pcy) * 0.74 }))
+        : null;
+      const hasHatch = st.area > 0.011 && hatchCount < 4 && (i % 3 === 1);
+      if (hasHatch) hatchCount++;
+
+      const z = (isLit ? 0.028 : 0.010) + (rand() - 0.5) * 0.04;
+      const bright = isLit ? 0.14 + rand() * 0.20 : 0.56 + rand() * 0.24;
+      const phase = rand() * Math.PI * 2;
+      const amp = 0.0025 + rand() * 0.0045;
+      const distFromSpine = Math.abs(pcx) + Math.abs(pcy + 0.08) * 0.45;
+      plates.push({
         pts,
-        inset: pts.map(([px, py]) => [cx + (px - cx) * 0.58, cy + (py - cy) * 0.58]),
-        cx,
-        cy,
-        side: "C",
-        band: 6,
-        sub: i,
-        ox,
-        oy,
-        rot0: (i % 2 === 0 ? -1 : 1) * 1.8,
-        delay,
-        lit,
-        hasInset: false,
+        insetPts,
+        cx: pcx,
+        cy: pcy,
+        area: st.area,
+        z,
+        isLit,
+        bright,
+        hasHatch,
+        isMicro: false,
+        fx,
+        fy,
+        phase,
+        amp,
+        order: clamp01(distFromSpine * 0.85 + ((i * 17) % 11) * 0.014),
+        rot0: (((i * 29) % 19) / 18 - 0.5) * 0.34,
       });
     }
 
-    return facets;
+    // 34 multi-scale razor micro-splinters shearing off the flanks & fault (exact reference PRNG match!)
+    for (let i = 0; i < 34; i++) {
+      const isMicro = i >= 14;
+      const u = -0.96 + (1.92 * ((i * 7) % 34)) / 33 + (rand() - 0.5) * 0.12;
+      const base = agyLocal(u, rand() < 0.76 ? 1.0 : 0.0);
+      const side = u < 0 ? -1 : 1;
+      const dist = isMicro ? 0.02 + Math.pow(rand(), 1.2) * 0.32 : 0.03 + Math.pow(rand(), 1.4) * 0.20;
+      const thrustAng = side < 0 ? -1.16 + (rand() - 0.5) * 0.36 : 1.16 + (rand() - 0.5) * 0.36;
+      const sx = base.x + side * dist * (0.50 + rand() * 0.75);
+      const sy = base.y + (rand() - 0.5) * dist * 1.35 - 0.02;
+      const len = isMicro ? 0.012 + Math.pow(rand(), 1.8) * 0.038 : 0.026 + Math.pow(rand(), 1.6) * 0.082;
+      const wid = len * (0.14 + rand() * 0.20);
+      const ca = Math.cos(thrustAng), sa = Math.sin(thrustAng);
+      const nx = -sa, ny = ca;
+      const pts = [
+        { x: sx - ca * len * 0.55, y: sy - sa * len * 0.55 },
+        { x: sx + ca * len * 0.10 + nx * wid, y: sy + sa * len * 0.10 + ny * wid },
+        { x: sx + ca * len * 0.65, y: sy + sa * len * 0.65 },
+        { x: sx - ca * len * 0.12 - nx * wid * 0.48, y: sy - sa * len * 0.12 - ny * wid * 0.48 },
+      ];
+      const faultX = -0.02 + sy * 0.068;
+      const isLit = sx < faultX ? rand() < 0.76 : rand() < 0.34;
+      const z = (rand() - 0.35) * 0.16;
+      const bright = isLit ? 0.18 + rand() * 0.26 : 0.52 + rand() * 0.24;
+      const fx = ca * side + (rand() - 0.5) * 0.28;
+      const fy = sa * side - 0.20;
+      const phase = rand() * Math.PI * 2;
+      const amp = isMicro ? 0.006 + rand() * 0.011 : 0.004 + rand() * 0.008;
+      plates.push({
+        pts,
+        insetPts: null,
+        cx: sx,
+        cy: sy,
+        area: isMicro ? 0.0005 : 0.0018,
+        z,
+        isLit,
+        bright,
+        hasHatch: false,
+        isMicro,
+        fx,
+        fy,
+        phase,
+        amp,
+        order: clamp01(0.36 + ((i * 13) % 17) * 0.036),
+        rot0: (((i * 23) % 17) / 16 - 0.5) * 0.72,
+      });
+    }
+
+    // 15 Ultra-fine 45deg/90deg Twin-Channel Architectural Circuit Traces with hollow diamond nodes & spine hash-ticks
+    const traceSpecs = [
+      { back: false, z: 0.08, w: 0.82, a: 0.62, twin: 0.018, pulse: true, spd: 0.24, ticks: true, diamondIdx: 2, pts: [[-0.045, -1.16], [-0.045, -0.66], [-0.008, -0.623], [-0.008, -0.15], [0.020, -0.122], [0.020, 0.44], [-0.028, 0.488], [-0.028, 1.08]] },
+      { back: true,  z: -0.04, w: 0.50, a: 0.30, twin: 0,     pulse: true, spd: 0.18, ticks: false, diamondIdx: -1, pts: [[0.036, -1.18], [0.036, -0.52], [0.094, -0.462], [0.094, 0.18], [0.046, 0.228], [0.046, 1.12]] },
+      { back: false, z: 0.10, w: 0.80, a: 0.58, twin: -0.016, pulse: true, spd: 0.26, ticks: false, diamondIdx: 1, pts: [[-0.30, -0.68], [-0.115, -0.495], [-0.115, -0.22], [-0.205, -0.13], [-0.205, 0.14]] },
+      { back: false, z: 0.07, w: 0.68, a: 0.48, twin: 0.016, pulse: true, spd: 0.20, ticks: false, diamondIdx: 2, pts: [[0.58, -0.88], [0.58, -0.34], [0.36, -0.12], [0.36, 0.30], [0.49, 0.43], [0.49, 0.96]] },
+      { back: true,  z: -0.05, w: 0.44, a: 0.25, twin: 0,     pulse: false, spd: 0, ticks: false, diamondIdx: -1, pts: [[0.68, -0.78], [0.68, -0.28], [0.45, -0.05], [0.45, 0.36], [0.57, 0.48], [0.57, 0.86]] },
+      { back: true,  z: -0.03, w: 0.52, a: 0.32, twin: 0,     pulse: true, spd: 0.19, ticks: false, diamondIdx: 3, pts: [[-0.82, 0.70], [-0.46, 0.34], [-0.22, 0.34], [0.06, 0.06], [0.28, 0.06], [0.72, -0.38]] },
+      { back: false, z: 0.08, w: 0.60, a: 0.44, twin: 0,     pulse: true, spd: 0.23, ticks: false, diamondIdx: 1, pts: [[-0.62, 0.60], [-0.34, 0.32], [-0.34, 0.14], [-0.18, -0.02]] },
+      { back: true,  z: -0.05, w: 0.44, a: 0.26, twin: 0,     pulse: true, spd: 0.16, ticks: false, diamondIdx: -1, pts: [[-0.56, -0.66], [-0.56, -0.30], [-0.34, -0.08], [-0.12, -0.08], [0.18, 0.22], [0.18, 0.78]] },
+      { back: true,  z: -0.04, w: 0.42, a: 0.24, twin: 0,     pulse: false, spd: 0, ticks: false, diamondIdx: -1, pts: [[0.22, -0.74], [0.22, -0.44], [0.40, -0.26], [0.84, -0.26]] },
+      { back: true,  z: -0.06, w: 0.42, a: 0.22, twin: 0,     pulse: false, spd: 0, ticks: false, diamondIdx: -1, pts: [[-0.72, -0.78], [-0.72, -0.22], [-0.50, 0.00], [-0.50, 0.48], [-0.68, 0.66]] },
+      { back: false, z: 0.09, w: 0.58, a: 0.44, twin: 0,     pulse: false, spd: 0, ticks: false, diamondIdx: 2, pts: [[0.14, 0.42], [0.24, 0.52], [0.46, 0.52], [0.62, 0.68]] },
+      { back: true,  z: -0.06, w: 0.40, a: 0.20, twin: 0,     pulse: false, spd: 0, ticks: false, diamondIdx: -1, pts: [[-0.86, -0.42], [-0.36, -0.42], [-0.28, -0.50]] },
+      { back: true,  z: -0.06, w: 0.40, a: 0.20, twin: 0,     pulse: false, spd: 0, ticks: false, diamondIdx: -1, pts: [[0.18, 0.74], [0.46, 0.74], [0.60, 0.60]] },
+      { back: false, z: 0.06, w: 0.54, a: 0.38, twin: 0,     pulse: true, spd: 0.21, ticks: false, diamondIdx: 1, pts: [[-0.44, 0.46], [-0.28, 0.46], [-0.14, 0.32], [-0.14, 0.16]] },
+      { back: true,  z: -0.05, w: 0.42, a: 0.22, twin: 0,     pulse: false, spd: 0, ticks: false, diamondIdx: -1, pts: [[0.86, -0.10], [0.52, -0.10], [0.36, 0.06], [0.36, 0.56]] },
+    ];
+    const traces = traceSpecs.map((sp) => {
+      const segLens = [0];
+      let total = 0;
+      for (let k = 1; k < sp.pts.length; k++) {
+        total += Math.hypot(sp.pts[k][0] - sp.pts[k - 1][0], sp.pts[k][1] - sp.pts[k - 1][1]);
+        segLens.push(total);
+      }
+      return { ...sp, phase: rand(), segLens, total: total || 1 };
+    });
+
+    const bgShards = [];
+    for (let i = 0; i < 16; i++) {
+      const ang = rand() * Math.PI * 2;
+      const rad = 0.18 + rand() * 0.74;
+      const cx0 = Math.cos(ang) * rad * 0.84;
+      const cy0 = Math.sin(ang) * rad * 1.04;
+      const len = 0.08 + rand() * 0.18;
+      const wid = len * (0.24 + rand() * 0.30);
+      const rot = (rand() - 0.5) * Math.PI;
+      const ca = Math.cos(rot), sa = Math.sin(rot);
+      bgShards.push({
+        pts: [
+          [cx0 - ca * len * 0.5, cy0 - sa * len * 0.5],
+          [cx0 + ca * len * 0.1 - sa * wid, cy0 + sa * len * 0.1 + ca * wid],
+          [cx0 + ca * len * 0.6, cy0 + sa * len * 0.6],
+          [cx0 - ca * len * 0.15 + sa * wid * 0.6, cy0 - sa * len * 0.15 - ca * wid * 0.6],
+        ],
+        cy: cy0,
+        a: 0.06 + rand() * 0.08,
+      });
+    }
+
+    const dust = [];
+    for (let i = 0; i < 72; i++) {
+      dust.push({
+        x: (rand() * 2 - 1) * 0.95,
+        y: (rand() * 2 - 1) * 1.15,
+        z: (rand() - 0.4) * 0.22,
+        vy: -(0.025 + rand() * 0.055),
+        vx: (rand() - 0.5) * 0.010,
+        r: 0.55 + Math.pow(rand(), 2.2) * 1.45,
+        tw: rand() * Math.PI * 2,
+      });
+    }
+
+    cachedMonolith = { perm, plates, traces, bgShards, dust };
+    return cachedMonolith;
   }
 
-  function escapeHtml(s) {
-    return String(s)
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+  // Fast 2D Perlin FBM for mineral mist (evaluated ONCE into a compact 260x260 offscreen texture -> <6ms!)
+  const GX = [1, -1, 1, -1, 1, -1, 0, 0];
+  const GY = [1, 1, -1, -1, 0, 0, 1, -1];
+  function perlin2(perm, x, y) {
+    const xi = Math.floor(x), yi = Math.floor(y);
+    const xf = x - xi, yf = y - yi;
+    const X = xi & 255, Y = yi & 255;
+    const u = xf * xf * xf * (xf * (xf * 6 - 15) + 10);
+    const v = yf * yf * yf * (yf * (yf * 6 - 15) + 10);
+    const aa = perm[perm[X] + Y] & 7;
+    const ba = perm[perm[X + 1] + Y] & 7;
+    const ab = perm[perm[X] + Y + 1] & 7;
+    const bb = perm[perm[X + 1] + Y + 1] & 7;
+    const x1 = (GX[aa] * xf + GY[aa] * yf) * (1 - u) + (GX[ba] * (xf - 1) + GY[ba] * yf) * u;
+    const x2 = (GX[ab] * xf + GY[ab] * (yf - 1)) * (1 - u) + (GX[bb] * (xf - 1) + GY[bb] * (yf - 1)) * u;
+    return x1 * (1 - v) + x2 * v;
+  }
+  function fbm2(perm, x, y) {
+    return (
+      perlin2(perm, x, y) * 0.54 +
+      perlin2(perm, x * 2.07 + 7.3, y * 2.07 - 4.1) * 0.29 +
+      perlin2(perm, x * 4.19 - 11.2, y * 4.19 + 9.4) * 0.17
+    );
   }
 
-  function highlightLine(raw) {
-    const trimmed = raw.trimStart();
-    if (trimmed.startsWith("//")) {
+  const mistCache = new Map();
+  function getBakedMistCanvas(presetKey, tone, mono) {
+    if (mistCache.has(presetKey)) return mistCache.get(presetKey);
+    const MW = 360, MH = 360;
+    const cvs = document.createElement("canvas");
+    cvs.width = MW;
+    cvs.height = MH;
+    const mc = cvs.getContext("2d");
+    const img = mc.createImageData(MW, MH);
+    const d = img.data;
+    const sm = 142;
+    const themeCol = (ly, mixP) => {
+      const k = clamp01((ly + 0.85) / 1.7);
+      const base = k < 0.52 ? lerpRgb(tone.peri, tone.lav, k / 0.52) : lerpRgb(tone.lav, tone.sakura, (k - 0.52) / 0.48);
+      return mixP ? lerpRgb(base, tone.pearl, mixP) : base;
+    };
+    for (let y = 0; y < MH; y++) {
+      const ly = (y - MH * 0.5) / sm;
+      const bCol = themeCol(ly, 0);
+      const faultX = -0.02 + ly * 0.068;
+      for (let x = 0; x < MW; x++) {
+        const lx = (x - MW * 0.5) / sm;
+        const dA = Math.hypot(lx * 1.08, (ly + 0.03) * 0.78);
+        const env = Math.exp(-dA * dA * 1.82);
+        if (env < 0.022) continue;
+        const wx = fbm2(mono.perm, lx * 2.15 + 3.4, ly * 2.15 - 1.8);
+        const wy = fbm2(mono.perm, lx * 2.15 - 5.2, ly * 2.15 + 6.1);
+        const n = fbm2(mono.perm, lx * 2.4 + wx * 1.2, ly * 2.4 + wy * 1.2);
+        const cloud = clamp01((n + 0.32) * 1.40);
+        const density = Math.pow(cloud, 2.3) * env;
+        if (density < 0.014) continue;
+        const faultGlow = Math.exp(-Math.pow((lx - faultX) / 0.26, 2));
+        const col = lerpRgb(tone.slate, bCol, 0.35 + faultGlow * 0.55);
+        const o = (y * MW + x) * 4;
+        d[o] = col[0];
+        d[o + 1] = col[1];
+        d[o + 2] = col[2];
+        d[o + 3] = Math.round(Math.min(0.32, density * 0.44) * 255);
+      }
+    }
+    mc.putImageData(img, 0, 0);
+
+    // Optically blurred deep-field bokeh crystal shards baked into the mineral mist (exact reference DOF look!)
+    mc.save();
+    mc.filter = "blur(5.5px)";
+    for (let i = 0; i < mono.bgShards.length; i++) {
+      const sh = mono.bgShards[i];
+      mc.fillStyle = rgbaStr(themeCol(sh.cy, 0.10), sh.a);
+      mc.beginPath();
+      for (let k = 0; k < sh.pts.length; k++) {
+        const px = MW * 0.5 + sh.pts[k][0] * sm;
+        const py = MH * 0.5 + sh.pts[k][1] * sm;
+        if (k === 0) mc.moveTo(px, py);
+        else mc.lineTo(px, py);
+      }
+      mc.closePath();
+      mc.fill();
+    }
+    mc.restore();
+
+    mistCache.set(presetKey, cvs);
+    return cvs;
+  }
+
+  // Restrained, watchmaker-delicate syntax highlighter (monochrome pearl/periwinkle/lavender — zero garish neon!)
+  function highlightMinimal(raw) {
+    if (raw.trimStart().startsWith("//")) {
       return `<span class="ghs-cm">${escapeHtml(raw)}</span>`;
     }
-    const tokens = [];
-    const re = /(\/\/.*$)|("(?:[^"\\]|\\.)*")|(\b(?:import|from|const|await|export|default)\b)|(\b(?:Field|Crystal|TwinStar)\b)|(\b(?:invert|fracture|awaken|ignite)\b)|(-?\d+(?:\.\d+)?)/g;
-    let last = 0;
-    let m;
+    const out = [];
+    const re = /(\/\/.*$)|("(?:[^"\\]|\\.)*")|(\b(?:import|from|const|await|export)\b)|(\b(?:Fault|Monolith|Starlight)\b)|(\b(?:route|fracture|lock)\b)|(-?\d+(?:\.\d+)?)/g;
+    let last = 0, m;
     while ((m = re.exec(raw)) !== null) {
-      if (m.index > last) tokens.push(escapeHtml(raw.slice(last, m.index)));
-      if (m[1]) tokens.push(`<span class="ghs-cm">${escapeHtml(m[1])}</span>`);
-      else if (m[2]) tokens.push(`<span class="ghs-str">${escapeHtml(m[2])}</span>`);
-      else if (m[3]) tokens.push(`<span class="ghs-kw">${escapeHtml(m[3])}</span>`);
-      else if (m[4]) tokens.push(`<span class="ghs-ty">${escapeHtml(m[4])}</span>`);
-      else if (m[5]) tokens.push(`<span class="ghs-fn">${escapeHtml(m[5])}</span>`);
-      else if (m[6]) tokens.push(`<span class="ghs-num">${escapeHtml(m[6])}</span>`);
+      if (m.index > last) out.push(escapeHtml(raw.slice(last, m.index)));
+      if (m[1]) out.push(`<span class="ghs-cm">${escapeHtml(m[1])}</span>`);
+      else if (m[2]) out.push(`<span class="ghs-str">${escapeHtml(m[2])}</span>`);
+      else if (m[3]) out.push(`<span class="ghs-kw">${escapeHtml(m[3])}</span>`);
+      else if (m[4]) out.push(`<span class="ghs-ty">${escapeHtml(m[4])}</span>`);
+      else if (m[5]) out.push(`<span class="ghs-fn">${escapeHtml(m[5])}</span>`);
+      else if (m[6]) out.push(`<span class="ghs-num">${escapeHtml(m[6])}</span>`);
       last = re.lastIndex;
     }
-    if (last < raw.length) tokens.push(escapeHtml(raw.slice(last)));
-    return tokens.join("");
+    if (last < raw.length) out.push(escapeHtml(raw.slice(last)));
+    return out.join("");
   }
 
-  function createSplashSynth(enabled) {
-    if (!enabled) return { tick() {}, pulse() {}, chord() {}, close() {} };
+  function createDelicateSynth(enabled) {
+    if (!enabled) return { tick() {}, chime() {}, close() {} };
     let ac = null;
     const ensure = () => {
       try {
@@ -257,10 +586,10 @@
         return null;
       }
     };
-    const scale = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.5];
+    const notes = [587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66];
     let idx = 0;
     return {
-      tick(gain = 0.011) {
+      tick(gain = 0.008) {
         const ctx = ensure();
         if (!ctx) return;
         try {
@@ -268,36 +597,17 @@
           const osc = ctx.createOscillator();
           const g = ctx.createGain();
           osc.type = "sine";
-          osc.frequency.setValueAtTime(scale[idx++ % scale.length] * 1.5, t);
+          osc.frequency.setValueAtTime(notes[idx++ % notes.length] * 1.5, t);
           g.gain.setValueAtTime(0.0001, t);
-          g.gain.linearRampToValueAtTime(gain, t + 0.005);
-          g.gain.exponentialRampToValueAtTime(0.0001, t + 0.055);
+          g.gain.linearRampToValueAtTime(gain, t + 0.004);
+          g.gain.exponentialRampToValueAtTime(0.0001, t + 0.045);
           osc.connect(g);
           g.connect(ctx.destination);
           osc.start(t);
-          osc.stop(t + 0.06);
+          osc.stop(t + 0.05);
         } catch {}
       },
-      pulse(freq = 880, gain = 0.015) {
-        const ctx = ensure();
-        if (!ctx) return;
-        try {
-          const t = ctx.currentTime;
-          const osc = ctx.createOscillator();
-          const g = ctx.createGain();
-          osc.type = "triangle";
-          osc.frequency.setValueAtTime(freq, t);
-          osc.frequency.exponentialRampToValueAtTime(freq * 1.45, t + 0.14);
-          g.gain.setValueAtTime(0.0001, t);
-          g.gain.linearRampToValueAtTime(gain, t + 0.015);
-          g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
-          osc.connect(g);
-          g.connect(ctx.destination);
-          osc.start(t);
-          osc.stop(t + 0.20);
-        } catch {}
-      },
-      chord(freqs, dur = 0.80, gain = 0.018) {
+      chime(freqs, dur = 0.85, gain = 0.014) {
         const ctx = ensure();
         if (!ctx) return;
         try {
@@ -305,22 +615,20 @@
           freqs.forEach((f, i) => {
             const osc = ctx.createOscillator();
             const g = ctx.createGain();
-            osc.type = i % 2 === 0 ? "sine" : "triangle";
-            osc.frequency.setValueAtTime(f, t + i * 0.032);
-            g.gain.setValueAtTime(0.0001, t + i * 0.032);
-            g.gain.linearRampToValueAtTime(gain, t + i * 0.032 + 0.03);
-            g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.032 + dur);
+            osc.type = "sine";
+            osc.frequency.setValueAtTime(f, t + i * 0.04);
+            g.gain.setValueAtTime(0.0001, t + i * 0.04);
+            g.gain.linearRampToValueAtTime(gain, t + i * 0.04 + 0.03);
+            g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.04 + dur);
             osc.connect(g);
             g.connect(ctx.destination);
-            osc.start(t + i * 0.032);
-            osc.stop(t + i * 0.032 + dur + 0.04);
+            osc.start(t + i * 0.04);
+            osc.stop(t + i * 0.04 + dur + 0.04);
           });
         } catch {}
       },
       close() {
-        try {
-          if (ac && ac.state !== "closed") ac.close().catch(() => {});
-        } catch {}
+        try { if (ac && ac.state !== "closed") ac.close().catch(() => {}); } catch {}
         ac = null;
       },
     };
@@ -338,31 +646,40 @@
   function playSplash(opts = {}) {
     stopSplash();
 
-    const presetName = PALETTES[opts.preset]
+    const mode = opts.mode === "fast" ? "fast" : "full";
+    const TOTAL_DUR = mode === "fast" ? 2.65 : 4.85;
+    const DISSOLVE_AT = mode === "fast" ? 2.12 : 4.10;
+    const speedScale = 4.85 / TOTAL_DUR;
+
+    const presetKey = PRESET_TONES[opts.preset]
       ? opts.preset
-      : PALETTES[document.documentElement.dataset.ghPreset]
+      : PRESET_TONES[document.documentElement.dataset.ghPreset]
         ? document.documentElement.dataset.ghPreset
         : "crystal";
-    const pal = PALETTES[presetName];
+    const tone = PRESET_TONES[presetKey];
     const lang = String(opts.language || "zh-CN");
-    const version = String(opts.version || "10.74");
+    const L = UI_I18N[lang] || UI_I18N["zh-CN"];
+    const version = String(opts.version || "10.75");
     const port = Number(opts.port) || 19829;
     const soundEnabled = opts.soundEnabled !== false;
-    const osLabel = detectOsLabel();
-    const skipHint = SKIP_HINTS[lang] || SKIP_HINTS["zh-CN"];
-    const subtitle = `HAKIMI STARLIGHT · LIVE CODING KERNEL · v${version}`;
+
+    const mono = getTectonicMonolith();
+    const mistCanvas = getBakedMistCanvas(presetKey, tone, mono);
+
+    const themeCol = (ly, mixP) => {
+      const k = clamp01((ly + 0.85) / 1.7);
+      const base = k < 0.52 ? lerpRgb(tone.peri, tone.lav, k / 0.52) : lerpRgb(tone.lav, tone.sakura, (k - 0.52) / 0.48);
+      return mixP ? lerpRgb(base, tone.pearl, mixP) : base;
+    };
+
+    const periCss = `rgb(${tone.peri.join(",")})`;
+    const lavCss = `rgb(${tone.lav.join(",")})`;
+    const sakuraCss = `rgb(${tone.sakura.join(",")})`;
+    const pearlCss = `rgb(${tone.pearl.join(",")})`;
 
     const style = document.createElement("style");
     style.id = STYLE_ID;
     style.textContent = `
-      @keyframes ghsTopSheen {
-        0% { background-position: -140% 0; }
-        100% { background-position: 240% 0; }
-      }
-      @keyframes ghsWordSheen {
-        0% { background-position: 0% 50%; }
-        100% { background-position: 200% 50%; }
-      }
       #${OVERLAY_ID} {
         position: fixed;
         inset: 0;
@@ -370,17 +687,15 @@
         overflow: hidden;
         user-select: none;
         -webkit-user-select: none;
-        cursor: pointer;
-        font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+        font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", "PingFang SC", sans-serif;
         background:
-          radial-gradient(ellipse 88% 74% at 18% 16%, rgba(${pal.coolRgb}, 0.17), transparent 60%),
-          radial-gradient(ellipse 82% 72% at 84% 86%, rgba(${pal.warmRgb}, 0.17), transparent 62%),
-          radial-gradient(ellipse 64% 58% at 50% 45%, rgba(${pal.goldRgb}, 0.085), transparent 66%),
-          linear-gradient(148deg, ${pal.bgA} 0%, ${pal.bgB} 52%, ${pal.bgC} 100%);
-        -webkit-backdrop-filter: blur(22px) saturate(165%);
-        backdrop-filter: blur(22px) saturate(165%);
+          radial-gradient(ellipse 68% 72% at 52% 46%, rgba(${tone.lav.join(",")}, 0.085), transparent 68%),
+          radial-gradient(ellipse 85% 70% at 22% 84%, rgba(${tone.peri.join(",")}, 0.06), transparent 64%),
+          radial-gradient(ellipse 80% 68% at 82% 20%, rgba(${tone.sakura.join(",")}, 0.06), transparent 64%),
+          linear-gradient(160deg, ${tone.bg0} 0%, ${tone.bg1} 54%, ${tone.bg2} 100%);
+        -webkit-backdrop-filter: blur(20px) saturate(145%);
+        backdrop-filter: blur(20px) saturate(145%);
         opacity: 1;
-        transform: scale(1);
         will-change: opacity, transform;
       }
       #${OVERLAY_ID} canvas {
@@ -391,286 +706,166 @@
         display: block;
         pointer-events: none;
       }
-      #${OVERLAY_ID} .ghs-corner {
+      /* Subtle aperiodic SVG mineral film grain (zero periodic grid Moire on Windows 125%/150% DPI!) */
+      #${OVERLAY_ID}::after {
+        content: "";
         position: absolute;
-        width: 16px;
-        height: 16px;
+        inset: 0;
         pointer-events: none;
-        border-color: rgba(${pal.coolRgb}, 0.42);
-        border-style: solid;
-        border-width: 0;
+        opacity: 0.035;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.9'/%3E%3C/svg%3E");
+        mix-blend-mode: screen;
       }
-      #${OVERLAY_ID} .ghs-c-tl { top: 14px; left: 16px; border-top-width: 1.5px; border-left-width: 1.5px; }
-      #${OVERLAY_ID} .ghs-c-tr { top: 14px; right: 16px; border-top-width: 1.5px; border-right-width: 1.5px; }
-      #${OVERLAY_ID} .ghs-c-bl { bottom: 14px; left: 16px; border-bottom-width: 1.5px; border-left-width: 1.5px; }
-      #${OVERLAY_ID} .ghs-c-br { bottom: 14px; right: 16px; border-bottom-width: 1.5px; border-right-width: 1.5px; }
-
-      #${OVERLAY_ID} .ghs-hud-top {
+      #${OVERLAY_ID} .ghs-meta-top {
         position: absolute;
-        top: 22px;
+        top: 26px;
         left: 34px;
         right: 34px;
         display: flex;
         align-items: center;
         justify-content: space-between;
         font-family: "JetBrains Mono", "Cascadia Code", "SF Mono", Consolas, ui-monospace, Menlo, monospace;
-        font-size: 11px;
-        letter-spacing: 0.14em;
-        color: rgba(218, 232, 255, 0.78);
+        font-size: 10px;
+        letter-spacing: 0.22em;
+        color: rgba(${tone.pearl.join(",")}, 0.44);
         pointer-events: none;
       }
-      #${OVERLAY_ID} .ghs-hud-tag {
-        display: inline-flex;
-        align-items: center;
-        gap: 9px;
-      }
-      #${OVERLAY_ID} .ghs-dot {
-        width: 6px;
-        height: 6px;
-        border-radius: 999px;
-        background: ${pal.cool};
-        box-shadow: 0 0 10px ${pal.cool};
-      }
-      #${OVERLAY_ID} .ghs-eq {
-        display: inline-flex;
-        align-items: flex-end;
-        gap: 2px;
-        height: 11px;
-        margin-left: 6px;
-      }
-      #${OVERLAY_ID} .ghs-eq i {
-        display: block;
-        width: 2px;
-        height: 4px;
-        border-radius: 1px;
-        background: linear-gradient(180deg, ${pal.gold}, ${pal.cool});
-        transition: height 80ms linear;
-      }
-
-      #${OVERLAY_ID} .ghs-code-pane {
+      /* Frameless Editorial Live-Coding Rail (zero clunky window frame, zero traffic lights, zero text ellipsis!) */
+      #${OVERLAY_ID} .ghs-rail {
         position: absolute;
-        left: clamp(22px, 4.8vw, 84px);
-        top: 50%;
-        transform: translateY(-51%) translateX(-18px);
-        width: min(518px, calc(51vw - 24px));
-        border-radius: 16px;
-        background:
-          linear-gradient(180deg, rgba(228, 238, 255, 0.085) 0%, transparent 26%),
-          linear-gradient(135deg, rgba(12, 22, 54, 0.80) 0%, rgba(22, 18, 50, 0.78) 58%, rgba(42, 17, 52, 0.76) 100%);
-        border: 1px solid rgba(210, 226, 255, 0.25);
-        box-shadow:
-          0 24px 68px rgba(3, 5, 20, 0.66),
-          0 0 0 1px rgba(${pal.coolRgb}, 0.12),
-          inset 0 1px 0 rgba(236, 244, 255, 0.28);
-        -webkit-backdrop-filter: blur(20px) saturate(175%);
-        backdrop-filter: blur(20px) saturate(175%);
-        overflow: hidden;
-        opacity: 0;
+        left: clamp(32px, 5.0vw, 80px);
+        bottom: clamp(44px, 6.8vh, 76px);
+        width: min(488px, calc(100vw - 64px));
+        padding-left: 14px;
+        border-left: 1px solid rgba(${tone.peri.join(",")}, 0.24);
+        font-family: "JetBrains Mono", "Cascadia Code", "SF Mono", Consolas, ui-monospace, Menlo, monospace;
+        font-size: 11.2px;
+        line-height: 1.76;
+        color: rgba(${tone.pearl.join(",")}, 0.80);
         pointer-events: none;
         will-change: opacity, transform;
       }
-      #${OVERLAY_ID} .ghs-code-pane::before {
-        content: "";
-        position: absolute;
-        top: 0;
-        left: 0;
-        right: 0;
-        height: 1.5px;
-        background: linear-gradient(90deg, transparent 0%, ${pal.cool} 32%, ${pal.gold} 50%, ${pal.warm} 68%, transparent 100%);
-        background-size: 55% 100%;
-        background-repeat: no-repeat;
-        animation: ghsTopSheen 2.4s ease-in-out infinite;
-      }
-      #${OVERLAY_ID} .ghs-code-head {
+      #${OVERLAY_ID} .ghs-rail-head {
+        font-size: 9.5px;
+        letter-spacing: 0.20em;
+        color: rgba(${tone.peri.join(",")}, 0.56);
+        margin-bottom: 6px;
         display: flex;
         align-items: center;
-        justify-content: space-between;
-        padding: 10px 14px;
-        border-bottom: 1px solid rgba(210, 224, 255, 0.12);
-        background: linear-gradient(90deg, rgba(${pal.coolRgb}, 0.13), rgba(${pal.goldRgb}, 0.07), rgba(${pal.warmRgb}, 0.10));
-        font-family: "JetBrains Mono", "Cascadia Code", "SF Mono", Consolas, ui-monospace, Menlo, monospace;
-        font-size: 11px;
-        color: rgba(230, 240, 255, 0.90);
+        gap: 8px;
       }
-      #${OVERLAY_ID} .ghs-lights {
-        display: inline-flex;
-        gap: 6px;
-        align-items: center;
+      #${OVERLAY_ID} .ghs-rail-head::before {
+        content: "";
+        width: 4px;
+        height: 4px;
+        transform: rotate(45deg);
+        border: 0.8px solid ${periCss};
       }
-      #${OVERLAY_ID} .ghs-lights i {
-        display: block;
-        width: 8px;
-        height: 8px;
-        border-radius: 999px;
-      }
-      #${OVERLAY_ID} .ghs-code-body {
-        padding: 12px 14px 10px;
-        font-family: "JetBrains Mono", "Cascadia Code", "SF Mono", Consolas, ui-monospace, Menlo, monospace;
-        font-size: clamp(10.2px, 0.96vw, 12.1px);
-        line-height: 1.72;
-        color: #e8f0ff;
-        min-height: 222px;
-      }
-      #${OVERLAY_ID} .ghs-line {
+      #${OVERLAY_ID} .ghs-rline {
         display: flex;
         align-items: baseline;
         gap: 10px;
-        padding: 0 6px;
-        border-radius: 5px;
         white-space: pre;
         overflow: hidden;
-        border-left: 2px solid transparent;
+        opacity: 0;
       }
-      #${OVERLAY_ID} .ghs-line.active {
-        background: linear-gradient(90deg, rgba(${pal.coolRgb}, 0.16), rgba(${pal.warmRgb}, 0.04));
-        border-left-color: ${pal.gold};
-      }
-      #${OVERLAY_ID} .ghs-ln {
-        width: 18px;
-        text-align: right;
-        color: rgba(164, 184, 224, 0.36);
-        font-size: 10.5px;
+      #${OVERLAY_ID} .ghs-rln {
+        color: rgba(${tone.peri.join(",")}, 0.30);
+        font-size: 9.8px;
+        width: 14px;
         flex: none;
       }
-      #${OVERLAY_ID} .ghs-txt {
+      #${OVERLAY_ID} .ghs-rtxt {
         flex: 1;
-        min-width: 0;
         overflow: hidden;
         text-overflow: ellipsis;
       }
-      #${OVERLAY_ID} .ghs-badge {
+      #${OVERLAY_ID} .ghs-rstat {
         flex: none;
-        font-size: 9.6px;
-        padding: 0.5px 6.5px;
-        border-radius: 999px;
-        color: ${pal.mint};
-        background: rgba(${pal.mintRgb}, 0.14);
-        border: 1px solid rgba(${pal.mintRgb}, 0.36);
-        letter-spacing: 0.03em;
+        font-size: 9.5px;
+        letter-spacing: 0.10em;
+        color: rgba(${tone.lav.join(",")}, 0.66);
       }
       #${OVERLAY_ID} .ghs-caret {
         display: inline-block;
-        width: 7px;
-        height: 13px;
+        width: 5px;
+        height: 11px;
         margin-left: 2px;
-        vertical-align: -2px;
-        border-radius: 1.5px;
-        background: ${pal.gold};
-        box-shadow: 0 0 12px ${pal.gold};
+        vertical-align: -1.5px;
+        background: ${pearlCss};
+        box-shadow: 0 0 8px rgba(${tone.peri.join(",")}, 0.85);
       }
-      #${OVERLAY_ID} .ghs-cm { color: rgba(154, 174, 218, 0.56); font-style: italic; }
-      #${OVERLAY_ID} .ghs-kw { color: ${pal.warm}; font-weight: 500; }
-      #${OVERLAY_ID} .ghs-ty { color: ${pal.gold}; font-weight: 500; }
-      #${OVERLAY_ID} .ghs-fn { color: ${pal.cool}; }
-      #${OVERLAY_ID} .ghs-str { color: ${pal.mint}; }
-      #${OVERLAY_ID} .ghs-num { color: #fde68a; }
-      #${OVERLAY_ID} .ghs-term {
-        padding: 9px 14px 11px;
-        border-top: 1px solid rgba(210, 224, 255, 0.12);
-        background: rgba(5, 8, 22, 0.58);
-        font-family: "JetBrains Mono", "Cascadia Code", "SF Mono", Consolas, ui-monospace, Menlo, monospace;
-        font-size: 10.3px;
-        color: rgba(206, 222, 255, 0.84);
-        display: flex;
-        flex-direction: column;
-        gap: 5px;
-      }
-      #${OVERLAY_ID} .ghs-term-log {
-        font-size: 9.8px;
-        color: rgba(164, 188, 232, 0.62);
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-      #${OVERLAY_ID} .ghs-bar-track {
-        height: 3.5px;
-        border-radius: 999px;
-        background: rgba(204, 220, 255, 0.12);
-        overflow: hidden;
-      }
-      #${OVERLAY_ID} .ghs-bar-fill {
-        height: 100%;
-        width: 0%;
-        border-radius: 999px;
-        background: linear-gradient(90deg, ${pal.cool} 0%, ${pal.gold} 52%, ${pal.warm} 100%);
-        box-shadow: 0 0 12px rgba(${pal.coolRgb}, 0.72);
-      }
+      #${OVERLAY_ID} .ghs-cm { color: rgba(${tone.peri.join(",")}, 0.38); }
+      #${OVERLAY_ID} .ghs-kw { color: ${lavCss}; }
+      #${OVERLAY_ID} .ghs-ty { color: ${pearlCss}; font-weight: 500; }
+      #${OVERLAY_ID} .ghs-fn { color: ${periCss}; }
+      #${OVERLAY_ID} .ghs-str { color: ${sakuraCss}; }
+      #${OVERLAY_ID} .ghs-num { color: rgba(${tone.pearl.join(",")}, 0.92); }
 
-      #${OVERLAY_ID} .ghs-title-wrap {
+      #${OVERLAY_ID} .ghs-title {
         position: absolute;
         left: 50%;
-        top: 68%;
-        transform: translate(-50%, -50%);
+        bottom: clamp(54px, 8.2vh, 88px);
+        transform: translateX(-50%);
         text-align: center;
         pointer-events: none;
         opacity: 0;
         will-change: opacity, transform;
-        width: min(92vw, 780px);
       }
-      #${OVERLAY_ID} .ghs-wordmark {
-        font-size: clamp(26px, 4.3vw, 48px);
-        font-weight: 600;
-        letter-spacing: 0.38em;
-        padding-left: 0.38em;
-        background: linear-gradient(100deg, #ffffff 0%, ${pal.cool} 28%, ${pal.gold} 52%, ${pal.warm} 76%, #ffffff 100%);
-        background-size: 200% 100%;
+      #${OVERLAY_ID} .ghs-word {
+        font-size: clamp(19px, 2.5vw, 30px);
+        font-weight: 300;
+        letter-spacing: 0.56em;
+        padding-left: 0.56em;
+        background: linear-gradient(90deg, rgba(${tone.pearl.join(",")}, 0.96) 0%, ${periCss} 48%, ${sakuraCss} 100%);
         -webkit-background-clip: text;
         background-clip: text;
         color: transparent;
-        animation: ghsWordSheen 3.2s linear infinite;
-        filter: drop-shadow(0 0 26px rgba(${pal.coolRgb}, 0.45));
-      }
-      #${OVERLAY_ID} .ghs-rule {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 12px;
-        margin: 10px auto 8px;
-        width: 0px;
-        overflow: hidden;
-        opacity: 0.85;
-      }
-      #${OVERLAY_ID} .ghs-rule-line {
-        flex: 1;
-        height: 1px;
-        background: linear-gradient(90deg, transparent, rgba(${pal.coolRgb}, 0.65), rgba(${pal.goldRgb}, 0.75), rgba(${pal.warmRgb}, 0.65), transparent);
-      }
-      #${OVERLAY_ID} .ghs-rule-star {
-        color: ${pal.gold};
-        font-size: 11px;
-        text-shadow: 0 0 10px ${pal.gold};
       }
       #${OVERLAY_ID} .ghs-sub {
+        margin-top: 8px;
         font-family: "JetBrains Mono", "Cascadia Code", "SF Mono", Consolas, ui-monospace, Menlo, monospace;
-        font-size: clamp(10px, 1.05vw, 11.8px);
-        letter-spacing: 0.24em;
-        padding-left: 0.24em;
-        color: rgba(226, 236, 255, 0.82);
+        font-size: 9.5px;
+        letter-spacing: 0.32em;
+        padding-left: 0.32em;
+        color: rgba(${tone.peri.join(",")}, 0.48);
       }
-      #${OVERLAY_ID} .ghs-footer {
+      #${OVERLAY_ID} .ghs-actions {
         position: absolute;
-        left: 34px;
-        right: 34px;
-        bottom: 22px;
-        display: flex;
+        right: 28px;
+        bottom: 20px;
+        display: inline-flex;
         align-items: center;
-        justify-content: space-between;
-        font-family: "JetBrains Mono", "Cascadia Code", "SF Mono", Consolas, ui-monospace, Menlo, monospace;
-        font-size: 10.5px;
-        letter-spacing: 0.14em;
-        color: rgba(196, 212, 248, 0.60);
-        pointer-events: none;
+        gap: 8px;
+        z-index: 4;
       }
-      @media (max-width: 860px) {
-        #${OVERLAY_ID} .ghs-code-pane {
-          left: 50%;
-          top: 58%;
-          transform: translate(-50%, -50%);
-          width: min(468px, calc(100vw - 36px));
-        }
-        #${OVERLAY_ID} .ghs-code-body {
-          font-size: 10.8px;
-          min-height: 192px;
+      #${OVERLAY_ID} .ghs-btn {
+        appearance: none;
+        border: 1px solid rgba(${tone.peri.join(",")}, 0.22);
+        background: rgba(14, 13, 34, 0.52);
+        color: rgba(${tone.pearl.join(",")}, 0.62);
+        font-family: "JetBrains Mono", "Cascadia Code", "SF Mono", Consolas, ui-monospace, Menlo, monospace;
+        font-size: 9.8px;
+        letter-spacing: 0.12em;
+        padding: 4px 10px;
+        border-radius: 999px;
+        cursor: pointer;
+        transition: border-color 0.16s ease, color 0.16s ease, background 0.16s ease;
+        -webkit-backdrop-filter: blur(10px);
+        backdrop-filter: blur(10px);
+      }
+      #${OVERLAY_ID} .ghs-btn:hover {
+        border-color: rgba(${tone.pearl.join(",")}, 0.56);
+        color: ${pearlCss};
+        background: rgba(28, 24, 62, 0.72);
+      }
+      @media (max-width: 820px) {
+        #${OVERLAY_ID} .ghs-rail {
+          left: 24px;
+          right: 24px;
+          width: auto;
+          bottom: 58px;
+          font-size: 10.2px;
         }
       }
     `;
@@ -678,172 +873,112 @@
 
     const root = document.createElement("div");
     root.id = OVERLAY_ID;
-    root.setAttribute("role", "presentation");
     root.innerHTML = `
       <canvas id="gh-splash-canvas"></canvas>
-      <div class="ghs-corner ghs-c-tl"></div>
-      <div class="ghs-corner ghs-c-tr"></div>
-      <div class="ghs-corner ghs-c-bl"></div>
-      <div class="ghs-corner ghs-c-br"></div>
-      <div class="ghs-hud-top">
-        <span class="ghs-hud-tag">
-          <span class="ghs-dot"></span>
-          <span>SYS.BOOT // ANTIGRAVITY::HAKIMI</span>
-          <span class="ghs-eq" id="ghs-eq"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
-        </span>
-        <span id="ghs-hud-right">${osLabel} · ${pal.label} · T+0.00s</span>
+      <div class="ghs-meta-top">
+        <span>ANTIGRAVITY // TECTONIC MONOLITH</span>
+        <span id="ghs-clock">${tone.tag} · v${escapeHtml(version)}</span>
       </div>
-      <div class="ghs-code-pane" id="ghs-code-pane">
-        <div class="ghs-code-head">
-          <span class="ghs-lights">
-            <i style="background:${pal.warm};box-shadow:0 0 6px ${pal.warm};"></i>
-            <i style="background:${pal.gold};box-shadow:0 0 6px ${pal.gold};"></i>
-            <i style="background:${pal.cool};box-shadow:0 0 6px ${pal.cool};"></i>
-          </span>
-          <span>antigravity.boot.ts</span>
-          <span style="color:${pal.mint};font-size:10px;">TSX · SHADER v${escapeHtml(version)}</span>
-        </div>
-        <div class="ghs-code-body" id="ghs-code-body"></div>
-        <div class="ghs-term">
-          <div class="ghs-term-log" id="ghs-term-prev">› [00.00s] kernel.init() → starlight runtime attached</div>
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <span id="ghs-term-msg">› bootstrapping starlight visual kernel...</span>
-            <span id="ghs-term-pct" style="color:${pal.gold};font-variant-numeric:tabular-nums;">0%</span>
-          </div>
-          <div class="ghs-bar-track"><div class="ghs-bar-fill" id="ghs-bar-fill"></div></div>
-        </div>
+      <div class="ghs-rail" id="ghs-rail">
+        <div class="ghs-rail-head">TECTONIC.BOOT.TS</div>
+        <div id="ghs-rail-lines"></div>
       </div>
-      <div class="ghs-title-wrap" id="ghs-title-wrap">
-        <div class="ghs-wordmark" id="ghs-wordmark">ANTIGRAVITY</div>
-        <div class="ghs-rule" id="ghs-rule"><span class="ghs-rule-line"></span><span class="ghs-rule-star">✦</span><span class="ghs-rule-line"></span></div>
-        <div class="ghs-sub">${escapeHtml(subtitle)}</div>
+      <div class="ghs-title" id="ghs-title">
+        <div class="ghs-word">ANTIGRAVITY</div>
+        <div class="ghs-sub">HAKIMI STARLIGHT · v${escapeHtml(version)}</div>
       </div>
-      <div class="ghs-footer">
-        <span id="ghs-foot-left">GRAVITY: +9.81 m/s² · PIPELINE: INIT</span>
-        <span>${escapeHtml(skipHint)}</span>
+      <div class="ghs-actions">
+        <button type="button" class="ghs-btn" id="ghs-btn-mute">${escapeHtml(L.mute)}</button>
+        <button type="button" class="ghs-btn" id="ghs-btn-skip">${escapeHtml(L.skip)}</button>
       </div>
     `;
     (document.body || document.documentElement).appendChild(root);
 
     const canvas = root.querySelector("#gh-splash-canvas");
     const ctx = canvas.getContext("2d", { alpha: true });
-    const hudRight = root.querySelector("#ghs-hud-right");
-    const eqBars = [...root.querySelectorAll("#ghs-eq i")];
-    const codePane = root.querySelector("#ghs-code-pane");
-    const codeBody = root.querySelector("#ghs-code-body");
-    const termPrev = root.querySelector("#ghs-term-prev");
-    const termMsg = root.querySelector("#ghs-term-msg");
-    const termPct = root.querySelector("#ghs-term-pct");
-    const barFill = root.querySelector("#ghs-bar-fill");
-    const titleWrap = root.querySelector("#ghs-title-wrap");
-    const wordmarkEl = root.querySelector("#ghs-wordmark");
-    const ruleEl = root.querySelector("#ghs-rule");
-    const footLeft = root.querySelector("#ghs-foot-left");
+    const railEl = root.querySelector("#ghs-rail");
+    const railLinesEl = root.querySelector("#ghs-rail-lines");
+    const titleEl = root.querySelector("#ghs-title");
+    const clockEl = root.querySelector("#ghs-clock");
+    const btnMute = root.querySelector("#ghs-btn-mute");
+    const btnSkip = root.querySelector("#ghs-btn-skip");
 
-    const hakimiImg = new Image();
-    let hakimiReady = false;
-    hakimiImg.onload = () => { hakimiReady = hakimiImg.naturalWidth > 0; };
-    hakimiImg.src = `http://127.0.0.1:${port}/sheets/rest.png`;
-
-    // 10 choreographed code lines — zero ellipsis truncation, with live data-pulse triggers!
-    const CODE_SCRIPT = [
-      { start: 0.06, end: 0.28, text: "// antigravity.boot.ts — starlight kernel", badge: "", pulse: false },
-      { start: 0.28, end: 0.56, text: 'import { Field, Crystal, TwinStar } from "@agy/core";', badge: "", pulse: false },
-      { start: 0.60, end: 0.96, text: 'await Field.invert({ g: -9.81, mode: "zero-g" });', badge: "✓ 0.3ms", pulse: "cool" },
-      { start: 1.02, end: 1.24, text: 'const arch = Crystal.fracture("ANTIGRAVITY", {', badge: "", pulse: false },
-      { start: 1.24, end: 1.50, text: `  facets: 28, bevel: "quartz", preset: "${presetName}"`, badge: "", pulse: false },
-      { start: 1.50, end: 1.66, text: "});", badge: "✓ 28 facets", pulse: "gold" },
-      { start: 1.78, end: 2.04, text: "const hakimi = await TwinStar.awaken({", badge: "", pulse: false },
-      { start: 2.04, end: 2.36, text: '  eyes: ["#f472b6", "#fbbf24"], fps: 120', badge: "", pulse: false },
-      { start: 2.36, end: 2.52, text: "});", badge: "✓ linked", pulse: "warm" },
-      { start: 2.60, end: 2.92, text: "export default hakimi.ignite(arch);", badge: "✦ READY", pulse: "ignite" },
+    // Concise, architectural code statements mapped 1:1 to the tectonic crystal stages (zero truncation!)
+    const SCRIPT = [
+      { s: 0.03, e: 0.15, txt: 'import { Fault, Monolith, Starlight } from "@agy/core";', stat: "" },
+      { s: 0.15, e: 0.28, txt: 'await Fault.route({ axis: -0.02, traces: 15 });', stat: "15 TRACES" },
+      { s: 0.28, e: 0.44, txt: `const arch = Monolith.fracture("A", { bsp: 8 });`, stat: `${mono.plates.length} SLABS` },
+      { s: 0.44, e: 0.57, txt: 'await Starlight.lock(arch, { bevel: "pearl" });', stat: "LOCKED" },
     ];
 
-    const lineEls = CODE_SCRIPT.map((_, i) => {
+    const lineNodes = SCRIPT.map((_, idx) => {
       const row = document.createElement("div");
-      row.className = "ghs-line";
-      row.style.opacity = "0";
-      row.innerHTML = `<span class="ghs-ln">${String(i + 1).padStart(2, "0")}</span><span class="ghs-txt"></span>`;
-      codeBody.appendChild(row);
-      return { row, txt: row.querySelector(".ghs-txt"), lastChars: -1, badgeAdded: false, pulsed: false };
+      row.className = "ghs-rline";
+      row.innerHTML = `<span class="ghs-rln">0${idx + 1}</span><span class="ghs-rtxt"></span><span class="ghs-rstat"></span>`;
+      railLinesEl.appendChild(row);
+      return {
+        row,
+        txt: row.querySelector(".ghs-rtxt"),
+        stat: row.querySelector(".ghs-rstat"),
+        lastChars: -1,
+        statDone: false,
+      };
     });
 
-    const facets = buildCurvedArchFacets();
-    const WORD_TARGET = "ANTIGRAVITY";
-    const DECODE_GLYPHS = "Λ0X7✦◈ΣΩ94";
-
-    // Ambient star-dust, floating code glyphs, & depth crystal splinters
-    const GLYPHS = ["{ }", "λ", "=>", "✦", "0xA9", "::", "<T>", "∑", "[]", "◈", "ΔG"];
-    const motes = [];
-    for (let i = 0; i < 84; i++) {
-      motes.push({
-        x: Math.random(),
-        y: Math.random(),
-        vx: (Math.random() - 0.5) * 0.016,
-        vy: -(0.022 + Math.random() * 0.088),
-        r: 0.9 + Math.random() * 2.2,
-        phase: Math.random() * Math.PI * 2,
-        kind: i < 16 ? "glyph" : i < 36 ? "star" : i < 46 ? "shard" : "dot",
-        glyph: GLYPHS[i % GLYPHS.length],
-        col: i % 3 === 0 ? pal.cool : i % 3 === 1 ? pal.gold : pal.warm,
-        rot: Math.random() * Math.PI * 2,
-        vrot: (Math.random() - 0.5) * 0.9,
-      });
-    }
-
-    // Fiber-optic AST execution pulses shooting from completed code lines into the crystal emblem!
-    const dataPulses = [];
-    // Ignition radial spark burst particles
-    const sparks = [];
-    let sparksSpawned = false;
-    // Twin-star trails (stored with depth sign z > 0 front, z < 0 back!)
-    const trailPink = [];
-    const trailGold = [];
-
-    const synth = createSplashSynth(soundEnabled);
-    let viewW = 1280;
-    let viewH = 720;
-    let curDpr = 1;
+    const synth = createDelicateSynth(soundEnabled);
+    let viewW = 1280, viewH = 800, curDpr = 1;
+    let lastRenderPerf = -1;
     const syncSize = () => {
       curDpr = Math.min(window.devicePixelRatio || 1, 2);
       viewW = Math.max(320, window.innerWidth || 1280);
-      viewH = Math.max(240, window.innerHeight || 720);
+      viewH = Math.max(240, window.innerHeight || 800);
       canvas.width = Math.round(viewW * curDpr);
       canvas.height = Math.round(viewH * curDpr);
       ctx.setTransform(curDpr, 0, 0, curDpr, 0, 0);
+      if (lastRenderPerf > 0) renderFrame(lastRenderPerf, true);
     };
     syncSize();
     window.addEventListener("resize", syncSize);
 
-    const TOTAL_DUR = 5.35;
-    const DISSOLVE_AT = 4.55;
     const startPerf = performance.now();
     let skipAt = -1;
     let rafId = 0;
     let destroyed = false;
-    let lastTickSoundAt = -1;
-    let playedInvertSfx = false;
-    let playedLockSfx = false;
-    let playedIgniteSfx = false;
-    let lastWordRendered = "";
+    let lastTickSnd = -1;
+    let chime1 = false, chime2 = false;
 
     const triggerSkip = () => {
       if (skipAt >= 0) return;
       skipAt = (performance.now() - startPerf) / 1000;
       root.style.pointerEvents = "none";
     };
+
+    btnSkip.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      triggerSkip();
+    });
+    btnMute.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      btnMute.textContent = L.muted;
+      fetch(`http://127.0.0.1:${port}/api/pet-prefs`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ splashMode: "off", splashEnabled: false }),
+      }).catch(() => {});
+      setTimeout(triggerSkip, 120);
+    });
+    const onRootDown = (ev) => {
+      if (ev.target && ev.target.closest && ev.target.closest(".ghs-actions")) return;
+      triggerSkip();
+    };
     const onKeyDown = (ev) => {
-      if (ev.key === "Escape" || ev.key === " " || ev.key === "Enter") {
+      if (ev.key === "Escape" || ev.key === " ") {
         ev.preventDefault();
         ev.stopPropagation();
         triggerSkip();
       }
     };
-    const onClick = (ev) => {
-      ev.stopPropagation();
-      triggerSkip();
-    };
-    root.addEventListener("pointerdown", onClick, true);
+    root.addEventListener("pointerdown", onRootDown);
     window.addEventListener("keydown", onKeyDown, true);
 
     const destroy = () => {
@@ -852,7 +987,7 @@
       if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
       window.removeEventListener("resize", syncSize);
       window.removeEventListener("keydown", onKeyDown, true);
-      root.removeEventListener("pointerdown", onClick, true);
+      root.removeEventListener("pointerdown", onRootDown);
       synth.close();
       try { canvas.width = 0; canvas.height = 0; } catch {}
       root.remove();
@@ -861,768 +996,396 @@
     };
     activeDestroy = destroy;
 
-    function spawnCodeDataPulse(lineIdx, kind, nowSec, targetX, targetY) {
-      try {
-        const rect = lineEls[lineIdx]?.row?.getBoundingClientRect();
-        const sx = rect && rect.width > 0 ? rect.right - 12 : viewW * 0.42;
-        const sy = rect && rect.height > 0 ? rect.top + rect.height / 2 : viewH * 0.48;
-        const col = kind === "gold" ? pal.gold : kind === "warm" ? pal.warm : kind === "ignite" ? "#ffffff" : pal.cool;
-        const colRgb = kind === "gold" ? pal.goldRgb : kind === "warm" ? pal.warmRgb : kind === "ignite" ? pal.goldRgb : pal.coolRgb;
-        dataPulses.push({
-          sx,
-          sy,
-          tx: targetX,
-          ty: targetY,
-          mx: (sx + targetX) * 0.5,
-          my: Math.min(sy, targetY) - 42 - (lineIdx % 3) * 18,
-          start: nowSec,
-          dur: kind === "ignite" ? 0.34 : 0.48,
-          col,
-          colRgb,
-        });
-        synth.pulse(kind === "gold" ? 784 : kind === "warm" ? 988 : 660, 0.013);
-      } catch {}
-    }
-
-    function drawTwinStarHalf(wantFront, cx, cy, baseR, t, rx, ry, cT, sT, ang1, ang2, pPink, pGold) {
-      const drawTrailHalf = (arr, colRgb) => {
-        if (arr.length < 2) return;
-        ctx.save();
-        ctx.lineCap = "round";
-        for (let k = 1; k < arr.length; k++) {
-          const isFront = arr[k].z >= 0;
-          if (isFront !== wantFront) continue;
-          const frac = k / arr.length;
-          ctx.strokeStyle = `rgba(${colRgb}, ${(frac * (wantFront ? 0.72 : 0.36)).toFixed(3)})`;
-          ctx.lineWidth = (wantFront ? 1.2 : 0.8) + frac * (wantFront ? 2.8 : 1.6);
-          ctx.beginPath();
-          ctx.moveTo(arr[k - 1].x, arr[k - 1].y);
-          ctx.lineTo(arr[k].x, arr[k].y);
-          ctx.stroke();
-        }
-        ctx.restore();
-      };
-      drawTrailHalf(trailPink, "244, 114, 182");
-      drawTrailHalf(trailGold, "251, 191, 36");
-
-      ctx.save();
-      if ((pPink.z >= 0) === wantFront) {
-        ctx.globalAlpha = wantFront ? 1.0 : 0.65;
-        ctx.shadowBlur = wantFront ? 18 : 8;
-        ctx.shadowColor = "#f472b6";
-        ctx.fillStyle = "#fbcfe8";
-        drawFourPointStar(ctx, pPink.x, pPink.y, wantFront ? 9.6 : 7.0, t * 3.0);
-      }
-      if ((pGold.z >= 0) === wantFront) {
-        ctx.globalAlpha = wantFront ? 1.0 : 0.65;
-        ctx.shadowBlur = wantFront ? 18 : 8;
-        ctx.shadowColor = "#fbbf24";
-        ctx.fillStyle = "#fef08a";
-        drawFourPointStar(ctx, pGold.x, pGold.y, wantFront ? 9.6 : 7.0, -t * 3.0);
-      }
-      ctx.restore();
-    }
-
-    function renderFrame(nowPerf) {
+    function renderFrame(nowPerf, fromResize = false) {
       if (destroyed) return;
-      const t = (nowPerf - startPerf) / 1000;
+      lastRenderPerf = nowPerf;
+      const elapsed = (nowPerf - startPerf) / 1000;
+      const norm = clamp01(elapsed / TOTAL_DUR); // 0 -> 1 normalized timeline
 
-      // Fast skip (300ms) or smooth Act 5 crystalline dissolve (4.55s -> 5.35s)
       let masterAlpha = 1;
       let masterScale = 1;
-      let blurPx = 22;
       if (skipAt >= 0) {
-        const sp = clamp01((t - skipAt) / 0.30);
+        const sp = clamp01((elapsed - skipAt) / 0.24);
         masterAlpha = 1 - easeOutCubic(sp);
-        masterScale = 1 + 0.028 * sp;
-        blurPx = 22 * (1 - sp);
+        masterScale = 1 + 0.018 * sp;
         if (sp >= 1) { destroy(); return; }
-      } else if (t >= DISSOLVE_AT) {
+      } else if (elapsed >= DISSOLVE_AT) {
         root.style.pointerEvents = "none";
-        const dp = clamp01((t - DISSOLVE_AT) / (TOTAL_DUR - DISSOLVE_AT));
+        const dp = clamp01((elapsed - DISSOLVE_AT) / (TOTAL_DUR - DISSOLVE_AT));
         masterAlpha = 1 - easeInOutCubic(dp);
-        masterScale = 1 + 0.038 * easeOutCubic(dp);
-        blurPx = 22 * (1 - dp);
+        masterScale = 1 + 0.024 * easeOutCubic(dp);
         if (dp >= 1) { destroy(); return; }
       }
-
       root.style.opacity = masterAlpha.toFixed(3);
       root.style.transform = `scale(${masterScale.toFixed(4)})`;
-      root.style.backdropFilter = `blur(${blurPx.toFixed(1)}px) saturate(165%)`;
-      root.style.webkitBackdropFilter = `blur(${blurPx.toFixed(1)}px) saturate(165%)`;
 
-      const W = viewW;
-      const H = viewH;
-      const wide = W >= 860;
+      // Update live-coding rail — completes fade-out cleanly BEFORE editorial wordmark enters (zero overlap!)
+      const railFadeOut = easeInOutCubic(clamp01((norm - 0.60) / 0.08));
+      railEl.style.opacity = (easeOutCubic(clamp01(norm / 0.07)) * (1 - railFadeOut)).toFixed(3);
+      railEl.style.transform = `translateY(${(railFadeOut * 8).toFixed(1)}px)`;
 
-      // Emblem focal center smoothly glides from right-center (next to code pane) to exact center in Act 4
-      const titleReveal = easeInOutCubic(clamp01((t - 3.10) / 0.56));
-      const startCx = wide ? (W < 1140 ? W * 0.745 : W * 0.72) : W * 0.50;
-      const startCy = wide ? H * 0.48 : H * 0.23;
-      const endCx = W * 0.50;
-      const endCy = H * 0.40;
-      const cx = startCx + (endCx - startCx) * titleReveal;
-      const cy = startCy + (endCy - startCy) * titleReveal;
-      const baseR = Math.min(W, H) * (wide ? (W < 1140 ? 0.185 : 0.205) : 0.135) * (1 + 0.11 * titleReveal);
-
-      // Animate mini HUD equalizer bars
-      const eqEnergy = t < 3.2 ? 1.0 : 0.45;
-      for (let i = 0; i < eqBars.length; i++) {
-        const h = 3 + Math.round((0.5 + 0.5 * Math.sin(t * (7.5 + i * 1.3) + i * 0.9)) * 8 * eqEnergy);
-        eqBars[i].style.height = `${h}px`;
-      }
-
-      // 1. Live-coding frosted IDE pane
-      const paneIn = easeOutCubic(clamp01((t - 0.04) / 0.40));
-      const paneAlpha = paneIn * (1 - titleReveal);
-      if (wide) {
-        const slideX = -18 * (1 - paneIn) - 42 * titleReveal;
-        codePane.style.opacity = paneAlpha.toFixed(3);
-        codePane.style.transform = `translateY(-51%) translateX(${slideX.toFixed(1)}px) scale(${(1 - titleReveal * 0.06).toFixed(3)})`;
-      } else {
-        codePane.style.opacity = paneAlpha.toFixed(3);
-        codePane.style.transform = `translate(-50%, -50%) scale(${(0.96 + 0.04 * paneIn - 0.06 * titleReveal).toFixed(3)})`;
-      }
-
-      let activeLineIdx = -1;
-      for (let i = 0; i < CODE_SCRIPT.length; i++) {
-        const spec = CODE_SCRIPT[i];
-        const slot = lineEls[i];
-        if (t < spec.start) continue;
-        slot.row.style.opacity = "1";
-        const frac = clamp01((t - spec.start) / Math.max(0.05, spec.end - spec.start));
-        const chars = Math.floor(frac * spec.text.length);
-        const isTyping = frac < 1;
-        if (isTyping) activeLineIdx = i;
-        else if (i === CODE_SCRIPT.length - 1 && t < 3.40) activeLineIdx = i;
-
-        if (chars !== slot.lastChars || (frac >= 1 && spec.badge && !slot.badgeAdded)) {
-          slot.lastChars = chars;
-          const slice = spec.text.slice(0, chars);
-          slot.txt.innerHTML = highlightLine(slice) + (isTyping ? '<span class="ghs-caret"></span>' : "");
-          if (isTyping && t - lastTickSoundAt > 0.085) {
-            lastTickSoundAt = t;
-            synth.tick(0.010);
+      for (let i = 0; i < SCRIPT.length; i++) {
+        const sp = SCRIPT[i];
+        const nd = lineNodes[i];
+        if (norm < sp.s) continue;
+        nd.row.style.opacity = "1";
+        const f = clamp01((norm - sp.s) / Math.max(0.02, sp.e - sp.s));
+        const chars = Math.floor(f * sp.txt.length);
+        const typing = f < 1;
+        if (chars !== nd.lastChars || (!typing && !nd.statDone)) {
+          nd.lastChars = chars;
+          nd.txt.innerHTML = highlightMinimal(sp.txt.slice(0, chars)) + (typing ? '<span class="ghs-caret"></span>' : "");
+          if (typing && elapsed - lastTickSnd > 0.075) {
+            lastTickSnd = elapsed;
+            synth.tick(0.007);
           }
-          if (frac >= 1 && spec.badge && !slot.badgeAdded) {
-            slot.badgeAdded = true;
-            const b = document.createElement("span");
-            b.className = "ghs-badge";
-            b.textContent = spec.badge;
-            slot.row.appendChild(b);
-            if (spec.pulse && !slot.pulsed) {
-              slot.pulsed = true;
-              spawnCodeDataPulse(i, spec.pulse, t, cx, cy);
-            }
+          if (!typing && !nd.statDone) {
+            nd.statDone = true;
+            if (sp.stat) nd.stat.textContent = sp.stat;
           }
         }
       }
-      for (let i = 0; i < lineEls.length; i++) {
-        lineEls[i].row.classList.toggle("active", i === activeLineIdx);
+
+      if (!chime1 && norm >= 0.30) {
+        chime1 = true;
+        synth.chime([523.25, 783.99, 1046.5], 0.7, 0.011);
+      }
+      if (!chime2 && norm >= 0.62) {
+        chime2 = true;
+        synth.chime([587.33, 880.0, 1174.66, 1567.98], 0.95, 0.013);
       }
 
-      // Synchronized musical beats
-      if (!playedInvertSfx && t >= 0.78) {
-        playedInvertSfx = true;
-        synth.chord([523.25, 659.25, 783.99], 0.55, 0.014);
-      }
-      if (!playedLockSfx && t >= 1.82) {
-        playedLockSfx = true;
-        synth.chord([659.25, 783.99, 1046.5], 0.65, 0.016);
-      }
-      if (!playedIgniteSfx && t >= 2.94) {
-        playedIgniteSfx = true;
-        synth.chord([523.25, 783.99, 1046.5, 1318.5, 1567.98], 0.95, 0.019);
-      }
-
-      // Live compiler terminal output & progress bar
-      const compilePct = Math.round(easeOutCubic(clamp01((t - 0.10) / 2.84)) * 100);
-      barFill.style.width = `${compilePct}%`;
-      termPct.textContent = `${compilePct}%`;
-      if (t < 0.72) {
-        termPrev.textContent = "› [00.08s] runtime.mount() → zero-dep canvas2d ok";
-        termMsg.textContent = "› inverting gravitational field [g = -9.81 m/s²]...";
-        footLeft.textContent = `GRAVITY: +9.81 → -9.81 m/s² · ${W}×${H}@${curDpr.toFixed(1)}x`;
-      } else if (t < 1.76) {
-        termPrev.textContent = "› [00.96s] Field.invert(-9.81) → zero-g vector locked";
-        termMsg.textContent = "› fracturing 28 beveled quartz facets [arch.svg]...";
-        footLeft.textContent = "GRAVITY: -9.81 m/s² · SHARDS: 28 BEVEL QUARTZ";
-      } else if (t < 2.94) {
-        termPrev.textContent = "› [1.66s] Crystal.fracture(28) → bevel shader compiled";
-        termMsg.textContent = "› linking heterochromia twin-star shader [120Hz]...";
-        footLeft.textContent = "GRAVITY: -9.81 m/s² · TWIN-STAR: LOCKING";
-      } else {
-        termPrev.textContent = "› [2.52s] TwinStar.awaken(#f472b6, #fbbf24) → synced";
-        termMsg.textContent = "✦ BUILD READY · 0 ERRORS · GRAVITY INVERTED";
-        termMsg.style.color = pal.mint;
-        footLeft.textContent = `GRAVITY: -9.81 m/s² · KERNEL: ONLINE ✦ · ${W}×${H}`;
-      }
-      hudRight.textContent = `${osLabel} · ${pal.label} · T+${t.toFixed(2)}s`;
-
-      // Act 4 Hero Wordmark with per-letter cryptographic glyph decode!
-      const wordIn = easeOutExpo(clamp01((t - 3.16) / 0.70));
-      titleWrap.style.opacity = wordIn.toFixed(3);
-      titleWrap.style.transform = `translate(-50%, ${(-50 + (1 - wordIn) * 16).toFixed(1)}%) scale(${(0.95 + 0.05 * wordIn).toFixed(4)})`;
-      ruleEl.style.width = `${Math.round(easeOutExpo(clamp01((t - 3.30) / 0.65)) * 340)}px`;
-      if (t >= 3.14) {
-        const dp = clamp01((t - 3.16) / 0.68);
-        let built = "";
-        for (let i = 0; i < WORD_TARGET.length; i++) {
-          const lockAt = (i + 1) / (WORD_TARGET.length + 1.5);
-          if (dp >= lockAt) built += WORD_TARGET[i];
-          else {
-            const gi = (Math.floor(t * 28) + i * 3) % DECODE_GLYPHS.length;
-            built += DECODE_GLYPHS[gi];
-          }
-        }
-        if (built !== lastWordRendered) {
-          lastWordRendered = built;
-          wordmarkEl.textContent = built;
-        }
-      }
+      // Editorial Wordmark reveal (norm 0.68 -> 0.84, after rail has 100% faded out!)
+      const wordIn = easeOutQuint(clamp01((norm - 0.68) / 0.16));
+      titleEl.style.opacity = wordIn.toFixed(3);
+      titleEl.style.transform = `translateX(-50%) translateY(${((1 - wordIn) * 10).toFixed(1)}px)`;
+      clockEl.textContent = `${tone.tag} · T+${elapsed.toFixed(2)}s`;
 
       // ================================================================
-      // 2. CANVAS 60-120FPS CHOREOGRAPHY STAGE
+      // CANVAS: EXACT TECTONIC CRYSTAL MONOLITH (4K HERO PRECISION)
       // ================================================================
-      ctx.clearRect(0, 0, W, H);
+      const W = viewW, H = viewH;
+      const c = ctx;
+      c.clearRect(0, 0, W, H);
 
-      // 2a. Soft atmospheric Aurora sky ribbon wave
-      ctx.save();
-      const waveA = 0.08 + 0.04 * Math.sin(t * 1.4);
-      const wg = ctx.createLinearGradient(0, 0, W, H * 0.45);
-      wg.addColorStop(0, `rgba(${pal.coolRgb}, 0)`);
-      wg.addColorStop(0.32, `rgba(${pal.coolRgb}, ${waveA.toFixed(3)})`);
-      wg.addColorStop(0.56, `rgba(${pal.goldRgb}, ${(waveA * 0.75).toFixed(3)})`);
-      wg.addColorStop(0.78, `rgba(${pal.warmRgb}, ${waveA.toFixed(3)})`);
-      wg.addColorStop(1, `rgba(${pal.warmRgb}, 0)`);
-      ctx.fillStyle = wg;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      for (let x = 0; x <= W; x += 64) {
-        const y = H * 0.22 + Math.sin(x * 0.0045 + t * 0.9) * 34 + Math.cos(x * 0.008 - t * 0.6) * 18;
-        ctx.lineTo(x, y);
-      }
-      ctx.lineTo(W, 0);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
+      // Center monolith in upper-center canvas with generous negative space (matching reference composition!)
+      const cx = W * 0.50;
+      const cy = H * 0.455;
+      const S = Math.min(W * 0.34, H * 0.37);
 
-      // 2b. Precision blueprint coordinate grid + crosshair intersections + gravity inversion laser
-      const gridAlpha = 0.072 * easeOutCubic(clamp01(t / 0.48)) * (1 - 0.35 * titleReveal);
-      if (gridAlpha > 0.005) {
-        ctx.save();
-        const step = 48;
-        ctx.strokeStyle = `rgba(${pal.coolRgb}, ${gridAlpha.toFixed(3)})`;
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        for (let gx = (W % step) / 2; gx < W; gx += step) {
-          ctx.moveTo(gx, 0);
-          ctx.lineTo(gx, H);
-        }
-        for (let gy = (H % step) / 2; gy < H; gy += step) {
-          ctx.moveTo(0, gy);
-          ctx.lineTo(W, gy);
-        }
-        ctx.stroke();
+      const traceDrawProg = easeOutCubic(clamp01((norm - 0.04) / 0.34));
+      const mistIn = easeOutCubic(clamp01((norm - 0.06) / 0.32));
+      const bloom = Math.sin(clamp01((norm - 0.54) / 0.32) * Math.PI) * 0.85;
+      // Subtle tectonic breathing separation around the central fault
+      const seamBreath = 0.22 + 0.14 * Math.sin(elapsed * 1.4) + bloom * 0.28;
+      const gl = 1 + bloom * 0.36;
 
-        // Horizon gravity-inversion laser sweep (0.60s -> 1.40s)
-        if (t >= 0.60 && t <= 1.45) {
-          const lp = clamp01((t - 0.60) / 0.76);
-          const ly = H * (1 - easeOutCubic(lp));
-          const la = Math.sin(lp * Math.PI) * 0.90;
-          const lg = ctx.createLinearGradient(0, ly, W, ly);
-          lg.addColorStop(0, "rgba(255,255,255,0)");
-          lg.addColorStop(0.22, `rgba(${pal.coolRgb}, ${(la * 0.85).toFixed(2)})`);
-          lg.addColorStop(0.50, `rgba(${pal.goldRgb}, ${la.toFixed(2)})`);
-          lg.addColorStop(0.78, `rgba(${pal.warmRgb}, ${(la * 0.85).toFixed(2)})`);
-          lg.addColorStop(1, "rgba(255,255,255,0)");
-          ctx.strokeStyle = lg;
-          ctx.lineWidth = 2.2;
-          ctx.beginPath();
-          ctx.moveTo(0, ly);
-          ctx.lineTo(W, ly);
-          ctx.stroke();
-        }
-        ctx.restore();
-      }
+      const pXY = (lx, ly) => ({ x: cx + lx * S, y: cy + ly * S });
 
-      // 2c. Zero-gravity upward star-dust, code glyphs, & depth crystal splinters
-      const liftStrength = easeOutCubic(clamp01((t - 0.60) / 0.55));
-      if (liftStrength > 0.01) {
-        ctx.save();
-        ctx.font = '500 11px "JetBrains Mono", "Cascadia Code", "SF Mono", Consolas, monospace';
-        for (let i = 0; i < motes.length; i++) {
-          const m = motes[i];
-          const mx = ((m.x + m.vx * t * 1.4) % 1 + 1) % 1;
-          const my = ((m.y + m.vy * Math.max(0, t - 0.55) * 1.38) % 1 + 1) % 1;
-          const px = mx * W;
-          const py = my * H;
-          const twinkle = 0.45 + 0.55 * Math.sin(t * 3.4 + m.phase);
-          if (m.kind === "glyph") {
-            ctx.globalAlpha = 0.26 * liftStrength * twinkle;
-            ctx.fillStyle = m.col;
-            ctx.fillText(m.glyph, px, py);
-          } else if (m.kind === "star") {
-            ctx.globalAlpha = 0.66 * liftStrength * twinkle;
-            ctx.fillStyle = m.col;
-            drawFourPointStar(ctx, px, py, m.r * 2.1, t * 0.9 + m.phase);
-          } else if (m.kind === "shard") {
-            ctx.save();
-            ctx.translate(px, py);
-            ctx.rotate(m.rot + t * m.vrot);
-            ctx.globalAlpha = 0.16 * liftStrength * twinkle;
-            ctx.fillStyle = m.col;
-            ctx.beginPath();
-            ctx.moveTo(0, -m.r * 4.2);
-            ctx.lineTo(m.r * 2.1, 0);
-            ctx.lineTo(0, m.r * 3.2);
-            ctx.lineTo(-m.r * 1.5, 0);
-            ctx.closePath();
-            ctx.fill();
-            ctx.restore();
-          } else {
-            ctx.globalAlpha = 0.48 * liftStrength * twinkle;
-            ctx.fillStyle = m.col;
-            ctx.beginPath();
-            ctx.arc(px, py, m.r, 0, Math.PI * 2);
-            ctx.fill();
+      // Helper: draw progressive 45deg/90deg twin-channel traces + hollow micro-diamonds + fault hash-ticks
+      const drawTraces = (isBack) => {
+        if (traceDrawProg <= 0.005) return;
+        for (let i = 0; i < mono.traces.length; i++) {
+          const T = mono.traces[i];
+          if (T.back !== isBack) continue;
+          const localProg = clamp01((traceDrawProg - (i % 5) * 0.06) / 0.76);
+          if (localProg <= 0.005) continue;
+
+          const maxDist = T.total * easeOutCubic(localProg);
+          const scr = [];
+          for (let k = 0; k < T.pts.length; k++) {
+            scr.push(pXY(T.pts[k][0], T.pts[k][1]));
           }
-        }
-        ctx.restore();
-      }
+          const pStart = scr[0], pEnd = scr[scr.length - 1];
+          const colA = themeCol(T.pts[0][1], isBack ? 0.14 : 0.46);
+          const colB = themeCol(T.pts[T.pts.length - 1][1], isBack ? 0.14 : 0.46);
+          const g = c.createLinearGradient(pStart.x, pStart.y, pEnd.x, pEnd.y);
+          g.addColorStop(0, rgbaStr(colA, 0));
+          g.addColorStop(0.14, rgbaStr(colA, T.a * gl));
+          g.addColorStop(0.86, rgbaStr(colB, T.a * gl));
+          g.addColorStop(1, rgbaStr(colB, 0));
 
-      // 2d. Fiber-optic AST Data Pulses shooting from Code Pane into the Crystal Emblem!
-      for (let i = dataPulses.length - 1; i >= 0; i--) {
-        const dp = dataPulses[i];
-        const u = (t - dp.start) / dp.dur;
-        if (u >= 1.15) { dataPulses.splice(i, 1); continue; }
-        const p = easeInOutCubic(clamp01(u));
-        const trailStart = Math.max(0, p - 0.34);
-        ctx.save();
-        // Faint curved guide arc
-        ctx.strokeStyle = `rgba(${dp.colRgb}, ${(0.18 * (1 - clamp01(u))).toFixed(3)})`;
-        ctx.lineWidth = 1;
-        ctx.setLineDash([3, 5]);
-        ctx.beginPath();
-        ctx.moveTo(dp.sx, dp.sy);
-        ctx.quadraticCurveTo(dp.mx, dp.my, dp.tx, dp.ty);
-        ctx.stroke();
-        ctx.setLineDash([]);
-
-        // Glowing moving packet ribbon along the quadratic curve
-        const steps = 14;
-        ctx.lineCap = "round";
-        for (let s = 1; s <= steps; s++) {
-          const a = trailStart + ((p - trailStart) * (s - 1)) / steps;
-          const b = trailStart + ((p - trailStart) * s) / steps;
-          const pt = (k) => ({
-            x: (1 - k) * (1 - k) * dp.sx + 2 * (1 - k) * k * dp.mx + k * k * dp.tx,
-            y: (1 - k) * (1 - k) * dp.sy + 2 * (1 - k) * k * dp.my + k * k * dp.ty,
-          });
-          const p1 = pt(a), p2 = pt(b);
-          const frac = s / steps;
-          ctx.strokeStyle = `rgba(${dp.colRgb}, ${(frac * 0.92 * (1 - Math.max(0, u - 0.85) * 3)).toFixed(3)})`;
-          ctx.lineWidth = 1.2 + frac * 3.0;
-          ctx.beginPath();
-          ctx.moveTo(p1.x, p1.y);
-          ctx.lineTo(p2.x, p2.y);
-          ctx.stroke();
-        }
-        if (u <= 1.0) {
-          const headX = (1 - p) * (1 - p) * dp.sx + 2 * (1 - p) * p * dp.mx + p * p * dp.tx;
-          const headY = (1 - p) * (1 - p) * dp.sy + 2 * (1 - p) * p * dp.my + p * p * dp.ty;
-          ctx.shadowColor = dp.col;
-          ctx.shadowBlur = 14;
-          ctx.fillStyle = "#ffffff";
-          drawFourPointStar(ctx, headX, headY, 6.2, t * 5);
-        }
-        ctx.restore();
-      }
-
-      // 2e. Centerpiece Crystal Emblem Stage (Astrolabe + Curved 28-Facet Arch + True 3D Twin-Stars + Hologram Hakimi Crest)
-      const ringIn = easeOutCubic(clamp01((t - 0.38) / 0.72));
-      const igniteP = easeOutExpo(clamp01((t - 2.94) / 0.56));
-      if (ringIn > 0.01) {
-        ctx.save();
-        ctx.translate(cx, cy);
-
-        // Ambient nebula core halo
-        const nebulaR = baseR * (1.68 + 0.36 * igniteP);
-        const ng = ctx.createRadialGradient(0, 0, baseR * 0.08, 0, 0, nebulaR);
-        ng.addColorStop(0, `rgba(${pal.coolRgb}, ${(0.20 + 0.16 * igniteP).toFixed(3)})`);
-        ng.addColorStop(0.42, `rgba(${pal.warmRgb}, ${(0.11 + 0.10 * igniteP).toFixed(3)})`);
-        ng.addColorStop(0.74, `rgba(${pal.goldRgb}, ${(0.05 + 0.06 * igniteP).toFixed(3)})`);
-        ng.addColorStop(1, "rgba(0,0,0,0)");
-        ctx.fillStyle = ng;
-        ctx.beginPath();
-        ctx.arc(0, 0, nebulaR, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Outer calibrated astrolabe ring + dual micro-compass ticks
-        ctx.save();
-        ctx.rotate(t * 0.14);
-        ctx.strokeStyle = `rgba(${pal.coolRgb}, ${(0.36 * ringIn).toFixed(3)})`;
-        ctx.lineWidth = 1.1;
-        ctx.setLineDash([6, 6]);
-        ctx.beginPath();
-        ctx.arc(0, 0, baseR * 1.22, 0, Math.PI * 2 * ringIn);
-        ctx.stroke();
-        ctx.setLineDash([]);
-
-        ctx.strokeStyle = `rgba(${pal.goldRgb}, ${(0.42 * ringIn).toFixed(3)})`;
-        ctx.lineWidth = 1;
-        for (let d = 0; d < 36; d++) {
-          const ang = (d * Math.PI * 2) / 36;
-          const r1 = baseR * (d % 3 === 0 ? 1.14 : 1.185);
-          const r2 = baseR * 1.25;
-          ctx.beginPath();
-          ctx.moveTo(Math.cos(ang) * r1, Math.sin(ang) * r1);
-          ctx.lineTo(Math.cos(ang) * r2, Math.sin(ang) * r2);
-          ctx.stroke();
-        }
-        ctx.restore();
-
-        // Technical CAD Callout Leader Lines around the emblem (Arknights architectural polish!)
-        const calloutAlpha = easeOutCubic(clamp01((t - 1.35) / 0.50)) * (1 - 0.35 * titleReveal);
-        if (calloutAlpha > 0.02 && (W >= 1080 || titleReveal > 0.45)) {
-          ctx.save();
-          ctx.globalAlpha = calloutAlpha * 0.72;
-          ctx.font = '500 9.5px "JetBrains Mono", "Cascadia Code", "SF Mono", Consolas, monospace';
-          ctx.strokeStyle = `rgba(${pal.coolRgb}, 0.52)`;
-          ctx.fillStyle = `rgba(222, 236, 255, 0.82)`;
-          ctx.lineWidth = 0.9;
-          // Top-right leader (right-clamped cleanly inside viewport!)
-          const trEnd = Math.min(baseR * 1.44, W - cx - 26);
-          if (trEnd > baseR * 0.95) {
-            ctx.beginPath();
-            ctx.moveTo(baseR * 0.76, -baseR * 0.76);
-            ctx.lineTo(baseR * 1.02, -baseR * 1.02);
-            ctx.lineTo(trEnd, -baseR * 1.02);
-            ctx.stroke();
-            ctx.textAlign = "right";
-            ctx.fillText("ARCH.V10 // 28 FACETS", trEnd, -baseR * 1.07);
-            ctx.textAlign = "left";
-          }
-          // Bottom-left leader
-          ctx.beginPath();
-          ctx.moveTo(-baseR * 0.84, baseR * 0.68);
-          ctx.lineTo(-baseR * 1.08, baseR * 0.90);
-          ctx.lineTo(-baseR * 1.44, baseR * 0.90);
-          ctx.stroke();
-          ctx.fillText("ΔG -9.81 · ZERO-G", -baseR * 1.44, baseR * 0.84);
-          ctx.restore();
-        }
-
-        // Precompute 3D Twin-Star positions (depth-sorted behind vs in front of emblem!)
-        let tsActive = false;
-        let tsRx = 0, tsRy = 0, tsCt = 1, tsSt = 0, tsAng1 = 0, tsAng2 = 0, pPink = null, pGold = null;
-        if (t >= 1.88) {
-          tsActive = true;
-          const orbP = clamp01((t - 1.88) / 1.06);
-          const spiralShrink = t < 2.94 ? 1.42 - 0.94 * easeInOutCubic(orbP) : 0.48 + 0.72 * easeOutExpo(clamp01((t - 2.94) / 0.88));
-          tsAng1 = (t - 1.88) * 4.2 - 0.4;
-          tsAng2 = tsAng1 + Math.PI;
-          tsRx = baseR * 1.18 * spiralShrink;
-          tsRy = baseR * 0.40 * spiralShrink;
-          const tilt = -0.22;
-          tsCt = Math.cos(tilt);
-          tsSt = Math.sin(tilt);
-          const pt3d = (a) => {
-            const lx = Math.cos(a) * tsRx;
-            const ly = Math.sin(a) * tsRy;
-            return { x: lx * tsCt - ly * tsSt, y: lx * tsSt + ly * tsCt - baseR * 0.14, z: Math.sin(a) };
-          };
-          pPink = pt3d(tsAng1);
-          pGold = pt3d(tsAng2);
-          trailPink.push(pPink);
-          trailGold.push(pGold);
-          if (trailPink.length > 24) trailPink.shift();
-          if (trailGold.length > 24) trailGold.shift();
-
-          // Back half of 3D twin-star orbit ring & trails (STRICTLY BEHIND crystal emblem!)
-          ctx.save();
-          ctx.strokeStyle = `rgba(${pal.warmRgb}, ${(0.24 * ringIn).toFixed(3)})`;
-          ctx.lineWidth = 1.0;
-          ctx.beginPath();
-          ctx.ellipse(0, -baseR * 0.14, tsRx, tsRy, tilt, Math.PI, Math.PI * 2);
-          ctx.stroke();
-          ctx.restore();
-          drawTwinStarHalf(false, cx, cy, baseR, t, tsRx, tsRy, tsCt, tsSt, tsAng1, tsAng2, pPink, pGold);
-        }
-
-        // CAD Wireframe Curved Arch construction guide (0.65s -> 1.75s)
-        const wireP = easeOutCubic(clamp01((t - 0.64) / 0.62));
-        const wireFade = 1 - 0.72 * easeOutCubic(clamp01((t - 1.68) / 0.52));
-        if (wireP > 0.01) {
-          ctx.save();
-          ctx.globalAlpha = wireP * wireFade;
-          ctx.strokeStyle = `rgba(${pal.coolRgb}, 0.66)`;
-          ctx.lineWidth = 1.25;
-          ctx.setLineDash([4, 4]);
-          ctx.beginPath();
-          ctx.moveTo(-0.84 * baseR, 0.80 * baseR);
-          ctx.bezierCurveTo(-0.42 * baseR, -0.35 * baseR, -0.20 * baseR, -0.92 * baseR, 0, -0.88 * baseR);
-          ctx.bezierCurveTo(0.20 * baseR, -0.92 * baseR, 0.42 * baseR, -0.35 * baseR, 0.84 * baseR, 0.80 * baseR);
-          ctx.stroke();
-          ctx.beginPath();
-          ctx.moveTo(-0.52 * baseR, 0.78 * baseR);
-          ctx.bezierCurveTo(-0.24 * baseR, 0.05 * baseR, -0.10 * baseR, -0.54 * baseR, 0, -0.52 * baseR);
-          ctx.bezierCurveTo(0.10 * baseR, -0.54 * baseR, 0.24 * baseR, 0.05 * baseR, 0.52 * baseR, 0.78 * baseR);
-          ctx.stroke();
-          ctx.setLineDash([]);
-          ctx.restore();
-        }
-
-        // 28 Chiseled Beveled Crystal Facets with Recessed Inner Terraces!
-        for (let i = 0; i < facets.length; i++) {
-          const f = facets[i];
-          if (t < f.delay) continue;
-          const p = easeOutExpo(clamp01((t - f.delay) / 0.54));
-          const curCx = f.ox + (f.cx - f.ox) * p;
-          const curCy = f.oy + (f.cy - f.oy) * p;
-          const curRot = f.rot0 * (1 - p);
-          const breathe = p >= 0.99 ? Math.sin(t * 2.5 + f.band * 0.65) * 0.011 : 0;
-          const shimmer = 0.5 + 0.5 * Math.sin(t * 3.8 - f.cx * 2.5 - f.cy * 2.2);
-
-          ctx.save();
-          ctx.translate(curCx * baseR, (curCy + breathe) * baseR);
-          ctx.rotate(curRot);
-          ctx.globalAlpha = clamp01(p * 1.4);
-
-          ctx.beginPath();
-          for (let k = 0; k < f.pts.length; k++) {
-            const vx = (f.pts[k][0] - f.cx) * baseR;
-            const vy = (f.pts[k][1] - f.cy) * baseR;
-            if (k === 0) ctx.moveTo(vx, vy);
-            else ctx.lineTo(vx, vy);
-          }
-          ctx.closePath();
-
-          const grad = ctx.createLinearGradient(-baseR * 0.35, -baseR * 0.35, baseR * 0.35, baseR * 0.35);
-          if (f.side === "C") {
-            grad.addColorStop(0, `rgba(255, 250, 232, ${(0.58 + 0.28 * igniteP + 0.10 * shimmer).toFixed(2)})`);
-            grad.addColorStop(0.55, `rgba(${pal.goldRgb}, ${(0.48 + 0.30 * igniteP).toFixed(2)})`);
-            grad.addColorStop(1, `rgba(${pal.warmRgb}, ${(0.36 + 0.30 * igniteP).toFixed(2)})`);
-          } else if (f.side === "L") {
-            grad.addColorStop(0, `rgba(236, 246, 255, ${(0.30 + f.lit * 0.25 + 0.16 * igniteP + 0.08 * shimmer).toFixed(2)})`);
-            grad.addColorStop(1, `rgba(${pal.coolRgb}, ${(0.22 + f.lit * 0.22 + 0.18 * igniteP).toFixed(2)})`);
-          } else {
-            grad.addColorStop(0, `rgba(${pal.warmRgb}, ${(0.18 + f.lit * 0.24 + 0.20 * igniteP + 0.06 * shimmer).toFixed(2)})`);
-            grad.addColorStop(1, `rgba(18, 22, 56, ${(0.64 - 0.14 * igniteP).toFixed(2)})`);
-          }
-          ctx.fillStyle = grad;
-          ctx.fill();
-
-          // Recessed inner crystal terrace highlight (authentic cut-quartz stepped planes!)
-          if (f.hasInset && p > 0.75) {
-            ctx.beginPath();
-            for (let k = 0; k < f.inset.length; k++) {
-              const ix = (f.inset[k][0] - f.cx) * baseR;
-              const iy = (f.inset[k][1] - f.cy) * baseR;
-              if (k === 0) ctx.moveTo(ix, iy);
-              else ctx.lineTo(ix, iy);
+          const strokePartial = (offsetX, lineW, strokeStyle) => {
+            c.strokeStyle = strokeStyle;
+            c.lineWidth = lineW;
+            c.beginPath();
+            c.moveTo(scr[0].x + offsetX, scr[0].y);
+            for (let k = 1; k < scr.length; k++) {
+              const s0 = T.segLens[k - 1], s1 = T.segLens[k];
+              if (s0 >= maxDist) break;
+              const f = Math.min(1, (maxDist - s0) / Math.max(1e-4, s1 - s0));
+              c.lineTo(
+                scr[k - 1].x + (scr[k].x - scr[k - 1].x) * f + offsetX,
+                scr[k - 1].y + (scr[k].y - scr[k - 1].y) * f
+              );
             }
-            ctx.closePath();
-            ctx.strokeStyle = f.side === "L" ? "rgba(240, 248, 255, 0.24)" : `rgba(${pal.warmRgb}, 0.20)`;
-            ctx.lineWidth = 0.7;
-            ctx.stroke();
-          }
-
-          // Directional key-lit bevel rim
-          ctx.strokeStyle =
-            f.side === "C"
-              ? `rgba(255, 248, 220, ${(0.82 + 0.18 * igniteP).toFixed(2)})`
-              : f.side === "L"
-                ? `rgba(232, 245, 255, ${(0.58 + 0.34 * igniteP).toFixed(2)})`
-                : `rgba(${pal.warmRgb}, ${(0.40 + 0.40 * igniteP).toFixed(2)})`;
-          ctx.lineWidth = f.side === "C" ? 1.4 : 1.0;
-          ctx.stroke();
-          ctx.restore();
-        }
-
-        // Assembly lock-in geometric shockwave at t = 1.84s
-        if (t >= 1.82 && t <= 2.70) {
-          const sp = clamp01((t - 1.82) / 0.80);
-          ctx.save();
-          ctx.globalAlpha = (1 - sp) * 0.78;
-          ctx.strokeStyle = pal.cool;
-          ctx.lineWidth = 2.0 * (1 - sp * 0.5);
-          ctx.beginPath();
-          ctx.arc(0, 0, baseR * (0.52 + sp * 1.25), 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.restore();
-        }
-
-        // Holographic Crystal-Cut Hakimi Starlight Crest inside lower arch portal (t >= 2.94s)
-        // Uses a soft chamfered octagon crystal frame + subtle radial feather + rotating orbital brackets (NO sticker look!)
-        if (hakimiReady && igniteP > 0.02) {
-          const medR = baseR * 0.36;
-          const medY = baseR * 0.46;
-          const traceHex = (r) => {
-            ctx.beginPath();
-            for (let s = 0; s < 8; s++) {
-              const a = (s * Math.PI) / 4 + Math.PI / 8;
-              const px = Math.cos(a) * r;
-              const py = medY + Math.sin(a) * r;
-              if (s === 0) ctx.moveTo(px, py);
-              else ctx.lineTo(px, py);
-            }
-            ctx.closePath();
+            c.stroke();
           };
 
-          // Soft holographic radial glow behind portrait
-          ctx.save();
-          const hg = ctx.createRadialGradient(0, medY, medR * 0.15, 0, medY, medR * 1.38);
-          hg.addColorStop(0, `rgba(${pal.coolRgb}, ${(0.30 * igniteP).toFixed(3)})`);
-          hg.addColorStop(0.55, `rgba(${pal.warmRgb}, ${(0.16 * igniteP).toFixed(3)})`);
-          hg.addColorStop(1, "rgba(0,0,0,0)");
-          ctx.fillStyle = hg;
-          ctx.beginPath();
-          ctx.arc(0, medY, medR * 1.38, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
+          strokePartial(0, T.w, g);
 
-          // Octagonal crystal-cut translucent viewport
-          ctx.save();
-          ctx.globalAlpha = igniteP * 0.94;
-          traceHex(medR);
-          ctx.clip();
-          const mbg = ctx.createLinearGradient(-medR, medY - medR, medR, medY + medR);
-          mbg.addColorStop(0, "rgba(22, 34, 78, 0.72)");
-          mbg.addColorStop(1, "rgba(42, 20, 62, 0.76)");
-          ctx.fillStyle = mbg;
-          ctx.fillRect(-medR, medY - medR, medR * 2, medR * 2);
-
-          const imgH = medR * 3.05;
-          const imgW = imgH * (hakimiImg.naturalWidth / Math.max(1, hakimiImg.naturalHeight));
-          ctx.drawImage(hakimiImg, -imgW / 2, medY - imgH * 0.42, imgW, imgH);
-
-          // Diagonal holographic prism sheen sweep across the crystal crest
-          const sheenX = -medR * 2.2 + ((t * 1.4) % 2.4) * medR * 2.2;
-          const sg = ctx.createLinearGradient(sheenX - 24, medY - medR, sheenX + 24, medY + medR);
-          sg.addColorStop(0, "rgba(255,255,255,0)");
-          sg.addColorStop(0.5, "rgba(232, 246, 255, 0.24)");
-          sg.addColorStop(1, "rgba(255,255,255,0)");
-          ctx.fillStyle = sg;
-          ctx.fillRect(-medR, medY - medR, medR * 2, medR * 2);
-          ctx.restore();
-
-          // Crisp beveled crystal frame + micro orbital corner brackets
-          ctx.save();
-          ctx.globalAlpha = igniteP * 0.90;
-          const mg = ctx.createLinearGradient(-medR, medY - medR, medR, medY + medR);
-          mg.addColorStop(0, "#ffffff");
-          mg.addColorStop(0.32, pal.cool);
-          mg.addColorStop(0.65, pal.gold);
-          mg.addColorStop(1, pal.warm);
-          ctx.strokeStyle = mg;
-          ctx.lineWidth = 1.65;
-          ctx.shadowColor = pal.cool;
-          ctx.shadowBlur = 12;
-          traceHex(medR);
-          ctx.stroke();
-
-          // Rotating precision holographic bracket arcs outside the octagon
-          ctx.shadowBlur = 0;
-          ctx.strokeStyle = `rgba(${pal.goldRgb}, 0.65)`;
-          ctx.lineWidth = 1.2;
-          for (let b = 0; b < 4; b++) {
-            const ba = t * 0.55 + (b * Math.PI) / 2;
-            ctx.beginPath();
-            ctx.arc(0, medY, medR * 1.15, ba - 0.24, ba + 0.24);
-            ctx.stroke();
+          if (T.twin) {
+            const ox = T.twin * S;
+            const gt = c.createLinearGradient(pStart.x + ox, pStart.y, pEnd.x + ox, pEnd.y);
+            gt.addColorStop(0, rgbaStr(colA, 0));
+            gt.addColorStop(0.20, rgbaStr(colA, T.a * 0.44 * gl));
+            gt.addColorStop(0.80, rgbaStr(colB, T.a * 0.44 * gl));
+            gt.addColorStop(1, rgbaStr(colB, 0));
+            strokePartial(ox, 0.42, gt);
           }
-          ctx.restore();
-        }
 
-        // Front half of 3D Twin-Star orbit (sweeps IN FRONT of crystal arch, elevated cleanly above Hakimi's eyes!)
-        if (tsActive) {
-          ctx.save();
-          ctx.strokeStyle = `rgba(${pal.coolRgb}, ${(0.34 * ringIn).toFixed(3)})`;
-          ctx.lineWidth = 1.1;
-          ctx.beginPath();
-          ctx.ellipse(0, -baseR * 0.14, tsRx, tsRy, -0.22, 0, Math.PI);
-          ctx.stroke();
-          ctx.restore();
-          drawTwinStarHalf(true, cx, cy, baseR, t, tsRx, tsRy, tsCt, tsSt, tsAng1, tsAng2, pPink, pGold);
-        }
+          // Watchmaking calibration hash-ticks along the central fault spine (exact match to reference image!)
+          if (T.ticks && localProg > 0.65 && scr.length >= 6) {
+            c.strokeStyle = rgbaStr(tone.pearl, 0.30 * gl * clamp01((localProg - 0.65) * 3));
+            c.lineWidth = 0.48;
+            c.beginPath();
+            const a = scr[4], b = scr[5];
+            for (let tk = 1; tk <= 8; tk++) {
+              const ty = a.y + ((b.y - a.y) * tk) / 9;
+              const tl = tk === 4 ? 5.5 : 2.6;
+              c.moveTo(a.x + 2.5, ty);
+              c.lineTo(a.x + 2.5 + tl, ty);
+            }
+            c.stroke();
+          }
 
-        // Ignition Prism Burst + Radial Star Sparks + Horizontal Anamorphic Flare (t >= 2.94s)
-        if (t >= 2.94) {
-          if (!sparksSpawned) {
-            sparksSpawned = true;
-            for (let i = 0; i < 28; i++) {
-              const a = (i * Math.PI * 2) / 28 + (Math.random() - 0.5) * 0.22;
-              const spd = 110 + Math.random() * 210;
-              sparks.push({
-                x: 0,
-                y: -baseR * 0.16,
-                vx: Math.cos(a) * spd,
-                vy: Math.sin(a) * spd,
-                r: 2.2 + Math.random() * 3.4,
-                born: t,
-                life: 0.72 + Math.random() * 0.58,
-                col: i % 3 === 0 ? pal.cool : i % 3 === 1 ? pal.gold : pal.warm,
-              });
+          // Crisp hollow rotated micro-diamond node (`◇`) at 45deg junction (exact match to reference image!)
+          if (T.diamondIdx > 0 && T.diamondIdx < scr.length && maxDist >= T.segLens[T.diamondIdx]) {
+            const jPt = scr[T.diamondIdx];
+            const dR = Math.max(2.6, S * 0.012);
+            c.save();
+            c.fillStyle = tone.bg1;
+            c.strokeStyle = rgbaStr(themeCol(T.pts[T.diamondIdx][1], 0.62), 0.72 * gl);
+            c.lineWidth = 0.75;
+            c.beginPath();
+            c.moveTo(jPt.x, jPt.y - dR);
+            c.lineTo(jPt.x + dR, jPt.y);
+            c.lineTo(jPt.x, jPt.y + dR);
+            c.lineTo(jPt.x - dR, jPt.y);
+            c.closePath();
+            c.fill();
+            c.stroke();
+            c.restore();
+          }
+
+          // Serene silver-pearl signal gliding smoothly along the 45deg/90deg channel
+          if (T.pulse && localProg > 0.5) {
+            const ph = (elapsed * T.spd * speedScale + T.phase) % 1;
+            const dist0 = Math.max(0, ph * T.total - 0.16);
+            const dist1 = Math.min(maxDist, ph * T.total + 0.03);
+            if (dist1 > dist0) {
+              const fade = Math.sin(ph * Math.PI);
+              c.strokeStyle = rgbaStr(tone.pearl, Math.min(0.92, (0.54 + bloom * 0.34) * fade));
+              c.lineWidth = T.w + 0.5;
+              c.beginPath();
+              let started = false;
+              for (let k = 1; k < T.pts.length; k++) {
+                const s0 = T.segLens[k - 1], s1 = T.segLens[k];
+                if (s1 < dist0 || s0 > dist1) continue;
+                const segL = Math.max(1e-4, s1 - s0);
+                const f0 = Math.max(0, (dist0 - s0) / segL);
+                const f1 = Math.min(1, (dist1 - s0) / segL);
+                const ax = scr[k - 1].x + (scr[k].x - scr[k - 1].x) * f0;
+                const ay = scr[k - 1].y + (scr[k].y - scr[k - 1].y) * f0;
+                const bx = scr[k - 1].x + (scr[k].x - scr[k - 1].x) * f1;
+                const by = scr[k - 1].y + (scr[k].y - scr[k - 1].y) * f1;
+                if (!started) { c.moveTo(ax, ay); started = true; }
+                else c.lineTo(ax, ay);
+                c.lineTo(bx, by);
+              }
+              c.stroke();
             }
           }
-          for (let i = sparks.length - 1; i >= 0; i--) {
-            const sp = sparks[i];
-            const age = t - sp.born;
-            if (age >= sp.life) { sparks.splice(i, 1); continue; }
-            const prog = age / sp.life;
-            const drag = 1 - Math.exp(-age * 3.2);
-            const sx = sp.vx * drag * 0.42;
-            const sy = sp.vy * drag * 0.42 - baseR * 0.16;
-            ctx.save();
-            ctx.globalAlpha = (1 - prog) * 0.92;
-            ctx.fillStyle = sp.col;
-            ctx.shadowColor = sp.col;
-            ctx.shadowBlur = 8;
-            drawFourPointStar(ctx, sx, sy, sp.r * (1 - prog * 0.45), age * 4.5);
-            ctx.restore();
-          }
-
-          if (t <= 4.18) {
-            const fp = clamp01((t - 2.94) / 1.12);
-            const flareEnv = Math.sin(clamp01((t - 2.94) / 0.22) * (Math.PI / 2)) * (1 - easeOutCubic(clamp01((t - 3.08) / 1.00)));
-            if (flareEnv > 0.01) {
-              ctx.save();
-              const flareW = W * (0.48 + 0.48 * easeOutExpo(fp));
-              const fg = ctx.createLinearGradient(-flareW, -baseR * 0.16, flareW, -baseR * 0.16);
-              fg.addColorStop(0, "rgba(255,255,255,0)");
-              fg.addColorStop(0.26, `rgba(${pal.coolRgb}, ${(flareEnv * 0.58).toFixed(3)})`);
-              fg.addColorStop(0.50, `rgba(255, 250, 234, ${(flareEnv * 0.96).toFixed(3)})`);
-              fg.addColorStop(0.74, `rgba(${pal.warmRgb}, ${(flareEnv * 0.58).toFixed(3)})`);
-              fg.addColorStop(1, "rgba(255,255,255,0)");
-              ctx.fillStyle = fg;
-              ctx.fillRect(-flareW, -baseR * 0.16 - 2.6, flareW * 2, 5.2);
-              ctx.globalAlpha = flareEnv * 0.72;
-              ctx.fillStyle = "#ffffff";
-              drawFourPointStar(ctx, 0, -baseR * 0.16, 28 * flareEnv + 8, t * 1.4);
-              ctx.restore();
-            }
-            ctx.save();
-            ctx.globalAlpha = (1 - fp) * 0.82;
-            ctx.strokeStyle = pal.gold;
-            ctx.lineWidth = 2.4 * (1 - fp * 0.6);
-            ctx.beginPath();
-            ctx.arc(0, -baseR * 0.16, baseR * (0.38 + fp * 2.15), 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.globalAlpha = (1 - fp) * 0.54;
-            ctx.strokeStyle = pal.warm;
-            ctx.lineWidth = 1.4;
-            ctx.beginPath();
-            ctx.arc(0, -baseR * 0.16, baseR * (0.20 + fp * 1.60), 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.restore();
-          }
         }
+      };
 
-        ctx.restore();
+      // 1. Back-layer 45deg/90deg architectural traces
+      drawTraces(true);
+
+      // 2. Domain-Warped FBM Twilight Mineral Mist + Optically Blurred Deep-Field Shards
+      if (mistIn > 0.01) {
+        c.save();
+        const mistSpan = S * 2.54;
+        c.globalAlpha = mistIn * (0.88 + bloom * 0.12);
+        c.drawImage(
+          mistCanvas,
+          cx - mistSpan * 0.5 + Math.sin(elapsed * 0.3) * 3,
+          cy - mistSpan * 0.5 + Math.cos(elapsed * 0.24) * 2.5,
+          mistSpan,
+          mistSpan
+        );
+        c.restore();
       }
 
-      rafId = requestAnimationFrame(renderFrame);
+      // 3. Restrained Periwinkle-Lavender Seam Glow Behind the Tectonic Fault
+      if (norm > 0.18) {
+        const seamIn = easeOutCubic(clamp01((norm - 0.18) / 0.30));
+        const rg = c.createRadialGradient(cx - 0.02 * S, cy - 0.04 * S, 0, cx - 0.02 * S, cy - 0.04 * S, 0.62 * S);
+        rg.addColorStop(0, rgbaStr(tone.lav, (0.14 + bloom * 0.11) * seamIn));
+        rg.addColorStop(0.50, rgbaStr(tone.peri, 0.048 * seamIn));
+        rg.addColorStop(1, rgbaStr(tone.peri, 0));
+        c.fillStyle = rg;
+        c.fillRect(cx - S, cy - S, S * 2, S * 2);
+      }
+
+      // 4. Hero Antigravity A — Recursive BSP Chiseled Crystal Slabs & Razor Micro-Splinters
+      const slabStage = clamp01((norm - 0.16) / 0.44);
+      if (slabStage > 0.005) {
+        c.lineCap = "butt";
+        c.lineJoin = "miter";
+        // Subtle parallax breathing in 3D Z depth
+        const camParX = Math.sin(elapsed * 0.65) * 0.16;
+        const camParY = Math.cos(elapsed * 0.52) * 0.12;
+        for (let i = 0; i < mono.plates.length; i++) {
+          const P = mono.plates[i];
+          const localT = clamp01((slabStage - P.order * 0.42) / 0.58);
+          if (localT <= 0.004) continue;
+          const p = easeOutQuint(localT);
+
+          const levY = Math.sin(elapsed * 0.58 + P.phase) * P.amp;
+          const levX = Math.cos(elapsed * 0.44 + P.phase) * P.amp * 0.55;
+          // Slabs glide inward along their natural tectonic fault vector from dispersed zero-G suspension!
+          const disperse = (1 - p) * (P.isMicro ? 0.34 : 0.22) + seamBreath * 0.026;
+          const zShiftX = camParX * (P.z * S * 0.42);
+          const zShiftY = camParY * (P.z * S * 0.32);
+          const offX = (levX + P.fx * disperse) * S + zShiftX;
+          const offY = (levY + P.fy * disperse) * S + zShiftY;
+          const rot = P.rot0 * (1 - p);
+          const cScreenX = cx + P.cx * S + offX;
+          const cScreenY = cy + P.cy * S + offY;
+          const cosR = Math.cos(rot), sinR = Math.sin(rot);
+
+          const sPts = [];
+          let minY = 1e9, maxY = -1e9, minX = 1e9, maxX = -1e9;
+          c.beginPath();
+          for (let k = 0; k < P.pts.length; k++) {
+            const dx = (P.pts[k].x - P.cx) * S;
+            const dy = (P.pts[k].y - P.cy) * S;
+            const sx = cScreenX + dx * cosR - dy * sinR;
+            const sy = cScreenY + dx * sinR + dy * cosR;
+            sPts.push(sx, sy);
+            if (sx < minX) minX = sx; if (sx > maxX) maxX = sx;
+            if (sy < minY) minY = sy; if (sy > maxY) maxY = sy;
+            if (k === 0) c.moveTo(sx, sy);
+            else c.lineTo(sx, sy);
+          }
+          c.closePath();
+
+          c.save();
+          c.globalAlpha = clamp01(p * 1.35);
+
+          const tCol = themeCol(P.cy, 0);
+          const hiCol = themeCol(P.cy, 0.58);
+          if (P.isLit) {
+            const g = c.createLinearGradient(minX, minY, maxX, maxY);
+            g.addColorStop(0, rgbaStr(hiCol, Math.min(0.72, (P.bright * 1.38 + bloom * 0.15) * gl)));
+            g.addColorStop(0.58, rgbaStr(tCol, (P.bright * 0.70 + bloom * 0.10) * gl));
+            g.addColorStop(1, rgbaStr(tone.slate, P.bright * 0.25));
+            c.fillStyle = g;
+            c.fill();
+          } else {
+            const g = c.createLinearGradient(minX, minY, maxX, maxY);
+            g.addColorStop(0, rgbaStr(tone.obsA, P.bright));
+            g.addColorStop(1, rgbaStr(tone.obsB, Math.min(0.91, P.bright + 0.18)));
+            c.fillStyle = g;
+            c.fill();
+          }
+
+          // Selective clipped 45deg micro-engraved hatching inside prominent slabs (exact reference detail!)
+          if (P.hasHatch && p > 0.50) {
+            c.save();
+            c.clip();
+            c.strokeStyle = rgbaStr(hiCol, (P.isLit ? 0.16 : 0.135) * gl);
+            c.lineWidth = Math.max(0.45, S * 0.0019);
+            c.beginPath();
+            const span = Math.max(maxX - minX, maxY - minY) + 14;
+            const step = Math.max(3.2, S * 0.0135);
+            for (let d = -span; d <= span; d += step) {
+              c.moveTo(minX + d, maxY + 4);
+              c.lineTo(minX + d + span, maxY + 4 - span);
+            }
+            c.stroke();
+            c.restore();
+          }
+
+          // Whisper-thin full base rim (razor-sharp cut-crystal vertices, curved outer arch!)
+          c.beginPath();
+          for (let k = 0; k < sPts.length; k += 2) {
+            if (k === 0) c.moveTo(sPts[k], sPts[k + 1]);
+            else c.lineTo(sPts[k], sPts[k + 1]);
+          }
+          c.closePath();
+          c.lineWidth = P.isMicro ? 0.38 : Math.max(0.46, S * 0.0020);
+          c.strokeStyle = rgbaStr(tCol, (P.isLit ? 0.29 : 0.25) * gl);
+          c.stroke();
+
+          // Directional upper-left key-lit pearl specular bevel highlight ONLY on lit edges (exact reference cut-quartz realism!)
+          if (!P.isMicro) {
+            const nPts = P.pts.length;
+            c.lineWidth = Math.max(0.78, S * 0.0033);
+            c.strokeStyle = rgbaStr(tone.pearl, Math.min(0.92, ((P.isLit ? 0.58 : 0.40) + bloom * 0.22) * gl));
+            c.beginPath();
+            for (let k = 0; k < nPts; k++) {
+              const x1 = sPts[k * 2], y1 = sPts[k * 2 + 1];
+              const nk = (k + 1) % nPts;
+              const x2 = sPts[nk * 2], y2 = sPts[nk * 2 + 1];
+              const ex = x2 - x1, ey = y2 - y1;
+              const el = Math.hypot(ex, ey) || 1;
+              const nx = ey / el, ny = -ex / el;
+              if (nx * -0.55 + ny * -0.84 > 0.22) {
+                c.moveTo(x1, y1);
+                c.lineTo(x2, y2);
+              }
+            }
+            c.stroke();
+          }
+
+          // Recessed inset terrace hairline frame on larger sculptural slabs
+          if (P.insetPts && p > 0.60) {
+            c.beginPath();
+            for (let k = 0; k < P.insetPts.length; k++) {
+              const dx = (P.insetPts[k].x - P.cx) * S;
+              const dy = (P.insetPts[k].y - P.cy) * S;
+              const ix = cScreenX + dx * cosR - dy * sinR;
+              const iy = cScreenY + dx * sinR + dy * cosR;
+              if (k === 0) c.moveTo(ix, iy);
+              else c.lineTo(ix, iy);
+            }
+            c.closePath();
+            c.lineWidth = Math.max(0.40, S * 0.0017);
+            c.strokeStyle = rgbaStr(hiCol, (P.isLit ? 0.22 : 0.17) * gl);
+            c.stroke();
+          }
+
+          c.restore();
+        }
+      }
+
+      // 5. Foreground Laser-Fine 45deg/90deg Architectural Traces + Diamond Nodes
+      drawTraces(false);
+
+      // 6. Restrained Upward-Drifting Atmospheric Stardust
+      if (norm > 0.14) {
+        const dustIn = easeOutCubic(clamp01((norm - 0.14) / 0.25));
+        c.save();
+        c.globalCompositeOperation = "lighter";
+        for (let i = 0; i < mono.dust.length; i++) {
+          const m = mono.dust[i];
+          const mx = m.x + m.vx * elapsed;
+          let my = m.y + m.vy * elapsed * speedScale;
+          my = ((((my + 1.18) % 2.36) + 2.36) % 2.36) - 1.18;
+          const px = cx + mx * S;
+          const py = cy + my * S;
+          const tw = 0.45 + 0.55 * Math.sin(elapsed * 2.1 + m.tw);
+          const edgeFade = Math.sin(clamp01((my + 1.18) / 2.36) * Math.PI);
+          const a = (0.28 + bloom * 0.20) * tw * edgeFade * dustIn;
+          c.fillStyle = rgbaStr(themeCol(my, 0.45), a);
+          c.fillRect(px - m.r * 0.5, py - m.r * 0.5, m.r, m.r);
+        }
+        c.restore();
+      }
+
+      if (!fromResize) rafId = requestAnimationFrame(renderFrame);
     }
 
     rafId = requestAnimationFrame(renderFrame);

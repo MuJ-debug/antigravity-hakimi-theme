@@ -730,6 +730,7 @@ namespace HakimiFloatingPetWin
         private ToolStripMenuItem _trayToggleItem = null;
         private ToolStripMenuItem _trayRelaunchThemeItem = null;
         private ToolStripMenuItem _traySplashItem = null;
+        private ToolStripMenuItem _traySplashModeItem = null;
         private ToolStripMenuItem _trayPanelItem = null;
         private ToolStripMenuItem _trayDockItem = null;
         private ToolStripMenuItem _trayQuitItem = null;
@@ -737,6 +738,7 @@ namespace HakimiFloatingPetWin
         private bool _bgEnabled = true;
         private bool _cdpConnected = false;
         private bool _autoAttachTheme = true;
+        private string _splashMode = "full";
         private long _lastCdpProbeMs = 0;
         private bool _cdpProbeInFlight = false;
         private long _noCdpFirstSeenMs = 0;
@@ -869,7 +871,23 @@ namespace HakimiFloatingPetWin
                 }
                 if (_traySplashItem != null)
                 {
-                    _traySplashItem.Text = PickLang("✦ 预览 5 秒开屏编码动画", "✦ 預覽 5 秒開屏編碼動畫", "✦ Preview 5s Coding Splash", "✦ 5秒起動コーディング演出を再生", "✦ 5초 코딩 오프닝 연출 미리보기");
+                    _traySplashItem.Text = PickLang("✦ 预览反重力开屏动画", "✦ 預覽反重力開屏動畫", "✦ Preview Startup Splash", "✦ 起動スプラッシュを再生", "✦ 시작 오프닝 연출 미리보기");
+                }
+                if (_traySplashModeItem != null)
+                {
+                    string sm = (_splashMode ?? "full").ToLowerInvariant();
+                    if (sm == "off")
+                    {
+                        _traySplashModeItem.Text = PickLang("开屏动画：已关闭（点击切换）", "開屏動畫：已關閉（點擊切換）", "Startup Splash: Off (Click to cycle)", "起動スプラッシュ：オフ（クリックで切替）", "시작 오프닝: 꺼짐 (클릭하여 전환)");
+                    }
+                    else if (sm == "fast")
+                    {
+                        _traySplashModeItem.Text = PickLang("开屏动画：极速 2.6s（点击切换）", "開屏動畫：極速 2.6s（點擊切換）", "Startup Splash: Fast 2.6s (Click to cycle)", "起動スプラッシュ：高速 2.6秒（クリックで切替）", "시작 오프닝: 고속 2.6초 (클릭하여 전환)");
+                    }
+                    else
+                    {
+                        _traySplashModeItem.Text = PickLang("开屏动画：完整 5s（点击切换）", "開屏動畫：完整 5s（點擊切換）", "Startup Splash: Full 5s (Click to cycle)", "起動スプラッシュ：標準 5秒（クリックで切替）", "시작 오프닝: 전체 5초 (클릭하여 전환)");
+                    }
                 }
                 if (_trayDockModeItem != null)
                 {
@@ -925,9 +943,17 @@ namespace HakimiFloatingPetWin
                 {
                     TriggerThemedAntigravityRelaunch();
                 });
-                _traySplashItem = new ToolStripMenuItem("✦ 预览 5 秒开屏编码动画", null, delegate
+                _traySplashItem = new ToolStripMenuItem("✦ 预览反重力开屏动画", null, delegate
                 {
                     PostCompanion("/api/splash-preview", "{}");
+                });
+                _traySplashModeItem = new ToolStripMenuItem("开屏动画：完整 5s（点击切换）", null, delegate
+                {
+                    string cur = (_splashMode ?? "full").ToLowerInvariant();
+                    string next = cur == "full" ? "fast" : (cur == "fast" ? "off" : "full");
+                    _splashMode = next;
+                    PostCompanion("/api/pet-prefs", "{\"splashMode\":\"" + next + "\"}");
+                    UpdateTrayMenuText();
                 });
                 _trayDockModeItem = new ToolStripMenuItem("让哈基米趴到输入框", null, delegate
                 {
@@ -978,6 +1004,7 @@ namespace HakimiFloatingPetWin
                 menu.Items.Add(_trayToggleItem);
                 menu.Items.Add(_trayRelaunchThemeItem);
                 menu.Items.Add(_traySplashItem);
+                menu.Items.Add(_traySplashModeItem);
                 menu.Items.Add(new ToolStripSeparator());
                 menu.Items.Add(_trayDockModeItem);
                 menu.Items.Add(_trayPanelItem);
@@ -2314,6 +2341,7 @@ namespace HakimiFloatingPetWin
                 bool gotHealth = false;
                 bool cdpOk = false;
                 bool autoAttachOn = true;
+                string splashM = _splashMode;
                 try
                 {
                     var req = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:" + _port + "/health");
@@ -2337,6 +2365,11 @@ namespace HakimiFloatingPetWin
                                 {
                                     autoAttachOn = (bool)aaVal;
                                 }
+                                object smVal;
+                                if (h != null && h.TryGetValue("splashMode", out smVal) && smVal is string)
+                                {
+                                    splashM = (string)smVal;
+                                }
                             }
                         }
                     }
@@ -2348,9 +2381,10 @@ namespace HakimiFloatingPetWin
                 {
                     _petWin.BeginInvoke((Action)delegate
                     {
-                        bool changed = (_cdpConnected != cdpOk);
+                        bool changed = (_cdpConnected != cdpOk) || (_splashMode != splashM);
                         _cdpConnected = cdpOk;
                         _autoAttachTheme = autoAttachOn;
+                        _splashMode = splashM;
                         if (changed) UpdateTrayMenuText();
 
                         long curMs = NowMs();

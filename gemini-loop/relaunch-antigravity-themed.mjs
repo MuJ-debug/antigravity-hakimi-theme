@@ -372,14 +372,20 @@ async function main() {
     log(`Spawned Antigravity PID=${child.pid}`);
   }
 
-  // 5. Wait up to 12s for DevToolsActivePort
-  for (let i = 0; i < 48; i++) {
+  // 5. Wait up to 12s for DevToolsActivePort at 60ms cadence & nudge loop-companion immediately
+  const companionPort = Number(process.env.HAKIMI_PORT) || 19829;
+  for (let i = 0; i < 200; i++) {
     const found = readDetectedPort();
     if (found) {
       log(`SUCCESS: DevToolsActivePort ready on port ${found.port} (${found.file})`);
+      if (typeof globalThis.fetch === "function") {
+        try {
+          await fetch(`http://127.0.0.1:${companionPort}/api/nudge-tick`, { method: "POST" });
+        } catch {}
+      }
       return;
     }
-    await sleep(250);
+    await sleep(60);
   }
   log("Warning: DevToolsActivePort not detected within 12s");
 }
