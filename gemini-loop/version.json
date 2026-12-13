@@ -1,16 +1,16 @@
 {
-  "version": "10.90",
+  "version": "10.91",
   "repo": "hillarybeasley8876-dot/antigravity-hakimi-theme",
   "branch": "main",
   "zipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/archive/refs/heads/main.zip",
-  "releaseZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.90/antigravity-hakimi-theme-v10.90.zip",
-  "codeZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.90/antigravity-hakimi-code-v10.90.zip",
-  "updatedAt": "2026-12-13T20:36:00+08:00",
+  "releaseZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.91/antigravity-hakimi-theme-v10.91.zip",
+  "codeZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.91/antigravity-hakimi-code-v10.91.zip",
+  "updatedAt": "2026-12-13T20:50:00+08:00",
   "notes": {
-    "zh-CN": "修复 Windows 顶部标题栏与左侧边栏高度错位台阶问题：Windows 下 [data-main-content-header] 带 4px 顶部拖拽内边距（46px），旧版毛玻璃与高光顶边误挂在内部子层 @container/titlebar（top:4px, 42px）导致右侧顶栏下沉 4px 并多出一条横向断层线；现将毛玻璃与顶底内发光统一挂载至外层 0..46px 顶栏并清空内层重复边框，使左侧图标栏、中间标题栏与右侧窗口按钮达到 0.0px 像素级水平对齐。",
-    "zh-TW": "修復 Windows 頂部標題列與左側邊欄高度錯位台階問題：Windows 下 [data-main-content-header] 帶 4px 頂部內邊距（46px），舊版毛玻璃與高光頂邊誤掛在內部子層 @container/titlebar（top:4px, 42px）導致右側頂欄下沉 4px 並多出一條橫向斷層線；現將毛玻璃與頂底內發光統一掛載至外層 0..46px 頂欄並清空內層重複邊框，使左側圖示欄、中間標題列與右側視窗按鈕達到 0.0px 像素級水平對齊。",
-    "en": "Fixed Windows top header height mismatch & 4px stepped border seam next to Sidebar: on Windows, [data-main-content-header] (0..46px) uses padding-top:4px around inner @container/titlebar (4..46px), which previously caused the frosted glass & top inset rim to render 4px below the top edge; moved the unified glass surface & inset top/bottom rims onto [data-main-content-header] and cleared nested titlebar chrome for 0.0px vertical alignment across Sidebar, Breadcrumb, and Window Controls.",
-    "ja": "Windows で上部タイトルバーと左サイドバーの高さが 4px ずれて段差線が出る不具合を修正：Windows 版の [data-main-content-header]（46px・padding-top:4px）配下の内側 @container/titlebar（top:4px・42px）にガラス背景と上部ハイライト線が当たっていた問題を解消し、外側 0..46px コンテナへ統合して左サイドバー・中央パンくず・右ウィンドウボタンを 0.0px 単位で完全整列。",
-    "ko": "Windows 상단 타이틀바와 왼쪽 사이드바 사이의 4px 높이 단차 및 경계선 어긋남 수정: Windows에서 padding-top:4px이 적용된 [data-main-content-header](0..46px) 대신 내부 @container/titlebar(4..46px)에 블러 배경과 상단 하이라이트 선이 렌더링되던 문제를 수정하여 좌측 사이드바·중앙 헤더·우측 창 제어 버튼을 0.0px 단위로 완벽히 정렬."
+    "zh-CN": "彻底修复 macOS 哈基米拖动吸附聊天输入框失效或松手后消失的问题：1) 解决后台热重载/更新重启后服务端 latestComposerRect 归零、前端页面因坐标签名缓存不再重报导致拖动无法识别聊天框的根因——新增 SSE 断线重连 + open 立即补报 + 10s 坐标保活 + GET /api/composer-rect 实时 CDP 按需探测 + 拖动起手直拉坐标；2) 修复 macOS findAntigravityApp 可能误匹配 Antigravity Helper 进程的问题，并用真实窗口 Z 序遮挡检测替代苛刻的 frontmostApp 判断；3) POST /api/pet-dock 升级为 SSE + CDP 双通道强制同步挂载，且桌面宠仅在服务端确认吸附成功后隐藏，杜绝松手后桌宠凭空消失。",
+    "zh-TW": "徹底修復 macOS 哈基米拖動吸附聊天輸入框失效或鬆手後消失的問題：1) 解決背景重啟後服務端 latestComposerRect 歸零且頁面未重報導致無法觸發吸附的根因（新增 SSE 斷線重連、10s 保活、CDP 即時按需探測與拖動起手直拉座標）；2) 修復 findAntigravityApp 誤匹配 Helper 程序與前置視窗限制，改用真實視窗 Z 序遮擋判斷；3) 吸附改為 SSE + CDP 雙通道同步掛載，確認成功後才隱藏桌面寵，杜絕消失。",
+    "en": "Fixed macOS drag-to-snap onto chat composer failing or making Hakimi vanish: 1) Fixed server latestComposerRect staying null after companion restarts/updates by adding SSE auto-reconnect + open re-report + 10s keepalive + on-demand CDP composer probe in GET /api/composer-rect + drag-start direct fetch in floating-pet.js; 2) Fixed macOS findAntigravityApp matching Antigravity Helper and replaced strict frontmostApplication check with true CGWindowList z-order occlusion check; 3) Dual-channel SSE + direct CDP sync on POST /api/pet-dock, hiding the desktop pet only after composer dock is confirmed.",
+    "ja": "macOS でハキミをチャット入力欄へドラッグ吸着できない・離すと消える不具合を根本修正：1) コンパニオン再起動後に latestComposerRect が null のままになる問題を SSE 自動再接続・10秒間隔再送・GET /api/composer-rect の CDP オンデマンド取得・ドラッグ開始時フォールバック取得で解消；2) findAntigravityApp の Helper 誤検出を修正し、厳格な最前面判定を CGWindowList Z 順遮蔽チェックに刷新；3) POST /api/pet-dock を SSE + CDP 二重同期化し、吸着確認後のみデスクトップ側を非表示にして消失を防止。",
+    "ko": "macOS에서 하키미를 채팅 입력창으로 드래그 흡착할 때 실패하거나 사라지던 문제 근본 수정: 1) 컴패니언 재시작 후 latestComposerRect가 null로 유지되던 원인을 SSE 자동 재연결·10초 갱신·CDP 온디맨드 조회·드래그 시작 시 직접 조회로 해결; 2) findAntigravityApp의 Helper 오탐을 수정하고 엄격한 전면 앱 제한을 실제 창 Z-순서 가림 판정으로 개선; 3) POST /api/pet-dock을 SSE + CDP 이중 동기화하고 흡착 확인 후에만 데스크톱 펫을 숨겨 사라짐을 원천 차단."
   }
 }
