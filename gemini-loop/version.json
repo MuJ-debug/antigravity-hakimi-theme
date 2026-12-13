@@ -1,16 +1,16 @@
 {
-  "version": "10.91",
+  "version": "10.92",
   "repo": "hillarybeasley8876-dot/antigravity-hakimi-theme",
   "branch": "main",
   "zipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/archive/refs/heads/main.zip",
-  "releaseZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.91/antigravity-hakimi-theme-v10.91.zip",
-  "codeZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.91/antigravity-hakimi-code-v10.91.zip",
-  "updatedAt": "2026-12-13T20:50:00+08:00",
+  "releaseZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.92/antigravity-hakimi-theme-v10.92.zip",
+  "codeZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.92/antigravity-hakimi-code-v10.92.zip",
+  "updatedAt": "2026-12-13T22:36:00+08:00",
   "notes": {
-    "zh-CN": "彻底修复 macOS 哈基米拖动吸附聊天输入框失效或松手后消失的问题：1) 解决后台热重载/更新重启后服务端 latestComposerRect 归零、前端页面因坐标签名缓存不再重报导致拖动无法识别聊天框的根因——新增 SSE 断线重连 + open 立即补报 + 10s 坐标保活 + GET /api/composer-rect 实时 CDP 按需探测 + 拖动起手直拉坐标；2) 修复 macOS findAntigravityApp 可能误匹配 Antigravity Helper 进程的问题，并用真实窗口 Z 序遮挡检测替代苛刻的 frontmostApp 判断；3) POST /api/pet-dock 升级为 SSE + CDP 双通道强制同步挂载，且桌面宠仅在服务端确认吸附成功后隐藏，杜绝松手后桌宠凭空消失。",
-    "zh-TW": "徹底修復 macOS 哈基米拖動吸附聊天輸入框失效或鬆手後消失的問題：1) 解決背景重啟後服務端 latestComposerRect 歸零且頁面未重報導致無法觸發吸附的根因（新增 SSE 斷線重連、10s 保活、CDP 即時按需探測與拖動起手直拉座標）；2) 修復 findAntigravityApp 誤匹配 Helper 程序與前置視窗限制，改用真實視窗 Z 序遮擋判斷；3) 吸附改為 SSE + CDP 雙通道同步掛載，確認成功後才隱藏桌面寵，杜絕消失。",
-    "en": "Fixed macOS drag-to-snap onto chat composer failing or making Hakimi vanish: 1) Fixed server latestComposerRect staying null after companion restarts/updates by adding SSE auto-reconnect + open re-report + 10s keepalive + on-demand CDP composer probe in GET /api/composer-rect + drag-start direct fetch in floating-pet.js; 2) Fixed macOS findAntigravityApp matching Antigravity Helper and replaced strict frontmostApplication check with true CGWindowList z-order occlusion check; 3) Dual-channel SSE + direct CDP sync on POST /api/pet-dock, hiding the desktop pet only after composer dock is confirmed.",
-    "ja": "macOS でハキミをチャット入力欄へドラッグ吸着できない・離すと消える不具合を根本修正：1) コンパニオン再起動後に latestComposerRect が null のままになる問題を SSE 自動再接続・10秒間隔再送・GET /api/composer-rect の CDP オンデマンド取得・ドラッグ開始時フォールバック取得で解消；2) findAntigravityApp の Helper 誤検出を修正し、厳格な最前面判定を CGWindowList Z 順遮蔽チェックに刷新；3) POST /api/pet-dock を SSE + CDP 二重同期化し、吸着確認後のみデスクトップ側を非表示にして消失を防止。",
-    "ko": "macOS에서 하키미를 채팅 입력창으로 드래그 흡착할 때 실패하거나 사라지던 문제 근본 수정: 1) 컴패니언 재시작 후 latestComposerRect가 null로 유지되던 원인을 SSE 자동 재연결·10초 갱신·CDP 온디맨드 조회·드래그 시작 시 직접 조회로 해결; 2) findAntigravityApp의 Helper 오탐을 수정하고 엄격한 전면 앱 제한을 실제 창 Z-순서 가림 판정으로 개선; 3) POST /api/pet-dock을 SSE + CDP 이중 동기화하고 흡착 확인 후에만 데스크톱 펫을 숨겨 사라짐을 원천 차단."
+    "zh-CN": "响应社区反馈（Fixes #1, #2, #3）：1) 完整兼容 Antigravity 中文汉化及多语言界面：侧边栏毛玻璃、动态晶体装饰、哈基米侧边栏开关与发送按钮改为优先匹配语言无关结构属性（[role=\"navigation\"].bg-sidebar / data-testid=\"settings-button\"）并兼容中/繁/英/日/韩 aria-label；2) 思考强度滑块新增乐观更新（Optimistic UI）防回弹机制与落位微动效反馈：拖动或点击松手后牢牢停在目标档位，彻底消除短暂回跳，并在切换落位时呈现晶曜星闪脉冲（原版模式下自动切换为纯黑白微脉冲）；3) 新增「随 Antigravity 退出自动关闭」设置项（默认关闭，保留独立桌宠常驻模式；开启后内置 8 秒防误关缓冲，更新/重启不误杀）及 Windows 无自启按需启动快捷方式参数 install-windows-autostart.ps1 -ShortcutOnly。",
+    "zh-TW": "回應社群回饋（Fixes #1, #2, #3）：1) 完整相容 Antigravity 中文漢化及多語言介面：側邊欄毛玻璃、動態晶體裝飾與按鈕改為優先匹配語言無關結構屬性並支援多語言 aria-label；2) 思考強度滑桿新增樂觀更新防回彈與落位微動效回饋，鬆手即穩停目標檔位；3) 新增「隨 Antigravity 退出自動關閉」設定開關（內建 8 秒防誤關緩衝）及 Windows 僅桌面捷徑無常駐啟動模式（-ShortcutOnly）。",
+    "en": "Community fixes & features (Fixes #1, #2, #3): 1) Full multilingual & Chinese localization compatibility for Antigravity — sidebar frosted glass, dynamic crystal art, controls & send button now match language-agnostic DOM attributes ([role=\"navigation\"].bg-sidebar, data-testid=\"settings-button\") plus multi-language aria-labels; 2) Thinking Effort slider Optimistic UI sync + crisp settle micro-pulse — zero snap-back bounce on release while awaiting React state commit; 3) Added 'Auto-Quit with Antigravity' toggle (off by default; 8s grace buffer avoids false shutdown on updates/restarts) plus Windows zero-autostart desktop shortcut flag (`install-windows-autostart.ps1 -ShortcutOnly`).",
+    "ja": "コミュニティ要望対応（Fixes #1, #2, #3）：1) Antigravity の中国語化・多言語 UI へ完全対応（サイドバー装飾・ガラス質感・設定ボタンを言語非依存セレクタと多言語 aria-label で安定検出）；2) 思考強度スライダーに楽観的 UI 同期と着地マイクロ演出を追加し、リリース時の一時的な跳ね戻りを解消；3)「Antigravity終了時に自動終了」オプション（更新・再起動時の誤終了を防ぐ8秒猶予付き）と Windows 常駐なしショートカット作成オプション（-ShortcutOnly）を追加。",
+    "ko": "커뮤니티 피드백 반영 (Fixes #1, #2, #3): 1) Antigravity 중국어 현지화 및 다국어 UI 완벽 호환(언어 중립 구조 선택자 및 다국어 aria-label 지원); 2) 사고 강도 슬라이더 낙관적 UI 동기화 및 안착 미세 펄스 피드백 추가로 릴리스 시 튕김 현상 완전 해결; 3) 'Antigravity 종료 시 자동 종료' 옵션(업데이트/재시작 오작동 방지 8초 유예) 및 Windows 비자동실행 바로가기 생성 옵션(-ShortcutOnly) 추가."
   }
 }
