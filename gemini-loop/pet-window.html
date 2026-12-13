@@ -304,7 +304,8 @@
       padding: 0;
       transition: background 0.12s ease, color 0.12s ease, transform 0.12s ease;
     }
-    .gh-btn:hover {
+    .gh-btn:hover,
+    .gh-btn.is-hovered {
       background: linear-gradient(135deg, rgba(132, 174, 255, 0.28), rgba(246, 162, 218, 0.26));
       color: #ffffff;
     }
@@ -958,6 +959,11 @@
       transform: translate3d(0, 0, 0) scale(1);
     }
     body.orb-mode #pet-ctrl-tip { display: none !important; }
+    #pet-stage.ctrl-tip-open #quota-pill.show,
+    #pet-stage.ctrl-tip-open #pomo-pill.show {
+      opacity: 0.14;
+      pointer-events: none;
+    }
   </style>
 </head>
 <body>
@@ -5648,7 +5654,7 @@
           </div>
         `;
       } else if (activeTab === "shortcuts") {
-        const curVer = updateState?.currentVersion || "10.79";
+        const curVer = updateState?.currentVersion || "10.80";
         qpBody.innerHTML = `
           <div class="qp-grid">
             <button class="qp-card-btn" data-agv="new_chat" data-label="${tt("sc.newChat")}">${ICONS.plus}<span>${tt("sc.newChat")}</span></button>
@@ -5870,7 +5876,7 @@
           <div class="qp-glass-box" style="display:flex;flex-direction:column;gap:5px;${updReadyRestart ? "border-color:rgba(110,231,183,0.52);background:linear-gradient(135deg,rgba(16,185,129,0.12),rgba(59,130,246,0.08));" : ""}">
             <div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;gap:6px;">
               <span style="font-weight:500;">🚀 ${tt("set.updateTitle")}</span>
-              <span style="font-size:10px;color:${upd.error ? "#fda4af" : updReadyRestart ? "#6ee7b7" : upd.hasUpdate ? "#fde68a" : "#6ee7b7"};">v${upd.currentVersion || "10.79"}${(upd.hasUpdate || updReadyRestart || updRestarting) && updTargetVer ? ` → v${updTargetVer}${updReadyRestart ? " ✓" : ""}` : ""}</span>
+              <span style="font-size:10px;color:${upd.error ? "#fda4af" : updReadyRestart ? "#6ee7b7" : upd.hasUpdate ? "#fde68a" : "#6ee7b7"};">v${upd.currentVersion || "10.80"}${(upd.hasUpdate || updReadyRestart || updRestarting) && updTargetVer ? ` → v${updTargetVer}${updReadyRestart ? " ✓" : ""}` : ""}</span>
             </div>
             <div style="font-size:10px;color:var(--ink-muted);line-height:1.35;">${formatUpdateStageLine()}${(upd.hasUpdate || upd.installing || updReadyRestart) ? `<br/><span style="color:#e6ecff;">${getUpdateNotesText()}</span>` : ""}</div>
             ${(upd.installing || updReadyRestart || updRestarting) ? `<div class="bond-bar" style="height:4px;"><span style="width:${(updReadyRestart || updRestarting) ? 100 : Math.max(8, upd.progressPct || (upd.stage === "extracting" ? 72 : upd.stage === "overwriting" ? 86 : 15))}%;background:${(updReadyRestart || updRestarting) ? "linear-gradient(90deg,#34d399,#60a5fa,#fde68a)" : "linear-gradient(90deg,#60a5fa,#f5a6d8,#fde68a)"};"></span></div>` : ""}
@@ -7002,6 +7008,7 @@
 
       if (wandMode) {
         updateWandCoords(cx, cy, W, H, true, true);
+        if (typeof updatePetHoverFromPoint === "function") updatePetHoverFromPoint(winX, winY);
         return true;
       }
 
@@ -7013,6 +7020,7 @@
         hoverBridgeGraceUntil = 0;
       }
       setCatHoverState(onCat || onUi);
+      if (typeof updatePetHoverFromPoint === "function") updatePetHoverFromPoint(winX, winY);
 
       if (onCat) {
         const nxNorm = (cx / W - 0.5) * 2;
@@ -7041,6 +7049,7 @@
       hoverBridgeGraceUntil = 0;
       resetStrokeTracker();
       setCatHoverState(false);
+      if (typeof hidePetTip === "function") hidePetTip();
     };
 
     stageEl.addEventListener("mousemove", (e) => {
@@ -7316,8 +7325,9 @@
       }).catch(() => {});
     }
 
-    // --- Instant Starlight Glass Hover Tooltip for Pet Function-Key Icon Buttons ---
+    // --- Instant Starlight Glass Hover Tooltip for Pet Function-Key Icon Buttons (supports non-key macOS WKWebView __petNativeProbe!) ---
     const petCtrlTipEl = document.getElementById("pet-ctrl-tip");
+    const petCtrlButtons = Array.from(document.querySelectorAll("#pet-controls .gh-btn"));
     let activePetTipTarget = null;
     let petTipTimer = null;
 
@@ -7339,10 +7349,92 @@
 
     function hidePetTip() {
       if (petTipTimer) { clearTimeout(petTipTimer); petTipTimer = null; }
-      activePetTipTarget = null;
+      if (activePetTipTarget) {
+        activePetTipTarget.classList.remove("is-hovered");
+        activePetTipTarget = null;
+      }
+      stageEl.classList.remove("ctrl-tip-open");
       if (petCtrlTipEl) {
         petCtrlTipEl.classList.remove("show");
         petCtrlTipEl.setAttribute("aria-hidden", "true");
+      }
+    }
+
+    function ensureNodeTipHydrated(hit) {
+      if (!hit || hit.id === "pet-stage" || hit.id === "restore-orb") return null;
+      if (!hit.dataset.ghTip && hit.getAttribute("title")) {
+        const t = hit.getAttribute("title").trim();
+        if (t) {
+          hit.dataset.ghTip = t;
+          hit.setAttribute("aria-label", t);
+          hit.removeAttribute("title");
+        }
+      }
+      return hit.dataset.ghTip ? hit : null;
+    }
+
+    function showPetTipImmediate(target) {
+      if (!target || !document.body.contains(target) || document.body.classList.contains("orb-mode")) {
+        hidePetTip();
+        return;
+      }
+      ensureNodeTipHydrated(target);
+      const txt = target.dataset.ghTip || "";
+      if (!txt) { hidePetTip(); return; }
+      if (activePetTipTarget && activePetTipTarget !== target) {
+        activePetTipTarget.classList.remove("is-hovered");
+      }
+      if (target.classList.contains("gh-btn")) {
+        target.classList.add("is-hovered");
+      }
+      const inControlsBar = Boolean(target.closest("#pet-controls"));
+      stageEl.classList.toggle("ctrl-tip-open", inControlsBar);
+      if (activePetTipTarget === target && petCtrlTipEl.classList.contains("show")) return;
+      activePetTipTarget = target;
+      petCtrlTipEl.textContent = txt;
+      positionPetTip(target);
+      petCtrlTipEl.setAttribute("aria-hidden", "false");
+      petCtrlTipEl.classList.add("show");
+    }
+
+    function updatePetHoverFromPoint(winX, winY) {
+      if (IS_PANEL_VIEW || document.body.classList.contains("orb-mode") || dragging || nativeDragActive) {
+        if (activePetTipTarget) hidePetTip();
+        return;
+      }
+      const dockShown =
+        stageEl.classList.contains("cat-hovered") ||
+        document.body.classList.contains("panel-open") ||
+        stageEl.classList.contains("wand-active");
+      if (dockShown && controlsEl) {
+        const cr = controlsEl.getBoundingClientRect();
+        if (cr.width > 0 && winX >= cr.left - 2 && winX <= cr.right + 2 && winY >= cr.top - 2 && winY <= cr.bottom + 2) {
+          for (let i = 0; i < petCtrlButtons.length; i++) {
+            const btn = petCtrlButtons[i];
+            const br = btn.getBoundingClientRect();
+            if (br.width > 0 && winX >= br.left - 1 && winX <= br.right + 1 && winY >= br.top - 2 && winY <= br.bottom + 2) {
+              showPetTipImmediate(btn);
+              return;
+            }
+          }
+        }
+      }
+      if (pomoPill && pomoPill.classList.contains("show")) {
+        const pr = pomoPill.getBoundingClientRect();
+        if (pr.width > 0 && winX >= pr.left && winX <= pr.right && winY >= pr.top && winY <= pr.bottom) {
+          showPetTipImmediate(pomoPill);
+          return;
+        }
+      }
+      if (relaunchBtn && relaunchBtn.classList.contains("show")) {
+        const rr = relaunchBtn.getBoundingClientRect();
+        if (rr.width > 0 && winX >= rr.left && winX <= rr.right && winY >= rr.top && winY <= rr.bottom) {
+          showPetTipImmediate(relaunchBtn);
+          return;
+        }
+      }
+      if (activePetTipTarget && !activePetTipTarget.closest("#quick-panel")) {
+        hidePetTip();
       }
     }
 
@@ -7356,16 +7448,7 @@
     function resolvePetTipTarget(node) {
       if (!node || !(node instanceof Element)) return null;
       const hit = node.closest("[data-gh-tip], .gh-btn");
-      if (!hit || hit.id === "pet-stage" || hit.id === "restore-orb") return null;
-      if (!hit.dataset.ghTip && hit.getAttribute("title")) {
-        const t = hit.getAttribute("title").trim();
-        if (t) {
-          hit.dataset.ghTip = t;
-          hit.setAttribute("aria-label", t);
-          hit.removeAttribute("title");
-        }
-      }
-      return hit.dataset.ghTip ? hit : null;
+      return ensureNodeTipHydrated(hit);
     }
 
     document.addEventListener("pointerover", (ev) => {
@@ -7375,13 +7458,8 @@
       if (petTipTimer) clearTimeout(petTipTimer);
       petTipTimer = setTimeout(() => {
         petTipTimer = null;
-        if (!document.body.contains(target) || !target.dataset.ghTip) return;
-        activePetTipTarget = target;
-        petCtrlTipEl.textContent = target.dataset.ghTip;
-        positionPetTip(target);
-        petCtrlTipEl.setAttribute("aria-hidden", "false");
-        petCtrlTipEl.classList.add("show");
-      }, 35);
+        showPetTipImmediate(target);
+      }, 25);
     }, true);
 
     document.addEventListener("pointerout", (ev) => {

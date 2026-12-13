@@ -24,7 +24,7 @@ if (typeof globalThis.WebSocket !== "function" || typeof globalThis.fetch !== "f
 const IS_MAC = process.platform === "darwin";
 const IS_WIN = process.platform === "win32";
 
-const VERSION = "10.79";
+const VERSION = "10.80";
 const PORT = Number(process.env.HAKIMI_PORT) || 19829;
 const BASE_DIR = path.dirname(fileURLToPath(import.meta.url));
 const THEME_ROOT = path.resolve(BASE_DIR, "..");
@@ -1837,11 +1837,15 @@ function serveFileWithRange(req, res, filePath, contentType) {
   const total = stat.size;
   const range = req.headers.range;
 
+  const isCodeDoc = /^(?:text\/html|application\/javascript)/i.test(String(contentType || ""));
+  const cacheHeader = isCodeDoc ? "no-store" : "public, max-age=300";
+
   if (req.method === "HEAD") {
     res.writeHead(200, {
       "Content-Type": contentType,
       "Content-Length": total,
       "Accept-Ranges": "bytes",
+      "Cache-Control": cacheHeader,
     });
     res.end();
     return;
@@ -1862,6 +1866,7 @@ function serveFileWithRange(req, res, filePath, contentType) {
         "Content-Range": `bytes ${start}-${end}/${total}`,
         "Content-Length": end - start + 1,
         "Accept-Ranges": "bytes",
+        "Cache-Control": cacheHeader,
       });
       fs.createReadStream(filePath, { start, end }).pipe(res);
       return;
@@ -1872,6 +1877,7 @@ function serveFileWithRange(req, res, filePath, contentType) {
     "Content-Type": contentType,
     "Content-Length": total,
     "Accept-Ranges": "bytes",
+    "Cache-Control": cacheHeader,
   });
   fs.createReadStream(filePath).pipe(res);
 }

@@ -1360,14 +1360,27 @@ function run() {
   var wv = $.WKWebView.alloc.initWithFrameConfiguration($.NSMakeRect(0, 0, initDims.w, initDims.h), cfgPet);
   wv.setValueForKey(false, "drawsBackground");
   win.setContentView(wv);
-  wv.loadRequest($.NSURLRequest.requestWithURL($.NSURL.URLWithString(companionOrigin + "/pet-window.html")));
+  var bootBust = String(Date.now());
+  wv.loadRequest(
+    $.NSURLRequest.requestWithURLCachePolicyTimeoutInterval(
+      $.NSURL.URLWithString(companionOrigin + "/pet-window.html?t=" + bootBust),
+      1,
+      15
+    )
+  );
 
   var cfgPanel = $.WKWebViewConfiguration.alloc.init;
   cfgPanel.userContentController.addScriptMessageHandlerName(handler, "pet");
   var panelWv = $.WKWebView.alloc.initWithFrameConfiguration($.NSMakeRect(0, 0, PANEL_W, PANEL_H), cfgPanel);
   panelWv.setValueForKey(false, "drawsBackground");
   panelWin.setContentView(panelWv);
-  panelWv.loadRequest($.NSURLRequest.requestWithURL($.NSURL.URLWithString(companionOrigin + "/pet-window.html?view=panel")));
+  panelWv.loadRequest(
+    $.NSURLRequest.requestWithURLCachePolicyTimeoutInterval(
+      $.NSURL.URLWithString(companionOrigin + "/pet-window.html?view=panel&t=" + bootBust),
+      1,
+      15
+    )
+  );
 
   ObjC.registerSubclass({
     name: "PetTimerTarget",
