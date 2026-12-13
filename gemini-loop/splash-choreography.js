@@ -211,6 +211,61 @@
     return { area: absA, cx: cx0 / (6 * area), cy: cy0 / (6 * area) };
   }
 
+  function clipLineSegmentsToPoly(pts, ox, oy, dx, dy) {
+    const ts = [];
+    const n = pts.length;
+    for (let i = 0; i < n; i++) {
+      const a = pts[i];
+      const b = pts[(i + 1) % n];
+      const ex = b.x - a.x;
+      const ey = b.y - a.y;
+      const denom = dx * ey - dy * ex;
+      if (Math.abs(denom) < 1e-9) continue;
+      const wx = a.x - ox;
+      const wy = a.y - oy;
+      const u = (wx * dy - wy * dx) / denom;
+      if (u >= 0 && u < 1) {
+        const t = (wx * ey - wy * ex) / denom;
+        ts.push(t);
+      }
+    }
+    if (ts.length < 2) return [];
+    ts.sort((a, b) => a - b);
+    const segs = [];
+    for (let k = 0; k + 1 < ts.length; k += 2) {
+      const t0 = ts[k], t1 = ts[k + 1];
+      if (t1 - t0 > 0.002) {
+        segs.push(ox + dx * t0, oy + dy * t0, ox + dx * t1, oy + dy * t1);
+      }
+    }
+    return segs;
+  }
+
+  function buildPreClippedHatch(pts, dense) {
+    // 45-degree diagonal hatching pre-clipped in local polygon space -> ZERO runtime c.clip()!
+    let minS = 1e9, maxS = -1e9;
+    const invSqrt2 = 0.70710678;
+    for (let i = 0; i < pts.length; i++) {
+      const s = (pts[i].x + pts[i].y) * invSqrt2;
+      if (s < minS) minS = s;
+      if (s > maxS) maxS = s;
+    }
+    const step = dense ? 0.0115 : 0.0155;
+    const out = [];
+    for (let d = minS + step * 0.5; d < maxS; d += step) {
+      const ox = d * invSqrt2;
+      const oy = d * invSqrt2;
+      const segs = clipLineSegmentsToPoly(pts, ox, oy, invSqrt2, -invSqrt2);
+      for (let j = 0; j < segs.length; j++) out.push(segs[j]);
+    }
+    return out.length >= 4 ? new Float32Array(out) : null;
+  }
+
+  function buildPreClippedCaustic(pts, cx, cy, ang) {
+    const segs = clipLineSegmentsToPoly(pts, cx, cy, Math.cos(ang), Math.sin(ang));
+    return segs.length >= 4 ? new Float32Array(segs) : null;
+  }
+
   // Memoized Tectonic Geometry & Noise Permutations (built ONCE per session -> <2ms instant startup!)
   let cachedMonolith = null;
   function getTectonicMonolith() {
@@ -306,6 +361,9 @@
       // Internal birefringent quartz caustic cleavage ray angle for large lit slabs
       const hasCaustic = isLit && st.area > 0.008 && causticCount < 9;
       if (hasCaustic) causticCount++;
+      const causticAng = -0.58 + (((i * 19) % 13) / 12) * 0.64;
+      const hatchSegs = hasHatch ? buildPreClippedHatch(pts, isRightLegLouver) : null;
+      const causticSegs = hasCaustic ? buildPreClippedCaustic(pts, pcx, pcy, causticAng) : null;
 
       const z = (isLit ? 0.034 : 0.012) + (rand() - 0.5) * 0.048;
       const bright = isLit ? 0.16 + rand() * 0.22 : 0.58 + rand() * 0.24;
@@ -323,9 +381,11 @@
         depthThick,
         isLit,
         bright,
-        hasHatch,
-        hasCaustic,
-        causticAng: -0.58 + (((i * 19) % 13) / 12) * 0.64,
+        hasHatch: Boolean(hatchSegs),
+        hatchSegs,
+        hasCaustic: Boolean(causticSegs),
+        causticSegs,
+        causticAng,
         louverDense: isRightLegLouver,
         isMicro: false,
         fx,
@@ -516,16 +576,43 @@
   }
 
   const mistCache = new Map();
+  let cachedGrainUrl = "";
+  function getBakedGrainDataUrl() {
+    if (cachedGrainUrl) return cachedGrainUrl;
+    try {
+      const S = 128;
+      const cvs = document.createElement("canvas");
+      cvs.width = S;
+      cvs.height = S;
+      const gc = cvs.getContext("2d");
+      const img = gc.createImageData(S, S);
+      const d = img.data;
+      let s = 314159265;
+      for (let i = 0; i < d.length; i += 4) {
+        s = (s * 1664525 + 1013904223) >>> 0;
+        const v = (s >>> 24) & 255;
+        d[i] = v;
+        d[i + 1] = v;
+        d[i + 2] = v;
+        d[i + 3] = 26;
+      }
+      gc.putImageData(img, 0, 0);
+      cachedGrainUrl = cvs.toDataURL("image/png");
+    } catch {}
+    return cachedGrainUrl;
+  }
+
   function getBakedMistCanvas(presetKey, tone, mono) {
     if (mistCache.has(presetKey)) return mistCache.get(presetKey);
-    const MW = 360, MH = 360;
+    // 220x220 offscreen mist upscaled smoothly via GPU bilinear drawImage (~2.7x faster first-frame bake, identical soft cloud visual!)
+    const MW = 220, MH = 220;
     const cvs = document.createElement("canvas");
     cvs.width = MW;
     cvs.height = MH;
     const mc = cvs.getContext("2d");
     const img = mc.createImageData(MW, MH);
     const d = img.data;
-    const sm = 142;
+    const sm = 87;
     const themeCol = (ly, mixP) => {
       const k = clamp01((ly + 0.85) / 1.7);
       const base = k < 0.52 ? lerpRgb(tone.peri, tone.lav, k / 0.52) : lerpRgb(tone.lav, tone.sakura, (k - 0.52) / 0.48);
@@ -539,26 +626,26 @@
         const lx = (x - MW * 0.5) / sm;
         const dA = Math.hypot(lx * 1.05, (ly + 0.03) * 0.75);
         const env = Math.exp(-dA * dA * 1.74);
-        if (env < 0.020) continue;
+        if (env < 0.022) continue;
         const wx = fbm2(mono.perm, lx * 2.15 + 3.4, ly * 2.15 - 1.8);
         const wy = fbm2(mono.perm, lx * 2.15 - 5.2, ly * 2.15 + 6.1);
         const n = fbm2(mono.perm, lx * 2.4 + wx * 1.2, ly * 2.4 + wy * 1.2);
         const cloud = clamp01((n + 0.32) * 1.44);
-        const density = Math.pow(cloud, 2.22) * env;
-        if (density < 0.013) continue;
+        const density = cloud * cloud * env;
+        if (density < 0.015) continue;
         const faultGlow = Math.exp(-Math.pow((lx - faultX) / 0.25, 2));
         const col = lerpRgb(tone.slate, bCol, 0.36 + faultGlow * 0.58);
         const o = (y * MW + x) * 4;
         d[o] = col[0];
         d[o + 1] = col[1];
         d[o + 2] = col[2];
-        d[o + 3] = Math.round(Math.min(0.35, density * 0.47) * 255);
+        d[o + 3] = Math.round(Math.min(0.35, density * 0.45) * 255);
       }
     }
     mc.putImageData(img, 0, 0);
 
     mc.save();
-    mc.filter = "blur(5.5px)";
+    mc.filter = "blur(3.5px)";
     for (let i = 0; i < mono.bgShards.length; i++) {
       const sh = mono.bgShards[i];
       mc.fillStyle = rgbaStr(themeCol(sh.cy, 0.12), sh.a);
@@ -618,6 +705,7 @@
     let wetBus = null;
     let subExciter = null;
     let keyTransientBuf = null;
+    let sharedNoiseBuf = null;
     let closing = false;
     let freqBins = null;
 
@@ -663,10 +751,10 @@
         dryBus = ac.createGain();
         dryBus.gain.setValueAtTime(0.92, t0);
 
-        // Warm Magnetic Sub-Bass Harmonic Exciter (makes Zero-G sub-bass rich & audible on laptop speakers!)
+        // Warm Magnetic Sub-Bass Harmonic Exciter (post-LPF at 460Hz removes harmonics cleanly without 2x CPU oversampling)
         subExciter = ac.createWaveShaper();
         subExciter.curve = makeSaturationCurve(1.85);
-        subExciter.oversample = "2x";
+        subExciter.oversample = "none";
         const subPostLp = ac.createBiquadFilter();
         subPostLp.type = "lowpass";
         subPostLp.frequency.setValueAtTime(460, t0);
@@ -699,24 +787,25 @@
         dL.connect(merger, 0, 0);
         dR.connect(merger, 0, 1);
 
-        // 1.85s Stereo Velvet Space-Cathedral Convolver Reverb
+        // 1.25s Stereo Velvet Space-Cathedral Convolver Reverb (fast quadratic decay -> <3ms bake, zero audio-thread stutter)
         wetBus = ac.createGain();
         wetBus.gain.setValueAtTime(0.58, t0);
         const sr = ac.sampleRate || 48000;
-        const irLen = Math.floor(sr * 1.85);
+        const irLen = Math.floor(sr * 1.25);
         const irBuf = ac.createBuffer(2, irLen, sr);
         const chL = irBuf.getChannelData(0);
         const chR = irBuf.getChannelData(1);
         let lpL = 0, lpR = 0;
         let s = 918273645;
+        const atkDen = sr * 0.022;
         for (let i = 0; i < irLen; i++) {
-          const u = i / irLen;
-          const env = Math.min(1, i / (sr * 0.024)) * Math.pow(1 - u, 2.45);
+          const rem = 1 - i / irLen;
+          const env = (i < atkDen ? i / atkDen : 1) * rem * rem * (0.45 + 0.55 * rem);
           s = (s * 1664525 + 1013904223) >>> 0;
           const nL = (s / 2147483648) - 1;
           s = (s * 1664525 + 1013904223) >>> 0;
           const nR = (s / 2147483648) - 1;
-          const damp = 0.22 + (1 - u) * 0.46;
+          const damp = 0.22 + rem * 0.46;
           lpL += (nL - lpL) * damp;
           lpR += (nR - lpR) * damp;
           chL[i] = lpL * env * 0.58;
@@ -758,8 +847,11 @@
     };
 
     const makeNoiseBuffer = (ctx, seconds) => {
+      if (sharedNoiseBuf && sharedNoiseBuf.sampleRate === (ctx.sampleRate || 48000) && sharedNoiseBuf.duration >= seconds) {
+        return sharedNoiseBuf;
+      }
       const sr = ctx.sampleRate || 48000;
-      const len = Math.max(256, Math.floor(sr * seconds));
+      const len = Math.max(256, Math.floor(sr * Math.max(1.85, seconds)));
       const buf = ctx.createBuffer(1, len, sr);
       const data = buf.getChannelData(0);
       let b0 = 0, b1 = 0, b2 = 0;
@@ -772,6 +864,7 @@
         b2 = 0.950 * b2 + w * 0.048;
         data[i] = (b0 + b1 + b2 + w * 0.04) * 2.8;
       }
+      sharedNoiseBuf = buf;
       return buf;
     };
 
@@ -992,7 +1085,7 @@
           const t0 = ctx.currentTime;
           const isSpace = charStr === " ";
           const isSym = !isSpace && /[{}();.,:="\/@]/.test(charStr);
-          const determ = ((keyIdx * 37 + (charStr.charCodeAt(0) || 97) * 13) % 19) / 18; // 0..1
+          const determ = ((keyIdx * 37 + (charStr.charCodeAt(0) || 97) * 13) % 19) / 18;
           const jitter = 0.93 + determ * 0.14;
           const vel = isSpace ? 1.08 : (0.90 + ((keyIdx * 23) % 7) * 0.032);
           const pan = -0.28 + clamp01(lineProg) * 0.26;
@@ -1000,41 +1093,25 @@
           const voiceSum = ctx.createGain();
           voiceSum.gain.setValueAtTime(1.0, t0);
 
-          // 1) Razor-Crisp Tactile Click-Leaf Snap (4.1kHz - 5.5kHz, 0.35ms instant attack -> crystal-clear "咔哒" crispness!)
+          // Lightweight 2-layer crisp mechanical switch synthesis (~55% fewer WebAudio nodes -> zero WASAPI/GC stutter!)
+          // 1) Crisp tactile click-leaf + keycap clack impulse
           const clickSrc = ctx.createBufferSource();
           clickSrc.buffer = keyTransientBuf;
           const clickBp = ctx.createBiquadFilter();
           clickBp.type = "bandpass";
-          clickBp.frequency.setValueAtTime((isSpace ? 3750 : isSym ? 5150 : 4580) * jitter, t0);
-          clickBp.Q.setValueAtTime(2.0, t0);
+          clickBp.frequency.setValueAtTime((isSpace ? 2650 : isSym ? 4350 : 3680) * jitter, t0);
+          clickBp.Q.setValueAtTime(1.55, t0);
           const clickG = ctx.createGain();
           clickG.gain.setValueAtTime(0.0001, t0);
-          clickG.gain.linearRampToValueAtTime(0.24 * vel, t0 + 0.00035);
-          clickG.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.0085);
+          clickG.gain.linearRampToValueAtTime(0.30 * vel, t0 + 0.0004);
+          clickG.gain.exponentialRampToValueAtTime(0.0001, t0 + (isSpace ? 0.017 : 0.012));
           clickSrc.connect(clickBp);
           clickBp.connect(clickG);
           clickG.connect(voiceSum);
           clickSrc.start(t0);
-          clickSrc.stop(t0 + 0.013);
+          clickSrc.stop(t0 + 0.020);
 
-          // 2) Crisp Keycap Shell & Aluminum Plate Clack (1.55kHz - 2.25kHz snappy body, 13ms tight decay)
-          const shellSrc = ctx.createBufferSource();
-          shellSrc.buffer = keyTransientBuf;
-          const shellBp = ctx.createBiquadFilter();
-          shellBp.type = "bandpass";
-          shellBp.frequency.setValueAtTime((isSpace ? 1280 : isSym ? 2120 : 1780) * jitter, t0);
-          shellBp.Q.setValueAtTime(2.3, t0);
-          const shellG = ctx.createGain();
-          shellG.gain.setValueAtTime(0.0001, t0);
-          shellG.gain.linearRampToValueAtTime(0.21 * vel, t0 + 0.0005);
-          shellG.gain.exponentialRampToValueAtTime(0.0001, t0 + (isSpace ? 0.018 : 0.0135));
-          shellSrc.connect(shellBp);
-          shellBp.connect(shellG);
-          shellG.connect(voiceSum);
-          shellSrc.start(t0);
-          shellSrc.stop(t0 + 0.022);
-
-          // 3) Tight Snappy Keycap Bottom-Out Knock (drops 1.5 octaves in 14ms — punchy mechanical feel, zero muddy boom!)
+          // 2) Tight snappy bottom-out knock (590Hz -> 205Hz)
           const bodyOsc = ctx.createOscillator();
           const bodyG = ctx.createGain();
           bodyOsc.type = "triangle";
@@ -1044,30 +1121,12 @@
           bodyOsc.frequency.setValueAtTime(fStart, t0);
           bodyOsc.frequency.exponentialRampToValueAtTime(fEnd, t0 + bodyDur);
           bodyG.gain.setValueAtTime(0.0001, t0);
-          bodyG.gain.linearRampToValueAtTime(0.105 * vel, t0 + 0.0006);
+          bodyG.gain.linearRampToValueAtTime(0.115 * vel, t0 + 0.0006);
           bodyG.gain.exponentialRampToValueAtTime(0.0001, t0 + bodyDur + 0.003);
           bodyOsc.connect(bodyG);
           bodyG.connect(voiceSum);
           bodyOsc.start(t0);
           bodyOsc.stop(t0 + bodyDur + 0.006);
-
-          // 4) Crisp Tactile Switch Upstroke Reset Tick (+24ms authentic mechanical click-bar release)
-          const upT = t0 + (isSpace ? 0.028 : 0.023);
-          const upSrc = ctx.createBufferSource();
-          upSrc.buffer = keyTransientBuf;
-          const upBp = ctx.createBiquadFilter();
-          upBp.type = "bandpass";
-          upBp.frequency.setValueAtTime(4950 * jitter, upT);
-          upBp.Q.setValueAtTime(2.5, upT);
-          const upG = ctx.createGain();
-          upG.gain.setValueAtTime(0.0001, upT);
-          upG.gain.linearRampToValueAtTime(0.058 * vel, upT + 0.0004);
-          upG.gain.exponentialRampToValueAtTime(0.0001, upT + 0.006);
-          upSrc.connect(upBp);
-          upBp.connect(upG);
-          upG.connect(voiceSum);
-          upSrc.start(upT);
-          upSrc.stop(upT + 0.010);
 
           routeStereo(ctx, voiceSum, pan, 0.96, 0.06, 0.0);
         } catch {}
@@ -1473,18 +1532,45 @@
     const tone = PRESET_TONES[presetKey];
     const lang = String(opts.language || "zh-CN");
     const L = UI_I18N[lang] || UI_I18N["zh-CN"];
-    const version = String(opts.version || "10.85");
+    const version = String(opts.version || "10.86");
     const port = Number(opts.port) || 19829;
     let soundEnabled = opts.soundEnabled !== false;
+    const isWindowsHost = /Win/i.test(navigator.platform || navigator.userAgent || "");
 
     const mono = getTectonicMonolith();
     const mistCanvas = getBakedMistCanvas(presetKey, tone, mono);
+    const grainUrl = getBakedGrainDataUrl();
+
+    // Pause 4K background wallpaper video while the fullscreen opaque splash is on-screen so
+    // Windows GPU video decode doesn't contend with 60fps splash rendering; resume right before dissolve!
+    let pausedBgVideo = null;
+    window.__ghSplashActive = true;
+    try {
+      const bgVid = document.getElementById("gemini-hakimi-bg-video");
+      if (bgVid && typeof bgVid.pause === "function" && !bgVid.paused) {
+        bgVid.pause();
+        pausedBgVideo = bgVid;
+      }
+    } catch {}
+    const resumeBgVideoIfNeeded = () => {
+      window.__ghSplashActive = false;
+      if (!pausedBgVideo) return;
+      const v = pausedBgVideo;
+      pausedBgVideo = null;
+      try { v.play().catch(() => {}); } catch {}
+    };
 
     const themeCol = (ly, mixP) => {
       const k = clamp01((ly + 0.85) / 1.7);
       const base = k < 0.52 ? lerpRgb(tone.peri, tone.lav, k / 0.52) : lerpRgb(tone.lav, tone.sakura, (k - 0.52) / 0.48);
       return mixP ? lerpRgb(base, tone.pearl, mixP) : base;
     };
+
+    // Precompute slab theme colors for this preset so renderFrame does zero redundant color lerps per plate
+    const plateBaseCols = mono.plates.map((P) => ({
+      tCol: themeCol(P.cy, 0),
+      hiCol: themeCol(P.cy, 0.58),
+    }));
 
     const periCss = `rgb(${tone.peri.join(",")})`;
     const lavCss = `rgb(${tone.lav.join(",")})`;
@@ -1499,6 +1585,7 @@
         inset: 0;
         z-index: 2147483640;
         overflow: hidden;
+        contain: layout style paint;
         user-select: none;
         -webkit-user-select: none;
         font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", "PingFang SC", sans-serif;
@@ -1507,8 +1594,6 @@
           radial-gradient(ellipse 85% 70% at 22% 84%, rgba(${tone.peri.join(",")}, 0.068), transparent 64%),
           radial-gradient(ellipse 80% 68% at 82% 20%, rgba(${tone.sakura.join(",")}, 0.068), transparent 64%),
           linear-gradient(160deg, ${tone.bg0} 0%, ${tone.bg1} 54%, ${tone.bg2} 100%);
-        -webkit-backdrop-filter: blur(22px) saturate(150%);
-        backdrop-filter: blur(22px) saturate(150%);
         opacity: 1;
         will-change: opacity, transform;
       }
@@ -1520,15 +1605,15 @@
         display: block;
         pointer-events: none;
       }
-      #${OVERLAY_ID}::after {
+      ${grainUrl ? `#${OVERLAY_ID}::after {
         content: "";
         position: absolute;
         inset: 0;
         pointer-events: none;
-        opacity: 0.036;
-        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.9'/%3E%3C/svg%3E");
-        mix-blend-mode: screen;
-      }
+        opacity: 0.42;
+        background-image: url("${grainUrl}");
+        background-repeat: repeat;
+      }` : ""}
       #${OVERLAY_ID} .ghs-reticle {
         position: absolute;
         width: 11px;
@@ -1568,10 +1653,13 @@
       #${OVERLAY_ID} .ghs-eq > i {
         display: block;
         width: 1.5px;
-        height: 2px;
+        height: 10px;
         border-radius: 1px;
         background: linear-gradient(180deg, ${pearlCss}, ${periCss});
         opacity: 0.78;
+        transform-origin: bottom center;
+        transform: scaleY(0.2);
+        will-change: transform;
       }
       #${OVERLAY_ID} .ghs-gvec {
         color: rgba(${tone.peri.join(",")}, 0.72);
@@ -1597,7 +1685,10 @@
         left: 14px;
         bottom: 0;
         height: 1px;
-        width: 0%;
+        width: 76%;
+        transform-origin: left center;
+        transform: scaleX(0);
+        will-change: transform;
         background: linear-gradient(90deg, ${periCss}, ${lavCss} 55%, ${sakuraCss});
         box-shadow: 0 0 8px rgba(${tone.peri.join(",")}, 0.60);
       }
@@ -1676,7 +1767,6 @@
         font-weight: 300;
         letter-spacing: 0.58em;
         padding-left: 0.58em;
-        filter: drop-shadow(0 0 20px rgba(${tone.peri.join(",")}, 0.25));
       }
       #${OVERLAY_ID} .ghs-ch {
         display: inline-block;
@@ -1712,9 +1802,9 @@
       }
       #${OVERLAY_ID} .ghs-btn {
         appearance: none;
-        border: 1px solid rgba(${tone.peri.join(",")}, 0.22);
-        background: rgba(14, 13, 34, 0.52);
-        color: rgba(${tone.pearl.join(",")}, 0.64);
+        border: 1px solid rgba(${tone.peri.join(",")}, 0.24);
+        background: rgba(14, 13, 34, 0.78);
+        color: rgba(${tone.pearl.join(",")}, 0.72);
         font-family: "JetBrains Mono", "Cascadia Code", "SF Mono", Consolas, ui-monospace, Menlo, monospace;
         font-size: 9.8px;
         letter-spacing: 0.12em;
@@ -1722,8 +1812,6 @@
         border-radius: 999px;
         cursor: pointer;
         transition: border-color 0.16s ease, color 0.16s ease, background 0.16s ease;
-        -webkit-backdrop-filter: blur(10px);
-        backdrop-filter: blur(10px);
       }
       #${OVERLAY_ID} .ghs-btn:hover {
         border-color: rgba(${tone.pearl.join(",")}, 0.56);
@@ -1820,17 +1908,44 @@
 
     const sound = createAntigravitySoundEngine(soundEnabled, TOTAL_DUR);
     const spec7 = new Float32Array(7);
+    const sPtsBuf = new Float64Array(512);
     let viewW = 1280, viewH = 800, curDpr = 1;
+    let dprCapOverride = 0;
+    let slowFrameStreak = 0;
+    let prevFramePerf = 0;
     let lastRenderPerf = -1;
     let mouseTargetX = 0, mouseTargetY = 0, mouseCurX = 0, mouseCurY = 0;
+    let cachedRailRight = 0;
+    let cachedRowCentersY = SCRIPT.map(() => 0);
+    let lastClockStr = "";
+    let lastGvecStr = "";
+    let lastTitleOpacity = -1;
+
+    const measureRailGeometry = () => {
+      try {
+        const rr = railEl.getBoundingClientRect();
+        cachedRailRight = rr.right;
+        for (let i = 0; i < lineNodes.length; i++) {
+          const r = lineNodes[i].row.getBoundingClientRect();
+          cachedRowCentersY[i] = r.top + r.height * 0.5;
+        }
+      } catch {}
+    };
 
     const syncSize = () => {
-      curDpr = Math.min(window.devicePixelRatio || 1, 2);
+      const rawDpr = window.devicePixelRatio || 1;
       viewW = Math.max(320, window.innerWidth || 1280);
       viewH = Math.max(240, window.innerHeight || 800);
+      const maxDpr = dprCapOverride > 0
+        ? dprCapOverride
+        : isWindowsHost
+          ? (viewW * viewH > 1800000 ? 1.25 : 1.5)
+          : 2;
+      curDpr = Math.min(rawDpr, maxDpr);
       canvas.width = Math.round(viewW * curDpr);
       canvas.height = Math.round(viewH * curDpr);
       ctx.setTransform(curDpr, 0, 0, curDpr, 0, 0);
+      measureRailGeometry();
       if (lastRenderPerf > 0) renderFrame(lastRenderPerf, true);
     };
     syncSize();
@@ -1842,7 +1957,7 @@
     };
     window.addEventListener("pointermove", onPointerMove, { passive: true });
 
-    const startPerf = performance.now();
+    let startPerf = -1;
     let skipAt = -1;
     let rafId = 0;
     let destroyed = false;
@@ -1856,7 +1971,8 @@
 
     const triggerSkip = () => {
       if (skipAt >= 0) return;
-      skipAt = (performance.now() - startPerf) / 1000;
+      resumeBgVideoIfNeeded();
+      skipAt = startPerf >= 0 ? Math.max(0, (performance.now() - startPerf) / 1000) : 0;
       root.style.pointerEvents = "none";
       sound.fadeOutAndClose();
     };
@@ -1903,6 +2019,7 @@
     const destroy = () => {
       if (destroyed) return;
       destroyed = true;
+      resumeBgVideoIfNeeded();
       if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
       window.removeEventListener("resize", syncSize);
       window.removeEventListener("pointermove", onPointerMove);
@@ -1918,8 +2035,26 @@
 
     function renderFrame(nowPerf, fromResize = false) {
       if (destroyed) return;
+      if (startPerf < 0) startPerf = nowPerf;
+      if (!fromResize && prevFramePerf > 0 && curDpr > 1.01) {
+        const dtMs = nowPerf - prevFramePerf;
+        if (dtMs > 28 && dtMs < 250) {
+          slowFrameStreak++;
+          if (slowFrameStreak >= 6) {
+            slowFrameStreak = 0;
+            dprCapOverride = 1.0;
+            curDpr = 1.0;
+            canvas.width = Math.round(viewW);
+            canvas.height = Math.round(viewH);
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+          }
+        } else {
+          slowFrameStreak = 0;
+        }
+      }
+      if (!fromResize) prevFramePerf = nowPerf;
       lastRenderPerf = nowPerf;
-      const elapsed = (nowPerf - startPerf) / 1000;
+      const elapsed = Math.max(0, (nowPerf - startPerf) / 1000);
       const norm = clamp01(elapsed / TOTAL_DUR);
 
       mouseCurX += (mouseTargetX - mouseCurX) * 0.08;
@@ -1930,14 +2065,21 @@
         sound.igniteField();
       }
 
+      if (elapsed >= DISSOLVE_AT - 0.18) {
+        resumeBgVideoIfNeeded();
+      }
+
       let masterAlpha = 1;
       let masterScale = 1;
+      let fadingMaster = false;
       if (skipAt >= 0) {
+        fadingMaster = true;
         const sp = clamp01((elapsed - skipAt) / 0.24);
         masterAlpha = 1 - easeOutCubic(sp);
         masterScale = 1 + 0.018 * sp;
         if (sp >= 1) { destroy(); return; }
       } else if (elapsed >= DISSOLVE_AT) {
+        fadingMaster = true;
         if (!cueDissolve) {
           cueDissolve = true;
           sound.dissolveTail();
@@ -1948,24 +2090,26 @@
         masterScale = 1 + 0.028 * easeOutCubic(dp);
         if (dp >= 1) { destroy(); return; }
       }
-      root.style.opacity = masterAlpha.toFixed(3);
-      root.style.transform = `scale(${masterScale.toFixed(4)})`;
+      if (fadingMaster) {
+        root.style.opacity = masterAlpha.toFixed(3);
+        root.style.transform = `scale(${masterScale.toFixed(4)})`;
+      }
 
-      // Update live 7-bar audio/gravity spectrum micro-meter
+      // Update live 7-bar audio/gravity spectrum micro-meter (GPU transform-only -> zero layout reflow!)
       sound.readSpectrum7(spec7);
       for (let b = 0; b < eqBars.length; b++) {
         const v = soundEnabled
           ? spec7[b]
           : 0.14 + 0.22 * Math.abs(Math.sin(elapsed * 2.4 + b * 0.7));
-        eqBars[b].style.height = `${Math.max(2, Math.round(v * 10))}px`;
+        eqBars[b].style.transform = `scaleY(${Math.max(0.2, Math.min(1, v)).toFixed(3)})`;
       }
 
-      // Live-coding rail
+      // Live-coding rail (compositor-only transform + opacity -> zero layout thrash!)
       const railFadeOut = easeInOutCubic(clamp01((norm - 0.60) / 0.07));
       const railAlpha = easeOutCubic(clamp01(norm / 0.07)) * (1 - railFadeOut);
       railEl.style.opacity = railAlpha.toFixed(3);
-      railEl.style.transform = `translateY(${(railFadeOut * 8).toFixed(1)}px)`;
-      railProgEl.style.width = `${(clamp01(norm / 0.57) * 76).toFixed(1)}%`;
+      railEl.style.transform = `translate3d(0,${(railFadeOut * 8).toFixed(1)}px,0)`;
+      railProgEl.style.transform = `scaleX(${clamp01(norm / 0.57).toFixed(4)})`;
 
       let activeLineIdx = 0;
       for (let i = 0; i < SCRIPT.length; i++) {
@@ -2015,24 +2159,36 @@
       }
 
       const gFactor = Math.max(0, 1 - easeInOutCubic(clamp01((norm - 0.12) / 0.455)));
-      gvecEl.textContent = gFactor <= 0.002 ? "G: 0.000g [ZERO-G]" : `G: ${gFactor.toFixed(3)}g`;
+      const nextGvec = gFactor <= 0.002 ? "G: 0.000g [ZERO-G]" : `G: ${gFactor.toFixed(2)}g`;
+      if (nextGvec !== lastGvecStr) {
+        lastGvecStr = nextGvec;
+        gvecEl.textContent = nextGvec;
+      }
 
       // Center-outward staggered optical letter reveal on ANTIGRAVITY wordmark (norm 0.67 -> 0.85)
       const wordStage = clamp01((norm - 0.67) / 0.18);
-      titleEl.style.opacity = (wordStage > 0 ? 1 : 0).toString();
+      const nextTitleOp = wordStage > 0 ? 1 : 0;
+      if (nextTitleOp !== lastTitleOpacity) {
+        lastTitleOpacity = nextTitleOp;
+        titleEl.style.opacity = String(nextTitleOp);
+      }
       if (wordStage > 0) {
         const midIdx = (charEls.length - 1) * 0.5;
         for (let ci = 0; ci < charEls.length; ci++) {
           const distFromMid = Math.abs(ci - midIdx) / midIdx; // 0 at center 'R', 1 at outer 'A'/'Y'
           const cProg = easeOutQuint(clamp01((wordStage - distFromMid * 0.34) / 0.66));
           charEls[ci].style.opacity = cProg.toFixed(3);
-          charEls[ci].style.transform = `translateY(${((1 - cProg) * 9).toFixed(1)}px)`;
+          charEls[ci].style.transform = `translate3d(0,${((1 - cProg) * 9).toFixed(1)}px,0)`;
         }
         const hzProg = easeOutQuint(clamp01((wordStage - 0.08) / 0.78));
         horizonEl.style.opacity = hzProg.toFixed(3);
         horizonEl.style.transform = `scaleX(${(0.18 + 0.82 * hzProg).toFixed(3)})`;
       }
-      clockEl.textContent = `${tone.tag} · T+${elapsed.toFixed(2)}s`;
+      const nextClock = `${tone.tag} · T+${elapsed.toFixed(1)}s`;
+      if (nextClock !== lastClockStr) {
+        lastClockStr = nextClock;
+        clockEl.textContent = nextClock;
+      }
 
       // ================================================================
       // CANVAS: 4K CINEMA 3D TECTONIC MONOLITH & ZERO-G FIELD
@@ -2302,13 +2458,10 @@
       drawTraces(true);
       drawOrbitHalo(true);
 
-      // 1b. Live Code-to-Monolith 45deg/90deg Laser Telemetry Bridge (exits cleanly right of TECTONIC.BOOT.TS!)
-      if (railAlpha > 0.04 && W >= 860) {
-        const rr = railEl.getBoundingClientRect();
-        const activeRow = lineNodes[activeLineIdx]?.row;
-        const rowR = activeRow ? activeRow.getBoundingClientRect() : rr;
-        const sx0 = rr.right + 10;
-        const sy0 = rowR.top + rowR.height * 0.5;
+      // 1b. Live Code-to-Monolith 45deg/90deg Laser Telemetry Bridge (uses cached coords -> ZERO forced reflow!)
+      if (railAlpha > 0.04 && W >= 860 && cachedRailRight > 0) {
+        const sx0 = cachedRailRight + 10;
+        const sy0 = (cachedRowCentersY[activeLineIdx] || cachedRowCentersY[0] || (H - 80)) + railFadeOut * 8;
         const faultTarget = pXY(-0.028, 0.52, 0.04);
         if (faultTarget.x - sx0 > 26) {
           const dy = sy0 - faultTarget.y;
@@ -2459,24 +2612,24 @@
             glint = Math.exp(-Math.pow((proj - sweepPos) / 0.165, 2)) * p;
           }
 
-          const sPts = [];
+          const nPts = P.pts.length;
           let minY = 1e9, maxY = -1e9, minX = 1e9, maxX = -1e9;
-          for (let k = 0; k < P.pts.length; k++) {
+          for (let k = 0; k < nPts; k++) {
             const dx = (P.pts[k].x - P.cx) * S * scale3DX;
             const dy = (P.pts[k].y - P.cy) * S * scale3DY;
             const sx = cScreenX + dx * cosR - dy * sinR;
             const sy = cScreenY + dx * sinR + dy * cosR;
-            sPts.push(sx, sy);
+            sPtsBuf[k * 2] = sx;
+            sPtsBuf[k * 2 + 1] = sy;
             if (sx < minX) minX = sx; if (sx > maxX) maxX = sx;
             if (sy < minY) minY = sy; if (sy > maxY) maxY = sy;
           }
 
-          c.save();
           c.globalAlpha = clamp01(p * 1.35);
 
-          const tCol = themeCol(P.cy, 0);
-          const hiCol = themeCol(P.cy, 0.58);
-          const nPts = P.pts.length;
+          const baseC = plateBaseCols[i];
+          const tCol = baseC.tCol;
+          const hiCol = baseC.hiCol;
 
           // 4a-0. Ambient-Occlusion Cast Depth Shadow behind higher-Z slabs
           if (!P.isMicro && P.z > 0.015 && p > 0.4) {
@@ -2485,8 +2638,8 @@
             c.fillStyle = rgbaStr(tone.cliffDark, 0.34 * p);
             c.beginPath();
             for (let k = 0; k < nPts; k++) {
-              const sx = sPts[k * 2] + shOffX;
-              const sy = sPts[k * 2 + 1] + shOffY;
+              const sx = sPtsBuf[k * 2] + shOffX;
+              const sy = sPtsBuf[k * 2 + 1] + shOffY;
               if (k === 0) c.moveTo(sx, sy);
               else c.lineTo(sx, sy);
             }
@@ -2494,43 +2647,51 @@
             c.fill();
           }
 
-          // 4a. 3D Chiseled Side-Wall Extrusion Depth inside fracture gaps
+          // 4a. 3D Chiseled Side-Wall Extrusion Depth inside fracture gaps (batched into 1 fill per slab!)
           if (!P.isMicro && p > 0.22) {
             const extPx = P.depthThick * S * (0.65 + 0.35 * p);
             const exX = extPx * (0.46 - P.cx * 0.28 - mouseCurX * 0.15);
             const exY = extPx * (0.76 - P.cy * 0.18 - mouseCurY * 0.13);
+            let hasCliff = false;
+            c.beginPath();
             for (let k = 0; k < nPts; k++) {
-              const x1 = sPts[k * 2], y1 = sPts[k * 2 + 1];
-              const nk = (k + 1) % nPts;
-              const x2 = sPts[nk * 2], y2 = sPts[nk * 2 + 1];
+              const x1 = sPtsBuf[k * 2], y1 = sPtsBuf[k * 2 + 1];
+              const nk = k + 1 < nPts ? k + 1 : 0;
+              const x2 = sPtsBuf[nk * 2], y2 = sPtsBuf[nk * 2 + 1];
               const edx = x2 - x1, edy = y2 - y1;
-              const el = Math.hypot(edx, edy) || 1;
-              const nx = edy / el, ny = -edx / el;
-              if (nx * exX + ny * exY > 0.05) {
-                const cliffCol = P.isLit
-                  ? lerpRgb(tone.cliffDark, tone.cliffLit, clamp01(0.34 + glint * 0.48))
-                  : tone.cliffDark;
-                c.fillStyle = rgbaStr(cliffCol, P.isLit ? 0.72 : 0.86);
-                c.beginPath();
+              // Unnormalized outward normal (edy, -edx): dot > 0.05 * len avoids sqrt!
+              if (edy * exX - edx * exY > 0.05 * (Math.abs(edx) + Math.abs(edy))) {
+                hasCliff = true;
                 c.moveTo(x1, y1);
                 c.lineTo(x2, y2);
                 c.lineTo(x2 + exX, y2 + exY);
                 c.lineTo(x1 + exX, y1 + exY);
                 c.closePath();
-                c.fill();
               }
+            }
+            if (hasCliff) {
+              const cliffCol = P.isLit
+                ? lerpRgb(tone.cliffDark, tone.cliffLit, clamp01(0.34 + glint * 0.48))
+                : tone.cliffDark;
+              c.fillStyle = rgbaStr(cliffCol, P.isLit ? 0.72 : 0.86);
+              c.fill();
             }
           }
 
-          // 4b. Top Cut-Crystal Slab Face Fill
+          // 4b. Top Cut-Crystal Slab Face Fill (micro-splinters use fast flat crystal fill; hero slabs use linear gradient)
           c.beginPath();
           for (let k = 0; k < nPts; k++) {
-            if (k === 0) c.moveTo(sPts[0], sPts[1]);
-            else c.lineTo(sPts[k * 2], sPts[k * 2 + 1]);
+            if (k === 0) c.moveTo(sPtsBuf[0], sPtsBuf[1]);
+            else c.lineTo(sPtsBuf[k * 2], sPtsBuf[k * 2 + 1]);
           }
           c.closePath();
 
-          if (P.isLit) {
+          if (P.isMicro) {
+            c.fillStyle = P.isLit
+              ? rgbaStr(hiCol, Math.min(0.84, (P.bright * 1.15 + bloom * 0.14 + glint * 0.24) * gl))
+              : rgbaStr(tone.obsA, Math.min(0.90, P.bright + 0.08));
+            c.fill();
+          } else if (P.isLit) {
             const g = c.createLinearGradient(minX, minY, maxX, maxY);
             g.addColorStop(0, rgbaStr(hiCol, Math.min(0.86, (P.bright * 1.42 + bloom * 0.15 + glint * 0.28) * gl)));
             g.addColorStop(0.55, rgbaStr(tCol, Math.min(0.74, (P.bright * 0.72 + bloom * 0.10 + glint * 0.16) * gl)));
@@ -2546,51 +2707,52 @@
             c.fill();
           }
 
-          // 4b-2. Internal Birefringent Subsurface Quartz Cleavage Caustics (prism double-refraction inside lit slabs!)
-          if (P.hasCaustic && p > 0.5) {
-            c.save();
-            c.clip();
-            const cSpan = Math.max(maxX - minX, maxY - minY) * 0.85;
-            const cShift = (camParX * 9) + glint * 6;
-            const ca = Math.cos(P.causticAng), sa = Math.sin(P.causticAng);
+          // 4b-2. Pre-clipped Internal Birefringent Subsurface Quartz Cleavage Caustics (ZERO c.clip()!)
+          if (P.causticSegs && p > 0.5) {
+            const segs = P.causticSegs;
             c.lineWidth = 0.55;
             c.strokeStyle = rgbaStr(tone.cyan, Math.min(0.45, (0.14 + glint * 0.24 + bloom * 0.08) * p));
             c.beginPath();
-            c.moveTo(cScreenX - ca * cSpan + cShift, cScreenY - sa * cSpan);
-            c.lineTo(cScreenX + ca * cSpan + cShift, cScreenY + sa * cSpan);
+            for (let j = 0; j < segs.length; j += 4) {
+              const dx0 = (segs[j] - P.cx) * S * scale3DX, dy0 = (segs[j + 1] - P.cy) * S * scale3DY;
+              const dx1 = (segs[j + 2] - P.cx) * S * scale3DX, dy1 = (segs[j + 3] - P.cy) * S * scale3DY;
+              c.moveTo(cScreenX + dx0 * cosR - dy0 * sinR, cScreenY + dx0 * sinR + dy0 * cosR);
+              c.lineTo(cScreenX + dx1 * cosR - dy1 * sinR, cScreenY + dx1 * sinR + dy1 * cosR);
+            }
             c.stroke();
 
             c.strokeStyle = rgbaStr(tone.sakura, Math.min(0.40, (0.11 + glint * 0.20 + bloom * 0.07) * p));
             c.beginPath();
-            c.moveTo(cScreenX - ca * cSpan + cShift + 2.2, cScreenY - sa * cSpan + 1.4);
-            c.lineTo(cScreenX + ca * cSpan + cShift + 2.2, cScreenY + sa * cSpan + 1.4);
+            for (let j = 0; j < segs.length; j += 4) {
+              const dx0 = (segs[j] - P.cx) * S * scale3DX, dy0 = (segs[j + 1] - P.cy) * S * scale3DY;
+              const dx1 = (segs[j + 2] - P.cx) * S * scale3DX, dy1 = (segs[j + 3] - P.cy) * S * scale3DY;
+              c.moveTo(cScreenX + dx0 * cosR - dy0 * sinR + 1.8, cScreenY + dx0 * sinR + dy0 * cosR + 1.1);
+              c.lineTo(cScreenX + dx1 * cosR - dy1 * sinR + 1.8, cScreenY + dx1 * sinR + dy1 * cosR + 1.1);
+            }
             c.stroke();
-            c.restore();
           }
 
-          // 4c. Selective Clipped 45deg Micro-Engraved Louver / Hatching
-          if (P.hasHatch && p > 0.45) {
-            c.save();
-            c.clip();
+          // 4c. Pre-clipped 45deg Micro-Engraved Louver / Hatching (ZERO c.clip() -> eliminates Windows Skia stencil stalls!)
+          if (P.hatchSegs && p > 0.45) {
+            const segs = P.hatchSegs;
             const hatchAlpha = (P.louverDense ? 0.22 : P.isLit ? 0.165 : 0.14) * gl + glint * 0.16;
             c.strokeStyle = rgbaStr(hiCol, Math.min(0.60, hatchAlpha));
             c.lineWidth = Math.max(0.45, S * (P.louverDense ? 0.0022 : 0.0019));
             c.beginPath();
-            const span = Math.max(maxX - minX, maxY - minY) + 14;
-            const step = Math.max(2.6, S * (P.louverDense ? 0.0105 : 0.0135));
-            for (let d = -span; d <= span; d += step) {
-              c.moveTo(minX + d, maxY + 4);
-              c.lineTo(minX + d + span, maxY + 4 - span);
+            for (let j = 0; j < segs.length; j += 4) {
+              const dx0 = (segs[j] - P.cx) * S * scale3DX, dy0 = (segs[j + 1] - P.cy) * S * scale3DY;
+              const dx1 = (segs[j + 2] - P.cx) * S * scale3DX, dy1 = (segs[j + 3] - P.cy) * S * scale3DY;
+              c.moveTo(cScreenX + dx0 * cosR - dy0 * sinR, cScreenY + dx0 * sinR + dy0 * cosR);
+              c.lineTo(cScreenX + dx1 * cosR - dy1 * sinR, cScreenY + dx1 * sinR + dy1 * cosR);
             }
             c.stroke();
-            c.restore();
           }
 
           // 4d. Whisper-thin full base rim
           c.beginPath();
-          for (let k = 0; k < sPts.length; k += 2) {
-            if (k === 0) c.moveTo(sPts[k], sPts[k + 1]);
-            else c.lineTo(sPts[k], sPts[k + 1]);
+          for (let k = 0; k < nPts; k++) {
+            if (k === 0) c.moveTo(sPtsBuf[0], sPtsBuf[1]);
+            else c.lineTo(sPtsBuf[k * 2], sPtsBuf[k * 2 + 1]);
           }
           c.closePath();
           c.lineWidth = P.isMicro ? 0.40 : Math.max(0.46, S * 0.0020);
@@ -2607,9 +2769,9 @@
             let bestVx = 0, bestVy = 0, hasLitEdge = false;
             c.beginPath();
             for (let k = 0; k < nPts; k++) {
-              const x1 = sPts[k * 2], y1 = sPts[k * 2 + 1];
-              const nk = (k + 1) % nPts;
-              const x2 = sPts[nk * 2], y2 = sPts[nk * 2 + 1];
+              const x1 = sPtsBuf[k * 2], y1 = sPtsBuf[k * 2 + 1];
+              const nk = k + 1 < nPts ? k + 1 : 0;
+              const x2 = sPtsBuf[nk * 2], y2 = sPtsBuf[nk * 2 + 1];
               const ex = x2 - x1, ey = y2 - y1;
               const el = Math.hypot(ex, ey) || 1;
               const nx = ey / el, ny = -ex / el;
@@ -2655,9 +2817,8 @@
             c.strokeStyle = rgbaStr(hiCol, Math.min(0.66, (P.isLit ? 0.24 : 0.18) * gl + glint * 0.18));
             c.stroke();
           }
-
-          c.restore();
         }
+        c.globalAlpha = 1;
       }
 
       // 5. Front half of 3D Equatorial Antigravity Orbit Halo & Foreground Circuit Traces

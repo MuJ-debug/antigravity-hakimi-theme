@@ -25,7 +25,7 @@ if (typeof globalThis.WebSocket !== "function" || typeof globalThis.fetch !== "f
 const IS_MAC = process.platform === "darwin";
 const IS_WIN = process.platform === "win32";
 
-const VERSION = "10.85";
+const VERSION = "10.86";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -2883,7 +2883,11 @@ function createHttpServer() {
     if (reqUrl.pathname === "/api/quota") {
       const force = reqUrl.searchParams.get("refresh") === "1";
       await refreshCustomQuotaIfNeeded(force);
+      if (force && cdpConnected && !sanitizeQuotaConfig(currentPrefs.quotaConfig).apiUrl) {
+        await silentSyncQuotaIfNeeded(true, { manual: true });
+      }
       const payload = buildQuotaPayload();
+      if (force) broadcastEvent("quota", payload);
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify(payload));
       return;
@@ -3487,16 +3491,16 @@ async function runAntigravityShortcut(action) {
         '[data-testid*="sidebar-settings"], [data-testid="settings-button"]'
       ),
       models_settings: `(async () => {
-        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        let silentRes = "missing";
         if (typeof window.__ghRefreshQuotaSilent === "function") {
-          const res = await window.__ghRefreshQuotaSilent();
-          if (res === "synced") return "synced:models";
+          silentRes = await window.__ghRefreshQuotaSilent({ forceRefetch: true, allowWhileRunning: true, manual: true });
+          if (silentRes === "synced:fresh" || silentRes === "synced") return silentRes;
         }
         if (typeof window.__ghScanQuotaNow === "function") {
           const ok = Boolean(await window.__ghScanQuotaNow(true));
-          if (ok) return "synced:models";
+          if (ok) return "synced:cached:" + silentRes;
         }
-        return "busy:harness-active";
+        return "busy:" + silentRes;
       })()`,
       plugins: buildSidebarClickExpr(
         "^(?:Plugins|Extensions|插件|外掛|擴充功能|プラグイン|플러그인|plugins[-_]?button)$",
@@ -3542,33 +3546,21 @@ async function runAntigravityShortcut(action) {
 
 let silentQuotaSyncInFlight = false;
 let lastSilentQuotaSyncAt = 0;
-async function silentSyncQuotaIfNeeded(force = false) {
+async function silentSyncQuotaIfNeeded(force = false, opts = {}) {
+  const manual = Boolean(opts?.manual);
   if (!force) return false;
   if (silentQuotaSyncInFlight) return false;
-  if (currentWorkState !== "idle" && currentWorkState !== "success") return false;
+  if (!manual && currentWorkState !== "idle" && currentWorkState !== "success") return false;
   const now = Date.now();
-  if (now - lastSilentQuotaSyncAt < 8000) return false;
+  const minGap = manual ? 2200 : 8000;
+  if (now - lastSilentQuotaSyncAt < minGap) return false;
   silentQuotaSyncInFlight = true;
   lastSilentQuotaSyncAt = now;
   try {
-    const ports = await getCandidatePorts();
-    for (const port of ports) {
-      const targets = await listTargets(port);
-      const appTargets = findAppTargets(targets).filter((t) => verifiedTargetMap.has(t.webSocketDebuggerUrl));
-      const main = appTargets[0];
-      if (!main) continue;
-      const chk = await cdpSend(main.webSocketDebuggerUrl, [{
-        method: "Runtime.evaluate",
-        params: {
-          expression: `Boolean(document.querySelector("[role=dialog], [role=alertdialog], [role=menu], [role=listbox]") || (window.__ghLastKeyAt && Date.now() - window.__ghLastKeyAt < 3000))`,
-          returnByValue: true,
-        },
-      }]);
-      if (chk?.[0]?.result?.result?.value === true) return false;
-      break;
-    }
+    // refreshAntigravityQuotaSilent() inside the page already checks visible overlays,
+    // typing activity, and trigger availability accurately (avoiding false positives on hidden portals).
     const r = await runAntigravityShortcut("models_settings");
-    return Boolean(r?.ok);
+    return Boolean(r?.ok && String(r?.result || "").startsWith("synced"));
   } catch {
     return false;
   } finally {
@@ -7644,6 +7636,7 @@ function buildInjectionScript(
       return;
     }
     artRaf = requestAnimationFrame(renderSidebarArtFrame);
+    if (window.__ghSplashActive) return;
     if (!artCtx || !artCanvas || artW < 80 || artH < 120) return;
     // ~45fps cap keeps it calm and light on CPU
     if (artLastTs && now - artLastTs < 20) return;
@@ -9739,6 +9732,9 @@ function buildInjectionScript(
   // --- Passive Antigravity Active Model, Thinking Effort & Plan Quota Sync (zero layout reflow; instant effort detection!) ---
   let lastQuotaSig = "";
   let lastQuotaScanAt = 0;
+  let lastLive5hSig = "";
+  let lastWeeklyRefetchAt = 0;
+  let weeklySyncTimer = null;
   let lastFastModelKey = "";
   let pendingClickedEffort = "";
   let pendingEffortClickUntil = 0;
@@ -9955,6 +9951,18 @@ function buildInjectionScript(
             }
           }
         }
+        // Real-time consumption detector: whenever live 5h% changes (even mid-turn or in another tab),
+        // schedule a silent Weekly refetch so Weekly quota tracks consumption alongside 5h!
+        if (live5h.size > 0) {
+          const next5hSig = Array.from(live5h.entries())
+            .sort((a, b) => a[0].localeCompare(b[0]))
+            .map(([g, info]) => g + ":" + info.pct)
+            .join("|");
+          if (lastLive5hSig && next5hSig !== lastLive5hSig && typeof scheduleSilentWeeklySync === "function") {
+            scheduleSilentWeeklySync("5h-delta", 1500, true);
+          }
+          lastLive5hSig = next5hSig;
+        }
 
         // 1b. Full Weekly + 5h summary from modelQuotaApi.queries (populated by View Usage / Settings -> Models)
         let bestQuery = null;
@@ -10079,29 +10087,98 @@ function buildInjectionScript(
   }
   window.__ghScanQuotaNow = scanVisibleQuotaDom;
 
-  // Ultra-fast (<110ms) invisible quota sync via Model Selector -> View Usage (populates Redux modelQuotaApi without opening Settings dialog!)
+  // Ultra-fast invisible Weekly + 5h quota sync via RTK Query cache eviction + Model Selector -> View Usage
   let silentRefreshBusy = false;
-  async function refreshAntigravityQuotaSilent() {
-    if (silentRefreshBusy) return "busy";
-    if (
-      document.querySelector('[data-testid="input-cancel-button"], button.agy-stop-button') ||
-      document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]')
-    ) {
-      return "busy";
+
+  function getLatestModelQuotaFulfilledTs(store) {
+    try {
+      const qs = store?.getState()?.modelQuotaApi?.queries || {};
+      let maxTs = 0;
+      for (const k of Object.keys(qs)) {
+        const q = qs[k];
+        if (q?.status === "fulfilled" && q?.data?.groups && Number(q.fulfilledTimeStamp) > maxTs) {
+          maxTs = Number(q.fulfilledTimeStamp);
+        }
+      }
+      return maxTs;
+    } catch {
+      return 0;
+    }
+  }
+
+  function evictStaleModelQuotaCache(store) {
+    if (!store || typeof store.dispatch !== "function") return 0;
+    try {
+      const apiState = store.getState()?.modelQuotaApi;
+      if (!apiState || typeof apiState !== "object") return 0;
+      const reducerPath = apiState.config?.reducerPath || "modelQuotaApi";
+      const qs = apiState.queries || {};
+      const keysToEvict = Object.keys(qs).filter((k) => qs[k]?.data?.groups);
+      if (apiState.provided && typeof apiState.provided === "object") {
+        const tagTypes = Object.keys(apiState.provided);
+        if (tagTypes.length > 0) {
+          store.dispatch({ type: reducerPath + "/invalidateTags", payload: tagTypes });
+        }
+      }
+      for (const queryCacheKey of keysToEvict) {
+        store.dispatch({ type: reducerPath + "/queries/removeQueryResult", payload: { queryCacheKey } });
+      }
+      return keysToEvict.length;
+    } catch {
+      return 0;
+    }
+  }
+
+  function hasVisibleBlockingOverlay() {
+    const els = document.querySelectorAll('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]');
+    for (const el of els) {
+      if (el.closest("#gemini-hakimi-pet-host, #gemini-hakimi-panel-host, #gh-file-ctx-menu")) continue;
+      try {
+        const cs = getComputedStyle(el);
+        if (cs.display === "none" || cs.visibility === "hidden" || Number(cs.opacity) <= 0.02) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width > 4 && r.height > 4) return true;
+      } catch {}
+    }
+    return false;
+  }
+
+  async function refreshAntigravityQuotaSilent(opts = {}) {
+    const forceRefetch = opts?.forceRefetch !== false;
+    const allowWhileRunning = Boolean(opts?.allowWhileRunning);
+    const manual = Boolean(opts?.manual);
+    if (silentRefreshBusy) return "busy:inflight";
+    if (hasVisibleBlockingOverlay()) {
+      return "busy:overlay";
+    }
+    if (!manual) {
+      if (document.hidden) return "hidden";
+      if (window.__ghLastKeyAt && Date.now() - window.__ghLastKeyAt < 3200) return "typing";
+      if (!allowWhileRunning && document.querySelector('[data-testid="input-cancel-button"], button.agy-stop-button')) {
+        return "busy:running";
+      }
     }
     const trigger =
       document.querySelector('[data-testid="model-selector-trigger"]') ||
       document.querySelector('button[aria-label^="Select model"]');
     if (!trigger) return "no-trigger";
+    if (trigger.disabled && !manual) return "busy:trigger-disabled";
     silentRefreshBusy = true;
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     const prevFocus = document.activeElement;
+    const store = getAntigravityReduxStore();
+    const beforeTs = getLatestModelQuotaFulfilledTs(store);
     const hideStyle = document.createElement("style");
     hideStyle.id = "gh-silent-quota-sync";
     hideStyle.textContent =
       '[role="menu"], [role="dialog"], [data-base-ui-portal], [data-floating-ui-portal], [data-radix-popper-content-wrapper], [data-base-ui-backdrop] { opacity: 0 !important; pointer-events: none !important; transition: none !important; animation: none !important; }';
     document.head.appendChild(hideStyle);
     try {
+      // Force RTK Query to fetch fresh Weekly + 5h data from backend instead of serving stale cached results
+      if (forceRefetch && store && beforeTs > 0) {
+        evictStaleModelQuotaCache(store);
+      }
+
       // Find setIsOpen on Model Selector React context for instant zero-focus toggle
       let setIsOpen = null;
       const fk = Object.keys(trigger).find((k) => k.startsWith("__reactFiber$"));
@@ -10114,29 +10191,41 @@ function buildInjectionScript(
         cur = cur.return;
       }
       if (setIsOpen) setIsOpen(true);
-      else trigger.click();
+      else if (!trigger.disabled) trigger.click();
+      else return "busy:trigger-disabled";
 
       let usageItem = null;
-      for (let i = 0; i < 8; i++) {
+      for (let i = 0; i < 10; i++) {
         await wait(24);
         const items = document.querySelectorAll('[role="menuitem"], [data-base-ui-portal] button, [role="menu"] button, [role="menu"] div');
         for (const it of items) {
-          if (/^View\\s+Usage$/i.test((it.textContent || "").trim())) {
+          const txt = (it.textContent || "").trim();
+          const tid = (it.getAttribute("data-testid") || "").trim();
+          if (/^(?:View\\s+Usage|Usage|查看用量|用量|查看額度|使用状況|사용량)$/i.test(txt) || /view[-_]?usage/i.test(tid)) {
             usageItem = it;
             break;
           }
         }
         if (usageItem) break;
       }
+      let gotFresh = false;
+      let curTs = beforeTs;
       if (usageItem) {
         usageItem.dispatchEvent(new PointerEvent("pointerenter", { bubbles: true }));
+        usageItem.dispatchEvent(new MouseEvent("mouseenter", { bubbles: true }));
         usageItem.click();
-        const store = getAntigravityReduxStore();
-        for (let i = 0; i < 16; i++) {
-          await wait(35);
-          const q = store?.getState()?.modelQuotaApi?.queries;
-          if (q && Object.values(q).some((v) => v?.status === "fulfilled" && v?.data?.groups)) break;
+        for (let i = 0; i < 40; i++) {
+          await wait(60);
+          curTs = getLatestModelQuotaFulfilledTs(store);
+          if (curTs > beforeTs) {
+            gotFresh = true;
+            break;
+          }
         }
+      }
+      if (!gotFresh) {
+        // Fallback scan while popover DOM is still open if Redux key shape changed
+        await scanVisibleQuotaDom(true);
       }
       if (setIsOpen) setIsOpen(false);
       else window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
@@ -10144,10 +10233,14 @@ function buildInjectionScript(
       if (prevFocus && typeof prevFocus.focus === "function" && prevFocus !== document.body) {
         try { prevFocus.focus({ preventScroll: true }); } catch {}
       }
-      await scanVisibleQuotaDom(true);
-      return "synced";
-    } catch {
-      return "err";
+      if (gotFresh) {
+        lastWeeklyRefetchAt = Date.now();
+        await scanVisibleQuotaDom(true);
+        return "synced:fresh";
+      }
+      return usageItem ? "stale:" + beforeTs + ":" + curTs : "no-usage-item";
+    } catch (err) {
+      return "err:" + String(err?.message || err).slice(0, 40);
     } finally {
       hideStyle.remove();
       document.getElementById("gh-silent-quota-sync")?.remove();
@@ -10156,17 +10249,41 @@ function buildInjectionScript(
   }
   window.__ghRefreshQuotaSilent = refreshAntigravityQuotaSilent;
 
-  // Auto-populate Weekly + 5h quota once 2.4s after mount if modelQuotaApi cache hasn't been fetched yet
+  function scheduleSilentWeeklySync(reason = "auto", delayMs = 2000, allowWhileRunning = false) {
+    const now = Date.now();
+    const minGap = reason === "periodic" ? 150000 : 14000;
+    const waitMs = Math.max(delayMs, lastWeeklyRefetchAt > 0 ? Math.max(0, minGap - (now - lastWeeklyRefetchAt)) : 0);
+    if (weeklySyncTimer) clearTimeout(weeklySyncTimer);
+    weeklySyncTimer = setTimeout(async () => {
+      weeklySyncTimer = null;
+      const res = await refreshAntigravityQuotaSilent({ forceRefetch: true, allowWhileRunning, manual: false });
+      if ((res === "typing" || String(res).startsWith("busy")) && reason !== "periodic") {
+        // Retry cleanly once user finishes typing / closes open menu
+        weeklySyncTimer = setTimeout(() => {
+          weeklySyncTimer = null;
+          refreshAntigravityQuotaSilent({ forceRefetch: true, allowWhileRunning: false, manual: false }).catch(() => {});
+        }, 4200);
+      }
+    }, waitMs);
+  }
+
+  // Auto-populate Weekly + 5h quota once 2.4s after mount (or force refresh if cached query is stale > 60s)
   const autoQuotaBootTimer = setTimeout(() => {
     try {
       const store = getAntigravityReduxStore();
-      const q = store?.getState()?.modelQuotaApi?.queries || {};
-      const hasFullGroups = Object.values(q).some((v) => v?.data?.groups);
-      if (!hasFullGroups && !document.hidden) {
-        refreshAntigravityQuotaSilent().catch(() => {});
+      const latestTs = getLatestModelQuotaFulfilledTs(store);
+      if ((!latestTs || Date.now() - latestTs > 60000) && !document.hidden) {
+        refreshAntigravityQuotaSilent({ forceRefetch: true, allowWhileRunning: true, manual: false }).catch(() => {});
       }
     } catch {}
   }, 2400);
+
+  // Periodic gentle background Weekly refresh every 3 minutes when visible & idle
+  const periodicWeeklyInterval = setInterval(() => {
+    if (document.hidden) return;
+    if (Date.now() - lastWeeklyRefetchAt < 150000) return;
+    scheduleSilentWeeklySync("periodic", 400, false);
+  }, 180000);
 
   // --- Codex-Style Thinking Effort Slider Pill (0ms React Fiber Context Switch, Zero Flicker) ---
   const CANONICAL_EFFORTS = ["minimal", "low", "medium", "high", "xhigh", "max"];
@@ -10753,7 +10870,8 @@ function buildInjectionScript(
 
     if (wasRunning) {
       wasRunning = false;
-      setTimeout(() => { scanVisibleQuotaDom(true); }, 1800);
+      setTimeout(() => { scanVisibleQuotaDom(true); }, 1200);
+      scheduleSilentWeeklySync("turn-done", 2400, false);
       if (Date.now() - lastUserCancelAt < 4500) {
         lastUserCancelAt = 0;
         pushDomWorkState("idle", true);
@@ -11554,6 +11672,8 @@ ${getSplashScriptSource()}
     delete document.documentElement.dataset.ghTexture;
     delete document.documentElement.dataset.ghSpecular;
     if (autoQuotaBootTimer) clearTimeout(autoQuotaBootTimer);
+    if (weeklySyncTimer) clearTimeout(weeklySyncTimer);
+    clearInterval(periodicWeeklyInterval);
     delete window.__ghRefreshQuotaSilent;
     delete window.__ghScanQuotaNow;
     delete window.__geminiHakimiLoopVersion;
