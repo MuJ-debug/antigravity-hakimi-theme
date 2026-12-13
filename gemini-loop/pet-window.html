@@ -924,9 +924,44 @@
     body.snap-magnet #canvas-box {
       filter: drop-shadow(0 0 18px rgba(176, 212, 255, 0.90)) drop-shadow(0 0 8px rgba(246, 174, 226, 0.74));
     }
+
+    #pet-ctrl-tip {
+      position: fixed;
+      left: 0;
+      top: 0;
+      z-index: 999;
+      pointer-events: none;
+      max-width: calc(100vw - 16px);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      padding: 4px 9.5px;
+      border-radius: 7.5px;
+      border: 1px solid rgba(210, 220, 255, 0.36);
+      background: linear-gradient(145deg, rgba(14, 17, 40, 0.95), rgba(32, 20, 56, 0.93));
+      box-shadow: 0 6px 18px rgba(4, 5, 18, 0.62), 0 0 10px rgba(154, 188, 255, 0.16), inset 0 1px 0 rgba(246, 248, 255, 0.20);
+      -webkit-backdrop-filter: blur(18px) saturate(175%);
+      backdrop-filter: blur(18px) saturate(175%);
+      color: #f6f7ff;
+      font-size: 11px;
+      font-weight: 450;
+      line-height: 1.32;
+      letter-spacing: 0.01em;
+      opacity: 0;
+      transform: translate3d(0, 3px, 0) scale(0.96);
+      transition: opacity 0.11s ease, transform 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    #pet-ctrl-tip.show {
+      opacity: 1;
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+    body.orb-mode #pet-ctrl-tip { display: none !important; }
   </style>
 </head>
 <body>
+  <div id="pet-ctrl-tip" role="tooltip" aria-hidden="true"></div>
   <button id="restore-orb" type="button" title="显示哈基米">
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/></svg>
   </button>
@@ -1126,7 +1161,19 @@
       if (document.documentElement) document.documentElement.lang = lang;
       document.title = tt("docTitle");
       if (DB && typeof DB.setLang === "function") DB.setLang(lang);
-      const setTitle = (id, path) => { const el = document.getElementById(id); if (el) el.title = tt(path); };
+      const setTitle = (id, path) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const txt = tt(path);
+        if (id !== "pet-stage" && id !== "restore-orb") {
+          el.dataset.ghTip = txt;
+          el.setAttribute("aria-label", txt);
+          el.removeAttribute("title");
+          if (typeof refreshActivePetTip === "function") refreshActivePetTip(el);
+        } else {
+          el.title = txt;
+        }
+      };
       const setText = (id, path) => { const el = document.getElementById(id); if (el) el.textContent = tt(path); };
       setText("qp-name", "sidebar.hakimi");
       setTitle("qp-emblem", "emblemTitle");
@@ -5601,7 +5648,7 @@
           </div>
         `;
       } else if (activeTab === "shortcuts") {
-        const curVer = updateState?.currentVersion || "10.78";
+        const curVer = updateState?.currentVersion || "10.79";
         qpBody.innerHTML = `
           <div class="qp-grid">
             <button class="qp-card-btn" data-agv="new_chat" data-label="${tt("sc.newChat")}">${ICONS.plus}<span>${tt("sc.newChat")}</span></button>
@@ -5823,7 +5870,7 @@
           <div class="qp-glass-box" style="display:flex;flex-direction:column;gap:5px;${updReadyRestart ? "border-color:rgba(110,231,183,0.52);background:linear-gradient(135deg,rgba(16,185,129,0.12),rgba(59,130,246,0.08));" : ""}">
             <div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;gap:6px;">
               <span style="font-weight:500;">🚀 ${tt("set.updateTitle")}</span>
-              <span style="font-size:10px;color:${upd.error ? "#fda4af" : updReadyRestart ? "#6ee7b7" : upd.hasUpdate ? "#fde68a" : "#6ee7b7"};">v${upd.currentVersion || "10.78"}${(upd.hasUpdate || updReadyRestart || updRestarting) && updTargetVer ? ` → v${updTargetVer}${updReadyRestart ? " ✓" : ""}` : ""}</span>
+              <span style="font-size:10px;color:${upd.error ? "#fda4af" : updReadyRestart ? "#6ee7b7" : upd.hasUpdate ? "#fde68a" : "#6ee7b7"};">v${upd.currentVersion || "10.79"}${(upd.hasUpdate || updReadyRestart || updRestarting) && updTargetVer ? ` → v${updTargetVer}${updReadyRestart ? " ✓" : ""}` : ""}</span>
             </div>
             <div style="font-size:10px;color:var(--ink-muted);line-height:1.35;">${formatUpdateStageLine()}${(upd.hasUpdate || upd.installing || updReadyRestart) ? `<br/><span style="color:#e6ecff;">${getUpdateNotesText()}</span>` : ""}</div>
             ${(upd.installing || updReadyRestart || updRestarting) ? `<div class="bond-bar" style="height:4px;"><span style="width:${(updReadyRestart || updRestarting) ? 100 : Math.max(8, upd.progressPct || (upd.stage === "extracting" ? 72 : upd.stage === "overwriting" ? 86 : 15))}%;background:${(updReadyRestart || updRestarting) ? "linear-gradient(90deg,#34d399,#60a5fa,#fde68a)" : "linear-gradient(90deg,#60a5fa,#f5a6d8,#fde68a)"};"></span></div>` : ""}
@@ -7268,6 +7315,84 @@
         if (v) showBubble(tt("toast.dimToast", { label: `${tt("wp.dims." + v) || ""} (${Math.round(v * 100)}%)` }), "", 1800);
       }).catch(() => {});
     }
+
+    // --- Instant Starlight Glass Hover Tooltip for Pet Function-Key Icon Buttons ---
+    const petCtrlTipEl = document.getElementById("pet-ctrl-tip");
+    let activePetTipTarget = null;
+    let petTipTimer = null;
+
+    function positionPetTip(target) {
+      if (!petCtrlTipEl || !target || !document.body.contains(target)) return;
+      const r = target.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) { hidePetTip(); return; }
+      const vw = Math.max(120, window.innerWidth || 432);
+      const vh = Math.max(120, window.innerHeight || 344);
+      const tw = petCtrlTipEl.offsetWidth || 100;
+      const th = petCtrlTipEl.offsetHeight || 24;
+      let x = Math.round(r.left + r.width * 0.5 - tw * 0.5);
+      x = Math.max(8, Math.min(vw - tw - 8, x));
+      let y = Math.round(r.top - th - 7);
+      if (y < 6) y = Math.min(vh - th - 6, Math.round(r.bottom + 7));
+      petCtrlTipEl.style.left = x + "px";
+      petCtrlTipEl.style.top = y + "px";
+    }
+
+    function hidePetTip() {
+      if (petTipTimer) { clearTimeout(petTipTimer); petTipTimer = null; }
+      activePetTipTarget = null;
+      if (petCtrlTipEl) {
+        petCtrlTipEl.classList.remove("show");
+        petCtrlTipEl.setAttribute("aria-hidden", "true");
+      }
+    }
+
+    function refreshActivePetTip(el) {
+      if (el && el === activePetTipTarget && petCtrlTipEl && petCtrlTipEl.classList.contains("show")) {
+        petCtrlTipEl.textContent = el.dataset.ghTip || "";
+        positionPetTip(el);
+      }
+    }
+
+    function resolvePetTipTarget(node) {
+      if (!node || !(node instanceof Element)) return null;
+      const hit = node.closest("[data-gh-tip], .gh-btn");
+      if (!hit || hit.id === "pet-stage" || hit.id === "restore-orb") return null;
+      if (!hit.dataset.ghTip && hit.getAttribute("title")) {
+        const t = hit.getAttribute("title").trim();
+        if (t) {
+          hit.dataset.ghTip = t;
+          hit.setAttribute("aria-label", t);
+          hit.removeAttribute("title");
+        }
+      }
+      return hit.dataset.ghTip ? hit : null;
+    }
+
+    document.addEventListener("pointerover", (ev) => {
+      if (document.body.classList.contains("orb-mode")) return;
+      const target = resolvePetTipTarget(ev.target);
+      if (!target || target === activePetTipTarget) return;
+      if (petTipTimer) clearTimeout(petTipTimer);
+      petTipTimer = setTimeout(() => {
+        petTipTimer = null;
+        if (!document.body.contains(target) || !target.dataset.ghTip) return;
+        activePetTipTarget = target;
+        petCtrlTipEl.textContent = target.dataset.ghTip;
+        positionPetTip(target);
+        petCtrlTipEl.setAttribute("aria-hidden", "false");
+        petCtrlTipEl.classList.add("show");
+      }, 35);
+    }, true);
+
+    document.addEventListener("pointerout", (ev) => {
+      const fromTarget = resolvePetTipTarget(ev.target);
+      if (!fromTarget) return;
+      const rel = ev.relatedTarget;
+      if (rel && rel instanceof Node && fromTarget.contains(rel)) return;
+      hidePetTip();
+    }, true);
+
+    window.addEventListener("blur", hidePetTip);
 
     const QUICK_SNACK_ROT = ["token", "matcha", "marshmallow", "espresso"];
     let quickSnackIdx = 0;

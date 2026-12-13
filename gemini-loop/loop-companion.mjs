@@ -24,7 +24,7 @@ if (typeof globalThis.WebSocket !== "function" || typeof globalThis.fetch !== "f
 const IS_MAC = process.platform === "darwin";
 const IS_WIN = process.platform === "win32";
 
-const VERSION = "10.78";
+const VERSION = "10.79";
 const PORT = Number(process.env.HAKIMI_PORT) || 19829;
 const BASE_DIR = path.dirname(fileURLToPath(import.meta.url));
 const THEME_ROOT = path.resolve(BASE_DIR, "..");
@@ -3897,6 +3897,7 @@ function buildInjectionScript(
   const HOST_PLATFORM = ${JSON.stringify(process.platform)};
   const CODEX_SLIDER_ID = "gh-codex-effort";
   const FILE_CTX_MENU_ID = "gh-file-ctx-menu";
+  const HOVER_TIP_ID = "gh-hover-tip";
   let splashMode = ${JSON.stringify(VALID_SPLASH_MODES.includes(currentPrefs.splashMode) ? currentPrefs.splashMode : (currentPrefs.splashEnabled === false ? "off" : "full"))};
   let codexEffortSliderEnabled = ${currentPrefs.codexEffortSlider !== false ? "true" : "false"};
 
@@ -5359,6 +5360,47 @@ function buildInjectionScript(
     html[data-gh-bg="0"] #gemini-hakimi-composer-peek:focus-within .gh-peek-orb:not([data-gh-peek-role="splash"]) {
       opacity: 0.46 !important;
       filter: saturate(0.4);
+    }
+
+    /* --- Instant Starlight Glass Function-Icon Hover Tooltip (#gh-hover-tip) --- */
+    #\${HOVER_TIP_ID} {
+      position: fixed;
+      left: 0;
+      top: 0;
+      z-index: 2147483646;
+      pointer-events: none;
+      max-width: 320px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      padding: 4.5px 10px;
+      border-radius: 7.5px;
+      border: 1px solid rgba(208, 216, 255, 0.36);
+      background: linear-gradient(145deg, rgba(15, 17, 40, 0.96), rgba(32, 20, 56, 0.94));
+      box-shadow: 0 8px 22px rgba(4, 5, 18, 0.64), 0 0 12px rgba(156, 188, 255, 0.16), inset 0 1px 0 rgba(246, 248, 255, 0.18);
+      -webkit-backdrop-filter: blur(16px) saturate(165%);
+      backdrop-filter: blur(16px) saturate(165%);
+      color: #f4f6ff;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC", sans-serif;
+      font-size: 11.5px;
+      font-weight: 450;
+      line-height: 1.32;
+      letter-spacing: 0.01em;
+      opacity: 0;
+      transform: translate3d(0, 4px, 0) scale(0.96);
+      transition: opacity 0.11s ease, transform 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    #\${HOVER_TIP_ID}.gh-tip-show {
+      opacity: 1;
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+    html[data-gh-bg="0"]:not(.dark) #\${HOVER_TIP_ID} {
+      border-color: rgba(112, 124, 184, 0.32);
+      background: linear-gradient(145deg, rgba(252, 253, 255, 0.98), rgba(244, 242, 254, 0.97));
+      color: #1e2342;
+      box-shadow: 0 6px 18px rgba(18, 22, 48, 0.14), inset 0 1px 0 #ffffff;
     }
 
     /* --- Right-Click Conversation Outputs Context Menu (#gh-file-ctx-menu) --- */
@@ -7682,6 +7724,124 @@ function buildInjectionScript(
   let sidebarBgEnabled = BG_ENABLED;
   let sidebarBgPending = false;
 
+  // --- Instant Starlight Glass Tooltip for Sidebar Icons, Perched Radial Orbs & Effort Slider ---
+  document.getElementById(HOVER_TIP_ID)?.remove();
+  let hoverTipEl = null;
+  let activeTipTarget = null;
+  let hoverTipTimer = null;
+
+  function ensureHoverTipEl() {
+    if (hoverTipEl && document.body.contains(hoverTipEl)) return hoverTipEl;
+    hoverTipEl = document.createElement("div");
+    hoverTipEl.id = HOVER_TIP_ID;
+    hoverTipEl.setAttribute("role", "tooltip");
+    hoverTipEl.setAttribute("aria-hidden", "true");
+    document.body.appendChild(hoverTipEl);
+    return hoverTipEl;
+  }
+
+  function positionHoverTip(target) {
+    if (!hoverTipEl || !target || !document.body.contains(target)) return;
+    const r = target.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) {
+      hideHoverTip();
+      return;
+    }
+    const vw = Math.max(200, window.innerWidth || 1280);
+    const vh = Math.max(200, window.innerHeight || 800);
+    const tw = hoverTipEl.offsetWidth || 120;
+    const th = hoverTipEl.offsetHeight || 26;
+    let x = Math.round(r.left + r.width * 0.5 - tw * 0.5);
+    x = Math.max(8, Math.min(vw - tw - 8, x));
+    let y = Math.round(r.top - th - 8);
+    if (y < 8) y = Math.min(vh - th - 8, Math.round(r.bottom + 8));
+    hoverTipEl.style.left = x + "px";
+    hoverTipEl.style.top = y + "px";
+  }
+
+  function hideHoverTip() {
+    if (hoverTipTimer) {
+      clearTimeout(hoverTipTimer);
+      hoverTipTimer = null;
+    }
+    activeTipTarget = null;
+    if (hoverTipEl) {
+      hoverTipEl.classList.remove("gh-tip-show");
+      hoverTipEl.setAttribute("aria-hidden", "true");
+    }
+  }
+
+  function setGhTip(el, text) {
+    if (!el) return;
+    const clean = String(text || "").trim();
+    if (!clean) return;
+    el.dataset.ghTip = clean;
+    el.setAttribute("aria-label", clean);
+    if (el.hasAttribute("title")) el.removeAttribute("title");
+    if (activeTipTarget === el && hoverTipEl && hoverTipEl.classList.contains("gh-tip-show")) {
+      hoverTipEl.textContent = clean;
+      positionHoverTip(el);
+    }
+  }
+
+  function resolveGhTipTarget(node) {
+    if (!node || !(node instanceof Element)) return null;
+    const hit = node.closest(
+      "#" +
+        SIDEBAR_CTRL_ID +
+        " button, #" +
+        COMPOSER_PEEK_ID +
+        " .gh-peek-orb, #" +
+        COMPOSER_PEEK_ID +
+        " .gh-peek-upd, #" +
+        CODEX_SLIDER_ID
+    );
+    if (!hit) return null;
+    if (!hit.dataset.ghTip && hit.getAttribute("title")) {
+      setGhTip(hit, hit.getAttribute("title"));
+    }
+    return hit.dataset.ghTip ? hit : null;
+  }
+
+  function showHoverTipNow(target) {
+    if (!target || !document.body.contains(target)) return;
+    if (typeof codexSliderDragging !== "undefined" && codexSliderDragging) return;
+    if (typeof peekIsSliding !== "undefined" && peekIsSliding) return;
+    const txt = target.dataset.ghTip || "";
+    if (!txt) return;
+    const el = ensureHoverTipEl();
+    activeTipTarget = target;
+    el.textContent = txt;
+    positionHoverTip(target);
+    el.setAttribute("aria-hidden", "false");
+    el.classList.add("gh-tip-show");
+  }
+
+  const onGhTipPointerOver = (ev) => {
+    const target = resolveGhTipTarget(ev.target);
+    if (!target) return;
+    if (target === activeTipTarget) return;
+    if (hoverTipTimer) clearTimeout(hoverTipTimer);
+    hoverTipTimer = setTimeout(() => {
+      hoverTipTimer = null;
+      showHoverTipNow(target);
+    }, 45);
+  };
+
+  const onGhTipPointerOut = (ev) => {
+    if (!activeTipTarget && !hoverTipTimer) return;
+    const fromTarget = resolveGhTipTarget(ev.target);
+    if (!fromTarget) return;
+    const rel = ev.relatedTarget;
+    if (rel && rel instanceof Node && fromTarget.contains(rel)) return;
+    hideHoverTip();
+  };
+
+  document.addEventListener("pointerover", onGhTipPointerOver, true);
+  document.addEventListener("pointerout", onGhTipPointerOut, true);
+  window.addEventListener("scroll", hideHoverTip, true);
+  window.addEventListener("blur", hideHoverTip);
+
   function paintSidebarSwitch(track, knob, on) {
     if (!track || !knob) return;
     track.style.background = on
@@ -7727,9 +7887,12 @@ function buildInjectionScript(
       dockBtn.innerHTML = perched
         ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7"/><path d="M9 7h8v8"/></svg>'
         : '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="13" width="18" height="8" rx="3"/><path d="M12 3v7"/><path d="M9 7l3 3 3-3"/></svg>';
-      dockBtn.title = perched
-        ? (L.unperchTitle || "让哈基米从输入框跳回桌面")
-        : (L.perchTitle || "让哈基米爬到输入框上趴着");
+      setGhTip(
+        dockBtn,
+        perched
+          ? (L.unperchTitle || "让哈基米从输入框跳回桌面")
+          : (L.perchTitle || "让哈基米爬到输入框上趴着")
+      );
       if (!dockBtn.matches(":hover")) {
         if (sidebarBgEnabled) {
           dockBtn.style.color = perched ? "rgba(246, 198, 236, 0.88)" : "rgba(243,244,246,0.52)";
@@ -7992,10 +8155,10 @@ function buildInjectionScript(
     const dm = rowEl.querySelector('[data-gh-role="dim"]');
     const up = rowEl.querySelector('[data-gh-role="update"]');
     if (wp && L.wallpaperTitle) {
-      wp.title = L.wallpaperTitle;
+      setGhTip(wp, L.wallpaperTitle);
     }
     if (tg) {
-      tg.title = L.toggleTitle || tg.title;
+      setGhTip(tg, L.toggleTitle || tg.dataset.ghTip || tg.title || "显示 / 隐藏 哈基米桌宠");
       if (!tg.__ghLabelNode) {
         const w = document.createTreeWalker(tg, NodeFilter.SHOW_TEXT);
         let n;
@@ -8005,9 +8168,9 @@ function buildInjectionScript(
       }
       if (tg.__ghLabelNode && L.hakimi) tg.__ghLabelNode.nodeValue = L.hakimi;
     }
-    if (mt && L.matTitle) mt.title = L.matTitle;
-    if (bl && L.blurTitle) bl.title = L.blurTitle;
-    if (dm && L.dimTitle) dm.title = L.dimTitle;
+    if (mt && L.matTitle) setGhTip(mt, L.matTitle);
+    if (bl && L.blurTitle) setGhTip(bl, L.blurTitle);
+    if (dm && L.dimTitle) setGhTip(dm, L.dimTitle);
     if (up) {
       const st = sidebarUpdateState || {};
       const isReadyRestart = Boolean(st.pendingRestart || st.stage === "ready_to_restart");
@@ -8020,21 +8183,21 @@ function buildInjectionScript(
         const fmt = (tpl, vars) => String(tpl || "").replace(/\\{(\\w+)\\}/g, (_, k) => (vars[k] !== undefined ? String(vars[k]) : ""));
         if (isRestarting) {
           up.textContent = "↻ …";
-          up.title = L.restartTitle ? fmt(L.restartTitle, { v: rv }) : "Restarting…";
+          setGhTip(up, L.restartTitle ? fmt(L.restartTitle, { v: rv }) : "Restarting…");
           up.style.borderColor = "rgba(110,231,183,0.62)";
           up.style.background = "linear-gradient(135deg,rgba(16,185,129,0.28),rgba(96,165,250,0.26))";
           up.style.color = "#a7f3d0";
           up.disabled = true;
         } else if (isReadyRestart) {
           up.textContent = "↻ " + (L.restartShort ? fmt(L.restartShort, { v: rv }) : "重启 v" + rv);
-          up.title = L.restartTitle ? fmt(L.restartTitle, { v: rv }) : "v" + rv;
+          setGhTip(up, L.restartTitle ? fmt(L.restartTitle, { v: rv }) : "v" + rv);
           up.style.borderColor = "rgba(110,231,183,0.72)";
           up.style.background = "linear-gradient(135deg,rgba(16,185,129,0.30),rgba(96,165,250,0.26))";
           up.style.color = "#d1fae5";
           up.disabled = false;
         } else {
           up.textContent = (L.updateShort ? fmt(L.updateShort, { v: rv }) : "v" + rv) + (st.installing && typeof st.progressPct === "number" ? " " + st.progressPct + "%" : "");
-          up.title = L.updateTitle ? fmt(L.updateTitle, { v: rv }) : "v" + rv;
+          setGhTip(up, L.updateTitle ? fmt(L.updateTitle, { v: rv }) : "v" + rv);
           up.style.borderColor = "rgba(253,230,138,0.48)";
           up.style.background = "linear-gradient(135deg,rgba(96,165,250,0.22),rgba(245,166,216,0.24))";
           up.style.color = "#fde68a";
@@ -8280,11 +8443,11 @@ function buildInjectionScript(
     const sp = wrap.querySelector('[data-gh-peek-role="splash"]');
     const up = wrap.querySelector(".gh-peek-upd");
     if (cat) cat.title = L.peekToggleTitle || L.toggleTitle || "轻点摸头/看额度 · 悬停展开小开关 · 双击或上拖跳出 · 右键开面板";
-    if (mt && L.matTitle) mt.title = L.matTitle;
-    if (bl && L.blurTitle) bl.title = L.blurTitle;
-    if (dm && L.dimTitle) dm.title = L.dimTitle;
+    if (mt && L.matTitle) setGhTip(mt, L.matTitle);
+    if (bl && L.blurTitle) setGhTip(bl, L.blurTitle);
+    if (dm && L.dimTitle) setGhTip(dm, L.dimTitle);
     if (sp) {
-      if (L.splashOrbTitle) sp.title = L.splashOrbTitle;
+      if (L.splashOrbTitle) setGhTip(sp, L.splashOrbTitle);
       sp.dataset.splashOff = splashMode === "off" ? "1" : "0";
     }
     if (up) {
@@ -8295,9 +8458,12 @@ function buildInjectionScript(
       if (showUpd) {
         const rv = st.installedVersion || st.remoteVersion || "";
         const fmt = (tpl, vars) => String(tpl || "").replace(/\\{(\\w+)\\}/g, (_, k) => (vars[k] !== undefined ? String(vars[k]) : ""));
-        up.title = isReadyRestart
-          ? (L.restartTitle ? fmt(L.restartTitle, { v: rv }) : "Restart v" + rv)
-          : (L.updateTitle ? fmt(L.updateTitle, { v: rv }) : "v" + rv);
+        setGhTip(
+          up,
+          isReadyRestart
+            ? (L.restartTitle ? fmt(L.restartTitle, { v: rv }) : "Restart v" + rv)
+            : (L.updateTitle ? fmt(L.updateTitle, { v: rv }) : "v" + rv)
+        );
         up.style.background = isReadyRestart
           ? "linear-gradient(135deg,#34d399,#60a5fa)"
           : "";
@@ -9700,6 +9866,7 @@ function buildInjectionScript(
         if (!live || live.locked) return;
 
         codexSliderDragging = true;
+        hideHoverTip();
         wrap.dataset.dragging = "1";
         const maxIdx = Math.max(1, live.tiers.length - 1);
         const Lcur = SIDEBAR_I18N[sidebarLang] || SIDEBAR_I18N["zh-CN"] || {};
@@ -9803,9 +9970,12 @@ function buildInjectionScript(
     wrap.style.setProperty("--gh-ce-pct", pct);
     wrap.dataset.tier = activeTier ? activeTier.key : "medium";
     wrap.dataset.locked = state.locked ? "1" : "0";
-    wrap.title = state.locked
-      ? (L.effortLockedTitle || "当前对话运行中，思考强度已锁定")
-      : (L.effortSliderTitle || "拖动或点击切换思考强度");
+    setGhTip(
+      wrap,
+      state.locked
+        ? (L.effortLockedTitle || "当前对话运行中，思考强度已锁定")
+        : (L.effortSliderTitle || "拖动或点击切换思考强度")
+    );
 
     const valNode = wrap.querySelector(".gh-ce-val");
     if (valNode && activeTier) {
@@ -10800,6 +10970,12 @@ ${getSplashScriptSource()}
     window.removeEventListener("scroll", closeFileCtxMenu, true);
     window.removeEventListener("blur", closeFileCtxMenu);
     closeFileCtxMenu();
+    hideHoverTip();
+    document.removeEventListener("pointerover", onGhTipPointerOver, true);
+    document.removeEventListener("pointerout", onGhTipPointerOut, true);
+    window.removeEventListener("scroll", hideHoverTip, true);
+    window.removeEventListener("blur", hideHoverTip);
+    document.getElementById(HOVER_TIP_ID)?.remove();
     cleanupCodexEffortSlider();
     document.removeEventListener("pointerdown", onAgyPointerDown, true);
     document.removeEventListener("pointerdown", onCancelBtnInteract, true);
