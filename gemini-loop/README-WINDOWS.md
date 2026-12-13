@@ -31,6 +31,11 @@ powershell -ExecutionPolicy Bypass -File .\install-windows-autostart.ps1
 1. 注册开机静默后台启动（通过 `wscript.exe` 无黑框弹出）
 2. 在桌面生成 **`Antigravity (哈基米主题)`** 快捷方式，以后直接双击它打开即可
 
+如果希望 **不开机自启、不常驻后台，仅通过桌面快捷方式按需启动**（搭配桌宠「设置 → 随 Antigravity 退出自动关闭」使用）：
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install-windows-autostart.ps1 -ShortcutOnly
+```
+
 如需停止、还原原生或彻底卸载：
 - 仅停止后台服务：双击 `stop-windows.bat`
 - **一键卸载（推荐）**：直接双击 **`uninstall-windows.bat`**（或在桌宠面板「设置 → 🗑️ 还原原生 / 卸载主题」操作）：

@@ -25,7 +25,7 @@ if (typeof globalThis.WebSocket !== "function" || typeof globalThis.fetch !== "f
 const IS_MAC = process.platform === "darwin";
 const IS_WIN = process.platform === "win32";
 
-const VERSION = "10.91";
+const VERSION = "10.92";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -462,6 +462,7 @@ function loadPrefs() {
     petVisible: true,
     boundToAgy: false,
     autoAttachTheme: true,
+    autoExitWithAgy: false,
     splashMode: "full",
     splashEnabled: true,
     codexEffortSlider: true,
@@ -512,6 +513,7 @@ function loadPrefs() {
       if (typeof j?.petVisible === "boolean") defaults.petVisible = j.petVisible;
       if (typeof j?.boundToAgy === "boolean") defaults.boundToAgy = j.boundToAgy;
       if (typeof j?.autoAttachTheme === "boolean") defaults.autoAttachTheme = j.autoAttachTheme;
+      if (typeof j?.autoExitWithAgy === "boolean") defaults.autoExitWithAgy = j.autoExitWithAgy;
       if (VALID_SPLASH_MODES.includes(j?.splashMode)) {
         defaults.splashMode = j.splashMode;
         defaults.splashEnabled = j.splashMode !== "off";
@@ -761,6 +763,7 @@ function buildBugDiagnosticBundle(opts = {}) {
       petDockMode: currentPrefs.petDockMode || "desktop",
       boundToAgy: Boolean(currentPrefs.boundToAgy),
       autoAttachTheme: currentPrefs.autoAttachTheme !== false,
+      autoExitWithAgy: Boolean(currentPrefs.autoExitWithAgy),
       splashEnabled: currentPrefs.splashEnabled !== false,
       soundEnabled: Boolean(currentPrefs.soundEnabled),
       showBubbles: Boolean(currentPrefs.showBubbles),
@@ -998,6 +1001,71 @@ async function checkForUpdates({ manual = false } = {}) {
     emitUpdateStatus();
   }
   return publicUpdateStatus();
+}
+
+function shutdownCompanionAndPet(reason = "auto-exit") {
+  console.log(`[loop-companion] Shutting down theme companion & pet (${reason})...`);
+  uninstallingPauseTick = true;
+  if (nextTickTimer) {
+    clearTimeout(nextTickTimer);
+    nextTickTimer = null;
+  }
+  for (const client of sseClients) {
+    try { client.destroy(); } catch {}
+  }
+  sseClients.clear();
+  try {
+    activeServer?.close?.();
+  } catch {}
+  if (IS_WIN) {
+    try {
+      execFileSync("taskkill.exe", ["/F", "/IM", "floating-pet-win.exe"], {
+        windowsHide: true,
+        stdio: "ignore",
+        timeout: 3000,
+      });
+    } catch {}
+    setTimeout(() => process.exit(0), 120);
+    return;
+  }
+  if (IS_MAC) {
+    const uid = typeof process.getuid === "function" ? process.getuid() : "";
+    const petKill = `/usr/bin/pkill -f "/usr/bin/osascript -l JavaScript ${PET_SCRIPT_PATH}" >/dev/null 2>&1 || true`;
+    const findLaunchLabels = (kind) => {
+      const labels = new Set(
+        kind === "loop"
+          ? ["com.hakimi.antigravity-loop", "com.era.gemini-hakimi-loop"]
+          : ["com.hakimi.antigravity-pet", "com.era.gemini-hakimi-pet"]
+      );
+      try {
+        const laDir = path.join(os.homedir(), "Library", "LaunchAgents");
+        if (fs.existsSync(laDir)) {
+          const needle = kind === "loop" ? /loop-companion\.mjs|hakimi.*loop/i : /floating-pet\.js|hakimi.*pet/i;
+          for (const name of fs.readdirSync(laDir)) {
+            if (!name.endsWith(".plist")) continue;
+            const full = path.join(laDir, name);
+            try {
+              const raw = fs.readFileSync(full, "utf8");
+              if (!needle.test(name) && !needle.test(raw)) continue;
+              const m = raw.match(/<key>Label<\/key>\s*<string>([^<]+)<\/string>/);
+              if (m && m[1]) labels.add(m[1].trim());
+            } catch {}
+          }
+        }
+      } catch {}
+      return [...labels].filter((l) => /^[a-zA-Z0-9._-]+$/.test(l));
+    };
+    const allLabels = [...findLaunchLabels("pet"), ...findLaunchLabels("loop")].join(" ");
+    const cmd =
+      uid !== ""
+        ? `sleep 0.15; ${petKill}; for L in ${allLabels}; do if launchctl print "gui/${uid}/$L" >/dev/null 2>&1; then launchctl bootout "gui/${uid}/$L" >/dev/null 2>&1 || true; fi; done`
+        : `sleep 0.15; ${petKill}`;
+    const child = spawn("/bin/sh", ["-c", cmd], { detached: true, stdio: "ignore" });
+    child.unref();
+    setTimeout(() => process.exit(0), 250);
+    return;
+  }
+  setTimeout(() => process.exit(0), 120);
 }
 
 function restartCompanionAndPet() {
@@ -2174,6 +2242,7 @@ function createHttpServer() {
           specularGlow: currentPrefs.specularGlow,
           petVisible: currentPrefs.petVisible,
           autoAttachTheme: currentPrefs.autoAttachTheme !== false,
+          autoExitWithAgy: Boolean(currentPrefs.autoExitWithAgy),
           splashMode: VALID_SPLASH_MODES.includes(currentPrefs.splashMode) ? currentPrefs.splashMode : (currentPrefs.splashEnabled === false ? "off" : "full"),
           splashEnabled: currentPrefs.splashMode ? currentPrefs.splashMode !== "off" : currentPrefs.splashEnabled !== false,
           codexEffortSlider: currentPrefs.codexEffortSlider !== false,
@@ -2806,6 +2875,13 @@ function createHttpServer() {
           if (!body.autoAttachTheme) {
             autoAttachNoCdpPid = "";
             autoAttachNoCdpSince = 0;
+          }
+        }
+        if (typeof body.autoExitWithAgy === "boolean") {
+          currentPrefs.autoExitWithAgy = body.autoExitWithAgy;
+          autoExitAgyGoneSince = 0;
+          if (body.autoExitWithAgy && cdpConnected) {
+            autoExitSawAgyRunning = true;
           }
         }
         if (body.splashMode === "cycle") {
@@ -3521,7 +3597,7 @@ async function runAntigravityShortcut(action) {
 
     const buildSidebarClickExpr = (reSrc, extraSelector = "") => `(() => {
       const re = new RegExp(${JSON.stringify(reSrc)}, "i");
-      const sb = document.querySelector('[role="navigation"][aria-label="Sidebar"], [role="navigation"], aside') || document;
+      const sb = document.querySelector('[role="navigation"].bg-sidebar, [role="navigation"][aria-label="Sidebar"], [role="navigation"][aria-label="侧边栏"], [role="navigation"][aria-label="側邊欄"], [role="navigation"][aria-label="サイドバー"], [role="navigation"][aria-label="사이드바"], [role="navigation"], aside') || document;
       const hitEl = (root) => {
         if (${JSON.stringify(extraSelector)}) {
           const direct = root.querySelector(${JSON.stringify(extraSelector)});
@@ -4393,7 +4469,7 @@ function buildInjectionScript(
       color: #15132e !important;
     }
     html button.agy-send-button,
-    html button[aria-label="Send message"] {
+    html button:is([aria-label="Send message"], [aria-label="发送消息"], [aria-label="傳送訊息"], [aria-label="发送"], [aria-label="傳送"], [aria-label="メッセージを送信"], [aria-label="메시지 보내기"], [data-testid="send-button"], [data-testid="input-send-button"]) {
       background: linear-gradient(135deg, rgba(114, 166, 255, 0.92) 0%, rgba(176, 148, 255, 0.90) 54%, rgba(242, 152, 214, 0.92) 100%) !important;
       color: #ffffff !important;
       border: 1px solid rgba(234, 242, 255, 0.38) !important;
@@ -4401,19 +4477,19 @@ function buildInjectionScript(
       transition: transform 0.14s ease, filter 0.14s ease, box-shadow 0.14s ease !important;
     }
     html button.agy-send-button:hover:not(:disabled),
-    html button[aria-label="Send message"]:hover:not(:disabled) {
+    html button:is([aria-label="Send message"], [aria-label="发送消息"], [aria-label="傳送訊息"], [aria-label="发送"], [aria-label="傳送"], [aria-label="メッセージを送信"], [aria-label="메시지 보내기"], [data-testid="send-button"], [data-testid="input-send-button"]):hover:not(:disabled) {
       filter: brightness(1.08) saturate(1.08) !important;
       box-shadow: 0 3px 14px rgba(180, 162, 255, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.56) !important;
     }
     html button.agy-send-button:disabled,
-    html button[aria-label="Send message"]:disabled {
+    html button:is([aria-label="Send message"], [aria-label="发送消息"], [aria-label="傳送訊息"], [aria-label="发送"], [aria-label="傳送"], [aria-label="メッセージを送信"], [aria-label="메시지 보내기"], [data-testid="send-button"], [data-testid="input-send-button"]):disabled {
       background: linear-gradient(135deg, rgba(120, 146, 214, 0.30) 0%, rgba(168, 134, 210, 0.28) 100%) !important;
       border-color: rgba(210, 222, 255, 0.20) !important;
       box-shadow: none !important;
       color: rgba(238, 242, 255, 0.52) !important;
     }
     html button.agy-send-button svg,
-    html button[aria-label="Send message"] svg {
+    html button:is([aria-label="Send message"], [aria-label="发送消息"], [aria-label="傳送訊息"], [aria-label="发送"], [aria-label="傳送"], [aria-label="メッセージを送信"], [aria-label="메시지 보내기"], [data-testid="send-button"], [data-testid="input-send-button"]) svg {
       color: currentColor !important;
     }
     html button.agy-stop-button,
@@ -4638,8 +4714,8 @@ function buildInjectionScript(
       background-color: transparent !important;
     }
 
-    /* Sidebar outer chassis: Frosted Crystal Micro-Grain + Live Specular Sheen + Deep Edge Bevel */
-    html [role="navigation"][aria-label="Sidebar"] {
+    /* Sidebar outer chassis: Frosted Crystal Micro-Grain + Live Specular Sheen + Deep Edge Bevel (language-agnostic + multilingual aria-label) */
+    html :is([role="navigation"].bg-sidebar, [role="navigation"][aria-label="Sidebar"], [role="navigation"][aria-label="侧边栏"], [role="navigation"][aria-label="側邊欄"], [role="navigation"][aria-label="サイドバー"], [role="navigation"][aria-label="사이드바"]) {
       position: relative !important;
       background-color: transparent !important;
       background-image:
@@ -4680,12 +4756,12 @@ function buildInjectionScript(
       height: 100%;
       pointer-events: none !important;
     }
-    html [role="navigation"][aria-label="Sidebar"] > *:not(#gemini-hakimi-sidebar-art) {
+    html :is([role="navigation"].bg-sidebar, [role="navigation"][aria-label="Sidebar"], [role="navigation"][aria-label="侧边栏"], [role="navigation"][aria-label="側邊欄"], [role="navigation"][aria-label="サイドバー"], [role="navigation"][aria-label="사이드바"]) > *:not(#gemini-hakimi-sidebar-art) {
       position: relative;
       z-index: 1;
     }
     /* Keep nested sticky section headers (Running / Idle) clean without inheriting the outer plate */
-    html [role="navigation"][aria-label="Sidebar"] .bg-sidebar {
+    html :is([role="navigation"].bg-sidebar, [role="navigation"][aria-label="Sidebar"], [role="navigation"][aria-label="侧边栏"], [role="navigation"][aria-label="側邊欄"], [role="navigation"][aria-label="サイドバー"], [role="navigation"][aria-label="사이드바"]) .bg-sidebar {
       background-color: rgba(14, 20, 48, 0.62) !important;
       background-image: linear-gradient(180deg, rgba(226, 236, 255, 0.05), transparent) !important;
       border-right: none !important;
@@ -4694,10 +4770,10 @@ function buildInjectionScript(
       backdrop-filter: blur(18px) saturate(165%);
     }
     /* Active / selected sidebar items get crisp etched crystal pill depth */
-    html [role="navigation"][aria-label="Sidebar"] [aria-current="page"],
-    html [role="navigation"][aria-label="Sidebar"] [data-active="true"],
-    html [role="navigation"][aria-label="Sidebar"] .agy-sidebar-row[data-selected="true"],
-    html [role="navigation"][aria-label="Sidebar"] .bg-sidebar-accent {
+    html :is([role="navigation"].bg-sidebar, [role="navigation"][aria-label="Sidebar"], [role="navigation"][aria-label="侧边栏"], [role="navigation"][aria-label="側邊欄"], [role="navigation"][aria-label="サイドバー"], [role="navigation"][aria-label="사이드바"]) [aria-current="page"],
+    html :is([role="navigation"].bg-sidebar, [role="navigation"][aria-label="Sidebar"], [role="navigation"][aria-label="侧边栏"], [role="navigation"][aria-label="側邊欄"], [role="navigation"][aria-label="サイドバー"], [role="navigation"][aria-label="사이드바"]) [data-active="true"],
+    html :is([role="navigation"].bg-sidebar, [role="navigation"][aria-label="Sidebar"], [role="navigation"][aria-label="侧边栏"], [role="navigation"][aria-label="側邊欄"], [role="navigation"][aria-label="サイドバー"], [role="navigation"][aria-label="사이드바"]) .agy-sidebar-row[data-selected="true"],
+    html :is([role="navigation"].bg-sidebar, [role="navigation"][aria-label="Sidebar"], [role="navigation"][aria-label="侧边栏"], [role="navigation"][aria-label="側邊欄"], [role="navigation"][aria-label="サイドバー"], [role="navigation"][aria-label="사이드바"]) .bg-sidebar-accent {
       background-image: linear-gradient(135deg, rgba(132, 176, 255, 0.20) 0%, rgba(190, 158, 255, 0.15) 55%, rgba(246, 162, 218, 0.18) 100%) !important;
       box-shadow:
         inset 2px 0 0 rgba(164, 206, 255, 0.85),
@@ -5452,6 +5528,40 @@ function buildInjectionScript(
         0 0 14px rgba(164, 186, 255, 0.20),
         0 3px 12px rgba(4, 5, 18, 0.34);
     }
+    @keyframes ghCeThumbPulse {
+      0% { transform: translate(-50%, -50%) rotate(45deg) scale(1.36); }
+      55% { transform: translate(-50%, -50%) rotate(45deg) scale(0.94); }
+      100% { transform: translate(-50%, -50%) rotate(45deg) scale(1); }
+    }
+    @keyframes ghCeMonoThumbPulse {
+      0% { transform: translate(-50%, -50%) scale(1.32); }
+      55% { transform: translate(-50%, -50%) scale(0.94); }
+      100% { transform: translate(-50%, -50%) scale(1); }
+    }
+    @keyframes ghCeStarSpin {
+      0% { transform: rotate(0deg) scale(1); }
+      45% { transform: rotate(90deg) scale(1.26); }
+      100% { transform: rotate(90deg) scale(1); }
+    }
+    @keyframes ghCePillFlash {
+      0% { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 0 16px rgba(176, 198, 255, 0.34), 0 2px 10px rgba(4, 5, 18, 0.24); }
+      100% { box-shadow: inset 0 1px 0 rgba(244, 246, 255, 0.10), inset 0 -1px 0 rgba(242, 168, 220, 0.08), 0 2px 10px rgba(4, 5, 18, 0.24); }
+    }
+    #\${CODEX_SLIDER_ID}.gh-ce-settle {
+      animation: ghCePillFlash 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    #\${CODEX_SLIDER_ID}.gh-ce-settle .gh-ce-thumb {
+      animation: ghCeThumbPulse 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    #\${CODEX_SLIDER_ID}.gh-ce-settle .gh-ce-icon {
+      animation: ghCeStarSpin 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    html[data-gh-bg="0"] #\${CODEX_SLIDER_ID}.gh-ce-settle {
+      animation: none;
+    }
+    html[data-gh-bg="0"] #\${CODEX_SLIDER_ID}.gh-ce-settle .gh-ce-thumb {
+      animation: ghCeMonoThumbPulse 0.30s cubic-bezier(0.22, 1, 0.36, 1);
+    }
     #\${CODEX_SLIDER_ID}[data-locked="1"] {
       opacity: 0.44;
       cursor: not-allowed;
@@ -6189,7 +6299,7 @@ function buildInjectionScript(
 
   // --- Lightweight GPU Cursor-Tracking Specular Glass Reflection ---
   const SPEC_SELECTOR =
-    '.surface-composer-card, .agy-user-bubble, .animate-overview-panel, .bg-card, [role="navigation"][aria-label="Sidebar"]';
+    '.surface-composer-card, .agy-user-bubble, .animate-overview-panel, .bg-card, [role="navigation"].bg-sidebar, [role="navigation"][aria-label="Sidebar"], [role="navigation"][aria-label="侧边栏"], [role="navigation"][aria-label="側邊欄"], [role="navigation"][aria-label="サイドバー"], [role="navigation"][aria-label="사이드바"]';
   let activeSpecEl = null;
   let specRaf = 0;
   let pendingSpecEvent = null;
@@ -7907,9 +8017,15 @@ function buildInjectionScript(
   let artFractureVel = 0;
   let artLastClickRef = null;
 
+  const SIDEBAR_NAV_SEL =
+    '[role="navigation"].bg-sidebar, [role="navigation"][aria-label="Sidebar"], [role="navigation"][aria-label="侧边栏"], [role="navigation"][aria-label="側邊欄"], [role="navigation"][aria-label="サイドバー"], [role="navigation"][aria-label="사이드바"]';
+  function findSidebarNav() {
+    return document.querySelector(SIDEBAR_NAV_SEL) || document.querySelector('[role="navigation"]:has(.bg-sidebar)');
+  }
+
   function syncSidebarArtBounds() {
     if (!artWrap || !artCanvas || !artCtx) return;
-    const sb = document.querySelector('[role="navigation"][aria-label="Sidebar"]');
+    const sb = findSidebarNav();
     if (!sb || !document.body.contains(sb)) return;
     const sbRect = sb.getBoundingClientRect();
     if (sbRect.width < 120 || sbRect.height < 260) return;
@@ -7972,7 +8088,7 @@ function buildInjectionScript(
 
   function ensureSidebarArtMounted() {
     if (instanceDisposed || window.__ghMountGen !== MOUNT_GEN || !BG_ENABLED || window.__ghSplashActive) return;
-    const sb = document.querySelector('[role="navigation"][aria-label="Sidebar"]');
+    const sb = findSidebarNav();
     if (!sb) return;
     let existing = document.getElementById(SIDEBAR_ART_ID);
     if (!existing || !sb.contains(existing)) {
@@ -8640,13 +8756,15 @@ function buildInjectionScript(
       }
       existing.remove();
     }
-    const sidebarNav = document.querySelector('[role="navigation"][aria-label="Sidebar"]');
-    const candidates = Array.from((sidebarNav || document).querySelectorAll("button, a"));
-    const settingsBtn = candidates.find((el) => {
-      const txt = (el.textContent || "").trim();
-      const lbl = (el.getAttribute("aria-label") || el.getAttribute("title") || "").trim();
-      return /^(Settings|设置|設定|설정)$/i.test(txt) || /^(Settings|设置|設定|설정)$/i.test(lbl);
-    });
+    const sidebarNav = findSidebarNav();
+    const rootScope = sidebarNav || document;
+    const settingsBtn =
+      rootScope.querySelector('[data-testid="settings-button"]') ||
+      Array.from(rootScope.querySelectorAll("button, a")).find((el) => {
+        const txt = (el.textContent || "").trim();
+        const lbl = (el.getAttribute("aria-label") || el.getAttribute("title") || "").trim();
+        return /^(Settings|设置|設定|설정)$/i.test(txt) || /^(Settings|设置|設定|설정)$/i.test(lbl);
+      });
     if (!settingsBtn || !settingsBtn.parentElement) return;
 
     // Walk up out of any horizontal flex/grid footer row (e.g. Windows Antigravity icon toolbar)
@@ -10166,18 +10284,18 @@ function buildInjectionScript(
   function parseDomEffortToken(raw) {
     const k = String(raw || "").trim().toLowerCase();
     if (!k) return "";
-    if (k === "minimal" || k === "none" || k === "off" || k === "low") return "low";
-    if (k === "medium" || k === "standard") return "medium";
-    if (k === "high" || k === "thinking") return "high";
-    if (k === "xhigh" || k === "extra" || k === "extra high") return "xhigh";
-    if (k === "max" || k === "ultra") return "max";
+    if (k === "minimal" || k === "none" || k === "off" || k === "low" || k === "极低" || k === "極低" || k === "低") return "low";
+    if (k === "medium" || k === "standard" || k === "中" || k === "中等" || k === "标准" || k === "標準") return "medium";
+    if (k === "high" || k === "thinking" || k === "高") return "high";
+    if (k === "xhigh" || k === "extra" || k === "extra high" || k === "超高" || k === "极高" || k === "極高") return "xhigh";
+    if (k === "max" || k === "ultra" || k === "最高" || k === "最大") return "max";
     return "";
   }
 
   function readActiveModelAndEffortDom() {
     const modelBtn =
       document.querySelector('[data-testid="model-selector-trigger"]') ||
-      document.querySelector('button[aria-label^="Select model, current:"]');
+      document.querySelector('button[aria-label^="Select model, current:"], button[aria-label^="选择模型"], button[aria-label^="選擇模型"]');
     if (!modelBtn) return { activeModel: "", thinkingEffort: "" };
     let activeModel = (modelBtn.getAttribute("data-model-label") || "").trim();
     if (!activeModel) {
@@ -10240,6 +10358,7 @@ function buildInjectionScript(
       if (parsed) {
         pendingClickedEffort = parsed;
         pendingEffortClickUntil = Date.now() + 1600;
+        if (typeof clearCodexPendingState === "function") clearCodexPendingState();
       }
     }
     if (effortCheckTimer1) clearTimeout(effortCheckTimer1);
@@ -10584,7 +10703,7 @@ function buildInjectionScript(
     }
     const trigger =
       document.querySelector('[data-testid="model-selector-trigger"]') ||
-      document.querySelector('button[aria-label^="Select model"]');
+      document.querySelector('button[aria-label^="Select model"], button[aria-label^="选择模型"], button[aria-label^="選擇模型"]');
     if (!trigger) return "no-trigger";
     if (trigger.disabled && !manual) return "busy:trigger-disabled";
     silentRefreshBusy = true;
@@ -10625,7 +10744,7 @@ function buildInjectionScript(
         for (const it of items) {
           const txt = (it.textContent || "").trim();
           const tid = (it.getAttribute("data-testid") || "").trim();
-          if (/^(?:View\\s+Usage|Usage|查看用量|用量|查看額度|使用状況|사용량)$/i.test(txt) || /view[-_]?usage/i.test(tid)) {
+          if (/^(?:View\\s+Usage|Usage|查看用量|用量|查看额度|查看額度|查看使用量|使用量|额度|額度|使用状況|사용량)$/i.test(txt) || /view[-_]?usage/i.test(tid)) {
             usageItem = it;
             break;
           }
@@ -10720,13 +10839,40 @@ function buildInjectionScript(
     scheduleSilentWeeklySync("periodic", 400, false);
   }, 180000);
 
-  // --- Codex-Style Thinking Effort Slider Pill (0ms React Fiber Context Switch, Zero Flicker) ---
+  // --- Thinking Effort Slider Pill (0ms React Fiber Context Switch, Optimistic UI Zero-Bounce) ---
   const CANONICAL_EFFORTS = ["minimal", "low", "medium", "high", "xhigh", "max"];
   let codexSliderDragCleanup = null;
   let codexSliderDragging = false;
   let lastCodexSig = "";
+  let codexPendingTierKey = "";
+  let codexPendingModelGroup = "";
+  let codexPendingUntil = 0;
+  let codexPendingTimer = null;
+  let codexSettleTimer = null;
   let measureCtx = null;
   const pinnedModelIconCache = new Map();
+
+  function clearCodexPendingState() {
+    codexPendingTierKey = "";
+    codexPendingModelGroup = "";
+    codexPendingUntil = 0;
+    if (codexPendingTimer) {
+      clearTimeout(codexPendingTimer);
+      codexPendingTimer = null;
+    }
+  }
+
+  function triggerCodexSettleFx(wrap) {
+    if (!wrap) return;
+    wrap.classList.remove("gh-ce-settle");
+    void wrap.offsetWidth;
+    wrap.classList.add("gh-ce-settle");
+    if (codexSettleTimer) clearTimeout(codexSettleTimer);
+    codexSettleTimer = setTimeout(() => {
+      codexSettleTimer = null;
+      wrap.classList.remove("gh-ce-settle");
+    }, 400);
+  }
 
   function measureTextWidthPx(text, fontCss) {
     try {
@@ -10843,6 +10989,11 @@ function buildInjectionScript(
       codexSliderDragCleanup = null;
     }
     codexSliderDragging = false;
+    clearCodexPendingState();
+    if (codexSettleTimer) {
+      clearTimeout(codexSettleTimer);
+      codexSettleTimer = null;
+    }
     lastCodexSig = "";
     clearModelTriggerEffortLock();
     document.getElementById(CODEX_SLIDER_ID)?.remove();
@@ -10856,7 +11007,7 @@ function buildInjectionScript(
     const composer = findActiveComposer();
     const btn = composer
       ? composer.querySelector('[data-testid="model-selector-trigger"]') ||
-        composer.querySelector('button[aria-label^="Select model"]')
+        composer.querySelector('button[aria-label^="Select model"], button[aria-label^="选择模型"], button[aria-label^="選擇模型"]')
       : null;
     if (!btn) {
       if (document.getElementById(CODEX_SLIDER_ID)) cleanupCodexEffortSlider();
@@ -10921,7 +11072,7 @@ function buildInjectionScript(
         e.stopPropagation();
         const curBtn =
           (findActiveComposer() || document).querySelector('[data-testid="model-selector-trigger"]') ||
-          (findActiveComposer() || document).querySelector('button[aria-label^="Select model"]');
+          (findActiveComposer() || document).querySelector('button[aria-label^="Select model"], button[aria-label^="选择模型"], button[aria-label^="選擇模型"]');
         const live = readModelEffortReactContext(curBtn);
         if (!live || live.locked) return;
 
@@ -10929,6 +11080,8 @@ function buildInjectionScript(
         hideHoverTip();
         wrap.dataset.dragging = "1";
         const maxIdx = Math.max(1, live.tiers.length - 1);
+        const startVisualTierKey = wrap.dataset.tier || (live.tiers[live.activeIdx] ? live.tiers[live.activeIdx].key : "");
+        const tierGroupSig = live.tiers.map((t) => t.key).join(",");
         const Lcur = SIDEBAR_I18N[sidebarLang] || SIDEBAR_I18N["zh-CN"] || {};
         const tDict = Lcur.effortTiers || {};
         // Lock initial rail bounding box at pointerdown so horizontal geometry stays 100% stationary throughout drag!
@@ -10952,16 +11105,39 @@ function buildInjectionScript(
           for (let i = 0; i < nodes.length; i++) {
             nodes[i].classList.toggle("lit", i <= nearest);
           }
-          if (commitModel && nearest !== live.activeIdx) {
-            live.activeIdx = nearest;
-            try {
-              live.setSelectedModel(tier.opt);
-              pendingClickedEffort = tier.key;
-              pendingEffortClickUntil = Date.now() + 2000;
-              setTimeout(() => {
-                checkModelSelectorFast();
-              }, 16);
-            } catch {}
+          if (commitModel) {
+            const changedVisual = tier.key !== startVisualTierKey;
+            const changedReact = nearest !== live.activeIdx;
+            if (changedReact || codexPendingTierKey) {
+              // Optimistic UI lock: keep visual position glued to user's target while React commits asynchronously (zero bounce-back!)
+              codexPendingTierKey = tier.key;
+              codexPendingModelGroup = tierGroupSig;
+              codexPendingUntil = Date.now() + 1400;
+              if (codexPendingTimer) clearTimeout(codexPendingTimer);
+              codexPendingTimer = setTimeout(() => {
+                codexPendingTimer = null;
+                if (codexPendingTierKey && Date.now() >= codexPendingUntil) {
+                  clearCodexPendingState();
+                  lastCodexSig = "";
+                  syncCodexEffortSlider();
+                }
+              }, 1450);
+            }
+            if (changedVisual || changedReact) {
+              triggerCodexSettleFx(wrap);
+            }
+            if (changedReact) {
+              live.activeIdx = nearest;
+              try {
+                live.setSelectedModel(tier.opt);
+                pendingClickedEffort = tier.key;
+                pendingEffortClickUntil = Date.now() + 2000;
+                setTimeout(() => {
+                  checkModelSelectorFast();
+                  syncCodexEffortSlider();
+                }, 24);
+              } catch {}
+            }
           }
         };
 
@@ -10996,15 +11172,35 @@ function buildInjectionScript(
     const L = SIDEBAR_I18N[sidebarLang] || SIDEBAR_I18N["zh-CN"] || {};
     const tierDict = L.effortTiers || {};
     const tierKeysStr = state.tiers.map((t) => t.key).join(",");
-    const sig = [sidebarLang, tierKeysStr, state.activeIdx, state.locked ? 1 : 0].join("|");
+    const realTier = state.tiers[state.activeIdx] || state.tiers[0];
+    let displayIdx = state.activeIdx;
+    if (codexPendingTierKey) {
+      const nowPending = Date.now();
+      const pendingIdx = state.tiers.findIndex((t) => t.key === codexPendingTierKey);
+      if (realTier && realTier.key === codexPendingTierKey) {
+        // React state confirmed the target tier -> release optimistic lock seamlessly
+        clearCodexPendingState();
+      } else if (
+        pendingIdx >= 0 &&
+        nowPending < codexPendingUntil &&
+        (!codexPendingModelGroup || codexPendingModelGroup === tierKeysStr)
+      ) {
+        // Hold optimistic target position until React finishes committing
+        displayIdx = pendingIdx;
+      } else {
+        // Switch failed/timed out or user changed model family -> revert cleanly to actual state
+        clearCodexPendingState();
+      }
+    }
+    const sig = [sidebarLang, tierKeysStr, displayIdx, state.locked ? 1 : 0].join("|");
     wrap.style.display = "inline-flex";
     if (sig === lastCodexSig) return;
     lastCodexSig = sig;
 
     const maxIdx = Math.max(1, state.tiers.length - 1);
-    const pct = ((state.activeIdx / maxIdx) * 100).toFixed(1) + "%";
+    const pct = ((displayIdx / maxIdx) * 100).toFixed(1) + "%";
     const railW = state.tiers.length >= 4 ? "66px" : "50px";
-    const activeTier = state.tiers[state.activeIdx] || state.tiers[0];
+    const activeTier = state.tiers[displayIdx] || state.tiers[0];
 
     // Lock fixed effort suffix width on [data-testid="model-selector-trigger"] & fixed readout width on .gh-ce-val
     const btnCs = window.getComputedStyle(btn);
@@ -11056,7 +11252,7 @@ function buildInjectionScript(
         existingNodes = nodesBox.querySelectorAll(".gh-ce-node");
       }
       for (let i = 0; i < existingNodes.length; i++) {
-        existingNodes[i].classList.toggle("lit", i <= state.activeIdx);
+        existingNodes[i].classList.toggle("lit", i <= displayIdx);
       }
     }
   }
@@ -11244,7 +11440,7 @@ function buildInjectionScript(
       document.querySelector('[data-testid="input-cancel-button"]') ||
       document.querySelector("button.agy-stop-button") ||
       document.querySelector('button[aria-label="Cancel (⌃C)"]') ||
-      document.querySelector('button[aria-label*="Cancel ("]') ||
+      document.querySelector('button[aria-label*="Cancel ("], button[aria-label*="取消 ("]') ||
       document.querySelector('button[aria-label*="Permissions cannot be changed while the agent is running"]');
     const isRunning = Boolean(cancelBtn);
     const latestTurn = document.querySelector('[data-turn-content="latest"]');
@@ -11262,7 +11458,7 @@ function buildInjectionScript(
           return;
         }
       }
-      const subagentActive = Boolean(document.querySelector('button[aria-label="Stop subagent"]'));
+      const subagentActive = Boolean(document.querySelector('button[aria-label="Stop subagent"], button[aria-label*="停止子代理"]'));
       const toolElapsedActive = Boolean(
         latestTurn && latestTurn.querySelector('[data-testid="tool-group-elapsed"]')
       );
@@ -12390,7 +12586,7 @@ const WORKBENCH_PROBE_EXPR = `(() => ({
   isAgy: Boolean(
     window.electronNative ||
     window.__geminiHakimiLoopVersion ||
-    document.querySelector('.agy-shell, .agy-inset-shell, .monaco-workbench, [data-agy-theme], [role="navigation"][aria-label="Sidebar"], .surface-composer')
+    document.querySelector('.agy-shell, .agy-inset-shell, .monaco-workbench, [data-agy-theme], [role="navigation"].bg-sidebar, [role="navigation"][aria-label="Sidebar"], [role="navigation"][aria-label="侧边栏"], [role="navigation"][aria-label="側邊欄"], .surface-composer')
   )
 }))()`;
 
@@ -12670,6 +12866,8 @@ async function tick() {
         setCdpConnected(true);
         autoAttachNoCdpPid = "";
         autoAttachNoCdpSince = 0;
+        autoExitSawAgyRunning = true;
+        autoExitAgyGoneSince = 0;
         if (!latestComposerRect) {
           probeComposerRectViaCdp().catch(() => {});
         }
@@ -12677,7 +12875,8 @@ async function tick() {
       }
     }
     setCdpConnected(false);
-    await maybeAutoAttachVanillaAntigravity();
+    const sharedScan = await maybeAutoAttachVanillaAntigravity();
+    await maybeAutoExitWithAntigravity(sharedScan);
   } finally {
     tickInFlight = false;
     if (!uninstallingPauseTick) {
@@ -12777,31 +12976,31 @@ async function maybeAutoAttachVanillaAntigravity() {
   if (cdpConnected || !currentPrefs.autoAttachTheme) {
     autoAttachNoCdpPid = "";
     autoAttachNoCdpSince = 0;
-    return;
+    return undefined;
   }
-  if (uninstallingPauseTick || updateRuntime.installing || updateRuntime.restarting) return;
+  if (uninstallingPauseTick || updateRuntime.installing || updateRuntime.restarting) return undefined;
   const now = Date.now();
-  if (now < relaunchInFlightUntil || now - lastAutoAttachRelaunchAt < 25000) return;
-  if (now - lastAutoAttachScanAt < 850) return;
+  if (now < relaunchInFlightUntil || now - lastAutoAttachRelaunchAt < 25000) return undefined;
+  if (now - lastAutoAttachScanAt < 850) return undefined;
   lastAutoAttachScanAt = now;
 
   while (autoAttachTimestamps.length > 0 && now - autoAttachTimestamps[0] > 5 * 60 * 1000) {
     autoAttachTimestamps.shift();
   }
-  if (autoAttachTimestamps.length >= 2) return;
+  if (autoAttachTimestamps.length >= 2) return undefined;
 
   const scan = await detectVanillaAntigravityMainPid();
   if (!scan || scan.updating || scan.hasCdpFlag || !scan.pid) {
     autoAttachNoCdpPid = "";
     autoAttachNoCdpSince = 0;
-    return;
+    return scan;
   }
-  if (autoAttachAttemptedPids.has(scan.pid)) return;
+  if (autoAttachAttemptedPids.has(scan.pid)) return scan;
 
   if (autoAttachNoCdpPid !== scan.pid) {
     autoAttachNoCdpPid = scan.pid;
     autoAttachNoCdpSince = now;
-    return;
+    return scan;
   }
 
   // Confirmed vanilla Antigravity running without CDP across consecutive checks (>= 950ms)
@@ -12816,6 +13015,49 @@ async function maybeAutoAttachVanillaAntigravity() {
     autoAttachNoCdpPid = "";
     autoAttachNoCdpSince = 0;
     triggerThemedRelaunch(`auto-attach:pid=${scan.pid}`);
+  }
+  return scan;
+}
+
+// --- Auto-Exit Watchdog: cleanly shut down pet & companion after Antigravity stays closed for 8s ---
+const AUTO_EXIT_GRACE_MS = 8000;
+let autoExitSawAgyRunning = false;
+let autoExitAgyGoneSince = 0;
+let lastAutoExitScanAt = 0;
+
+async function maybeAutoExitWithAntigravity(preScan) {
+  if (!currentPrefs.autoExitWithAgy || cdpConnected) {
+    autoExitAgyGoneSince = 0;
+    return;
+  }
+  if (uninstallingPauseTick || updateRuntime.installing || updateRuntime.restarting) {
+    autoExitAgyGoneSince = 0;
+    return;
+  }
+  const now = Date.now();
+  if (now < relaunchInFlightUntil) {
+    autoExitAgyGoneSince = 0;
+    return;
+  }
+  let scan = preScan;
+  if (scan === undefined) {
+    if (now - lastAutoExitScanAt < 1200) return;
+    lastAutoExitScanAt = now;
+    scan = await detectVanillaAntigravityMainPid();
+  }
+  if (!scan) return; // Process query failed/timed out -> never false-exit
+  if (scan.updating || scan.hasCdpFlag || scan.pid) {
+    autoExitSawAgyRunning = true;
+    autoExitAgyGoneSince = 0;
+    return;
+  }
+  if (!autoExitSawAgyRunning) return;
+  if (!autoExitAgyGoneSince) {
+    autoExitAgyGoneSince = now;
+    return;
+  }
+  if (now - autoExitAgyGoneSince >= AUTO_EXIT_GRACE_MS) {
+    shutdownCompanionAndPet(`antigravity-exited-${Math.round((now - autoExitAgyGoneSince) / 1000)}s`);
   }
 }
 
