@@ -1,11 +1,11 @@
 {
-  "version": "10.75",
+  "version": "10.76",
   "repo": "hillarybeasley8876-dot/antigravity-hakimi-theme",
   "branch": "main",
   "zipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/archive/refs/heads/main.zip",
-  "releaseZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.75/antigravity-hakimi-theme-v10.75.zip",
-  "codeZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.75/antigravity-hakimi-code-v10.75.zip",
-  "updatedAt": "2026-12-13T13:38:00+08:00",
+  "releaseZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.76/antigravity-hakimi-theme-v10.76.zip",
+  "codeZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.76/antigravity-hakimi-code-v10.76.zip",
+  "updatedAt": "2026-12-13T13:52:00+08:00",
   "notes": {
     "zh-CN": "1. 重制 1:1 递归 BSP 晶体断层反重力开屏动画（复刻双通道折线电路、空心菱形节点、45° 微雕阴刻斜线、矿物星雾与无框编码导轨），新增「完整 5s / 极速 2.6s / 关闭」多端开关与开屏一键不再自动播放；2. 单 WebSocket 探针+挂载合一与 DevToolsActivePort 实时文件监听，大幅降低启动挂载延迟；3. 模型选择器右侧新增主题统一调性的 Codex 星光晶体思考强度滑块（0ms 无闪烁拖拽/点击切档）；4. 修复 Antigravity v2.40+ 套餐剩余额度不同步问题（直读 Redux modelQuotaApi + userStatus 实时同步周额度与 5h 额度及动态刷新倒计时）；5. 新增会话内文件产出右键「在文件资源管理器 / 访达中显示」菜单；6. 修复全屏模式下壁纸哈基米猫耳朵超出 40px 顶栏分割线问题。",
     "zh-TW": "1. 重製 1:1 遞迴 BSP 晶體斷層反重力開屏動畫（復刻雙通道折線電路、空心菱形節點、45° 微雕陰刻斜線、礦物星霧與無框編碼導軌），新增「完整 5s / 極速 2.6s / 關閉」多端開關與開屏一鍵不再自動播放；2. 單 WebSocket 探針+掛載合一與 DevToolsActivePort 即時檔案監聽，大幅降低啟動掛載延遲；3. 模型選擇器右側新增主題統一調性的 Codex 星光晶體思考強度滑桿（0ms 無閃爍拖曳/點擊切檔）；4. 修復 Antigravity v2.40+ 套餐剩餘額度不同步問題（直讀 Redux modelQuotaApi + userStatus 即時同步週額度與 5h 額度及動態重新整理倒數）；5. 新增會話內檔案產出右鍵「在檔案總管 / Finder 中顯示」選單；6. 修復全螢幕模式下桌布哈基米貓耳朵超出 40px 頂欄分割線問題。",
