@@ -1092,18 +1092,28 @@ function run() {
     } catch (e) {}
   }
 
+  var lastEntranceSentAt = 0;
   function triggerEntrance(reason) {
+    var nowMs = Date.now();
+    if (nativeDragging) return;
+    if (nowMs - lastEntranceSentAt < 1200) return;
+    lastEntranceSentAt = nowMs;
     postCompanion("/api/pet-entrance", { reason: reason || "launch" });
   }
 
   function applyVisibility(visible, useOrb, playEntrance) {
+    var wasVisible = isPetVisible;
+    var wasOrb = isOrbMode;
     isPetVisible = !!visible;
     if (isPetVisible) {
       exitOrbMode();
+      probeHitPending = false;
+      probeHitLastAt = 0;
+      wasInsideWin = false;
       win.orderFrontRegardless;
       isShowingOnScreen = true;
       evalPetJs("window.__petUnlockAudio && window.__petUnlockAudio();");
-      if (playEntrance) {
+      if (playEntrance && (!wasVisible || wasOrb)) {
         triggerEntrance("summon");
       }
     } else if (useOrb) {

@@ -2252,6 +2252,9 @@ namespace HakimiFloatingPetWin
             if (_isPetVisible)
             {
                 ExitOrbMode();
+                _probeHitPending = false;
+                _probeHitLastAt = 0;
+                _wasInsideWin = false;
                 ShowPetWindowNoActivate();
                 if (playEntrance && (!wasVisible || wasOrb)) TriggerEntrance("summon");
             }

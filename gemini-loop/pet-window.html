@@ -1370,7 +1370,7 @@
       hasUpdate: false,
       pendingRestart: false,
       restarting: false,
-      currentVersion: "10.95",
+      currentVersion: "10.96",
       remoteVersion: "",
       installedVersion: "",
       notes: null,
@@ -4163,13 +4163,13 @@
       click_happy:    { cat: "clicks",  icon: "♥",  label: "开心跃动", en: "Happy Jump",     sound: "nya",   fallback: "click_happy",  randomEligible: true,  lines: ["嘿嘿，干劲满满喵~", "好耶，继续一起推进吧~"] },
       click_shy:      { cat: "clicks",  icon: "😳", label: "害羞惊讶", en: "Shy Blush",      sound: "nya",   fallback: "click_shy",    randomEligible: true,  lines: ["突然戳过来会害羞的啦…", "摸头要提前打招呼嘛~"] },
       click_tickle:   { cat: "clicks",  icon: "😆", label: "挠痒咯咯", en: "Tickled Giggle", sound: "bonk",  fallback: "click_tickle", randomEligible: true,  lines: ["好痒哈哈，住手啦~", "再挠尾巴就要反击了哦~"] },
-      click_tsundere: { cat: "clicks",  icon: "💢", label: "傲娇生气", en: "Tsundere Hmph",  sound: "hiss",  fallback: "click_tsundere", randomEligible: true, lines: ["哼，连戳四下本喵要炸毛了！", "再戳就要吃掉你的 Token 了哦~"] },
+      click_tsundere: { cat: "clicks",  icon: "💢", label: "傲娇生气", en: "Tsundere Hmph",  sound: "hiss",  fallback: "click_tsundere", randomEligible: false, lines: ["哼，连戳四下本喵要炸毛了！", "再戳就要吃掉你的 Token 了哦~"] },
       click_wave:     { cat: "clicks",  icon: "👋", label: "元气挥手", en: "Cheerful Wave",  sound: "nya",   fallback: "click_wave",   randomEligible: true,  lines: ["哈基米随时待命~", "今天要写什么新功能？"] },
       drag:           { cat: "clicks",  icon: "🖐️", label: "悬空晃脚", en: "Dangling",       sound: null,    fallback: "drag",         randomEligible: false, lines: ["哇，被拎起来了~"] },
       eat_token:      { cat: "eat",     icon: "⭐", label: "吃 Token", en: "Munch Tokens",   sound: "nom",   fallback: "eat_token",    randomEligible: true,  lines: ["嚼嚼嚼… 能量补充满满~", "Token 真香，干活更有力气了~"] },
-      move_step:      { cat: "moves",   icon: "👣", label: "漂浮踏步", en: "Bouncy Step",    sound: null,    fallback: "move_step",    randomEligible: true,  lines: ["反重力漫步中~"] },
-      move_crab:      { cat: "moves",   icon: "🦀", label: "螃蟹横走", en: "Crab Walk",      sound: null,    fallback: "move_step",    randomEligible: true,  lines: ["横着走也很优雅喵🦀"] },
-      move_run:       { cat: "moves",   icon: "🏃", label: "元气疾跑", en: "Sprint Dash",    sound: null,    fallback: "move_step",    randomEligible: true,  lines: ["全速反重力冲刺⚡"] },
+      move_step:      { cat: "moves",   icon: "👣", label: "漂浮踏步", en: "Bouncy Step",    sound: null,    fallback: "move_step",    randomEligible: false, lines: ["反重力漫步中~"] },
+      move_crab:      { cat: "moves",   icon: "🦀", label: "螃蟹横走", en: "Crab Walk",      sound: null,    fallback: "move_step",    randomEligible: false, lines: ["横着走也很优雅喵🦀"] },
+      move_run:       { cat: "moves",   icon: "🏃", label: "元气疾跑", en: "Sprint Dash",    sound: null,    fallback: "move_step",    randomEligible: false, lines: ["全速反重力冲刺⚡"] },
       turn:           { cat: "moves",   icon: "👀", label: "东张西望", en: "Look Around",    sound: null,    fallback: "turn",         randomEligible: true,  lines: ["看看有没有新任务~"] },
       work_think:     { cat: "work",    icon: "🧠", label: "深度思考", en: "Thinking",       sound: null,    fallback: "work_think",   randomEligible: false, lines: ["思考中…"] },
       work_tool:      { cat: "work",    icon: "🔧", label: "工具执行", en: "Running Tool",   sound: null,    fallback: "work_tool",    randomEligible: false, lines: ["正在执行工具…"] },
@@ -4183,27 +4183,27 @@
       act_stretch:     { cat: "daily", icon: "🙆", label: "大伸懒腰", en: "Big Stretch",    sound: null,    fallback: "idle",           randomEligible: true, lines: ["唔——大伸一个反重力懒腰，肩颈放松一下吧！"] },
       act_knock:       { cat: "daily", icon: "✊", label: "敲敲屏幕", en: "Knock Screen",   sound: "bonk",  fallback: "click_wave",     randomEligible: true, lines: ["咚咚咚！主人还在吗？记得喝口水哦~"] },
       act_squish:      { cat: "daily", icon: "🍡", label: "Q弹下蹲",  en: "Squish Bounce",  sound: null,    fallback: "click_tickle",   randomEligible: true, lines: ["Duang~ 猫猫弹性物理测试 100 分🍡"] },
-      act_yawn:        { cat: "daily", icon: "🥱", label: "哈欠连天", en: "Sleepy Yawn",    sound: null,    fallback: "idle",           randomEligible: true, lines: ["哈啊… 有点困了喵，要不要小憩一会儿？"] },
-      act_nap:         { cat: "daily", icon: "💤", label: "原地小憩", en: "Cozy Catnap",    sound: null,    fallback: "idle",           randomEligible: true, lines: ["Zzz… 咪一会儿充充电，梦里没有 Bug…"] },
+      act_yawn:        { cat: "daily", icon: "🥱", label: "哈欠连天", en: "Sleepy Yawn",    sound: null,    fallback: "idle",           randomEligible: false, lines: ["哈啊… 有点困了喵，要不要小憩一会儿？"] },
+      act_nap:         { cat: "daily", icon: "💤", label: "原地小憩", en: "Cozy Catnap",    sound: null,    fallback: "idle",           randomEligible: false, lines: ["Zzz… 咪一会儿充充电，梦里没有 Bug…"] },
       act_curtsy:      { cat: "daily", icon: "🎀", label: "星光屈膝礼", en: "Curtsy Bow",   sound: "nya",   fallback: "click_wave",     randomEligible: true, lines: ["贵安~ 星海猫娘向您致以优雅的屈膝礼🎀"] },
-      act_startled:    { cat: "daily", icon: "❗", label: "被吓一跳", en: "Startled Jump",  sound: "hiss",  fallback: "click_shy",      randomEligible: true, lines: ["呜哇！！吓本喵一跳，耳朵都炸毛了❗"] },
+      act_startled:    { cat: "daily", icon: "❗", label: "被吓一跳", en: "Startled Jump",  sound: "hiss",  fallback: "click_shy",      randomEligible: false, lines: ["呜哇！！吓本喵一跳，耳朵都炸毛了❗"] },
       act_spin:        { cat: "daily", icon: "🌀", label: "360°转圈", en: "360 Twirl",      sound: "nya",   fallback: "click_happy",    randomEligible: true, lines: ["转个圈圈展示星光裙摆✨ 好看吗？"] },
       act_sneak_snack: { cat: "daily", icon: "🍪", label: "偷吃被抓", en: "Caught Snacking", sound: "nom",  fallback: "eat_token",      randomEligible: true, lines: ["呜哇被发现了！就、就偷吃了一小口饼干🍪"] },
       act_tail_pat:    { cat: "daily", icon: "🐾", label: "猫尾拍地", en: "Tail Thump",     sound: null,    fallback: "click_tickle",   randomEligible: true, lines: ["啪嗒啪嗒~ 毛绒尾巴帮你打节拍🐾"] },
-      act_doze_wake:   { cat: "daily", icon: "⚡", label: "瞌睡惊醒", en: "Startled Awake", sound: "nya",   fallback: "click_shy",      randomEligible: true, lines: ["诶？！我才没有打瞌睡！一直在认真盯编译呢⚡"] },
+      act_doze_wake:   { cat: "daily", icon: "⚡", label: "瞌睡惊醒", en: "Startled Awake", sound: "nya",   fallback: "click_shy",      randomEligible: false, lines: ["诶？！我才没有打瞌睡！一直在认真盯编译呢⚡"] },
       act_mirror:      { cat: "daily", icon: "🪞", label: "照照镜子", en: "Hand Mirror",    sound: null,    fallback: "click_shy",      randomEligible: true, lines: ["整理一下星芒发夹和刘海~ 今天颜值也在线🪞"] },
       act_outfit_try:  { cat: "daily", icon: "👗", label: "换装试色", en: "Outfit Shimmer", sound: "nya",   fallback: "click_wave",     randomEligible: true, lines: ["星尘换装魔法✦ 这一套星光配色怎么样？"] },
       act_note:        { cat: "daily", icon: "📝", label: "轻快笔记", en: "Quick Notes",    sound: null,    fallback: "work_result",    randomEligible: true, lines: ["唰唰唰~ 把主人的好点子全都记进小本本📝"] },
-      act_code:        { cat: "daily", icon: "💻", label: "全息写码", en: "Coding Hologram", sound: null,   fallback: "work_tool",      randomEligible: true, lines: ["全息键盘展开！敲下零报错的优雅代码💻✨"] },
-      act_fan:         { cat: "daily", icon: "🪭", label: "摇扇纳凉", en: "Folding Fan",    sound: null,    fallback: "idle",           randomEligible: true, lines: ["摇摇小扇子，给发烫的 CPU 和主人降降温🪭"] },
-      act_brush_teeth: { cat: "daily", icon: "🪥", label: "晨间刷牙", en: "Brush Teeth",    sound: null,    fallback: "click_happy",    randomEligible: true, lines: ["刷呀刷~ 保持清爽好心情，开启元气一天🪥"] },
+      act_code:        { cat: "daily", icon: "💻", label: "全息写码", en: "Coding Hologram", sound: null,   fallback: "work_tool",      randomEligible: false, lines: ["全息键盘展开！敲下零报错的优雅代码💻✨"] },
+      act_fan:         { cat: "daily", icon: "🪭", label: "摇扇纳凉", en: "Folding Fan",    sound: null,    fallback: "idle",           randomEligible: false, lines: ["摇摇小扇子，给发烫的 CPU 和主人降降温🪭"] },
+      act_brush_teeth: { cat: "daily", icon: "🪥", label: "晨间刷牙", en: "Brush Teeth",    sound: null,    fallback: "click_happy",    randomEligible: false, lines: ["刷呀刷~ 保持清爽好心情，开启元气一天🪥"] },
 
       // Play & Talents (27)
       play_cube:          { cat: "play", icon: "🧊", label: "专心魔方", en: "Rubik Cube",      sound: null,    fallback: "work_think",    randomEligible: true, lines: ["咔嗒咔嗒… 17 步还原三阶星光魔方🧊"] },
       play_car:           { cat: "play", icon: "🏎️", label: "玩具赛车", en: "Toy Car",         sound: null,    fallback: "click_happy",   randomEligible: true, lines: ["咻——反重力小赛车全速漂移过弯🏎️"] },
       play_bubbles:       { cat: "play", icon: "🫧", label: "星光泡泡", en: "Star Bubbles",    sound: null,    fallback: "click_happy",   randomEligible: true, lines: ["呼~ 吹出一串折射彩虹的反重力泡泡🫧"] },
       play_pop_orb:       { cat: "play", icon: "⭐", label: "跃起抓星", en: "Pop Star Orb",    sound: "palm",  fallback: "click_happy",   randomEligible: true, lines: ["嘿咻！一爪精准抓爆头顶的调皮星珠⭐"] },
-      play_gamer_rage:    { cat: "play", icon: "🎮", label: "游戏红温", en: "Gamer Rage",      sound: "hiss",  fallback: "work_error",    randomEligible: true, lines: ["啊啊啊就差一滴血！这局不算重新来🎮💢"] },
+      play_gamer_rage:    { cat: "play", icon: "🎮", label: "游戏红温", en: "Gamer Rage",      sound: "hiss",  fallback: "work_error",    randomEligible: false, lines: ["啊啊啊就差一滴血！这局不算重新来🎮💢"] },
       play_watergun:      { cat: "play", icon: "🔫", label: "滋滋水枪", en: "Water Gun",       sound: null,    fallback: "click_tickle",  randomEligible: true, lines: ["biubiubiu~ 清凉星光水枪射向所有 Bug🔫"] },
       play_violin:        { cat: "play", icon: "🎻", label: "小提琴",   en: "Violin Recital",  sound: null,    fallback: "click_wave",    randomEligible: true, lines: ["拉一曲星海小夜曲，祝你心流不断🎻✨"] },
       play_gemini_stars:  { cat: "play", icon: "🌠", label: "双子星召", en: "Twin Stars",      sound: "palm",  fallback: "work_success",  randomEligible: true, lines: ["双子星辰响应召唤！粉金星辉全开🌠✦"] },
@@ -4228,40 +4228,40 @@
       play_swing:         { cat: "play", icon: "🌙", label: "月下秋千", en: "Star Swing",      sound: null,    fallback: "idle",          randomEligible: true, lines: ["坐在星月秋千上轻轻晃呀晃🌙✨"] },
 
       // Food & Meals (11 + eat_token = 12)
-      eat_breakfast:  { cat: "eat", icon: "🍳", label: "吃元气早", en: "Breakfast",    sound: "nom", fallback: "eat_token", randomEligible: true, lines: ["早安早餐时间！太阳蛋配烤吐司元气满满🍳"] },
-      eat_lunch:      { cat: "eat", icon: "🍱", label: "吃星便当", en: "Lunch Bento",  sound: "nom", fallback: "eat_token", randomEligible: true, lines: ["午饭到啦~ 营养均衡的星光便当真香🍱"] },
-      eat_dinner:     { cat: "eat", icon: "🍛", label: "吃暖晚餐", en: "Cozy Dinner",  sound: "nom", fallback: "eat_token", randomEligible: true, lines: ["忙了一天辛苦啦，一起吃顿热乎乎的晚饭吧🍛"] },
-      eat_rice:       { cat: "eat", icon: "🍚", label: "香喷白饭", en: "Rice Bowl",    sound: "nom", fallback: "eat_token", randomEligible: true, lines: ["大口炫白米饭！干饭猫猫最有力量🍚"] },
+      eat_breakfast:  { cat: "eat", icon: "🍳", label: "吃元气早", en: "Breakfast",    sound: "nom", fallback: "eat_token", randomEligible: false, lines: ["早安早餐时间！太阳蛋配烤吐司元气满满🍳"] },
+      eat_lunch:      { cat: "eat", icon: "🍱", label: "吃星便当", en: "Lunch Bento",  sound: "nom", fallback: "eat_token", randomEligible: false, lines: ["午饭到啦~ 营养均衡的星光便当真香🍱"] },
+      eat_dinner:     { cat: "eat", icon: "🍛", label: "吃暖晚餐", en: "Cozy Dinner",  sound: "nom", fallback: "eat_token", randomEligible: false, lines: ["忙了一天辛苦啦，一起吃顿热乎乎的晚饭吧🍛"] },
+      eat_rice:       { cat: "eat", icon: "🍚", label: "香喷白饭", en: "Rice Bowl",    sound: "nom", fallback: "eat_token", randomEligible: false, lines: ["大口炫白米饭！干饭猫猫最有力量🍚"] },
       eat_noodles:    { cat: "eat", icon: "🍜", label: "嗦长寿面", en: "Noodles",      sound: "nom", fallback: "eat_token", randomEligible: true, lines: ["吸溜吸溜~ 热腾腾的长寿面顺滑不断线🍜"] },
-      eat_hotpot:     { cat: "eat", icon: "🍲", label: "快乐火锅", en: "Hotpot",       sound: "nom", fallback: "eat_token", randomEligible: true, lines: ["咕嘟咕嘟~ 没什么烦恼是一顿火锅解决不了的🍲"] },
-      eat_crab:       { cat: "eat", icon: "🦀", label: "啃大闸蟹", en: "Golden Crab",  sound: "nom", fallback: "eat_token", randomEligible: true, lines: ["金秋蟹黄满满！小心别夹到手指哦🦀"] },
-      eat_watermelon: { cat: "eat", icon: "🍉", label: "冰镇西瓜", en: "Watermelon",   sound: "nom", fallback: "eat_token", randomEligible: true, lines: ["咔嚓一口冰镇西瓜，清爽解暑 100%🍉"] },
-      eat_icecream:   { cat: "eat", icon: "🍦", label: "冰淇淋",   en: "Ice Cream",    sound: "nom", fallback: "eat_token", randomEligible: true, lines: ["呀~ 甜筒要化啦快舔一口！冰凉甜甜的🍦"] },
+      eat_hotpot:     { cat: "eat", icon: "🍲", label: "快乐火锅", en: "Hotpot",       sound: "nom", fallback: "eat_token", randomEligible: false, lines: ["咕嘟咕嘟~ 没什么烦恼是一顿火锅解决不了的🍲"] },
+      eat_crab:       { cat: "eat", icon: "🦀", label: "啃大闸蟹", en: "Golden Crab",  sound: "nom", fallback: "eat_token", randomEligible: false, lines: ["金秋蟹黄满满！小心别夹到手指哦🦀"] },
+      eat_watermelon: { cat: "eat", icon: "🍉", label: "冰镇西瓜", en: "Watermelon",   sound: "nom", fallback: "eat_token", randomEligible: false, lines: ["咔嚓一口冰镇西瓜，清爽解暑 100%🍉"] },
+      eat_icecream:   { cat: "eat", icon: "🍦", label: "冰淇淋",   en: "Ice Cream",    sound: "nom", fallback: "eat_token", randomEligible: false, lines: ["呀~ 甜筒要化啦快舔一口！冰凉甜甜的🍦"] },
       eat_tanghulu:   { cat: "eat", icon: "🍡", label: "冰糖葫芦", en: "Tanghulu",     sound: "nom", fallback: "eat_token", randomEligible: true, lines: ["嘎嘣脆！酸甜可口的红亮冰糖葫芦🍡"] },
       eat_snack:      { cat: "eat", icon: "🍿", label: "炫大零食", en: "Munch Snacks", sound: "nom", fallback: "eat_token", randomEligible: true, lines: ["咔嚓咔嚓~ 追剧写代码必备快乐薯片🍿"] },
 
-      // Festivals & Seasons (21)
-      fireworks:         { cat: "season", icon: "🎆", label: "璀璨烟花", en: "Fireworks",       sound: "palm", fallback: "work_success", randomEligible: true, lines: ["砰——绽放漫天星光烟花！值得庆祝的一刻🎆✨"] },
-      sea_lion_dance:    { cat: "season", icon: "🦁", label: "新春舞狮", en: "Lion Dance",      sound: "palm", fallback: "click_happy",  randomEligible: true, lines: ["咚咚锵~ 祥瑞小舞狮为你赶跑全年 Bug🦁🧧"] },
-      sea_hongbao:       { cat: "season", icon: "🧧", label: "欢喜红包", en: "Red Envelope",    sound: "nya",  fallback: "click_happy",  randomEligible: true, lines: ["恭喜发财！收下这份满载好运的星光大红包🧧✨"] },
-      sea_fu:            { cat: "season", icon: "🖌️", label: "挥毫写福", en: "Calligraphy Fu",  sound: null,   fallback: "click_wave",   randomEligible: true, lines: ["研墨挥毫写一个大大的福字，福气贴满桌面🖌️"] },
-      sea_niangao:       { cat: "season", icon: "🍘", label: "软糯年糕", en: "New Year Cake",   sound: "nom",  fallback: "eat_token",    randomEligible: true, lines: ["年年高升！软糯香甜的贺岁年糕来一口🍘"] },
-      sea_tangyuan:      { cat: "season", icon: "🥣", label: "元宵汤圆", en: "Tangyuan",        sound: "nom",  fallback: "eat_token",    randomEligible: true, lines: ["黑芝麻流心大汤圆！愿你团圆又甜蜜🥣🏮"] },
-      sea_sky_lantern:   { cat: "season", icon: "🏮", label: "放孔明灯", en: "Sky Lantern",     sound: null,   fallback: "click_wave",   randomEligible: true, lines: ["写下心愿，把暖黄孔明灯放飞进星海夜空🏮✨"] },
-      sea_qingtuan:      { cat: "season", icon: "🍡", label: "春日青团", en: "Spring Qingtuan", sound: "nom",  fallback: "eat_token",    randomEligible: true, lines: ["艾草清香的春日青团，咬一口满嘴春天🍡🌱"] },
-      sea_zongzi:        { cat: "season", icon: "🥟", label: "端午粽子", en: "Zongzi",          sound: "nom",  fallback: "eat_token",    randomEligible: true, lines: ["端午安康！剥一颗竹叶飘香的星光粽子🥟🐉"] },
-      sea_qixi:          { cat: "season", icon: "🪡", label: "七夕乞巧", en: "Qixi Needle",     sound: null,   fallback: "click_shy",    randomEligible: true, lines: ["星河鹊桥相会~ 七夕穿针乞巧，灵感巧手满格🪡💖"] },
-      sea_river_lantern: { cat: "season", icon: "🪷", label: "放莲河灯", en: "River Lantern",   sound: null,   fallback: "click_wave",   randomEligible: true, lines: ["把微光莲花河灯轻放水中，静静祈愿一切安好🪷"] },
-      sea_mooncake:      { cat: "season", icon: "🥮", label: "中秋月饼", en: "Mooncake",        sound: "nom",  fallback: "eat_token",    randomEligible: true, lines: ["明月几时有~ 分你一半星光流心月饼吧🥮🌕"] },
-      sea_chongyang:     { cat: "season", icon: "🍰", label: "重阳花糕", en: "Chongyang Cake",  sound: "nom",  fallback: "eat_token",    randomEligible: true, lines: ["登高望远赏秋色，来一块香甜重阳糕🍰"] },
-      sea_chrysanthemum: { cat: "season", icon: "🌼", label: "茱萸赏菊", en: "Chrysanthemum",   sound: null,   fallback: "click_wave",   randomEligible: true, lines: ["秋风送爽，插上茱萸赏一簇金灿灿的秋菊🌼"] },
-      sea_leaves:        { cat: "season", icon: "🍁", label: "落叶纷飞", en: "Autumn Leaves",   sound: null,   fallback: "click_happy",  randomEligible: true, lines: ["哇哈哈~ 被漫天金红枫叶轻轻埋起来啦🍁"] },
-      sea_pumpkin:       { cat: "season", icon: "🎃", label: "万圣南瓜", en: "Pumpkin Treat",   sound: "nya",  fallback: "click_happy",  randomEligible: true, lines: ["不给 Token 就捣蛋！星空小魔女提着南瓜灯来啦🎃"] },
-      sea_ghost:         { cat: "season", icon: "👻", label: "萌小幽灵", en: "Chibi Ghost",     sound: null,   fallback: "click_shy",    randomEligible: true, lines: ["Boo~ 软萌小幽灵帮你把报错全都吓跑👻"] },
-      sea_dumpling:      { cat: "season", icon: "🥟", label: "冬至饺子", en: "Dumplings",       sound: "nom",  fallback: "eat_token",    randomEligible: true, lines: ["热气腾腾的大饺子！冬至不冻耳朵喵🥟"] },
-      sea_christmas:     { cat: "season", icon: "🎄", label: "圣诞星树", en: "Christmas Tree",  sound: "nya",  fallback: "click_wave",   randomEligible: true, lines: ["叮叮当~ 点亮星光圣诞树，圣诞快乐🎄✨"] },
-      sea_snowman:       { cat: "season", icon: "⛄", label: "堆小雪人", en: "Snowman",         sound: null,   fallback: "click_happy",  randomEligible: true, lines: ["滚个大雪球，给雪人戴上围巾和胡萝卜鼻子⛄❄️"] },
-      sea_laba:          { cat: "season", icon: "🥣", label: "暖腊八粥", en: "Laba Porridge",   sound: "nom",  fallback: "eat_token",    randomEligible: true, lines: ["过了腊八就是年~ 喝一碗暖心甜糯腊八粥🥣"] },
+      // Festivals & Seasons (21 — contextually boosted via FESTIVAL_MODES calendar, never out-of-season in idle!)
+      fireworks:         { cat: "season", icon: "🎆", label: "璀璨烟花", en: "Fireworks",       sound: "palm", fallback: "work_success", randomEligible: false, lines: ["砰——绽放漫天星光烟花！值得庆祝的一刻🎆✨"] },
+      sea_lion_dance:    { cat: "season", icon: "🦁", label: "新春舞狮", en: "Lion Dance",      sound: "palm", fallback: "click_happy",  randomEligible: false, lines: ["咚咚锵~ 祥瑞小舞狮为你赶跑全年 Bug🦁🧧"] },
+      sea_hongbao:       { cat: "season", icon: "🧧", label: "欢喜红包", en: "Red Envelope",    sound: "nya",  fallback: "click_happy",  randomEligible: false, lines: ["恭喜发财！收下这份满载好运的星光大红包🧧✨"] },
+      sea_fu:            { cat: "season", icon: "🖌️", label: "挥毫写福", en: "Calligraphy Fu",  sound: null,   fallback: "click_wave",   randomEligible: false, lines: ["研墨挥毫写一个大大的福字，福气贴满桌面🖌️"] },
+      sea_niangao:       { cat: "season", icon: "🍘", label: "软糯年糕", en: "New Year Cake",   sound: "nom",  fallback: "eat_token",    randomEligible: false, lines: ["年年高升！软糯香甜的贺岁年糕来一口🍘"] },
+      sea_tangyuan:      { cat: "season", icon: "🥣", label: "元宵汤圆", en: "Tangyuan",        sound: "nom",  fallback: "eat_token",    randomEligible: false, lines: ["黑芝麻流心大汤圆！愿你团圆又甜蜜🥣🏮"] },
+      sea_sky_lantern:   { cat: "season", icon: "🏮", label: "放孔明灯", en: "Sky Lantern",     sound: null,   fallback: "click_wave",   randomEligible: false, lines: ["写下心愿，把暖黄孔明灯放飞进星海夜空🏮✨"] },
+      sea_qingtuan:      { cat: "season", icon: "🍡", label: "春日青团", en: "Spring Qingtuan", sound: "nom",  fallback: "eat_token",    randomEligible: false, lines: ["艾草清香的春日青团，咬一口满嘴春天🍡🌱"] },
+      sea_zongzi:        { cat: "season", icon: "🥟", label: "端午粽子", en: "Zongzi",          sound: "nom",  fallback: "eat_token",    randomEligible: false, lines: ["端午安康！剥一颗竹叶飘香的星光粽子🥟🐉"] },
+      sea_qixi:          { cat: "season", icon: "🪡", label: "七夕乞巧", en: "Qixi Needle",     sound: null,   fallback: "click_shy",    randomEligible: false, lines: ["星河鹊桥相会~ 七夕穿针乞巧，灵感巧手满格🪡💖"] },
+      sea_river_lantern: { cat: "season", icon: "🪷", label: "放莲河灯", en: "River Lantern",   sound: null,   fallback: "click_wave",   randomEligible: false, lines: ["把微光莲花河灯轻放水中，静静祈愿一切安好🪷"] },
+      sea_mooncake:      { cat: "season", icon: "🥮", label: "中秋月饼", en: "Mooncake",        sound: "nom",  fallback: "eat_token",    randomEligible: false, lines: ["明月几时有~ 分你一半星光流心月饼吧🥮🌕"] },
+      sea_chongyang:     { cat: "season", icon: "🍰", label: "重阳花糕", en: "Chongyang Cake",  sound: "nom",  fallback: "eat_token",    randomEligible: false, lines: ["登高望远赏秋色，来一块香甜重阳糕🍰"] },
+      sea_chrysanthemum: { cat: "season", icon: "🌼", label: "茱萸赏菊", en: "Chrysanthemum",   sound: null,   fallback: "click_wave",   randomEligible: false, lines: ["秋风送爽，插上茱萸赏一簇金灿灿的秋菊🌼"] },
+      sea_leaves:        { cat: "season", icon: "🍁", label: "落叶纷飞", en: "Autumn Leaves",   sound: null,   fallback: "click_happy",  randomEligible: false, lines: ["哇哈哈~ 被漫天金红枫叶轻轻埋起来啦🍁"] },
+      sea_pumpkin:       { cat: "season", icon: "🎃", label: "万圣南瓜", en: "Pumpkin Treat",   sound: "nya",  fallback: "click_happy",  randomEligible: false, lines: ["不给 Token 就捣蛋！星空小魔女提着南瓜灯来啦🎃"] },
+      sea_ghost:         { cat: "season", icon: "👻", label: "萌小幽灵", en: "Chibi Ghost",     sound: null,   fallback: "click_shy",    randomEligible: false, lines: ["Boo~ 软萌小幽灵帮你把报错全都吓跑👻"] },
+      sea_dumpling:      { cat: "season", icon: "🥟", label: "冬至饺子", en: "Dumplings",       sound: "nom",  fallback: "eat_token",    randomEligible: false, lines: ["热气腾腾的大饺子！冬至不冻耳朵喵🥟"] },
+      sea_christmas:     { cat: "season", icon: "🎄", label: "圣诞星树", en: "Christmas Tree",  sound: "nya",  fallback: "click_wave",   randomEligible: false, lines: ["叮叮当~ 点亮星光圣诞树，圣诞快乐🎄✨"] },
+      sea_snowman:       { cat: "season", icon: "⛄", label: "堆小雪人", en: "Snowman",         sound: null,   fallback: "click_happy",  randomEligible: false, lines: ["滚个大雪球，给雪人戴上围巾和胡萝卜鼻子⛄❄️"] },
+      sea_laba:          { cat: "season", icon: "🥣", label: "暖腊八粥", en: "Laba Porridge",   sound: "nom",  fallback: "eat_token",    randomEligible: false, lines: ["过了腊八就是年~ 喝一碗暖心甜糯腊八粥🥣"] },
 
       // 6-Tier Quota / Balance Reactions (6)
       bal_full:     { cat: "balance", icon: "💰", label: "余额满溢", en: "Quota Full",     sound: "palm",  fallback: "work_success",   randomEligible: false, lines: ["💰 额度满到溢出来啦！今天可以放肆思考随便问~"] },
@@ -4403,8 +4403,8 @@
       if (!manifest?.clips) return "idle";
       const installed = Object.keys(manifest.clips);
       if (installed.length <= 20) {
-        // Core 18 mode: mix idle, turn, move_crab, move_run gently
-        const corePool = ["idle", "idle", "turn", "move_crab", "click_wave"].filter((c) => manifest.clips[c]);
+        // Core 18 mode: stationary idle clips only (never treadmill-walk in place!)
+        const corePool = ["idle", "idle", "turn", "click_wave"].filter((c) => manifest.clips[c]);
         return corePool[Math.floor(Math.random() * corePool.length)] || "idle";
       }
       const c = prefs.care || {};
@@ -4457,6 +4457,18 @@
       result: { clip: "work_result", mode: "workloop", label: "整理结果中…", tone: "work" },
       success: { clip: "work_success", mode: "oneshot", label: "任务完成", tone: "success", sound: "palm" },
       error: { clip: "work_error", mode: "oneshot", label: "遇到异常", tone: "error", sound: "hiss" },
+    };
+
+    // Sustain-loop windows for continuous workloop clips: plays Intro ONCE, then loops ONLY the active work segment
+    // (never closes & reopens the laptop/thought-cloud/tools or triggers white outro flashes mid-task!)
+    const WORK_LOOP_RANGES = {
+      act_code:       { start: 10, end: 55 },
+      work_tool:      { start: 29, end: 57 },
+      work_think:     { start: 27, end: 52 },
+      work_wait:      { start: 12, end: 59 },
+      work_result:    { start: 17, end: 54 },
+      act_note:       { start: 23, end: 47 },
+      txt_deep_think: { start: 30, end: 51 },
     };
 
     // Dedicated Web Worker for WebP -> ImageBitmap decoding (0ms main-thread stall in WebKit!)
@@ -4854,6 +4866,7 @@
     }
 
     window.__petTriggerEntrance = function (reason = "launch") {
+      if (dragging || nativeDragActive || mode === "drag") return;
       const W = canvasBox.clientWidth || Math.round(prefs.sizePx * 1.5);
       const H = canvasBox.clientHeight || prefs.sizePx;
       entranceAnim = { active: true, start: performance.now(), duration: 680 };
@@ -6140,22 +6153,26 @@
         if (landAnim.active && landAnim.fromFrame >= 0 && manifest?.clips?.drag) {
           const poseP = (now - landAnim.start) / Math.max(1, landAnim.poseDur);
           if (poseP >= 0 && poseP < 1) {
-            const perSheet = manifest.framesPerSheet;
+            const dMeta = manifest.clips?.drag;
+            const perSheet = dMeta?.framesPerSheet || manifest.framesPerSheet || 48;
+            const dCols = dMeta?.cols || manifest.cols || 8;
+            const dFw = dMeta?.frameW || manifest.frameW || 600;
+            const dFh = dMeta?.frameH || manifest.frameH || 400;
             const dSheet = Math.floor(landAnim.fromFrame / perSheet);
             const dLocal = landAnim.fromFrame % perSheet;
             const dragBmp = getReadySheetBitmap("drag", dSheet);
             if (dragBmp) {
               const eased = poseP * poseP * (3 - 2 * poseP);
-              const dCol = dLocal % manifest.cols;
-              const dRow = Math.floor(dLocal / manifest.cols);
+              const dCol = dLocal % dCols;
+              const dRow = Math.floor(dLocal / dCols);
               targetCtx.save();
               targetCtx.globalAlpha = baseAlpha * (1 - eased);
               targetCtx.drawImage(
                 dragBmp,
-                dCol * manifest.frameW,
-                dRow * manifest.frameH,
-                manifest.frameW,
-                manifest.frameH,
+                dCol * dFw,
+                dRow * dFh,
+                dFw,
+                dFh,
                 0,
                 0,
                 W,
@@ -6356,7 +6373,7 @@
           } else {
             wandCatchAccum = Math.max(0, wandCatchAccum - 12);
             if (mode === "rest" && !pendingTransition && dist < Math.max(150, W * 0.44) && Math.random() < 0.035) {
-              playClipOnce(pickAvailableClip(["move_step", "move_run", "move_crab", "play_pop_orb"], "move_step"), { bubble: false, silentSound: true });
+              playClipOnce(pickAvailableClip(["move_step", "play_pop_orb", "act_squish"], "move_step"), { bubble: false, silentSound: true });
             }
           }
         } else {
@@ -6365,9 +6382,9 @@
       }
 
       if (mode === "rest") {
-        if (!isNapping && manifest && !pendingTransition && now - lastAmbientAt >= (prefs.autoStroll ? 11000 : 16000)) {
+        if (!isNapping && currentWorkState === "idle" && manifest && !pendingTransition && now - lastAmbientAt >= (prefs.autoStroll ? 11000 : 16000)) {
           lastAmbientAt = now;
-          if (prefs.autoStroll && !wandMode && currentWorkState === "idle" && Math.random() < 0.58) {
+          if (prefs.autoStroll && !wandMode && Math.random() < 0.58) {
             startStroll(11000 + Math.random() * 5000, false);
           } else {
             const nextAmbClip = pickContextualAmbientClip();
@@ -6409,7 +6426,20 @@
         if (nextFrameIdx === Math.floor(totalFrames * 0.62) && (mode === "workloop" || mode === "drag" || mode === "stroll")) {
           requestSheetBitmap(activeClip, 0);
         }
-        if (nextFrameIdx >= totalFrames) {
+        const sustainRange = mode === "workloop" ? WORK_LOOP_RANGES[activeClip] : null;
+        if (sustainRange && nextFrameIdx > sustainRange.end) {
+          const wrapIdx = sustainRange.start;
+          const wrapSheetIdx = Math.floor(wrapIdx / perSheet);
+          if (getReadySheetBitmap(activeClip, wrapSheetIdx)) {
+            prevFrameIdx = frameIdx;
+            prevClip = activeClip;
+            frameIdx = wrapIdx;
+            lastTick = now - lastTick > interval * 2.5 ? now : lastTick + interval;
+          } else {
+            requestSheetBitmap(activeClip, wrapSheetIdx);
+            lastTick = now;
+          }
+        } else if (nextFrameIdx >= totalFrames) {
           if (mode === "workloop" || mode === "drag" || mode === "stroll") {
             if (getReadySheetBitmap(activeClip, 0)) {
               prevFrameIdx = frameIdx;
@@ -7169,7 +7199,7 @@
             activeEggFx = { kind: "radar", start: nowFx, until: nowFx + 3800 };
             spawnBurst(W / 2, H * 0.44, 15, ["#67e8f9", "#6ee7b7", "#bae6fd"], "star4");
             spawnTextPopup(W / 2, H * 0.27, tt("toast.effortLow"), "#67e8f9");
-            playClipOnce(resolvePlayableClip("move_run", "click_wave"), { bubble: line || "⚡ 思考强度切至极速轻量 Low！", tone: "egg", durationMs: 5200, silentSound: true });
+            playClipOnce(resolvePlayableClip("act_squish", "click_wave"), { bubble: line || "⚡ 思考强度切至极速轻量 Low！", tone: "egg", durationMs: 5200, silentSound: true });
           } else if (tier === "medium") {
             synthPlay("twinStarChord");
             activeEggFx = { kind: "zen", start: nowFx, until: nowFx + 4000 };
@@ -7648,7 +7678,7 @@
           </div>
         `;
       } else if (activeTab === "shortcuts") {
-        const curVer = updateState?.currentVersion || "10.95";
+        const curVer = updateState?.currentVersion || "10.96";
         qpBody.innerHTML = `
           <div class="qp-grid">
             <button class="qp-card-btn" data-agv="new_chat" data-label="${tt("sc.newChat")}">${ICONS.plus}<span>${tt("sc.newChat")}</span></button>
@@ -7917,7 +7947,7 @@
           <div class="qp-glass-box" style="display:flex;flex-direction:column;gap:5px;${updReadyRestart ? "border-color:rgba(110,231,183,0.52);background:linear-gradient(135deg,rgba(16,185,129,0.12),rgba(59,130,246,0.08));" : ""}">
             <div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;gap:6px;">
               <span style="font-weight:500;">🚀 ${tt("set.updateTitle")}</span>
-              <span style="font-size:10px;color:${upd.error ? "#fda4af" : updReadyRestart ? "#6ee7b7" : upd.hasUpdate ? "#fde68a" : "#6ee7b7"};">v${upd.currentVersion || "10.95"}${(upd.hasUpdate || updReadyRestart || updRestarting) && updTargetVer ? ` → v${updTargetVer}${updReadyRestart ? " ✓" : ""}` : ""}</span>
+              <span style="font-size:10px;color:${upd.error ? "#fda4af" : updReadyRestart ? "#6ee7b7" : upd.hasUpdate ? "#fde68a" : "#6ee7b7"};">v${upd.currentVersion || "10.96"}${(upd.hasUpdate || updReadyRestart || updRestarting) && updTargetVer ? ` → v${updTargetVer}${updReadyRestart ? " ✓" : ""}` : ""}</span>
             </div>
             <div style="font-size:10px;color:var(--ink-muted);line-height:1.35;">${formatUpdateStageLine()}${(upd.hasUpdate || upd.installing || updReadyRestart) ? `<br/><span style="color:#e6ecff;">${getUpdateNotesText()}</span>` : ""}</div>
             ${(upd.installing || updReadyRestart || updRestarting) ? `<div class="bond-bar" style="height:4px;"><span style="width:${(updReadyRestart || updRestarting) ? 100 : Math.max(8, upd.progressPct || (upd.stage === "extracting" ? 72 : upd.stage === "overwriting" ? 86 : 15))}%;background:${(updReadyRestart || updRestarting) ? "linear-gradient(90deg,#34d399,#60a5fa,#fde68a)" : "linear-gradient(90deg,#60a5fa,#f5a6d8,#fde68a)"};"></span></div>` : ""}
@@ -8676,8 +8706,8 @@
           }
           const snackClip =
             flavor === "matcha" ? pickAvailableClip(["eat_snack", "eat_tanghulu", "eat_watermelon", "eat_token"], "eat_token") :
-            flavor === "espresso" ? pickAvailableClip(["eat_icecream", "act_stretch", "eat_token"], "eat_token") :
-            flavor === "marshmallow" ? pickAvailableClip(["play_balloon", "eat_tanghulu", "eat_icecream", "eat_token"], "eat_token") :
+            flavor === "espresso" ? pickAvailableClip(["act_doze_wake", "eat_token", "click_happy"], "eat_token") :
+            flavor === "marshmallow" ? pickAvailableClip(["eat_snack", "eat_tanghulu", "eat_icecream", "eat_token"], "eat_token") :
             "eat_token";
           playClipOnce(snackClip, { bubble: DB ? DB.pickSnack(flavor) : s.lines[Math.floor(Math.random() * s.lines.length)], durationMs: 4200 });
         },
@@ -8901,16 +8931,20 @@
 
       let srcImg = null, sx = 0, sy = 0, sw = 0, sh = 0, key = "rest";
       if (mode !== "rest" && manifest && activeClip) {
-        const perSheet = manifest.framesPerSheet;
+        const meta = manifest.clips?.[activeClip];
+        const perSheet = meta?.framesPerSheet || manifest.framesPerSheet || 48;
+        const clipCols = meta?.cols || manifest.cols || 8;
+        const clipFw = meta?.frameW || manifest.frameW || 600;
+        const clipFh = meta?.frameH || manifest.frameH || 400;
         const sIdx = Math.floor(frameIdx / perSheet);
         const lIdx = frameIdx % perSheet;
         const candidate = getReadySheetBitmap(activeClip, sIdx);
         if (candidate) {
           srcImg = candidate;
-          sx = (lIdx % manifest.cols) * manifest.frameW;
-          sy = Math.floor(lIdx / manifest.cols) * manifest.frameH;
-          sw = manifest.frameW;
-          sh = manifest.frameH;
+          sx = (lIdx % clipCols) * clipFw;
+          sy = Math.floor(lIdx / clipCols) * clipFh;
+          sw = clipFw;
+          sh = clipFh;
           key = `${activeClip}:${frameIdx}`;
         }
       }
@@ -9287,6 +9321,7 @@
       }
       if (!isPointOnCat(cx, cy)) return;
       e.preventDefault();
+      entranceAnim.active = false;
       landAnim.active = false;
       dragLiftBlend = 0;
       resetStrokeTracker();
