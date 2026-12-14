@@ -1370,7 +1370,7 @@
       hasUpdate: false,
       pendingRestart: false,
       restarting: false,
-      currentVersion: "10.94",
+      currentVersion: "10.95",
       remoteVersion: "",
       installedVersion: "",
       notes: null,
@@ -5728,6 +5728,13 @@
           targetCtx.stroke();
         }
       } else if (acc === "glasses") {
+        // Hide front-only Cyber Frames whenever Hakimi faces away or sprints in full 90° side profile!
+        const hideFrontGlasses =
+          activeClip === "move_run" ||
+          (activeClip === "act_spin" && ((frameIdx >= 16 && frameIdx <= 24) || (frameIdx >= 30 && frameIdx <= 36))) ||
+          (activeClip === "play_waltz" && frameIdx >= 29 && frameIdx <= 40) ||
+          (activeClip === "act_tail_pat" && frameIdx >= 47 && frameIdx <= 58);
+        if (!hideFrontGlasses) {
         // Live2D-tracked Cyber Frames: translates, tilts & foreshortens continuously with her eyes & side-profile turns!
         targetCtx.translate(hx, hy);
         targetCtx.rotate(pose.ang);
@@ -5796,6 +5803,7 @@
           targetCtx.moveTo(gap * 0.5 + lw * 0.22, -lh * 0.28);
           targetCtx.lineTo(gap * 0.5 + lw * 0.46, lh * 0.22);
           targetCtx.stroke();
+        }
         }
       }
       targetCtx.restore();
@@ -7640,7 +7648,7 @@
           </div>
         `;
       } else if (activeTab === "shortcuts") {
-        const curVer = updateState?.currentVersion || "10.94";
+        const curVer = updateState?.currentVersion || "10.95";
         qpBody.innerHTML = `
           <div class="qp-grid">
             <button class="qp-card-btn" data-agv="new_chat" data-label="${tt("sc.newChat")}">${ICONS.plus}<span>${tt("sc.newChat")}</span></button>
@@ -7909,7 +7917,7 @@
           <div class="qp-glass-box" style="display:flex;flex-direction:column;gap:5px;${updReadyRestart ? "border-color:rgba(110,231,183,0.52);background:linear-gradient(135deg,rgba(16,185,129,0.12),rgba(59,130,246,0.08));" : ""}">
             <div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;gap:6px;">
               <span style="font-weight:500;">🚀 ${tt("set.updateTitle")}</span>
-              <span style="font-size:10px;color:${upd.error ? "#fda4af" : updReadyRestart ? "#6ee7b7" : upd.hasUpdate ? "#fde68a" : "#6ee7b7"};">v${upd.currentVersion || "10.94"}${(upd.hasUpdate || updReadyRestart || updRestarting) && updTargetVer ? ` → v${updTargetVer}${updReadyRestart ? " ✓" : ""}` : ""}</span>
+              <span style="font-size:10px;color:${upd.error ? "#fda4af" : updReadyRestart ? "#6ee7b7" : upd.hasUpdate ? "#fde68a" : "#6ee7b7"};">v${upd.currentVersion || "10.95"}${(upd.hasUpdate || updReadyRestart || updRestarting) && updTargetVer ? ` → v${updTargetVer}${updReadyRestart ? " ✓" : ""}` : ""}</span>
             </div>
             <div style="font-size:10px;color:var(--ink-muted);line-height:1.35;">${formatUpdateStageLine()}${(upd.hasUpdate || upd.installing || updReadyRestart) ? `<br/><span style="color:#e6ecff;">${getUpdateNotesText()}</span>` : ""}</div>
             ${(upd.installing || updReadyRestart || updRestarting) ? `<div class="bond-bar" style="height:4px;"><span style="width:${(updReadyRestart || updRestarting) ? 100 : Math.max(8, upd.progressPct || (upd.stage === "extracting" ? 72 : upd.stage === "overwriting" ? 86 : 15))}%;background:${(updReadyRestart || updRestarting) ? "linear-gradient(90deg,#34d399,#60a5fa,#fde68a)" : "linear-gradient(90deg,#60a5fa,#f5a6d8,#fde68a)"};"></span></div>` : ""}
