@@ -12,8 +12,9 @@
 - **4K 动态 / 2K 静态壁纸 + 三套磨砂玻璃质感 + 1:1 晶体断层开屏演绎**：支持 **晶曜（Crystal）/ 丝绒（Velvet）/ 极光（Aurora）** 质感切换、四档亮度与模糊调节、全屏顶栏防遮耳自适应对齐、光标微光追踪、支持导入本地 MP4/MOV/WEBM/JPG/PNG/WEBP 壁纸；全平台（macOS / Windows / Linux）内置 **递归 BSP 晶体断层反重力开屏动画**（可选 **完整 5s / 极速 2.6s / 关闭**，开屏右下角支持一键「不再自动播放」，面板主题/设置页、聊天框趴猫头顶 `✦` 光球与 Windows 托盘均可随时切换或预览）。
 - **星光晶体思考强度快捷滑块 & 会话产出右键直达访达 / 资源管理器**：在聊天输入框左下角模型选择器右侧原生融合 **星光晶体思考强度滑块**（`✦ ◇──◇──◆`，直驱 React 模型上下文，拖动或点击 0ms 无弹窗闪烁切换 `Low / Medium / High / XHigh`）；在会话内的文件胶囊、链接或代码路径上**右键**，一键在 **Windows 文件资源管理器 / macOS 访达** 中高亮定位、系统默认打开或复制完整路径。
 - **侧边栏抽象几何视效 & 单宠「拖拽磁吸聊天框 ⇄ 拉出桌面」 / 冰雪交互**：内建 60fps 明日方舟风断裂晶簇几何交互装置；哈基米支持在**桌面自由悬浮**与**趴在聊天框顶沿**之间无缝单宠切换（全屏永远只有 1 只猫猫、绝不重复，且**1:1 严格保持桌面真实体积**）——拖着桌面哈基米靠近聊天框时顶沿自动亮起星光磁吸光带与「松手吸附聊天框」浮标，松手即精准吸附在对应水平位置趴好并弹跳致意；趴在聊天框时自带实时眨眼、AI 思考/工具调用同步动画、拍一拍显示 Token 套餐额度气泡，悬停弧形展开 💎材质 / 💧模糊 / 🌙亮度三枚磨砂快捷开关（并自动收起侧边栏重复图标），往上拖拽拉出（直接在光标位置就地弹出）、双击、右键（直开完整面板）或点侧边栏 `↗` 即可秒跳回桌面自由活动；同时兼容原生积雪与冰霜特效，打字时顶沿积雪会吹散雪沫并顺滑消融。
-- **哈基米互动桌宠（16 组 96 帧动画 + 闭眼呼吸小憩 / 自然眨眼）**：
-  - Web Worker 后台解码 `ImageBitmap` + 双缓冲无损溶解过渡（拖动、切动画零闪烁、零主线程掉帧）+ WebAudio 合成音效。
+- **哈基米互动桌宠（核心 18 组 96 帧 HD 动画 + 一键解锁全量 106 组扩展动作 + 闭眼呼吸小憩 / 自然眨眼）**：
+  - Web Worker 后台解码 `ImageBitmap` + 双缓冲无损溶解过渡（拖动、切动画零闪烁、零主线程掉帧）+ WebAudio 合成音效（深度适配 macOS `WKWebView` 免手势播放、休眠/蓝牙切换 `interrupted` 恢复与防堆积静音护栏）。
+  - **全量 106 组动作深度触发联动**：在「互动」面板一键下载 `antigravity-hakimi-106-pack.zip`（101 MB 跨平台真透明 WebP 雪碧图，macOS / Windows / 聊天框趴猫全兼容，下载完成零重启热解锁），完整接入 10 分类动作放映厅、零依赖公历+中国农历节日时节引擎（春节/元宵/清明/端午/七夕/中秋/重阳/万圣/圣诞/腊八/四季）、6 档实时额度动画（`bal_full` ~ `bal_zero`）、三餐与 12 种美食/道具联动、自由散步步态切换（踏步/螃蟹横走/疾跑）、思考强度 5 档演出、AI 协作/番茄钟/换装/占卜联动、防重复智能随机池及 65+ 条新增美食/节日/才艺聊天触发咒语。
   - **全桌面自由悬浮 & 2D 四边弹射散步**：默认支持脱离 Antigravity 窗口在全桌面/多显示器自由漂浮（可一键切回随窗口联动），散步支持 X/Y 斜向漫游与屏幕四边弹性反弹。
   - **拍一拍查 Token 套餐剩余额度**：轻点/拍一拍猫猫或点击底部闪电按钮，立即弹出磨砂进度胶囊并自动静默同步 Antigravity 多模型套餐剩余额度/刷新倒计时，也支持自定义 Token API 与手动配额（Key 仅保存在本地 `prefs.json`，绝不上传）。
   - **二阶弹簧阻尼 Q 弹物理**：1:1 紧跟光标、后颈钟摆晃动与竖向弹性拉伸、双脚踩地无重影 Q 弹落地衔接、多屏防误甩保护。
@@ -72,7 +73,7 @@
 │   ├── uninstall.mjs                   # 跨平台一键卸载器（即时还原原生 UI / 清除自启与缓存 / 可选彻底删除）
 │   ├── uninstall-macos.command         # macOS 双击交互式卸载脚本
 │   ├── uninstall-windows.bat / .ps1    # Windows 双击交互式卸载脚本（清理快捷方式与 WebView2 缓存）
-│   ├── sheets/                         # 16 组 WebP 动画雪碧图、闭眼/眨眼静帧与 manifest.json
+│   ├── sheets/                         # 核心 18 组 HD + 可一键解锁 88 组扩展（全量 106 组）WebP 雪碧图与 manifest.json
 │   ├── sounds/                         # 7 个互动音效 WAV
 │   └── plates/                         # 磨砂玻璃纹理与材质贴图
 └── themes/custom/
@@ -81,5 +82,5 @@
 ```
 
 ## 致谢与开源许可（MIT）
-- 桌宠基础 16 组动作序列帧雪碧图与 7 个互动音频素材源自开源 MIT 项目 [`oliverpan0755/antigravity-pet`](https://github.com/oliverpan0755/antigravity-pet) / [`Chenxuan-Xie/antigravity-gemini-pet`](https://github.com/Chenxuan-Xie/antigravity-gemini-pet)，特此致谢原作者。
+- 桌宠全量 106 组动作序列帧雪碧图与 7 个互动音频素材源自开源 MIT 项目 [`Chenxuan-Xie/antigravity-gemini-pet`](https://github.com/Chenxuan-Xie/antigravity-gemini-pet)、[`oliverpan0755/antigravity-pet`](https://github.com/oliverpan0755/antigravity-pet) 与 [`PC2005-cloud/dsh-pet`](https://github.com/PC2005-cloud/dsh-pet)（完整许可与致谢清单见 [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md)），特此致谢各位原作者。
 - 本仓库在此基础上独立构建了 Antigravity 全套 4K 动态/静态星海玻璃主题引擎、macOS AppKit & Windows Win32/WebView2 跨平台原生悬浮宿主、二阶弹簧 Q 弹物理、输入框趴猫悬停快捷开关、Token 套餐额度同步、5 语言本地化、59 个星海与 AI 娘彩蛋以及 GitHub 自动更新系统。

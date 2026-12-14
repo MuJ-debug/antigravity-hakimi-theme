@@ -722,14 +722,14 @@
     const initGraph = () => {
       if (closing || !enabled) return null;
       if (ac) {
-        if (ac.state === "suspended") ac.resume().catch(() => {});
+        if (ac.state === "suspended" || ac.state === "interrupted") ac.resume().catch(() => {});
         return ac;
       }
       try {
         const Ctx = window.AudioContext || window.webkitAudioContext;
         if (!Ctx) return null;
         ac = new Ctx();
-        if (ac.state === "suspended") ac.resume().catch(() => {});
+        if (ac.state === "suspended" || ac.state === "interrupted") ac.resume().catch(() => {});
 
         const t0 = ac.currentTime;
         const comp = ac.createDynamicsCompressor();
@@ -945,6 +945,15 @@
       igniteField() {
         const ctx = initGraph();
         if (!ctx || closing || !enabled) return;
+        if (ctx.state !== "running") {
+          const reqAt = performance.now();
+          ctx.resume().then(() => {
+            if (!closing && enabled && ctx.state === "running" && performance.now() - reqAt < 450) {
+              this.igniteField();
+            }
+          }).catch(() => {});
+          return;
+        }
         try {
           const t0 = ctx.currentTime + 0.01;
           const dur = Math.min(3.4, totalDur * 0.70);
@@ -1079,9 +1088,9 @@
       // ======================================================================
       typingKey(charStr = "a", keyIdx = 0, lineProg = 0) {
         const ctx = initGraph();
-        if (!ctx || closing || !enabled || !keyTransientBuf) return;
+        if (!ctx || ctx.state !== "running" || closing || !enabled || !keyTransientBuf) return;
         try {
-          const t0 = ctx.currentTime;
+          const t0 = ctx.currentTime + 0.006;
           const isSpace = charStr === " ";
           const isSym = !isSpace && /[{}();.,:="\/@]/.test(charStr);
           const determ = ((keyIdx * 37 + (charStr.charCodeAt(0) || 97) * 13) % 19) / 18;
@@ -1134,9 +1143,9 @@
       // Crisp Stabilized 2.25u Enter / Return Key Clack when executing each TECTONIC.BOOT.TS statement
       typingEnter(lineIdx = 0) {
         const ctx = initGraph();
-        if (!ctx || closing || !enabled || !keyTransientBuf) return;
+        if (!ctx || ctx.state !== "running" || closing || !enabled || !keyTransientBuf) return;
         try {
-          const t0 = ctx.currentTime;
+          const t0 = ctx.currentTime + 0.006;
           const jitter = 0.97 + (lineIdx % 3) * 0.025;
           const voiceSum = ctx.createGain();
           voiceSum.gain.setValueAtTime(1.0, t0);
@@ -1214,9 +1223,9 @@
       // Smooth Bowed-Glass Harmonic Swell on Major Telemetry Milestones (ZERO percussive tapping!)
       stageLock(stageIdx = 0) {
         const ctx = initGraph();
-        if (!ctx || closing || !enabled) return;
+        if (!ctx || ctx.state !== "running" || closing || !enabled) return;
         try {
-          const t0 = ctx.currentTime;
+          const t0 = ctx.currentTime + 0.008;
           // Soft 65ms bow-like harmonic fifth swells that melt into ping-pong space reverb
           const dyads = [
             [329.63, 493.88], // E4 + B4
@@ -1255,9 +1264,9 @@
       // ======================================================================
       tectonicConverge() {
         const ctx = initGraph();
-        if (!ctx || closing || !enabled) return;
+        if (!ctx || ctx.state !== "running" || closing || !enabled) return;
         try {
-          const t0 = ctx.currentTime;
+          const t0 = ctx.currentTime + 0.008;
           const dur = Math.max(0.85, totalDur * 0.36);
 
           // 2a. Inverse-Gravity Levitation Harmonic Glissando
@@ -1331,9 +1340,9 @@
       // ======================================================================
       phaseLockImpact() {
         const ctx = initGraph();
-        if (!ctx || closing || !enabled) return;
+        if (!ctx || ctx.state !== "running" || closing || !enabled) return;
         try {
-          const t0 = ctx.currentTime;
+          const t0 = ctx.currentTime + 0.008;
 
           // 4a. Deep Rounded Cinema Sub-Gravity Drop (16ms rounded attack -> pure seismic weight, zero click!)
           const sub = ctx.createOscillator();
@@ -1462,9 +1471,9 @@
       // ======================================================================
       dissolveTail() {
         const ctx = initGraph();
-        if (!ctx || closing || !enabled) return;
+        if (!ctx || ctx.state !== "running" || closing || !enabled) return;
         try {
-          const t0 = ctx.currentTime;
+          const t0 = ctx.currentTime + 0.008;
           [659.25, 987.77, 1244.51, 1479.98].forEach((f, idx) => {
             const st = t0 + idx * 0.055;
             const osc = ctx.createOscillator();
@@ -1562,7 +1571,7 @@
     const tone = PRESET_TONES[presetKey];
     const lang = String(opts.language || "zh-CN");
     const L = UI_I18N[lang] || UI_I18N["zh-CN"];
-    const version = String(opts.version || "10.92");
+    const version = String(opts.version || "10.93");
     const port = Number(opts.port) || 19829;
     let soundEnabled = opts.soundEnabled !== false;
     const isWindowsHost = /Win/i.test(navigator.platform || navigator.userAgent || "");

@@ -1161,21 +1161,38 @@
     .s-dot.on { background: #6ee7b7; box-shadow: 0 0 7px rgba(110, 231, 183, 0.56); }
     .s-dot.off { background: #fbbf24; box-shadow: 0 0 6px rgba(251, 191, 36, 0.48); }
 
-    .qp-actions-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+    .qp-actions-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; max-height: 186px; overflow-y: auto; padding-right: 2px; }
     .qp-act-btn {
       border: 1px solid var(--line-soft);
       background: var(--surface-soft);
       color: rgba(243, 244, 246, 0.88);
       border-radius: 6px;
-      padding: 4.5px 2px;
-      font-size: 10px;
+      padding: 4.5px 4px;
+      font-size: 9.8px;
       cursor: pointer;
       text-align: center;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+      transition: background 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
     }
-    .qp-act-btn:hover { background: var(--surface-hover); color: #ffffff; }
+    .qp-act-btn:hover { background: var(--surface-hover); color: #ffffff; border-color: rgba(166, 196, 255, 0.42); }
+    .qp-act-btn.locked { opacity: 0.46; border-style: dashed; }
+    .qp-act-btn.locked:hover { opacity: 0.78; }
+    .fest-bar { display: flex; flex-wrap: nowrap; gap: 3px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+    .fest-bar::-webkit-scrollbar { display: none; }
+    .fest-pill {
+      flex: none;
+      border: 1px solid var(--line-soft);
+      background: var(--surface-soft);
+      color: var(--ink-muted);
+      border-radius: 999px;
+      padding: 2px 7px;
+      font-size: 9.5px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .fest-pill.active { color: #fef08a; border-color: rgba(253, 230, 138, 0.55); background: rgba(253, 230, 138, 0.14); }
 
     #restore-orb {
       display: none;
@@ -1353,7 +1370,7 @@
       hasUpdate: false,
       pendingRestart: false,
       restarting: false,
-      currentVersion: "10.74",
+      currentVersion: "10.93",
       remoteVersion: "",
       installedVersion: "",
       notes: null,
@@ -1365,6 +1382,17 @@
       updateMethod: "",
       error: "",
       checkedAt: 0,
+    };
+    let pack106State = {
+      installing: false,
+      stage: "idle",
+      progressPct: 0,
+      downloadedBytes: 0,
+      totalBytes: 0,
+      error: "",
+      installedCount: 18,
+      totalCatalogCount: 106,
+      pack106Installed: false,
     };
     let lastAutoNotifiedUpdateVer = "";
     let lastNotifiedRestartVer = "";
@@ -2037,14 +2065,14 @@
 
     // 8 Star-Coin Supply Consumables mapped across Lv.1 -> Lv.60
     const SUPPLY_ITEMS = [
-      { id: "fish_jerky",         stat: "hunger", minLv: 1,  cost: 12,  icon: "🐟", hunger: 28,  energy: 0,   mood: 6,   exp: 12,  aff: 2,  buffKind: "",          buffMs: 0,       dotColor: "#fde68a", colors: ["#fde68a", "#6ee7b7", "#fef3c7"], clip: "eat_token" },
-      { id: "star_can",           stat: "hunger", minLv: 5,  cost: 28,  icon: "🍱", hunger: 60,  energy: 6,   mood: 15,  exp: 30,  aff: 4,  buffKind: "satiety",   buffMs: 180000,  dotColor: "#fbbf24", colors: ["#fbbf24", "#f9a8d4", "#6ee7b7"], clip: "eat_token" },
-      { id: "nebula_coffee",      stat: "energy", minLv: 1,  cost: 14,  icon: "☕", hunger: 6,   energy: 34,  mood: 4,   exp: 12,  aff: 2,  buffKind: "zoomie",    buffMs: 15000,   dotColor: "#67e8f9", colors: ["#67e8f9", "#93c5fd", "#ffffff"], clip: "eat_token" },
-      { id: "zero_g_drink",       stat: "energy", minLv: 10, cost: 32,  icon: "⚡", hunger: 8,   energy: 68,  mood: 12,  exp: 34,  aff: 4,  buffKind: "float",     buffMs: 20000,   dotColor: "#38bdf8", colors: ["#38bdf8", "#c4b5fd", "#f9a8d4"], clip: "click_happy" },
-      { id: "catnip_ball",        stat: "mood",   minLv: 1,  cost: 15,  icon: "🧶", hunger: -2,  energy: -4,  mood: 32,  exp: 14,  aff: 3,  buffKind: "",          buffMs: 0,       dotColor: "#f9a8d4", colors: ["#f9a8d4", "#ddd6fe", "#fde68a"], clip: "click_happy" },
-      { id: "aurora_musicbox",    stat: "mood",   minLv: 15, cost: 38,  icon: "🎶", hunger: 0,   energy: 20,  mood: 60,  exp: 42,  aff: 6,  buffKind: "resonance", buffMs: 300000,  dotColor: "#e879f9", colors: ["#f5a6d8", "#fde68a", "#93c5fd", "#6ee7b7"], clip: "click_wave" },
-      { id: "royal_feast",        stat: "all",    minLv: 20, cost: 180, icon: "👑", hunger: 100, energy: 100, mood: 100, exp: 120, aff: 18, buffKind: "resonance", buffMs: 600000,  dotColor: "#fef08a", colors: ["#fef08a", "#f9a8d4", "#67e8f9", "#6ee7b7"], clip: "work_success" },
-      { id: "singularity_elixir", stat: "all",    minLv: 60, cost: 420, icon: "🌌", hunger: 100, energy: 100, mood: 100, exp: 260, aff: 35, buffKind: "resonance", buffMs: 1800000, dotColor: "#c084fc", colors: ["#c084fc", "#67e8f9", "#fef08a", "#f9a8d4"], clip: "work_success" },
+      { id: "fish_jerky",         stat: "hunger", minLv: 1,  cost: 12,  icon: "🐟", hunger: 28,  energy: 0,   mood: 6,   exp: 12,  aff: 2,  buffKind: "",          buffMs: 0,       dotColor: "#fde68a", colors: ["#fde68a", "#6ee7b7", "#fef3c7"], clip: "eat_snack" },
+      { id: "star_can",           stat: "hunger", minLv: 5,  cost: 28,  icon: "🍱", hunger: 60,  energy: 6,   mood: 15,  exp: 30,  aff: 4,  buffKind: "satiety",   buffMs: 180000,  dotColor: "#fbbf24", colors: ["#fbbf24", "#f9a8d4", "#6ee7b7"], clip: "eat_meal" },
+      { id: "nebula_coffee",      stat: "energy", minLv: 1,  cost: 14,  icon: "☕", hunger: 6,   energy: 34,  mood: 4,   exp: 12,  aff: 2,  buffKind: "zoomie",    buffMs: 15000,   dotColor: "#67e8f9", colors: ["#67e8f9", "#93c5fd", "#ffffff"], clip: "eat_icecream" },
+      { id: "zero_g_drink",       stat: "energy", minLv: 10, cost: 32,  icon: "⚡", hunger: 8,   energy: 68,  mood: 12,  exp: 34,  aff: 4,  buffKind: "float",     buffMs: 20000,   dotColor: "#38bdf8", colors: ["#38bdf8", "#c4b5fd", "#f9a8d4"], clip: "play_bubbles" },
+      { id: "catnip_ball",        stat: "mood",   minLv: 1,  cost: 15,  icon: "🧶", hunger: -2,  energy: -4,  mood: 32,  exp: 14,  aff: 3,  buffKind: "",          buffMs: 0,       dotColor: "#f9a8d4", colors: ["#f9a8d4", "#ddd6fe", "#fde68a"], clip: "play_pet_cat" },
+      { id: "aurora_musicbox",    stat: "mood",   minLv: 15, cost: 38,  icon: "🎶", hunger: 0,   energy: 20,  mood: 60,  exp: 42,  aff: 6,  buffKind: "resonance", buffMs: 300000,  dotColor: "#e879f9", colors: ["#f5a6d8", "#fde68a", "#93c5fd", "#6ee7b7"], clip: "play_music" },
+      { id: "royal_feast",        stat: "all",    minLv: 20, cost: 180, icon: "👑", hunger: 100, energy: 100, mood: 100, exp: 120, aff: 18, buffKind: "resonance", buffMs: 600000,  dotColor: "#fef08a", colors: ["#fef08a", "#f9a8d4", "#67e8f9", "#6ee7b7"], clip: "eat_feast" },
+      { id: "singularity_elixir", stat: "all",    minLv: 60, cost: 420, icon: "🌌", hunger: 100, energy: 100, mood: 100, exp: 260, aff: 35, buffKind: "resonance", buffMs: 1800000, dotColor: "#c084fc", colors: ["#c084fc", "#67e8f9", "#fef08a", "#f9a8d4"], clip: "play_gemini_stars" },
     ];
 
     const ACCESSORIES = [
@@ -2242,7 +2270,19 @@
           const pct = typeof data.remainingPct === "number" && Number.isFinite(data.remainingPct) ? data.remainingPct : null;
           const tone = pct !== null && pct < 20 ? "error" : pct !== null ? "success" : "";
           const quip = DB && pct !== null ? DB.pickQuotaQuip(pct) : "";
-          showBubble(quip ? `⚡ ${data.headline} · ${quip}` : `⚡ ${data.headline}`, tone, 5200);
+          const msg = quip ? `⚡ ${data.headline} · ${quip}` : `⚡ ${data.headline}`;
+          const balClip =
+            pct === null ? null :
+            pct >= 90 ? "bal_full" :
+            pct >= 70 ? "bal_jingling" :
+            pct >= 40 ? "bal_normal" :
+            pct >= 15 ? "bal_frown" :
+            pct > 0 ? "bal_empty" : "bal_zero";
+          if (balClip && !dragging && mode !== "workloop" && Date.now() >= napUntil && manifest?.clips?.[balClip]) {
+            playClipOnce(balClip, { bubble: msg, tone, durationMs: 5400, silentSound: true });
+          } else {
+            showBubble(msg, tone, 5200);
+          }
         }
       } catch {}
     }
@@ -2266,6 +2306,7 @@
       soundEnabled: true,
       showBubbles: true,
       autoStroll: false,
+      festivalMode: "auto",
       petDockMode: "desktop",
       sizePx: 240,
       affinity: 0,
@@ -2305,7 +2346,10 @@
     const initTabParam = new URLSearchParams(window.location.search).get("tab");
     let activeTab = ["care", "play", "eggs", "wallpaper", "shortcuts", "settings"].includes(initTabParam) ? initTabParam : "care";
     let activeEggCat = "all";
-    let showClipsDrawer = false;
+    let activeClipCat = "all";
+    let showClipsDrawer = true;
+    let currentStrollClip = "move_step";
+    const recentAmbientClips = [];
 
     // Live interactive & session achievement trackers
     let wandMode = false;
@@ -2494,31 +2538,111 @@
       });
     }
 
-    // --- Sound + Procedural WebAudio Crystal Synthesizer (100% WebAudio: zero 100ms AVFoundation Audio() main-thread stalls!) ---
+    // --- Sound + Procedural WebAudio Crystal Synthesizer (macOS WKWebView & CoreAudio hardened) ---
     const soundBuffers = new Map();
     const soundRawBuffers = new Map();
     const soundInflight = new Map();
+    const lastSoundAt = new Map();
+    const lastSynthAt = new Map();
+    const HAS_MAC_NATIVE_AUDIO = Boolean(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.pet);
+    const nativeSynthSentKeys = new Set();
     let audioCtx = null;
+    let audioResumePromise = null;
+
+    function resetAudioCtx() {
+      if (audioCtx) {
+        try { audioCtx.close(); } catch {}
+      }
+      audioCtx = null;
+      audioResumePromise = null;
+      soundBuffers.clear();
+      soundInflight.clear();
+    }
 
     function getAudioCtx() {
+      if (audioCtx && audioCtx.state === "closed") resetAudioCtx();
       if (!audioCtx) {
         const Ctx = window.AudioContext || window.webkitAudioContext;
-        if (Ctx) audioCtx = new Ctx();
+        if (Ctx) {
+          try {
+            audioCtx = new Ctx();
+            audioCtx.addEventListener?.("statechange", () => {
+              if (!audioCtx) return;
+              if (audioCtx.state === "closed") {
+                resetAudioCtx();
+              } else if (audioCtx.state === "running") {
+                predecodeLoadedSounds(audioCtx);
+              }
+            });
+          } catch {
+            audioCtx = null;
+          }
+        }
       }
-      if (audioCtx && audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
       return audioCtx;
     }
 
+    function ensureAudioUnlocked() {
+      const ac = getAudioCtx();
+      if (!ac) return Promise.resolve(null);
+      if (ac.state === "running") return Promise.resolve(ac);
+      if (audioResumePromise) return audioResumePromise;
+      audioResumePromise = Promise.resolve()
+        .then(() => ac.resume())
+        .then(() => (audioCtx && audioCtx.state === "running" ? audioCtx : null))
+        .catch(() => {
+          // Recover from orphaned CoreAudio route after macOS sleep / Bluetooth headphone switch
+          if (audioCtx && audioCtx.state !== "running") {
+            resetAudioCtx();
+            const fresh = getAudioCtx();
+            if (fresh && fresh.state === "running") return fresh;
+            if (fresh) {
+              return fresh.resume().then(() => (fresh.state === "running" ? fresh : null)).catch(() => null);
+            }
+          }
+          return null;
+        })
+        .finally(() => { audioResumePromise = null; });
+      return audioResumePromise;
+    }
+
+    function withReadyAudioCtx(fn) {
+      const ac = getAudioCtx();
+      if (!ac) return;
+      if (ac.state === "running") {
+        try { fn(ac); } catch {}
+        return;
+      }
+      const requestedAt = performance.now();
+      ensureAudioUnlocked().then((readyAc) => {
+        if (!readyAc || readyAc.state !== "running") return;
+        // Drop stale triggers (>450ms) so macOS WebKit never piles up suspended notes into a loud burst!
+        if (performance.now() - requestedAt > 450) return;
+        if (!prefs.soundEnabled) return;
+        try { fn(readyAc); } catch {}
+      });
+    }
+
+    window.__petUnlockAudio = function () {
+      ensureAudioUnlocked();
+    };
+    ["pointerdown", "mousedown", "keydown", "touchstart"].forEach((evName) => {
+      window.addEventListener(evName, () => {
+        if (prefs.soundEnabled) ensureAudioUnlocked();
+      }, { capture: true, passive: true });
+    });
+
     function playDecodedBuffer(ac, buf) {
-      if (!ac || !buf) return;
+      if (!ac || !buf || ac.state !== "running") return;
       try {
         const src = ac.createBufferSource();
         const gain = ac.createGain();
         src.buffer = buf;
-        gain.gain.value = 0.28;
+        const t0 = ac.currentTime + 0.01;
+        gain.gain.setValueAtTime(0.28, t0);
         src.connect(gain);
         gain.connect(ac.destination);
-        src.start(0);
+        src.start(t0);
       } catch {}
     }
 
@@ -2534,7 +2658,7 @@
             raw = await res.arrayBuffer();
             soundRawBuffers.set(name, raw);
           }
-          if (!ac) return null;
+          if (!ac || ac.state === "closed") return null;
           const decoded = await ac.decodeAudioData(raw.slice(0));
           soundBuffers.set(name, decoded);
           return decoded;
@@ -2548,38 +2672,71 @@
       return p;
     }
 
+    function predecodeLoadedSounds(ac) {
+      if (!ac || ac.state !== "running") return;
+      for (const s of ["land", "nya", "bonk", "hiss", "nom", "palm", "alert"]) {
+        if (soundRawBuffers.has(s) && !soundBuffers.has(s) && !soundInflight.has(s)) {
+          loadSoundBuffer(s, ac);
+        }
+      }
+    }
+
     function playSound(name) {
       if (!prefs.soundEnabled || !name) return;
+      const now = performance.now();
+      if (now - (lastSoundAt.get(name) || 0) < 90) return;
+      lastSoundAt.set(name, now);
       const ac = getAudioCtx();
-      if (!ac) return;
-      const cached = soundBuffers.get(name);
-      if (cached) {
-        playDecodedBuffer(ac, cached);
+      // On macOS WKWebView, if WebAudio AudioContext is suspended/interrupted (no gesture inside this view),
+      // route immediately to native AppKit NSSound (0 autoplay blocks, 0 stale queue blasts!).
+      if (HAS_MAC_NATIVE_AUDIO && (!ac || ac.state !== "running")) {
+        postNative({ type: "playSound", name, volume: 0.28 });
+        ensureAudioUnlocked();
         return;
       }
-      loadSoundBuffer(name, ac).then((buf) => {
-        if (buf && prefs.soundEnabled) playDecodedBuffer(ac, buf);
+      withReadyAudioCtx((readyAc) => {
+        const cached = soundBuffers.get(name);
+        if (cached) {
+          playDecodedBuffer(readyAc, cached);
+          return;
+        }
+        const tReq = performance.now();
+        loadSoundBuffer(name, readyAc).then((buf) => {
+          if (buf && prefs.soundEnabled && readyAc.state === "running" && performance.now() - tReq < 650) {
+            playDecodedBuffer(readyAc, buf);
+          }
+        });
       });
     }
 
     if (!IS_PANEL_VIEW) {
-      // Pre-fetch the 7 tiny SFX wav bytes (202KB total) lazily after startup so decode is instant on first use
+      // Pre-fetch the 7 tiny SFX wav bytes (202KB total) quickly after startup so first macOS trigger has 0ms lag
       setTimeout(() => {
+        const ac = getAudioCtx();
         for (const s of ["land", "nya", "bonk", "hiss", "nom", "palm", "alert"]) {
           if (!soundRawBuffers.has(s)) {
             fetch(`${BASE}/sounds/${s}.wav`)
               .then((r) => (r.ok ? r.arrayBuffer() : null))
-              .then((ab) => { if (ab) soundRawBuffers.set(s, ab); })
+              .then((ab) => {
+                if (!ab) return;
+                soundRawBuffers.set(s, ab);
+                if (audioCtx && audioCtx.state === "running") loadSoundBuffer(s, audioCtx);
+              })
               .catch(() => {});
+          } else if (ac && ac.state === "running") {
+            loadSoundBuffer(s, ac);
           }
         }
-      }, 1400);
+      }, 260);
     }
 
+    let activeSynthAc = null;
+    let activeSynthBaseT0 = 0;
     function playTone(freq, startOffset, dur, gainPeak = 0.075, type = "sine", freqEnd = null) {
-      const ac = getAudioCtx();
-      if (!ac) return;
-      const t0 = ac.currentTime + startOffset;
+      const ac = activeSynthAc || getAudioCtx();
+      if (!ac || ac.state !== "running") return;
+      const base = activeSynthAc ? activeSynthBaseT0 : ac.currentTime + 0.014;
+      const t0 = Math.max(ac.currentTime + 0.004, base + startOffset);
       const osc = ac.createOscillator();
       const gain = ac.createGain();
       osc.type = type;
@@ -2591,154 +2748,253 @@
       osc.connect(gain);
       gain.connect(ac.destination);
       osc.start(t0);
-      osc.stop(t0 + dur + 0.02);
+      osc.stop(t0 + dur + 0.025);
     }
 
     const PURR_SCALE = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
+
+    function buildSynthTones(kind, arg = 0) {
+      const out = [];
+      const add = (freq, startOffset, dur, gainPeak = 0.075, type = "sine", freqEnd = null) => {
+        out.push([freq, startOffset, dur, gainPeak, type, freqEnd]);
+      };
+      if (kind === "starChime") {
+        add(1318.5, 0, 0.26, 0.06, "sine");
+        add(1975.5, 0.06, 0.32, 0.05, "triangle");
+        add(2637.0, 0.12, 0.42, 0.045, "sine");
+      } else if (kind === "purrNote") {
+        const f = PURR_SCALE[Math.abs(arg) % PURR_SCALE.length];
+        add(f, 0, 0.22, 0.045, "sine");
+        add(f * 2, 0.01, 0.16, 0.018, "triangle");
+      } else if (kind === "zeroGWoosh") {
+        add(280, 0, 0.75, 0.06, "sine", 880);
+        add(523.25, 0.18, 0.9, 0.045, "triangle");
+        add(783.99, 0.30, 0.95, 0.045, "sine");
+        add(1174.66, 0.42, 1.0, 0.04, "sine");
+      } else if (kind === "konamiFanfare") {
+        [523.25, 659.25, 783.99, 987.77, 1046.5, 783.99, 1318.5, 1567.98].forEach((n, idx, arr) => {
+          add(n, idx * 0.075, idx === arr.length - 1 ? 0.55 : 0.18, 0.055, idx % 2 ? "triangle" : "sine");
+        });
+      } else if (kind === "musicBoxMelody") {
+        [
+          [783.99, 0.0], [659.25, 0.30], [783.99, 0.60], [1046.5, 0.92],
+          [880.0, 1.32], [783.99, 1.66], [659.25, 1.98], [587.33, 2.30],
+          [659.25, 2.66], [783.99, 2.98], [880.0, 3.30], [1046.5, 3.66],
+        ].forEach(([f, t]) => {
+          add(f, t, 0.45, 0.05, "sine");
+          add(f * 2, t, 0.25, 0.016, "triangle");
+        });
+      } else if (kind === "fortuneChime") {
+        [587.33, 739.99, 880.0, 1174.66, 1479.98].forEach((f, i) => add(f, i * 0.06, 0.38, 0.048, "sine"));
+      } else if (kind === "dizzyWhirl") {
+        add(620, 0, 0.22, 0.055, "sine", 390);
+        add(540, 0.20, 0.24, 0.055, "sine", 320);
+        add(460, 0.42, 0.28, 0.05, "sine", 260);
+      } else if (kind === "twinStarChord") {
+        add(523.25, 0, 0.8, 0.055, "sine");
+        add(783.99, 0.08, 0.85, 0.055, "triangle");
+        add(1046.5, 0.16, 0.95, 0.05, "sine");
+        add(1567.98, 0.24, 1.0, 0.04, "sine");
+      } else if (kind === "pomodoroDone") {
+        [659.25, 880.0, 1046.5, 1318.5].forEach((f, i) => add(f, i * 0.16, 0.65, 0.06, "sine"));
+      } else if (kind === "midnightChime") {
+        [523.25, 659.25, 783.99, 987.77].forEach((f, i) => add(f, i * 0.22, 0.75, 0.042, "sine"));
+      } else if (kind === "radarPing") {
+        add(1480, 0, 0.18, 0.05, "sine", 1960);
+        add(1480, 0.26, 0.22, 0.045, "sine", 2100);
+      } else if (kind === "matrixPulse") {
+        [440, 554.37, 659.25, 880, 659.25, 1108.73, 1318.5].forEach((f, i) => add(f, i * 0.055, 0.16, 0.04, "triangle"));
+      } else if (kind === "alarmSiren") {
+        add(880, 0, 0.14, 0.055, "triangle", 620);
+        add(940, 0.18, 0.16, 0.055, "triangle", 640);
+      } else if (kind === "glitchZap") {
+        add(780, 0, 0.08, 0.05, "sawtooth", 240);
+        add(320, 0.11, 0.09, 0.045, "square", 920);
+        add(620, 0.22, 0.12, 0.04, "triangle", 180);
+      } else if (kind === "helloChime") {
+        [523.25, 659.25, 783.99, 987.77, 1174.66].forEach((f, i) => add(f, i * 0.08, 0.55, 0.048, "sine"));
+      } else if (kind === "meowTriple") {
+        add(680, 0, 0.18, 0.055, "sine", 940);
+        add(760, 0.22, 0.18, 0.055, "sine", 1060);
+        add(860, 0.44, 0.28, 0.055, "sine", 1220);
+      } else if (kind === "zenBowl") {
+        add(396, 0, 1.3, 0.055, "sine");
+        add(792, 0.04, 1.1, 0.025, "triangle");
+        add(1188, 0.08, 0.85, 0.015, "sine");
+      } else if (kind === "wishCascade") {
+        [1567.98, 1318.5, 1174.66, 1046.5, 1318.5, 1567.98, 2093.0].forEach((f, i) => add(f, i * 0.065, 0.42, 0.045, "sine"));
+      } else if (kind === "prismHarp") {
+        [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1318.5, 1567.98].forEach((f, i) => add(f, i * 0.048, 0.36, 0.042, "sine"));
+      } else if (kind === "whaleSplash") {
+        [392.0, 493.88, 587.33, 783.99, 987.77, 1174.66].forEach((f, i) => {
+          add(f, i * 0.065, 0.36, 0.048, "sine", f * 1.06);
+        });
+        add(261.63, 0.08, 0.55, 0.036, "triangle", 392.0);
+      } else if (kind === "royalTea") {
+        [
+          [659.25, 0.0], [783.99, 0.11], [987.77, 0.22], [1318.5, 0.34],
+          [1174.66, 0.52], [987.77, 0.66], [1046.5, 0.80],
+        ].forEach(([f, t]) => {
+          add(f, t, 0.34, 0.048, "triangle");
+          add(f * 2, t + 0.01, 0.18, 0.018, "sine");
+        });
+      } else if (kind === "conchChime") {
+        add(880, 0, 0.09, 0.06, "triangle", 1320);
+        [587.33, 739.99, 880.0, 1174.66, 1479.98].forEach((f, i) => add(f, 0.12 + i * 0.07, 0.34, 0.045, "sine"));
+      } else if (kind === "wheelchairDrift") {
+        add(220, 0, 0.28, 0.05, "sawtooth", 480);
+        add(620, 0.20, 0.18, 0.045, "triangle", 420);
+        add(523.25, 0.42, 0.35, 0.045, "sine");
+      } else if (kind === "fennecPing") {
+        add(1567.98, 0, 0.16, 0.05, "sine", 2093.0);
+        add(1760.0, 0.14, 0.22, 0.048, "sine", 2349.3);
+      } else if (kind === "penguinCoin") {
+        add(987.77, 0, 0.12, 0.055, "sine");
+        add(1318.5, 0.08, 0.38, 0.058, "sine");
+      } else if (kind === "alpacaFuzz") {
+        [440, 554.37, 659.25, 880, 1108.73].forEach((f, i) => add(f, i * 0.07, 0.26, 0.042, "triangle"));
+      } else if (kind === "flashZip") {
+        add(880, 0, 0.11, 0.052, "sine", 1760);
+        add(1318.5, 0.06, 0.16, 0.048, "triangle", 2637.0);
+        add(2093.0, 0.12, 0.26, 0.042, "sine");
+      } else if (kind === "overclockSynth") {
+        add(293.66, 0, 0.42, 0.042, "triangle", 587.33);
+        [587.33, 783.99, 987.77, 1174.66, 1567.98, 1975.53].forEach((f, i) => {
+          add(f, 0.05 + i * 0.055, i === 5 ? 0.52 : 0.24, 0.048, i % 2 === 0 ? "sine" : "triangle");
+        });
+      } else if (kind === "rickrollSynth") {
+        [
+          [587.33, 0.00, 0.13], [659.25, 0.13, 0.13], [698.46, 0.26, 0.13], [587.33, 0.39, 0.13],
+          [880.00, 0.53, 0.32], [880.00, 0.87, 0.32], [783.99, 1.21, 0.52],
+          [587.33, 1.80, 0.13], [659.25, 1.93, 0.13], [698.46, 2.06, 0.13], [587.33, 2.19, 0.13],
+          [783.99, 2.33, 0.32], [783.99, 2.67, 0.32], [698.46, 3.01, 0.48],
+        ].forEach(([f, t, d], idx) => {
+          add(f, t, d + 0.06, 0.052, idx % 2 === 0 ? "triangle" : "sine");
+          add(f * 0.5, t, d, 0.020, "sine");
+        });
+      } else if (kind === "haruhikageMelody") {
+        [
+          [659.25, 0.00, 0.28], [739.99, 0.26, 0.28], [830.61, 0.52, 0.42], [987.77, 0.94, 0.44],
+          [880.00, 1.40, 0.34], [830.61, 1.74, 0.34], [739.99, 2.08, 0.36], [659.25, 2.44, 0.65],
+        ].forEach(([f, t, d]) => {
+          add(f, t, d, 0.048, "sine");
+          add(f * 2, t + 0.01, d * 0.5, 0.014, "triangle");
+        });
+      } else if (kind === "hakimiMambo") {
+        [
+          [783.99, 0.00, 0.14], [783.99, 0.16, 0.14], [880.00, 0.32, 0.16], [783.99, 0.50, 0.16],
+          [659.25, 0.68, 0.18], [783.99, 0.88, 0.20], [1046.50, 1.12, 0.46],
+        ].forEach(([f, t, d]) => {
+          add(f, t, d, 0.052, "triangle");
+          add(f * 1.5, t + 0.01, d * 0.6, 0.018, "sine");
+        });
+      } else if (kind === "grandSymphony") {
+        const seq = [523.25, 659.25, 783.99, 1046.5, 987.77, 1174.66, 1318.5, 1567.98, 1760, 2093];
+        seq.forEach((f, i) => {
+          add(f, i * 0.09, i === seq.length - 1 ? 1.1 : 0.34, 0.055, "sine");
+          if (i % 2 === 0) add(f * 0.5, i * 0.09, 0.45, 0.03, "triangle");
+        });
+      }
+      return out;
+    }
+
+    function renderTonesToWavBase64(tones) {
+      if (!tones.length) return "";
+      const sr = 22050;
+      let totalSec = 0.08;
+      for (const t of tones) totalSec = Math.max(totalSec, t[1] + t[2] + 0.04);
+      const nSamples = Math.min(sr * 5, Math.max(256, Math.ceil(totalSec * sr)));
+      const mix = new Float32Array(nSamples);
+      const TWO_PI = Math.PI * 2;
+      for (const [f0, off, dur, peak, type, f1] of tones) {
+        const startIdx = Math.max(0, Math.floor(off * sr));
+        const len = Math.max(1, Math.floor(dur * sr));
+        const endIdx = Math.min(nSamples, startIdx + len);
+        const atk = Math.max(1, Math.floor(0.015 * sr));
+        let phase = 0;
+        const ratio = f1 && f1 > 0 ? Math.log(f1 / f0) : 0;
+        for (let i = startIdx; i < endIdx; i++) {
+          const k = i - startIdx;
+          const u = k / len;
+          const freq = ratio ? f0 * Math.exp(ratio * u) : f0;
+          phase += (TWO_PI * freq) / sr;
+          let wave = 0;
+          if (type === "triangle") {
+            const p = (phase / TWO_PI) % 1;
+            wave = p < 0.25 ? 4 * p : p < 0.75 ? 2 - 4 * p : 4 * p - 4;
+          } else if (type === "sawtooth") {
+            wave = 2 * ((phase / TWO_PI) % 1) - 1;
+          } else if (type === "square") {
+            wave = Math.sin(phase) >= 0 ? 0.75 : -0.75;
+          } else {
+            wave = Math.sin(phase);
+          }
+          const env = k < atk ? (k / atk) : Math.pow(0.001, (k - atk) / Math.max(1, len - atk));
+          mix[i] += wave * peak * env * 2.2;
+        }
+      }
+      const buf = new ArrayBuffer(44 + nSamples * 2);
+      const dv = new DataView(buf);
+      const writeStr = (o, s) => { for (let i = 0; i < s.length; i++) dv.setUint8(o + i, s.charCodeAt(i)); };
+      writeStr(0, "RIFF");
+      dv.setUint32(4, 36 + nSamples * 2, true);
+      writeStr(8, "WAVEfmt ");
+      dv.setUint32(16, 16, true);
+      dv.setUint16(20, 1, true);
+      dv.setUint16(22, 1, true);
+      dv.setUint32(24, sr, true);
+      dv.setUint32(28, sr * 2, true);
+      dv.setUint16(32, 2, true);
+      dv.setUint16(34, 16, true);
+      writeStr(36, "data");
+      dv.setUint32(40, nSamples * 2, true);
+      for (let i = 0; i < nSamples; i++) {
+        const clamped = Math.max(-0.98, Math.min(0.98, mix[i]));
+        dv.setInt16(44 + i * 2, Math.round(clamped * 32767), true);
+      }
+      const u8 = new Uint8Array(buf);
+      let bin = "";
+      for (let i = 0; i < u8.length; i += 8192) {
+        bin += String.fromCharCode.apply(null, u8.subarray(i, i + 8192));
+      }
+      return btoa(bin);
+    }
+
     function synthPlay(kind, arg = 0) {
       if (!prefs.soundEnabled || !kind) return;
-      try {
-        if (kind === "starChime") {
-          playTone(1318.5, 0, 0.26, 0.06, "sine");
-          playTone(1975.5, 0.06, 0.32, 0.05, "triangle");
-          playTone(2637.0, 0.12, 0.42, 0.045, "sine");
-        } else if (kind === "purrNote") {
-          const f = PURR_SCALE[Math.abs(arg) % PURR_SCALE.length];
-          playTone(f, 0, 0.22, 0.045, "sine");
-          playTone(f * 2, 0.01, 0.16, 0.018, "triangle");
-        } else if (kind === "zeroGWoosh") {
-          playTone(280, 0, 0.75, 0.06, "sine", 880);
-          playTone(523.25, 0.18, 0.9, 0.045, "triangle");
-          playTone(783.99, 0.30, 0.95, 0.045, "sine");
-          playTone(1174.66, 0.42, 1.0, 0.04, "sine");
-        } else if (kind === "konamiFanfare") {
-          [523.25, 659.25, 783.99, 987.77, 1046.5, 783.99, 1318.5, 1567.98].forEach((n, idx, arr) => {
-            playTone(n, idx * 0.075, idx === arr.length - 1 ? 0.55 : 0.18, 0.055, idx % 2 ? "triangle" : "sine");
-          });
-        } else if (kind === "musicBoxMelody") {
-          [
-            [783.99, 0.0], [659.25, 0.30], [783.99, 0.60], [1046.5, 0.92],
-            [880.0, 1.32], [783.99, 1.66], [659.25, 1.98], [587.33, 2.30],
-            [659.25, 2.66], [783.99, 2.98], [880.0, 3.30], [1046.5, 3.66],
-          ].forEach(([f, t]) => {
-            playTone(f, t, 0.45, 0.05, "sine");
-            playTone(f * 2, t, 0.25, 0.016, "triangle");
-          });
-        } else if (kind === "fortuneChime") {
-          [587.33, 739.99, 880.0, 1174.66, 1479.98].forEach((f, i) => playTone(f, i * 0.06, 0.38, 0.048, "sine"));
-        } else if (kind === "dizzyWhirl") {
-          playTone(620, 0, 0.22, 0.055, "sine", 390);
-          playTone(540, 0.20, 0.24, 0.055, "sine", 320);
-          playTone(460, 0.42, 0.28, 0.05, "sine", 260);
-        } else if (kind === "twinStarChord") {
-          playTone(523.25, 0, 0.8, 0.055, "sine");
-          playTone(783.99, 0.08, 0.85, 0.055, "triangle");
-          playTone(1046.5, 0.16, 0.95, 0.05, "sine");
-          playTone(1567.98, 0.24, 1.0, 0.04, "sine");
-        } else if (kind === "pomodoroDone") {
-          [659.25, 880.0, 1046.5, 1318.5].forEach((f, i) => playTone(f, i * 0.16, 0.65, 0.06, "sine"));
-        } else if (kind === "midnightChime") {
-          [523.25, 659.25, 783.99, 987.77].forEach((f, i) => playTone(f, i * 0.22, 0.75, 0.042, "sine"));
-        } else if (kind === "radarPing") {
-          playTone(1480, 0, 0.18, 0.05, "sine", 1960);
-          playTone(1480, 0.26, 0.22, 0.045, "sine", 2100);
-        } else if (kind === "matrixPulse") {
-          [440, 554.37, 659.25, 880, 659.25, 1108.73, 1318.5].forEach((f, i) => playTone(f, i * 0.055, 0.16, 0.04, "triangle"));
-        } else if (kind === "alarmSiren") {
-          playTone(880, 0, 0.14, 0.055, "triangle", 620);
-          playTone(940, 0.18, 0.16, 0.055, "triangle", 640);
-        } else if (kind === "glitchZap") {
-          playTone(780, 0, 0.08, 0.05, "sawtooth", 240);
-          playTone(320, 0.11, 0.09, 0.045, "square", 920);
-          playTone(620, 0.22, 0.12, 0.04, "triangle", 180);
-        } else if (kind === "helloChime") {
-          [523.25, 659.25, 783.99, 987.77, 1174.66].forEach((f, i) => playTone(f, i * 0.08, 0.55, 0.048, "sine"));
-        } else if (kind === "meowTriple") {
-          playTone(680, 0, 0.18, 0.055, "sine", 940);
-          playTone(760, 0.22, 0.18, 0.055, "sine", 1060);
-          playTone(860, 0.44, 0.28, 0.055, "sine", 1220);
-        } else if (kind === "zenBowl") {
-          playTone(396, 0, 1.3, 0.055, "sine");
-          playTone(792, 0.04, 1.1, 0.025, "triangle");
-          playTone(1188, 0.08, 0.85, 0.015, "sine");
-        } else if (kind === "wishCascade") {
-          [1567.98, 1318.5, 1174.66, 1046.5, 1318.5, 1567.98, 2093.0].forEach((f, i) => playTone(f, i * 0.065, 0.42, 0.045, "sine"));
-        } else if (kind === "prismHarp") {
-          [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1318.5, 1567.98].forEach((f, i) => playTone(f, i * 0.048, 0.36, 0.042, "sine"));
-        } else if (kind === "whaleSplash") {
-          [392.0, 493.88, 587.33, 783.99, 987.77, 1174.66].forEach((f, i) => {
-            playTone(f, i * 0.065, 0.36, 0.048, "sine", f * 1.06);
-          });
-          playTone(261.63, 0.08, 0.55, 0.036, "triangle", 392.0);
-        } else if (kind === "royalTea") {
-          [
-            [659.25, 0.0], [783.99, 0.11], [987.77, 0.22], [1318.5, 0.34],
-            [1174.66, 0.52], [987.77, 0.66], [1046.5, 0.80],
-          ].forEach(([f, t]) => {
-            playTone(f, t, 0.34, 0.048, "triangle");
-            playTone(f * 2, t + 0.01, 0.18, 0.018, "sine");
-          });
-        } else if (kind === "conchChime") {
-          playTone(880, 0, 0.09, 0.06, "triangle", 1320);
-          [587.33, 739.99, 880.0, 1174.66, 1479.98].forEach((f, i) => playTone(f, 0.12 + i * 0.07, 0.34, 0.045, "sine"));
-        } else if (kind === "wheelchairDrift") {
-          playTone(220, 0, 0.28, 0.05, "sawtooth", 480);
-          playTone(620, 0.20, 0.18, 0.045, "triangle", 420);
-          playTone(523.25, 0.42, 0.35, 0.045, "sine");
-        } else if (kind === "fennecPing") {
-          playTone(1567.98, 0, 0.16, 0.05, "sine", 2093.0);
-          playTone(1760.0, 0.14, 0.22, 0.048, "sine", 2349.3);
-        } else if (kind === "penguinCoin") {
-          playTone(987.77, 0, 0.12, 0.055, "sine");
-          playTone(1318.5, 0.08, 0.38, 0.058, "sine");
-        } else if (kind === "alpacaFuzz") {
-          [440, 554.37, 659.25, 880, 1108.73].forEach((f, i) => playTone(f, i * 0.07, 0.26, 0.042, "triangle"));
-        } else if (kind === "flashZip") {
-          playTone(880, 0, 0.11, 0.052, "sine", 1760);
-          playTone(1318.5, 0.06, 0.16, 0.048, "triangle", 2637.0);
-          playTone(2093.0, 0.12, 0.26, 0.042, "sine");
-        } else if (kind === "overclockSynth") {
-          playTone(293.66, 0, 0.42, 0.042, "triangle", 587.33);
-          [587.33, 783.99, 987.77, 1174.66, 1567.98, 1975.53].forEach((f, i) => {
-            playTone(f, 0.05 + i * 0.055, i === 5 ? 0.52 : 0.24, 0.048, i % 2 === 0 ? "sine" : "triangle");
-          });
-        } else if (kind === "rickrollSynth") {
-          // Authentic "Ne-ver gon-na give you up, ne-ver gon-na let you down" (D5 E5 F5 D5 A5 A5 G5 | D5 E5 F5 D5 G5 G5 F5)
-          [
-            [587.33, 0.00, 0.13], [659.25, 0.13, 0.13], [698.46, 0.26, 0.13], [587.33, 0.39, 0.13],
-            [880.00, 0.53, 0.32], [880.00, 0.87, 0.32], [783.99, 1.21, 0.52],
-            [587.33, 1.80, 0.13], [659.25, 1.93, 0.13], [698.46, 2.06, 0.13], [587.33, 2.19, 0.13],
-            [783.99, 2.33, 0.32], [783.99, 2.67, 0.32], [698.46, 3.01, 0.48],
-          ].forEach(([f, t, d], idx) => {
-            playTone(f, t, d + 0.06, 0.052, idx % 2 === 0 ? "triangle" : "sine");
-            playTone(f * 0.5, t, d, 0.020, "sine");
-          });
-        } else if (kind === "haruhikageMelody") {
-          // Wistful Haruhikage piano-box motif
-          [
-            [659.25, 0.00, 0.28], [739.99, 0.26, 0.28], [830.61, 0.52, 0.42], [987.77, 0.94, 0.44],
-            [880.00, 1.40, 0.34], [830.61, 1.74, 0.34], [739.99, 2.08, 0.36], [659.25, 2.44, 0.65],
-          ].forEach(([f, t, d]) => {
-            playTone(f, t, d, 0.048, "sine");
-            playTone(f * 2, t + 0.01, d * 0.5, 0.014, "triangle");
-          });
-        } else if (kind === "hakimiMambo") {
-          // Bouncy Hachimii / Omatsuri Mambo trumpet chime
-          [
-            [783.99, 0.00, 0.14], [783.99, 0.16, 0.14], [880.00, 0.32, 0.16], [783.99, 0.50, 0.16],
-            [659.25, 0.68, 0.18], [783.99, 0.88, 0.20], [1046.50, 1.12, 0.46],
-          ].forEach(([f, t, d]) => {
-            playTone(f, t, d, 0.052, "triangle");
-            playTone(f * 1.5, t + 0.01, d * 0.6, 0.018, "sine");
-          });
-        } else if (kind === "grandSymphony") {
-          const seq = [523.25, 659.25, 783.99, 1046.5, 987.77, 1174.66, 1318.5, 1567.98, 1760, 2093];
-          seq.forEach((f, i) => {
-            playTone(f, i * 0.09, i === seq.length - 1 ? 1.1 : 0.34, 0.055, "sine");
-            if (i % 2 === 0) playTone(f * 0.5, i * 0.09, 0.45, 0.03, "triangle");
-          });
+      const now = performance.now();
+      const minGap = kind === "purrNote" ? 35 : 75;
+      if (now - (lastSynthAt.get(kind) || 0) < minGap) return;
+      lastSynthAt.set(kind, now);
+      const tones = buildSynthTones(kind, arg);
+      if (!tones.length) return;
+      const ac = getAudioCtx();
+      // On macOS WKWebView when AudioContext is suspended/interrupted, synthesize & play via native AppKit NSSound!
+      if (HAS_MAC_NATIVE_AUDIO && (!ac || ac.state !== "running")) {
+        const cacheKey = kind === "purrNote" ? `${kind}:${Math.abs(arg) % PURR_SCALE.length}` : kind;
+        if (nativeSynthSentKeys.has(cacheKey)) {
+          postNative({ type: "playWav", key: cacheKey, volume: 0.72 });
+        } else {
+          const b64 = renderTonesToWavBase64(tones);
+          if (b64) {
+            nativeSynthSentKeys.add(cacheKey);
+            postNative({ type: "playWav", key: cacheKey, b64, volume: 0.72 });
+          }
         }
-      } catch {}
+        ensureAudioUnlocked();
+        return;
+      }
+      withReadyAudioCtx((readyAc) => {
+        activeSynthAc = readyAc;
+        activeSynthBaseT0 = readyAc.currentTime + 0.014;
+        try {
+          for (const [f, off, dur, peak, type, fEnd] of tones) {
+            playTone(f, off, dur, peak, type, fEnd);
+          }
+        } catch {} finally {
+          activeSynthAc = null;
+        }
+      });
     }
 
     // --- Bubble System ---
@@ -3887,25 +4143,312 @@
     }
     syncCanvasSize();
 
-    // --- Clip Catalog ---
+    // --- Full 106-Action Catalog (Core 18 + 88 Expansion) & Solar/Chinese-Lunar Festival Engine ---
+    const ACTION_CATS = [
+      { id: "all",     icon: "✦",  label: "全部" },
+      { id: "daily",   icon: "✨", label: "小动作" },
+      { id: "play",    icon: "🎮", label: "玩耍" },
+      { id: "eat",     icon: "🍜", label: "美食" },
+      { id: "season",  icon: "🎆", label: "时节" },
+      { id: "balance", icon: "💰", label: "余额" },
+      { id: "whisper", icon: "💬", label: "碎碎念" },
+      { id: "clicks",  icon: "♥",  label: "互动" },
+      { id: "moves",   icon: "🏃", label: "移动" },
+      { id: "work",    icon: "🔧", label: "工作" },
+    ];
+
     const CLIP_META = {
-      click_happy: { label: "开心跃动", sound: "nya", lines: ["嘿嘿，干劲满满喵~", "好耶，继续一起推进吧~"] },
-      click_shy: { label: "害羞惊讶", sound: "nya", lines: ["突然戳过来会害羞的啦…", "摸头要提前打招呼嘛~"] },
-      click_tickle: { label: "挠痒咯咯", sound: "bonk", lines: ["好痒哈哈，住手啦~", "再挠尾巴就要反击了哦~"] },
-      click_tsundere: { label: "傲娇生气", sound: "hiss", lines: ["哼，连戳四下本喵要炸毛了！", "再戳就要吃掉你的 Token 了哦~"] },
-      click_wave: { label: "元气挥手", sound: "nya", lines: ["哈基米随时待命~", "今天要写什么新功能？"] },
-      eat_token: { label: "吃 Token", sound: "nom", lines: ["嚼嚼嚼… 能量补充满满~", "Token 真香，干活更有力气了~"] },
-      work_think: { label: "深度思考", sound: null, lines: ["思考中…"] },
-      work_tool: { label: "工具执行", sound: null, lines: ["正在执行工具…"] },
-      work_wait: { label: "等待确认", sound: "alert", lines: ["等待你的确认…"] },
-      work_result: { label: "清点归档", sound: null, lines: ["整理结果中…"] },
-      work_success: { label: "任务完成", sound: "palm", lines: ["任务完成，一切顺利~"] },
-      work_error: { label: "遇到异常", sound: "hiss", lines: ["遇到一点异常，我来看看~"] },
-      drag: { label: "悬空晃脚", sound: null, lines: ["哇，被拎起来了~"] },
-      move_step: { label: "漂浮踏步", sound: null, lines: ["反重力漫步中~"] },
-      turn: { label: "东张西望", sound: null, lines: ["看看有没有新任务~"] },
-      idle: { label: "悠闲呼吸", sound: null, lines: ["今天也很宁静呢"] },
+      // Core 18 HD
+      idle:           { cat: "work",    icon: "✦",  label: "悠闲呼吸", en: "Idle Breathing", sound: null,    fallback: "idle",         randomEligible: false, lines: ["今天也很宁静呢"] },
+      click_happy:    { cat: "clicks",  icon: "♥",  label: "开心跃动", en: "Happy Jump",     sound: "nya",   fallback: "click_happy",  randomEligible: true,  lines: ["嘿嘿，干劲满满喵~", "好耶，继续一起推进吧~"] },
+      click_shy:      { cat: "clicks",  icon: "😳", label: "害羞惊讶", en: "Shy Blush",      sound: "nya",   fallback: "click_shy",    randomEligible: true,  lines: ["突然戳过来会害羞的啦…", "摸头要提前打招呼嘛~"] },
+      click_tickle:   { cat: "clicks",  icon: "😆", label: "挠痒咯咯", en: "Tickled Giggle", sound: "bonk",  fallback: "click_tickle", randomEligible: true,  lines: ["好痒哈哈，住手啦~", "再挠尾巴就要反击了哦~"] },
+      click_tsundere: { cat: "clicks",  icon: "💢", label: "傲娇生气", en: "Tsundere Hmph",  sound: "hiss",  fallback: "click_tsundere", randomEligible: true, lines: ["哼，连戳四下本喵要炸毛了！", "再戳就要吃掉你的 Token 了哦~"] },
+      click_wave:     { cat: "clicks",  icon: "👋", label: "元气挥手", en: "Cheerful Wave",  sound: "nya",   fallback: "click_wave",   randomEligible: true,  lines: ["哈基米随时待命~", "今天要写什么新功能？"] },
+      drag:           { cat: "clicks",  icon: "🖐️", label: "悬空晃脚", en: "Dangling",       sound: null,    fallback: "drag",         randomEligible: false, lines: ["哇，被拎起来了~"] },
+      eat_token:      { cat: "eat",     icon: "⭐", label: "吃 Token", en: "Munch Tokens",   sound: "nom",   fallback: "eat_token",    randomEligible: true,  lines: ["嚼嚼嚼… 能量补充满满~", "Token 真香，干活更有力气了~"] },
+      move_step:      { cat: "moves",   icon: "👣", label: "漂浮踏步", en: "Bouncy Step",    sound: null,    fallback: "move_step",    randomEligible: true,  lines: ["反重力漫步中~"] },
+      move_crab:      { cat: "moves",   icon: "🦀", label: "螃蟹横走", en: "Crab Walk",      sound: null,    fallback: "move_step",    randomEligible: true,  lines: ["横着走也很优雅喵🦀"] },
+      move_run:       { cat: "moves",   icon: "🏃", label: "元气疾跑", en: "Sprint Dash",    sound: null,    fallback: "move_step",    randomEligible: true,  lines: ["全速反重力冲刺⚡"] },
+      turn:           { cat: "moves",   icon: "👀", label: "东张西望", en: "Look Around",    sound: null,    fallback: "turn",         randomEligible: true,  lines: ["看看有没有新任务~"] },
+      work_think:     { cat: "work",    icon: "🧠", label: "深度思考", en: "Thinking",       sound: null,    fallback: "work_think",   randomEligible: false, lines: ["思考中…"] },
+      work_tool:      { cat: "work",    icon: "🔧", label: "工具执行", en: "Running Tool",   sound: null,    fallback: "work_tool",    randomEligible: false, lines: ["正在执行工具…"] },
+      work_wait:      { cat: "work",    icon: "⏳", label: "等待确认", en: "Waiting",        sound: "alert", fallback: "work_wait",    randomEligible: false, lines: ["等待你的确认…"] },
+      work_result:    { cat: "work",    icon: "📋", label: "清点归档", en: "Archiving",      sound: null,    fallback: "work_result",  randomEligible: false, lines: ["整理结果中…"] },
+      work_success:   { cat: "work",    icon: "🏆", label: "任务完成", en: "Task Done",      sound: "palm",  fallback: "work_success", randomEligible: false, lines: ["任务完成，一切顺利~"] },
+      work_error:     { cat: "work",    icon: "🌧️", label: "遇到异常", en: "Error Alert",    sound: "hiss",  fallback: "work_error",   randomEligible: false, lines: ["遇到一点异常，我来看看~"] },
+
+      // Daily Small Actions (18)
+      act_hum:         { cat: "daily", icon: "🎵", label: "悠闲哼歌", en: "Humming",        sound: null,    fallback: "click_happy",    randomEligible: true, lines: ["哼哼~ 啦啦啦♪ 写代码也要有 BGM~"] },
+      act_stretch:     { cat: "daily", icon: "🙆", label: "大伸懒腰", en: "Big Stretch",    sound: null,    fallback: "idle",           randomEligible: true, lines: ["唔——大伸一个反重力懒腰，肩颈放松一下吧！"] },
+      act_knock:       { cat: "daily", icon: "✊", label: "敲敲屏幕", en: "Knock Screen",   sound: "bonk",  fallback: "click_wave",     randomEligible: true, lines: ["咚咚咚！主人还在吗？记得喝口水哦~"] },
+      act_squish:      { cat: "daily", icon: "🍡", label: "Q弹下蹲",  en: "Squish Bounce",  sound: null,    fallback: "click_tickle",   randomEligible: true, lines: ["Duang~ 猫猫弹性物理测试 100 分🍡"] },
+      act_yawn:        { cat: "daily", icon: "🥱", label: "哈欠连天", en: "Sleepy Yawn",    sound: null,    fallback: "idle",           randomEligible: true, lines: ["哈啊… 有点困了喵，要不要小憩一会儿？"] },
+      act_nap:         { cat: "daily", icon: "💤", label: "原地小憩", en: "Cozy Catnap",    sound: null,    fallback: "idle",           randomEligible: true, lines: ["Zzz… 咪一会儿充充电，梦里没有 Bug…"] },
+      act_curtsy:      { cat: "daily", icon: "🎀", label: "星光屈膝礼", en: "Curtsy Bow",   sound: "nya",   fallback: "click_wave",     randomEligible: true, lines: ["贵安~ 星海猫娘向您致以优雅的屈膝礼🎀"] },
+      act_startled:    { cat: "daily", icon: "❗", label: "被吓一跳", en: "Startled Jump",  sound: "hiss",  fallback: "click_shy",      randomEligible: true, lines: ["呜哇！！吓本喵一跳，耳朵都炸毛了❗"] },
+      act_spin:        { cat: "daily", icon: "🌀", label: "360°转圈", en: "360 Twirl",      sound: "nya",   fallback: "click_happy",    randomEligible: true, lines: ["转个圈圈展示星光裙摆✨ 好看吗？"] },
+      act_sneak_snack: { cat: "daily", icon: "🍪", label: "偷吃被抓", en: "Caught Snacking", sound: "nom",  fallback: "eat_token",      randomEligible: true, lines: ["呜哇被发现了！就、就偷吃了一小口饼干🍪"] },
+      act_tail_pat:    { cat: "daily", icon: "🐾", label: "猫尾拍地", en: "Tail Thump",     sound: null,    fallback: "click_tickle",   randomEligible: true, lines: ["啪嗒啪嗒~ 毛绒尾巴帮你打节拍🐾"] },
+      act_doze_wake:   { cat: "daily", icon: "⚡", label: "瞌睡惊醒", en: "Startled Awake", sound: "nya",   fallback: "click_shy",      randomEligible: true, lines: ["诶？！我才没有打瞌睡！一直在认真盯编译呢⚡"] },
+      act_mirror:      { cat: "daily", icon: "🪞", label: "照照镜子", en: "Hand Mirror",    sound: null,    fallback: "click_shy",      randomEligible: true, lines: ["整理一下星芒发夹和刘海~ 今天颜值也在线🪞"] },
+      act_outfit_try:  { cat: "daily", icon: "👗", label: "换装试色", en: "Outfit Shimmer", sound: "nya",   fallback: "click_wave",     randomEligible: true, lines: ["星尘换装魔法✦ 这一套星光配色怎么样？"] },
+      act_note:        { cat: "daily", icon: "📝", label: "轻快笔记", en: "Quick Notes",    sound: null,    fallback: "work_result",    randomEligible: true, lines: ["唰唰唰~ 把主人的好点子全都记进小本本📝"] },
+      act_code:        { cat: "daily", icon: "💻", label: "全息写码", en: "Coding Hologram", sound: null,   fallback: "work_tool",      randomEligible: true, lines: ["全息键盘展开！敲下零报错的优雅代码💻✨"] },
+      act_fan:         { cat: "daily", icon: "🪭", label: "摇扇纳凉", en: "Folding Fan",    sound: null,    fallback: "idle",           randomEligible: true, lines: ["摇摇小扇子，给发烫的 CPU 和主人降降温🪭"] },
+      act_brush_teeth: { cat: "daily", icon: "🪥", label: "晨间刷牙", en: "Brush Teeth",    sound: null,    fallback: "click_happy",    randomEligible: true, lines: ["刷呀刷~ 保持清爽好心情，开启元气一天🪥"] },
+
+      // Play & Talents (27)
+      play_cube:          { cat: "play", icon: "🧊", label: "专心魔方", en: "Rubik Cube",      sound: null,    fallback: "work_think",    randomEligible: true, lines: ["咔嗒咔嗒… 17 步还原三阶星光魔方🧊"] },
+      play_car:           { cat: "play", icon: "🏎️", label: "玩具赛车", en: "Toy Car",         sound: null,    fallback: "click_happy",   randomEligible: true, lines: ["咻——反重力小赛车全速漂移过弯🏎️"] },
+      play_bubbles:       { cat: "play", icon: "🫧", label: "星光泡泡", en: "Star Bubbles",    sound: null,    fallback: "click_happy",   randomEligible: true, lines: ["呼~ 吹出一串折射彩虹的反重力泡泡🫧"] },
+      play_pop_orb:       { cat: "play", icon: "⭐", label: "跃起抓星", en: "Pop Star Orb",    sound: "palm",  fallback: "click_happy",   randomEligible: true, lines: ["嘿咻！一爪精准抓爆头顶的调皮星珠⭐"] },
+      play_gamer_rage:    { cat: "play", icon: "🎮", label: "游戏红温", en: "Gamer Rage",      sound: "hiss",  fallback: "work_error",    randomEligible: true, lines: ["啊啊啊就差一滴血！这局不算重新来🎮💢"] },
+      play_watergun:      { cat: "play", icon: "🔫", label: "滋滋水枪", en: "Water Gun",       sound: null,    fallback: "click_tickle",  randomEligible: true, lines: ["biubiubiu~ 清凉星光水枪射向所有 Bug🔫"] },
+      play_violin:        { cat: "play", icon: "🎻", label: "小提琴",   en: "Violin Recital",  sound: null,    fallback: "click_wave",    randomEligible: true, lines: ["拉一曲星海小夜曲，祝你心流不断🎻✨"] },
+      play_gemini_stars:  { cat: "play", icon: "🌠", label: "双子星召", en: "Twin Stars",      sound: "palm",  fallback: "work_success",  randomEligible: true, lines: ["双子星辰响应召唤！粉金星辉全开🌠✦"] },
+      play_waltz:         { cat: "play", icon: "💃", label: "星光华尔兹", en: "Star Waltz",    sound: null,    fallback: "click_happy",   randomEligible: true, lines: ["哒-哒-哒~ 邀你共舞一曲零重力华尔兹💃"] },
+      play_swing_dance:   { cat: "play", icon: "🕺", label: "摇摆舞",   en: "Swing Dance",     sound: null,    fallback: "click_happy",   randomEligible: true, lines: ["跟着节拍左右摇摆~ 写代码也要开心🕺"] },
+      play_idol_dance:    { cat: "play", icon: "🎤", label: "可爱宅舞", en: "Idol Dance",      sound: "nya",   fallback: "click_happy",   randomEligible: true, lines: ["闪耀登台！星海偶像哈基米为您应援🎤♥"] },
+      play_balloon:       { cat: "play", icon: "🎈", label: "吹大气球", en: "Blow Balloon",    sound: null,    fallback: "click_shy",     randomEligible: true, lines: ["呼——吹个超圆的星光气球，别吹爆啦🎈"] },
+      play_animals:       { cat: "play", icon: "🐰", label: "动物环绕", en: "Cute Critters",   sound: "nya",   fallback: "click_happy",   randomEligible: true, lines: ["小兔小鸟全围过来贴贴啦！迪士尼猫娘形态🐰"] },
+      play_kite:          { cat: "play", icon: "🪁", label: "放星风筝", en: "Flying Kite",     sound: null,    fallback: "click_wave",    randomEligible: true, lines: ["迎着反重力微风，把烦恼随风筝放飞🪁"] },
+      play_gift:          { cat: "play", icon: "🎁", label: "拆大礼物", en: "Unwrap Gift",     sound: "palm",  fallback: "work_success",  randomEligible: true, lines: ["拆开神秘礼盒——里面装满零报错好运🎁✨"] },
+      play_dove:          { cat: "play", icon: "🕊️", label: "魔术变鸽", en: "Magician Dove",   sound: "nya",   fallback: "click_wave",    randomEligible: true, lines: ["见证奇迹的时刻！咻——变出一只星光白鸽🕊️"] },
+      play_cards:         { cat: "play", icon: "🃏", label: "扑克魔术", en: "Card Magic",      sound: null,    fallback: "click_wave",    randomEligible: true, lines: ["抽一张幸运牌~ 猜猜是不是红桃 Ace🃏"] },
+      play_top:           { cat: "play", icon: "🪀", label: "抽大陀螺", en: "Spinning Top",    sound: null,    fallback: "turn",          randomEligible: true, lines: ["咻——永不停转的反重力陀螺启动🪀"] },
+      play_flute:         { cat: "play", icon: "🪈", label: "吹水晶笛", en: "Crystal Flute",   sound: null,    fallback: "click_wave",    randomEligible: true, lines: ["吹奏一曲悠扬竹笛，帮大脑清清缓存🪈"] },
+      play_butterflies:   { cat: "play", icon: "🦋", label: "蝶舞花开", en: "Butterflies",     sound: null,    fallback: "click_happy",   randomEligible: true, lines: ["哇~ 蝴蝶环绕着头顶开出小花来啦🦋🌸"] },
+      play_pet_cat:       { cat: "play", icon: "🐱", label: "快乐撸猫", en: "Petting Kitty",   sound: "nya",   fallback: "click_happy",   randomEligible: true, lines: ["猫娘也在撸小猫！呼噜呼噜双倍治愈🐱♥"] },
+      play_magic_flower:  { cat: "play", icon: "🌸", label: "凭空生花", en: "Magic Flower",    sound: "nya",   fallback: "click_wave",    randomEligible: true, lines: ["指尖轻点，为你凭空绽放一朵星光花🌸✦"] },
+      play_rocking_horse: { cat: "play", icon: "🐴", label: "骑小木马", en: "Rocking Horse",   sound: null,    fallback: "click_happy",   randomEligible: true, lines: ["摇呀摇~ 骑着星光小木马巡游桌面🐴"] },
+      play_juggle:        { cat: "play", icon: "🤹", label: "三球杂耍", en: "Juggling",        sound: null,    fallback: "click_happy",   randomEligible: true, lines: ["三颗星光球同时抛接！多任务并发 0 丢帧🤹"] },
+      play_shuttlecock:   { cat: "play", icon: "🪶", label: "踢花毽子", en: "Shuttlecock",     sound: null,    fallback: "move_step",     randomEligible: true, lines: ["一二三四五！花式踢毽子保持活力🪶"] },
+      play_gomoku:        { cat: "play", icon: "⚫", label: "下五子棋", en: "Gomoku",          sound: null,    fallback: "work_think",    randomEligible: true, lines: ["落子无悔~ 这一手天元定胜负⚫⚪"] },
+      play_swing:         { cat: "play", icon: "🌙", label: "月下秋千", en: "Star Swing",      sound: null,    fallback: "idle",          randomEligible: true, lines: ["坐在星月秋千上轻轻晃呀晃🌙✨"] },
+
+      // Food & Meals (11 + eat_token = 12)
+      eat_breakfast:  { cat: "eat", icon: "🍳", label: "吃元气早", en: "Breakfast",    sound: "nom", fallback: "eat_token", randomEligible: true, lines: ["早安早餐时间！太阳蛋配烤吐司元气满满🍳"] },
+      eat_lunch:      { cat: "eat", icon: "🍱", label: "吃星便当", en: "Lunch Bento",  sound: "nom", fallback: "eat_token", randomEligible: true, lines: ["午饭到啦~ 营养均衡的星光便当真香🍱"] },
+      eat_dinner:     { cat: "eat", icon: "🍛", label: "吃暖晚餐", en: "Cozy Dinner",  sound: "nom", fallback: "eat_token", randomEligible: true, lines: ["忙了一天辛苦啦，一起吃顿热乎乎的晚饭吧🍛"] },
+      eat_rice:       { cat: "eat", icon: "🍚", label: "香喷白饭", en: "Rice Bowl",    sound: "nom", fallback: "eat_token", randomEligible: true, lines: ["大口炫白米饭！干饭猫猫最有力量🍚"] },
+      eat_noodles:    { cat: "eat", icon: "🍜", label: "嗦长寿面", en: "Noodles",      sound: "nom", fallback: "eat_token", randomEligible: true, lines: ["吸溜吸溜~ 热腾腾的长寿面顺滑不断线🍜"] },
+      eat_hotpot:     { cat: "eat", icon: "🍲", label: "快乐火锅", en: "Hotpot",       sound: "nom", fallback: "eat_token", randomEligible: true, lines: ["咕嘟咕嘟~ 没什么烦恼是一顿火锅解决不了的🍲"] },
+      eat_crab:       { cat: "eat", icon: "🦀", label: "啃大闸蟹", en: "Golden Crab",  sound: "nom", fallback: "eat_token", randomEligible: true, lines: ["金秋蟹黄满满！小心别夹到手指哦🦀"] },
+      eat_watermelon: { cat: "eat", icon: "🍉", label: "冰镇西瓜", en: "Watermelon",   sound: "nom", fallback: "eat_token", randomEligible: true, lines: ["咔嚓一口冰镇西瓜，清爽解暑 100%🍉"] },
+      eat_icecream:   { cat: "eat", icon: "🍦", label: "冰淇淋",   en: "Ice Cream",    sound: "nom", fallback: "eat_token", randomEligible: true, lines: ["呀~ 甜筒要化啦快舔一口！冰凉甜甜的🍦"] },
+      eat_tanghulu:   { cat: "eat", icon: "🍡", label: "冰糖葫芦", en: "Tanghulu",     sound: "nom", fallback: "eat_token", randomEligible: true, lines: ["嘎嘣脆！酸甜可口的红亮冰糖葫芦🍡"] },
+      eat_snack:      { cat: "eat", icon: "🍿", label: "炫大零食", en: "Munch Snacks", sound: "nom", fallback: "eat_token", randomEligible: true, lines: ["咔嚓咔嚓~ 追剧写代码必备快乐薯片🍿"] },
+
+      // Festivals & Seasons (21)
+      fireworks:         { cat: "season", icon: "🎆", label: "璀璨烟花", en: "Fireworks",       sound: "palm", fallback: "work_success", randomEligible: true, lines: ["砰——绽放漫天星光烟花！值得庆祝的一刻🎆✨"] },
+      sea_lion_dance:    { cat: "season", icon: "🦁", label: "新春舞狮", en: "Lion Dance",      sound: "palm", fallback: "click_happy",  randomEligible: true, lines: ["咚咚锵~ 祥瑞小舞狮为你赶跑全年 Bug🦁🧧"] },
+      sea_hongbao:       { cat: "season", icon: "🧧", label: "欢喜红包", en: "Red Envelope",    sound: "nya",  fallback: "click_happy",  randomEligible: true, lines: ["恭喜发财！收下这份满载好运的星光大红包🧧✨"] },
+      sea_fu:            { cat: "season", icon: "🖌️", label: "挥毫写福", en: "Calligraphy Fu",  sound: null,   fallback: "click_wave",   randomEligible: true, lines: ["研墨挥毫写一个大大的福字，福气贴满桌面🖌️"] },
+      sea_niangao:       { cat: "season", icon: "🍘", label: "软糯年糕", en: "New Year Cake",   sound: "nom",  fallback: "eat_token",    randomEligible: true, lines: ["年年高升！软糯香甜的贺岁年糕来一口🍘"] },
+      sea_tangyuan:      { cat: "season", icon: "🥣", label: "元宵汤圆", en: "Tangyuan",        sound: "nom",  fallback: "eat_token",    randomEligible: true, lines: ["黑芝麻流心大汤圆！愿你团圆又甜蜜🥣🏮"] },
+      sea_sky_lantern:   { cat: "season", icon: "🏮", label: "放孔明灯", en: "Sky Lantern",     sound: null,   fallback: "click_wave",   randomEligible: true, lines: ["写下心愿，把暖黄孔明灯放飞进星海夜空🏮✨"] },
+      sea_qingtuan:      { cat: "season", icon: "🍡", label: "春日青团", en: "Spring Qingtuan", sound: "nom",  fallback: "eat_token",    randomEligible: true, lines: ["艾草清香的春日青团，咬一口满嘴春天🍡🌱"] },
+      sea_zongzi:        { cat: "season", icon: "🥟", label: "端午粽子", en: "Zongzi",          sound: "nom",  fallback: "eat_token",    randomEligible: true, lines: ["端午安康！剥一颗竹叶飘香的星光粽子🥟🐉"] },
+      sea_qixi:          { cat: "season", icon: "🪡", label: "七夕乞巧", en: "Qixi Needle",     sound: null,   fallback: "click_shy",    randomEligible: true, lines: ["星河鹊桥相会~ 七夕穿针乞巧，灵感巧手满格🪡💖"] },
+      sea_river_lantern: { cat: "season", icon: "🪷", label: "放莲河灯", en: "River Lantern",   sound: null,   fallback: "click_wave",   randomEligible: true, lines: ["把微光莲花河灯轻放水中，静静祈愿一切安好🪷"] },
+      sea_mooncake:      { cat: "season", icon: "🥮", label: "中秋月饼", en: "Mooncake",        sound: "nom",  fallback: "eat_token",    randomEligible: true, lines: ["明月几时有~ 分你一半星光流心月饼吧🥮🌕"] },
+      sea_chongyang:     { cat: "season", icon: "🍰", label: "重阳花糕", en: "Chongyang Cake",  sound: "nom",  fallback: "eat_token",    randomEligible: true, lines: ["登高望远赏秋色，来一块香甜重阳糕🍰"] },
+      sea_chrysanthemum: { cat: "season", icon: "🌼", label: "茱萸赏菊", en: "Chrysanthemum",   sound: null,   fallback: "click_wave",   randomEligible: true, lines: ["秋风送爽，插上茱萸赏一簇金灿灿的秋菊🌼"] },
+      sea_leaves:        { cat: "season", icon: "🍁", label: "落叶纷飞", en: "Autumn Leaves",   sound: null,   fallback: "click_happy",  randomEligible: true, lines: ["哇哈哈~ 被漫天金红枫叶轻轻埋起来啦🍁"] },
+      sea_pumpkin:       { cat: "season", icon: "🎃", label: "万圣南瓜", en: "Pumpkin Treat",   sound: "nya",  fallback: "click_happy",  randomEligible: true, lines: ["不给 Token 就捣蛋！星空小魔女提着南瓜灯来啦🎃"] },
+      sea_ghost:         { cat: "season", icon: "👻", label: "萌小幽灵", en: "Chibi Ghost",     sound: null,   fallback: "click_shy",    randomEligible: true, lines: ["Boo~ 软萌小幽灵帮你把报错全都吓跑👻"] },
+      sea_dumpling:      { cat: "season", icon: "🥟", label: "冬至饺子", en: "Dumplings",       sound: "nom",  fallback: "eat_token",    randomEligible: true, lines: ["热气腾腾的大饺子！冬至不冻耳朵喵🥟"] },
+      sea_christmas:     { cat: "season", icon: "🎄", label: "圣诞星树", en: "Christmas Tree",  sound: "nya",  fallback: "click_wave",   randomEligible: true, lines: ["叮叮当~ 点亮星光圣诞树，圣诞快乐🎄✨"] },
+      sea_snowman:       { cat: "season", icon: "⛄", label: "堆小雪人", en: "Snowman",         sound: null,   fallback: "click_happy",  randomEligible: true, lines: ["滚个大雪球，给雪人戴上围巾和胡萝卜鼻子⛄❄️"] },
+      sea_laba:          { cat: "season", icon: "🥣", label: "暖腊八粥", en: "Laba Porridge",   sound: "nom",  fallback: "eat_token",    randomEligible: true, lines: ["过了腊八就是年~ 喝一碗暖心甜糯腊八粥🥣"] },
+
+      // 6-Tier Quota / Balance Reactions (6)
+      bal_full:     { cat: "balance", icon: "💰", label: "余额满溢", en: "Quota Full",     sound: "palm",  fallback: "work_success",   randomEligible: false, lines: ["💰 额度满到溢出来啦！今天可以放肆思考随便问~"] },
+      bal_jingling: { cat: "balance", icon: "🪙", label: "金袋叮当", en: "Quota Plenty",   sound: "nya",   fallback: "click_happy",    randomEligible: false, lines: ["🪙 钱袋叮当作响，额度还非常充裕哦！"] },
+      bal_normal:   { cat: "balance", icon: "👛", label: "钱袋如常", en: "Quota Steady",   sound: null,    fallback: "click_wave",     randomEligible: false, lines: ["👛 额度稳健在线，按正常节奏继续推进吧~"] },
+      bal_frown:    { cat: "balance", icon: "🤨", label: "数金皱眉", en: "Quota Low-ish",  sound: null,    fallback: "work_think",     randomEligible: false, lines: ["🤨 唔… 数了数额度快见半了，挑重点问题问哦"] },
+      bal_empty:    { cat: "balance", icon: "💨", label: "袋空如洗", en: "Quota Critical", sound: "alert", fallback: "work_error",     randomEligible: false, lines: ["💨 袋子快见底啦！精打细算等刷新吧~"] },
+      bal_zero:     { cat: "balance", icon: "👻", label: "分文不剩", en: "Quota Zero",     sound: "hiss",  fallback: "work_error",     randomEligible: false, lines: ["👻 额度彻底清零魂都要飘出来了… 等 CD 恢复吧！"] },
+
+      // Whispers & Bubble Thoughts (5)
+      whisper_wipe:     { cat: "whisper", icon: "🧹", label: "擦擦屏幕", en: "Wipe Screen",    sound: null, fallback: "idle",       randomEligible: true, lines: ["擦擦擦~ 帮你把屏幕里的灰尘和警告都擦干净🧹"] },
+      whisper_daydream: { cat: "whisper", icon: "☁️", label: "放空发呆", en: "Daydream",       sound: null, fallback: "idle",       randomEligible: true, lines: ["放空发呆中… 在想云朵吃起来是不是棉花糖味☁️"] },
+      whisper_screen:   { cat: "whisper", icon: "🗣️", label: "贴屏唠嗑", en: "Screen Chat",    sound: null, fallback: "click_wave", randomEligible: true, lines: ["凑近屏幕悄悄看你写代码… 这一段写得超稳！"] },
+      txt_what_eat:     { cat: "whisper", icon: "🍽️", label: "吃什么呀", en: "What To Eat?",   sound: null, fallback: "eat_token",  randomEligible: true, lines: ["是啊，今天到底吃什么好呢… 火锅还是拉面🍽️"] },
+      txt_deep_think:   { cat: "whisper", icon: "🌌", label: "深思宇宙", en: "Deep Thought",   sound: null, fallback: "work_think", randomEligible: true, lines: ["陷入哲学级深度思考… 宇宙的尽头是不是猫爬架🌌"] },
     };
+
+    const ALL_CATALOG_CLIP_KEYS = Object.keys(CLIP_META);
+
+    // Zero-Dependency Solar + ICU Chinese Lunar Calendar Festival & Season Detector
+    const FESTIVAL_MODES = [
+      { id: "auto",            icon: "✦",  label: "自动", clips: [] },
+      { id: "spring_festival", icon: "🧧", label: "春节", clips: ["sea_lion_dance", "sea_hongbao", "sea_fu", "sea_niangao", "fireworks", "sea_dumpling"] },
+      { id: "lantern",         icon: "🏮", label: "元宵", clips: ["sea_tangyuan", "sea_sky_lantern", "fireworks", "sea_lion_dance"] },
+      { id: "qingming",        icon: "🍡", label: "清明", clips: ["sea_qingtuan", "play_kite", "play_butterflies"] },
+      { id: "dragon_boat",     icon: "🐉", label: "端午", clips: ["sea_zongzi", "sea_river_lantern", "act_fan"] },
+      { id: "qixi",            icon: "💖", label: "七夕", clips: ["sea_qixi", "sea_river_lantern", "play_gemini_stars", "play_magic_flower"] },
+      { id: "mid_autumn",      icon: "🥮", label: "中秋", clips: ["sea_mooncake", "sea_sky_lantern", "play_swing", "sea_river_lantern"] },
+      { id: "chongyang",       icon: "🌼", label: "重阳", clips: ["sea_chongyang", "sea_chrysanthemum", "sea_leaves", "eat_crab"] },
+      { id: "halloween",       icon: "🎃", label: "万圣", clips: ["sea_pumpkin", "sea_ghost", "play_dove", "play_cards"] },
+      { id: "christmas",       icon: "🎄", label: "圣诞", clips: ["sea_christmas", "sea_snowman", "play_gift", "fireworks"] },
+      { id: "laba",            icon: "🥣", label: "腊八", clips: ["sea_laba", "sea_dumpling", "eat_hotpot", "sea_snowman"] },
+      { id: "spring",          icon: "🌸", label: "春",   clips: ["play_kite", "play_butterflies", "play_magic_flower", "sea_qingtuan"] },
+      { id: "summer",          icon: "🍉", label: "夏",   clips: ["eat_watermelon", "eat_icecream", "play_watergun", "act_fan"] },
+      { id: "autumn",          icon: "🍁", label: "秋",   clips: ["sea_leaves", "eat_crab", "sea_chrysanthemum", "sea_mooncake"] },
+      { id: "winter",          icon: "⛄", label: "冬",   clips: ["sea_snowman", "eat_hotpot", "eat_tanghulu", "sea_dumpling"] },
+      { id: "none",            icon: "🌙", label: "日常", clips: [] },
+    ];
+    const FESTIVAL_MAP = Object.fromEntries(FESTIVAL_MODES.map((f) => [f.id, f]));
+
+    let cachedLunarFmt = undefined;
+    function getLunarParts(date = new Date()) {
+      if (cachedLunarFmt === undefined) {
+        try {
+          const fmt = new Intl.DateTimeFormat("en-u-ca-chinese", { month: "numeric", day: "numeric", year: "numeric" });
+          cachedLunarFmt = fmt.resolvedOptions().calendar === "chinese" ? fmt : null;
+        } catch {
+          cachedLunarFmt = null;
+        }
+      }
+      if (!cachedLunarFmt) return null;
+      try {
+        const parts = cachedLunarFmt.formatToParts(date);
+        const rawM = parts.find((p) => p.type === "month")?.value || "";
+        const rawD = parts.find((p) => p.type === "day")?.value || "";
+        const m = parseInt(rawM, 10);
+        const d = parseInt(rawD, 10);
+        if (!Number.isFinite(m) || !Number.isFinite(d)) return null;
+        return { month: /bis/i.test(rawM) ? -m : m, day: d };
+      } catch {
+        return null;
+      }
+    }
+
+    function detectAutoFestival(date = new Date()) {
+      const m = date.getMonth() + 1;
+      const d = date.getDate();
+      const lunar = getLunarParts(date);
+      if (lunar && lunar.month > 0) {
+        const lm = lunar.month, ld = lunar.day;
+        if ((lm === 12 && ld >= 28) || (lm === 1 && ld <= 7)) return "spring_festival";
+        if (lm === 1 && ld >= 13 && ld <= 16) return "lantern";
+        if (lm === 5 && ld >= 3 && ld <= 6) return "dragon_boat";
+        if (lm === 7 && ld >= 6 && ld <= 8) return "qixi";
+        if (lm === 8 && ld >= 13 && ld <= 16) return "mid_autumn";
+        if (lm === 9 && ld >= 8 && ld <= 10) return "chongyang";
+        if (lm === 12 && ld >= 7 && ld <= 9) return "laba";
+      }
+      if (m === 1 && d <= 3) return "spring_festival";
+      if (m === 4 && d >= 3 && d <= 6) return "qingming";
+      if (m === 10 && d >= 28) return "halloween";
+      if (m === 11 && d <= 1) return "halloween";
+      if (m === 12 && d >= 21 && d <= 23) return "laba"; // Winter Solstice dumplings/warmth
+      if (m === 12 && d >= 24 && d <= 26) return "christmas";
+      if (m >= 3 && m <= 5) return "spring";
+      if (m >= 6 && m <= 8) return "summer";
+      if (m >= 9 && m <= 11) return "autumn";
+      return "winter";
+    }
+
+    function getEffectiveFestivalId() {
+      const modePref = prefs.festivalMode || "auto";
+      if (modePref === "none") return "none";
+      if (modePref !== "auto" && FESTIVAL_MAP[modePref]) return modePref;
+      return detectAutoFestival();
+    }
+
+    function resolvePlayableClip(name, fallback = "click_happy") {
+      if (name && manifest?.clips?.[name]) return name;
+      const metaFb = name && CLIP_META[name]?.fallback;
+      if (metaFb && manifest?.clips?.[metaFb]) return metaFb;
+      if (fallback && manifest?.clips?.[fallback]) return fallback;
+      return manifest?.clips?.click_happy ? "click_happy" : (manifest?.clips ? Object.keys(manifest.clips)[0] : null);
+    }
+
+    function pickAvailableClip(candidates, fallback = "click_happy") {
+      const avail = (Array.isArray(candidates) ? candidates : []).filter((c) => manifest?.clips?.[c]);
+      if (avail.length > 0) return avail[Math.floor(Math.random() * avail.length)];
+      return resolvePlayableClip(candidates?.[0] || fallback, fallback);
+    }
+
+    function pickMealClip() {
+      const h = new Date().getHours();
+      if (h >= 6 && h <= 10) return pickAvailableClip(["eat_breakfast", "eat_snack", "eat_token"], "eat_token");
+      if (h >= 11 && h <= 14) return pickAvailableClip(["eat_lunch", "eat_rice", "eat_noodles", "eat_token"], "eat_token");
+      if (h >= 17 && h <= 21) return pickAvailableClip(["eat_dinner", "eat_hotpot", "eat_noodles", "eat_rice", "eat_token"], "eat_token");
+      return pickAvailableClip(["eat_snack", "eat_tanghulu", "eat_icecream", "eat_token"], "eat_token");
+    }
+
+    function pickStrollGaitClip() {
+      const curBf = getActiveCareBuff(prefs.care);
+      if (curBf && curBf.kind === "zoomie" && manifest?.clips?.move_run) return "move_run";
+      const r = Math.random();
+      if (r < 0.54 || (!manifest?.clips?.move_crab && !manifest?.clips?.move_run)) return "move_step";
+      if (r < 0.78 && manifest?.clips?.move_crab) return "move_crab";
+      if (manifest?.clips?.move_run) return "move_run";
+      return "move_step";
+    }
+
+    function rememberAmbientClip(clipName) {
+      if (!clipName) return;
+      const idx = recentAmbientClips.indexOf(clipName);
+      if (idx >= 0) recentAmbientClips.splice(idx, 1);
+      recentAmbientClips.push(clipName);
+      while (recentAmbientClips.length > 14) recentAmbientClips.shift();
+    }
+
+    function pickContextualAmbientClip() {
+      if (!manifest?.clips) return "idle";
+      const installed = Object.keys(manifest.clips);
+      if (installed.length <= 20) {
+        // Core 18 mode: mix idle, turn, move_crab, move_run gently
+        const corePool = ["idle", "idle", "turn", "move_crab", "click_wave"].filter((c) => manifest.clips[c]);
+        return corePool[Math.floor(Math.random() * corePool.length)] || "idle";
+      }
+      const c = prefs.care || {};
+      const h = new Date().getHours();
+      const festId = getEffectiveFestivalId();
+      const festClips = (FESTIVAL_MAP[festId]?.clips || []).filter((k) => manifest.clips[k]);
+      const recentSet = new Set(recentAmbientClips);
+      const weighted = [];
+      const addWeighted = (list, weight) => {
+        for (const k of list) {
+          if (!manifest.clips[k]) continue;
+          const effW = recentSet.has(k) ? Math.max(1, Math.floor(weight / 4)) : weight;
+          for (let i = 0; i < effW; i++) weighted.push(k);
+        }
+      };
+
+      // 1) Active festival / season gets 3x atmospheric boost
+      if (festClips.length) addWeighted(festClips, 3);
+
+      // 2) Vital-state & time-of-day context
+      if ((c.hunger ?? 82) < 38 || (h >= 7 && h <= 9) || (h >= 11 && h <= 13) || (h >= 18 && h <= 20)) {
+        const mealList =
+          h >= 7 && h <= 9 ? ["eat_breakfast", "txt_what_eat", "act_brush_teeth"] :
+          h >= 11 && h <= 13 ? ["eat_lunch", "txt_what_eat", "eat_rice", "eat_noodles"] :
+          h >= 18 && h <= 20 ? ["eat_dinner", "eat_hotpot", "txt_what_eat"] :
+          ["txt_what_eat", "act_sneak_snack", "eat_snack"];
+        addWeighted(mealList, 3);
+      }
+      if ((c.energy ?? 88) < 38 || h >= 23 || h < 6) {
+        addWeighted(["act_yawn", "act_nap", "act_doze_wake", "whisper_daydream", "play_swing"], 3);
+      }
+      if (h >= 6 && h <= 9) {
+        addWeighted(["act_brush_teeth", "act_stretch", "act_mirror"], 2);
+      }
+
+      // 3) Full 106 randomEligible pool (anti-repeat)
+      const allEligible = installed.filter((k) => CLIP_META[k]?.randomEligible !== false);
+      const freshEligible = allEligible.filter((k) => !recentSet.has(k));
+      addWeighted(freshEligible.length >= 6 ? freshEligible : allEligible, 1);
+
+      const chosen = weighted.length ? weighted[Math.floor(Math.random() * weighted.length)] : "idle";
+      rememberAmbientClip(chosen);
+      return chosen;
+    }
 
     const WORK_STATE_CONFIG = {
       think: { clip: "work_think", mode: "workloop", label: "思考中…", tone: "work" },
@@ -4263,7 +4806,8 @@
     }
 
     function playClipOnce(name, opts = {}) {
-      if (!manifest?.clips?.[name]) {
+      const resolved = opts.exactOnly ? (manifest?.clips?.[name] ? name : null) : resolvePlayableClip(name, opts.fallback || "click_happy");
+      if (!resolved || !manifest?.clips?.[resolved]) {
         if (typeof opts.bubble === "string" && opts.bubble) {
           showBubble(opts.bubble, opts.tone || "", opts.durationMs || 3800);
         }
@@ -4274,12 +4818,13 @@
         syncNativeStrollMotion();
       }
       lastAmbientAt = performance.now();
-      if (!opts.silentSound && CLIP_META[name]?.sound) playSound(CLIP_META[name].sound);
+      const snd = CLIP_META[resolved]?.sound || CLIP_META[name]?.sound;
+      if (!opts.silentSound && snd) playSound(snd);
       if (opts.bubble !== false) {
-        const msg = typeof opts.bubble === "string" ? opts.bubble : pickLine(name);
+        const msg = typeof opts.bubble === "string" ? opts.bubble : (pickLine(resolved) || pickLine(name));
         if (msg) showBubble(msg, opts.tone || "", opts.durationMs || 3800);
       }
-      transitionToClip("oneshot", name, {
+      transitionToClip("oneshot", resolved, {
         xfadeMs: typeof opts.xfadeMs === "number" ? opts.xfadeMs : 110,
         facingLeft: wandMode ? facingLeft : false,
         onCommit: (t) => syncNativeStrollMotion(t),
@@ -4321,7 +4866,15 @@
         return;
       }
       const greet = reason === "summon" ? tt("toast.welcomeBack") : getTimeGreeting();
-      if (manifest?.clips?.click_wave) playClipOnce("click_wave", { bubble: greet, durationMs: 4200 });
+      const festId = getEffectiveFestivalId();
+      const isMajorFest = ["spring_festival", "lantern", "dragon_boat", "qixi", "mid_autumn", "chongyang", "halloween", "christmas", "laba"].includes(festId);
+      const hr = new Date().getHours();
+      const entranceClip = isMajorFest && Math.random() < 0.72
+        ? pickAvailableClip(FESTIVAL_MAP[festId]?.clips || [], "click_wave")
+        : (hr >= 6 && hr <= 9 && Math.random() < 0.45)
+          ? pickAvailableClip(["act_stretch", "act_curtsy", "click_wave"], "click_wave")
+          : pickAvailableClip(["click_wave", "act_curtsy", "act_spin"], "click_wave");
+      if (entranceClip && manifest?.clips?.[entranceClip]) playClipOnce(entranceClip, { bubble: greet, durationMs: 4200 });
       else { playSound("nya"); showBubble(greet, "", 4200); }
     };
 
@@ -4426,7 +4979,8 @@
       strollTurnUntil = 0;
       strollNextDriftAt = now + 2600 + Math.random() * 1800;
       requestSheetBitmap("turn", 0);
-      transitionToClip("stroll", "move_step", {
+      currentStrollClip = pickStrollGaitClip();
+      transitionToClip("stroll", currentStrollClip, {
         xfadeMs: 110,
         facingLeft: nextFacing,
         onCommit: (t) => syncNativeStrollMotion(t),
@@ -4481,7 +5035,15 @@
       if (cfg.mode === "workloop") {
         if (cfg.sound && prev !== state) playSound(cfg.sound);
         showBubble(workLabel, cfg.tone, 0);
-        playWorkLoop(cfg.clip);
+        let loopClip = cfg.clip;
+        if (state === "tool" && prev !== "tool" && Math.random() < 0.38 && manifest?.clips?.act_code) {
+          loopClip = "act_code";
+        } else if (state === "think" && prev !== "think" && Math.random() < 0.28 && manifest?.clips?.txt_deep_think) {
+          loopClip = "txt_deep_think";
+        } else if (state === "result" && prev !== "result" && Math.random() < 0.35 && manifest?.clips?.act_note) {
+          loopClip = "act_note";
+        }
+        playWorkLoop(loopClip);
       } else {
         if (cfg.sound) playSound(cfg.sound);
         if (state === "success") {
@@ -4500,7 +5062,11 @@
             setTimeout(() => triggerEasterEgg("task_hero"), 450);
           }
         }
-        playClipOnce(cfg.clip, { bubble: workLabel, tone: cfg.tone, durationMs: 6500, silentSound: true });
+        const finishClip =
+          state === "success" && Math.random() < 0.32 && manifest?.clips?.fireworks ? "fireworks" :
+          state === "error" && Math.random() < 0.35 && manifest?.clips?.play_gamer_rage ? "play_gamer_rage" :
+          cfg.clip;
+        playClipOnce(finishClip, { bubble: workLabel, tone: cfg.tone, durationMs: 6500, silentSound: true });
       }
     }
 
@@ -4731,38 +5297,54 @@
       }
     }
 
-    // --- Load Manifest (pin drag:0 + gently pre-warm core interactive ImageBitmaps) ---
-    fetch(`${BASE}/sheets/manifest.json`, { cache: "no-store" })
-      .then((r) => r.json())
-      .then((m) => {
-        manifest = m;
-        if (IS_PANEL_VIEW) { renderQuickPanel(); return; }
-        // Pin drag:0 immediately in Web Worker (0ms main-thread stall) so dragging starts in 0.0ms with zero flash
-        if (m.clips.drag) requestSheetBitmap("drag", 0);
-        if (m.clips.click_wave) requestSheetBitmap("click_wave", 0);
-        setTimeout(() => {
-          if (m.clips.idle) requestSheetBitmap("idle", 0);
-        }, 650);
-        setTimeout(() => {
-          if (m.clips.click_happy) requestSheetBitmap("click_happy", 0);
-        }, 1100);
-        setTimeout(() => {
-          if (m.clips.click_shy) requestSheetBitmap("click_shy", 0);
-        }, 1550);
-        if (pendingWorkState && pendingWorkState !== "idle") {
-          const s = pendingWorkState;
-          pendingWorkState = null;
-          applyWorkState(s);
-        } else if (!hasPlayedStartupEntrance) {
-          hasPlayedStartupEntrance = true;
-          setTimeout(() => window.__petTriggerEntrance("launch"), 220);
-        }
-        requestAnimationFrame(loop);
-      })
-      .catch(() => {
-        if (IS_PANEL_VIEW) renderQuickPanel();
-        else requestAnimationFrame(loop);
-      });
+    function reloadManifest(isBoot = false) {
+      return fetch(`${BASE}/sheets/manifest.json`, { cache: "no-store" })
+        .then((r) => r.json())
+        .then((m) => {
+          manifest = m;
+          const instN = typeof m.installedCount === "number" ? m.installedCount : Object.keys(m.clips || {}).length;
+          const totN = typeof m.totalCatalogCount === "number" ? m.totalCatalogCount : ALL_CATALOG_CLIP_KEYS.length;
+          pack106State = {
+            ...pack106State,
+            installedCount: instN,
+            totalCatalogCount: totN,
+            pack106Installed: Boolean(m.pack106Installed || instN >= Math.min(100, totN)),
+          };
+          if (IS_PANEL_VIEW) { renderQuickPanel(); return m; }
+          if (isBoot) {
+            // Pin drag:0 immediately in Web Worker (0ms main-thread stall) so dragging starts in 0.0ms with zero flash
+            if (m.clips.drag) requestSheetBitmap("drag", 0);
+            if (m.clips.click_wave) requestSheetBitmap("click_wave", 0);
+            setTimeout(() => {
+              if (m.clips.idle) requestSheetBitmap("idle", 0);
+            }, 650);
+            setTimeout(() => {
+              if (m.clips.click_happy) requestSheetBitmap("click_happy", 0);
+            }, 1100);
+            setTimeout(() => {
+              if (m.clips.click_shy) requestSheetBitmap("click_shy", 0);
+            }, 1550);
+            if (pendingWorkState && pendingWorkState !== "idle") {
+              const s = pendingWorkState;
+              pendingWorkState = null;
+              applyWorkState(s);
+            } else if (!hasPlayedStartupEntrance) {
+              hasPlayedStartupEntrance = true;
+              setTimeout(() => window.__petTriggerEntrance("launch"), 220);
+            }
+            requestAnimationFrame(loop);
+          } else if (panelOpen) {
+            renderQuickPanel();
+          }
+          return m;
+        })
+        .catch(() => {
+          if (IS_PANEL_VIEW) renderQuickPanel();
+          else if (isBoot) requestAnimationFrame(loop);
+          return null;
+        });
+    }
+    reloadManifest(true);
 
     // --- Live2D-Grade 120fps Per-Frame Head Pose Table & 3D Depth-Split Wearable Accessories ---
     const HEAD_TRACK_REST = { x: 0.4976, y: 0.4717, ang: 0, span: 1 };
@@ -5627,7 +6209,7 @@
           mutateCare({ coins: 30, exp: 28, mood: 12, hunger: -6, energy: -6, dailySpecial: 1 });
           spawnTextPopup(W / 2, H * 0.28, `✦ +${earnC}币 · +${earnE} EXP`, "#6ee7b7");
           savePrefsPatch({ affinity: (prefs.affinity || 0) + 8 });
-          playClipOnce("work_success", { bubble: tt("toast.pomoDone"), tone: "success", durationMs: 7000, silentSound: true });
+          playClipOnce(pickAvailableClip(["fireworks", "play_gift", "work_success"], "work_success"), { bubble: tt("toast.pomoDone"), tone: "success", durationMs: 7000, silentSound: true });
           broadcastPetUiState();
         } else {
           const sec = Math.ceil(remain / 1000);
@@ -5718,8 +6300,9 @@
               facingLeft = nextF;
             }
           }
-          if (activeClip !== "move_step" && (!pendingTransition || pendingTransition.clip !== "move_step")) {
-            transitionToClip("stroll", "move_step", {
+          const targetStrollClip = manifest?.clips?.[currentStrollClip] ? currentStrollClip : "move_step";
+          if (activeClip !== targetStrollClip && (!pendingTransition || pendingTransition.clip !== targetStrollClip)) {
+            transitionToClip("stroll", targetStrollClip, {
               xfadeMs: 110,
               facingLeft: strollDirX < 0,
               onCommit: (t) => syncNativeStrollMotion(t),
@@ -5765,7 +6348,7 @@
           } else {
             wandCatchAccum = Math.max(0, wandCatchAccum - 12);
             if (mode === "rest" && !pendingTransition && dist < Math.max(150, W * 0.44) && Math.random() < 0.035) {
-              playClipOnce("move_step", { bubble: false, silentSound: true });
+              playClipOnce(pickAvailableClip(["move_step", "move_run", "move_crab", "play_pop_orb"], "move_step"), { bubble: false, silentSound: true });
             }
           }
         } else {
@@ -5779,10 +6362,16 @@
           if (prefs.autoStroll && !wandMode && currentWorkState === "idle" && Math.random() < 0.58) {
             startStroll(11000 + Math.random() * 5000, false);
           } else {
-            const wantWhisper = DB && prefs.showBubbles !== false && !bubbleEl.classList.contains("show") && Math.random() < 0.34;
-            playClipOnce(Math.random() < 0.68 ? "idle" : "turn", {
-              bubble: wantWhisper ? DB.pickAmbient() : false,
-              durationMs: 4200,
+            const nextAmbClip = pickContextualAmbientClip();
+            const wantWhisper = prefs.showBubbles !== false && !bubbleEl.classList.contains("show") && Math.random() < 0.42;
+            const ambLine = wantWhisper
+              ? ((nextAmbClip !== "idle" && nextAmbClip !== "turn" && CLIP_META[nextAmbClip]?.lines?.[0])
+                  ? pickLine(nextAmbClip)
+                  : (DB ? DB.pickAmbient() : pickLine(nextAmbClip)))
+              : false;
+            playClipOnce(nextAmbClip, {
+              bubble: ambLine,
+              durationMs: 4400,
               silentSound: true,
             });
           }
@@ -5795,8 +6384,12 @@
 
       if (!manifest || !activeClip) { transitionToRest(100); drawRest(now); return; }
 
-      const perSheet = manifest.framesPerSheet;
       const meta = manifest.clips[activeClip];
+      const perSheet = meta?.framesPerSheet || manifest.framesPerSheet || 48;
+      const totalFrames = meta?.frames || manifest.frames || 96;
+      const clipCols = meta?.cols || manifest.cols || 8;
+      const clipFw = meta?.frameW || manifest.frameW || 600;
+      const clipFh = meta?.frameH || manifest.frameH || 400;
       const curBfSpd = getActiveCareBuff(prefs.care);
       const speedMult = curBfSpd && curBfSpd.kind === "zoomie" ? 1.38 : 1.0;
       const interval = 1000 / ((meta?.fps || 12.13) * speedMult);
@@ -5805,10 +6398,10 @@
         if (nextFrameIdx === 10 && meta?.files?.length > 1) {
           requestSheetBitmap(activeClip, 1);
         }
-        if (nextFrameIdx === 60 && (mode === "workloop" || mode === "drag" || mode === "stroll")) {
+        if (nextFrameIdx === Math.floor(totalFrames * 0.62) && (mode === "workloop" || mode === "drag" || mode === "stroll")) {
           requestSheetBitmap(activeClip, 0);
         }
-        if (nextFrameIdx >= manifest.frames) {
+        if (nextFrameIdx >= totalFrames) {
           if (mode === "workloop" || mode === "drag" || mode === "stroll") {
             if (getReadySheetBitmap(activeClip, 0)) {
               prevFrameIdx = frameIdx;
@@ -5865,8 +6458,8 @@
         blendElapsed < BLEND_MS;
 
       drawTransformed(now, (targetCtx, W, H, baseAlpha) => {
-        const col = curLocalIdx % manifest.cols;
-        const row = Math.floor(curLocalIdx / manifest.cols);
+        const col = curLocalIdx % clipCols;
+        const row = Math.floor(curLocalIdx / clipCols);
         if (canBlend) {
           const prevSheetIdx = Math.floor(prevFrameIdx / perSheet);
           const prevLocalIdx = prevFrameIdx % perSheet;
@@ -5874,19 +6467,19 @@
           if (prevBmp) {
             const bt = blendElapsed / BLEND_MS;
             const eased = bt * bt * (3 - 2 * bt);
-            const pCol = prevLocalIdx % manifest.cols;
-            const pRow = Math.floor(prevLocalIdx / manifest.cols);
+            const pCol = prevLocalIdx % clipCols;
+            const pRow = Math.floor(prevLocalIdx / clipCols);
             targetCtx.save();
             targetCtx.globalAlpha = baseAlpha * (1 - eased);
-            targetCtx.drawImage(prevBmp, pCol * manifest.frameW, pRow * manifest.frameH, manifest.frameW, manifest.frameH, 0, 0, W, H);
+            targetCtx.drawImage(prevBmp, pCol * clipFw, pRow * clipFh, clipFw, clipFh, 0, 0, W, H);
             targetCtx.globalCompositeOperation = "plus-lighter";
             targetCtx.globalAlpha = baseAlpha * eased;
-            targetCtx.drawImage(curBmp, col * manifest.frameW, row * manifest.frameH, manifest.frameW, manifest.frameH, 0, 0, W, H);
+            targetCtx.drawImage(curBmp, col * clipFw, row * clipFh, clipFw, clipFh, 0, 0, W, H);
             targetCtx.restore();
             return;
           }
         }
-        targetCtx.drawImage(curBmp, col * manifest.frameW, row * manifest.frameH, manifest.frameW, manifest.frameH, 0, 0, W, H);
+        targetCtx.drawImage(curBmp, col * clipFw, row * clipFh, clipFw, clipFh, 0, 0, W, H);
       });
     }
 
@@ -5935,7 +6528,7 @@
         spawnTextPopup(cx, cy - 16, `★ 抓到了 (${Math.min(3, wandCatchCount)}/3) +2 ♥`, "#fde68a");
         savePrefsPatch({ affinity: (prefs.affinity || 0) + 2 });
         mutateCare({ exp: 6, coins: 5, mood: 10, energy: -5, hunger: -2, dailySpecial: 1 });
-        playClipOnce("click_happy", { bubble: DB ? DB.pickAction("wandCatch") : tt("toast.wandCatch"), durationMs: 2800, silentSound: true });
+        playClipOnce(pickAvailableClip(["play_pop_orb", "click_happy"], "click_happy"), { bubble: DB ? DB.pickAction("wandCatch") : tt("toast.wandCatch"), durationMs: 2800, silentSound: true });
       }
     }
 
@@ -6006,7 +6599,10 @@
         synthPlay("fortuneChime");
         spawnBurst(W / 2, H * 0.44, 18, ["#fde68a", "#93c5fd", "#f9a8d4"], "star4");
         spawnTextPopup(W / 2, H * 0.30, `✦ +${rewardCoins} · +${rewardExp} EXP`, "#fde68a");
-        playClipOnce("click_wave", { bubble: tt("toast.checkinOk", { n: c.checkInStreak, c: rewardCoins }), tone: "egg", durationMs: 4400, silentSound: true });
+        const checkClip = getEffectiveFestivalId() === "spring_festival"
+          ? pickAvailableClip(["sea_hongbao", "play_gift", "click_wave"], "click_wave")
+          : pickAvailableClip(["play_gift", "sea_hongbao", "click_wave"], "click_wave");
+        playClipOnce(checkClip, { bubble: tt("toast.checkinOk", { n: c.checkInStreak, c: rewardCoins }), tone: "egg", durationMs: 4400, silentSound: true });
       }
     }
 
@@ -6027,7 +6623,7 @@
         synthPlay("helloChime");
         spawnBurst(W / 2, H * 0.34, 10, ["#fde68a", "#93c5fd", "#f9a8d4"], "star4");
         spawnTextPopup(W / 2, H * 0.26, "☀ 100%⚡", "#fde68a");
-        playClipOnce("click_wave", {
+        playClipOnce(pickAvailableClip(["act_doze_wake", "act_stretch", "click_wave"], "click_wave"), {
           bubble: DB ? DB.pickAction("wakeUp") : tt("toast.wakeUpBubble"),
           durationMs: 3800,
           silentSound: true,
@@ -6081,7 +6677,7 @@
         synthPlay("prismHarp");
         spawnBurst(W / 2, H * 0.38, 14, ["#f9a8d4", "#fde68a", "#ddd6fe"], "heart");
         spawnTextPopup(W / 2, H * 0.28, coinGain > 0 ? `+${moodGain}♥ · +${coinGain}✦` : tt("toast.groomPopup"), "#f9a8d4");
-        playClipOnce("click_happy", { bubble: DB ? DB.pickAction("groom") : tt("toast.groomFallback"), durationMs: 3600, silentSound: true });
+        playClipOnce(pickAvailableClip(["play_pet_cat", "act_mirror", "act_tail_pat", "click_happy"], "click_happy"), { bubble: DB ? DB.pickAction("groom") : tt("toast.groomFallback"), durationMs: 3600, silentSound: true });
       }
     }
 
@@ -6173,14 +6769,19 @@
         spawnBurst(W / 2, H * 0.46, 18, it.colors, it.stat === "mood" ? "heart" : "star4");
         const tagTxt = spentCoins > 0 ? `${it.icon} -${spentCoins}✦ · ${itEff}` : `${it.icon} -1 · ${itEff}`;
         spawnTextPopup(W / 2, H * 0.28, tagTxt, it.dotColor);
-        playClipOnce(it.clip || "eat_token", {
+        const resolvedSupplyClip =
+          it.clip === "eat_meal" ? pickMealClip() :
+          it.clip === "play_music" ? pickAvailableClip(["play_violin", "play_flute", "play_waltz", "play_idol_dance"], "click_wave") :
+          it.clip === "eat_feast" ? pickAvailableClip(["eat_hotpot", "eat_crab", "eat_noodles", "fireworks"], "work_success") :
+          resolvePlayableClip(it.clip || "eat_token", "eat_token");
+        playClipOnce(resolvedSupplyClip, {
           bubble: tt("toast.itemUsed", { name: `${it.icon}${itName}`, eff: itEff }),
           tone: it.buffKind ? "egg" : "success",
           durationMs: 4200,
         });
       };
 
-      if (!IS_PANEL_VIEW && it.clip === "eat_token") {
+      if (!IS_PANEL_VIEW && (it.stat === "hunger" || it.clip === "eat_token")) {
         thrownTreat = {
           sx: Math.random() < 0.5 ? W * 0.14 : W * 0.86,
           sy: H * 0.16,
@@ -6258,7 +6859,12 @@
         const label = auraKey === "none"
           ? tt("care.auraNoneBtn")
           : ((Array.isArray(locStages) && locStages[Math.max(0, stIdx)]?.auraName) || GROWTH_STAGES[Math.max(0, stIdx)].auraName);
-        showBubble(tt("toast.auraSwitched", { name: label }), "success", 3000);
+        playClipOnce(pickAvailableClip(["act_outfit_try", "act_spin", "click_wave"], "click_wave"), {
+          bubble: tt("toast.auraSwitched", { name: label }),
+          tone: "success",
+          durationMs: 3000,
+          silentSound: true,
+        });
       }
     }
 
@@ -6277,7 +6883,7 @@
         spawnBurst(W / 2, H * 0.42, 16, ["#fde68a", "#6ee7b7", "#93c5fd"], "star4");
         spawnTextPopup(W / 2, H * 0.30, `✦ +${q.coins}`, "#fde68a");
         const qLbl = tt("quests." + q.id) || q.label;
-        playClipOnce("click_happy", { bubble: `${qLbl} ✓ +${q.coins} ${tt("care.coinsUnit")}✨`, tone: "success", durationMs: 3800, silentSound: true });
+        playClipOnce(pickAvailableClip(["play_gift", "sea_hongbao", "click_happy"], "click_happy"), { bubble: `${qLbl} ✓ +${q.coins} ${tt("care.coinsUnit")}✨`, tone: "success", durationMs: 3800, silentSound: true });
       }
     }
 
@@ -6296,7 +6902,7 @@
           const H = canvasBox.clientHeight || prefs.sizePx;
           synthPlay("starChime");
           spawnBurst(W / 2, H * 0.36, 12, ["#fde68a", "#93c5fd", "#f9a8d4"], "star4");
-          playClipOnce("click_wave", { bubble: `✦ ${accName}`, durationMs: 3200, silentSound: true });
+          playClipOnce(pickAvailableClip(["act_outfit_try", "act_spin", "act_curtsy", "click_wave"], "click_wave"), { bubble: `✦ ${accName}`, durationMs: 3200, silentSound: true });
         }
         return;
       }
@@ -6318,7 +6924,7 @@
         synthPlay("konamiFanfare");
         spawnBurst(W / 2, H * 0.36, 20, ["#fde68a", "#f9a8d4", "#93c5fd", "#6ee7b7"], "star4");
         spawnTextPopup(W / 2, H * 0.26, `✦ ${accName}`, "#fde68a");
-        playClipOnce("click_happy", { bubble: `✦ ${accName} ♥`, tone: "egg", durationMs: 4200, silentSound: true });
+        playClipOnce(pickAvailableClip(["act_outfit_try", "play_gift", "click_happy"], "click_happy"), { bubble: `✦ ${accName} ♥`, tone: "egg", durationMs: 4200, silentSound: true });
       }
     }
 
@@ -6362,7 +6968,7 @@
         triggerEasterEgg("pomo_zen");
       } else {
         synthPlay("zenBowl");
-        playClipOnce("work_think", { bubble: tt("toast.pomoStart", { n: minutes }), tone: "work", durationMs: 3600, silentSound: true });
+        playClipOnce(pickAvailableClip(["act_note", "act_code", "work_think"], "work_think"), { bubble: tt("toast.pomoStart", { n: minutes }), tone: "work", durationMs: 3600, silentSound: true });
       }
       broadcastPetUiState();
     }
@@ -6388,7 +6994,7 @@
         synthPlay("fortuneChime");
         spawnBurst(W / 2, H * 0.42, 16, ["#fde68a", "#93c5fd", "#f5a6d8"], "star4");
         spawnTextPopup(W / 2, H * 0.28, `✦ ${pick.tag} ✦`, "#fde68a");
-        playClipOnce("click_wave", { bubble: txt, tone: "egg", durationMs: 6400, silentSound: true });
+        playClipOnce(pickAvailableClip(["play_cards", "play_dove", "play_magic_flower", "click_wave"], "click_wave"), { bubble: txt, tone: "egg", durationMs: 6400, silentSound: true });
       }
     }
 
@@ -6555,26 +7161,26 @@
             activeEggFx = { kind: "radar", start: nowFx, until: nowFx + 3800 };
             spawnBurst(W / 2, H * 0.44, 15, ["#67e8f9", "#6ee7b7", "#bae6fd"], "star4");
             spawnTextPopup(W / 2, H * 0.27, tt("toast.effortLow"), "#67e8f9");
-            playClipOnce("click_wave", { bubble: line || "⚡ 思考强度切至极速轻量 Low！", tone: "egg", durationMs: 5200, silentSound: true });
+            playClipOnce(resolvePlayableClip("move_run", "click_wave"), { bubble: line || "⚡ 思考强度切至极速轻量 Low！", tone: "egg", durationMs: 5200, silentSound: true });
           } else if (tier === "medium") {
             synthPlay("twinStarChord");
             activeEggFx = { kind: "zen", start: nowFx, until: nowFx + 4000 };
             spawnBurst(W / 2, H * 0.44, 15, ["#93c5fd", "#f9a8d4", "#fde68a"], "star4");
             spawnTextPopup(W / 2, H * 0.27, tt("toast.effortMedium"), "#93c5fd");
-            playClipOnce("click_happy", { bubble: line || "⚖️ 思考强度调回黄金均衡 Medium！", tone: "egg", durationMs: 5200, silentSound: true });
+            playClipOnce(resolvePlayableClip("act_curtsy", "click_happy"), { bubble: line || "⚖️ 思考强度调回黄金均衡 Medium！", tone: "egg", durationMs: 5200, silentSound: true });
           } else if (tier === "high") {
             synthPlay("radarPing");
             activeEggFx = { kind: "overclock", start: nowFx, until: nowFx + 4600 };
             spawnBurst(W / 2, H * 0.38, 18, ["#fde68a", "#93c5fd", "#c4b5fd"], "star4", true);
             spawnTextPopup(W / 2, H * 0.27, tt("toast.effortHigh"), "#fde68a");
-            playClipOnce("work_think", { bubble: line || "🧠 思考强度拉至深度推演 High！", tone: "egg", durationMs: 5600, silentSound: true });
+            playClipOnce(resolvePlayableClip("act_code", "work_think"), { bubble: line || "🧠 思考强度拉至深度推演 High！", tone: "egg", durationMs: 5600, silentSound: true });
           } else if (tier === "xhigh") {
             synthPlay("overclockSynth");
             activeEggFx = { kind: "overclock", start: nowFx, until: nowFx + 5200 };
             spawnShockwave(W / 2, H * 0.40, H * 0.36, "rgba(253, 224, 138, 0.72)");
             spawnBurst(W / 2, H * 0.36, 22, ["#fde68a", "#f472b6", "#67e8f9", "#ffffff"], "star4", true);
             spawnTextPopup(W / 2, H * 0.26, tt("toast.effortXhigh"), "#f9a8d4");
-            playClipOnce("work_think", { bubble: line || "🔥 思考强度飙上超频深思 Extra！", tone: "egg", durationMs: 5800, silentSound: true });
+            playClipOnce(resolvePlayableClip("txt_deep_think", "work_think"), { bubble: line || "🔥 思考强度飙上超频深思 Extra！", tone: "egg", durationMs: 5800, silentSound: true });
           } else {
             synthPlay("konamiFanfare");
             activeEggFx = { kind: "overclock", start: nowFx, until: nowFx + 5800 };
@@ -6582,7 +7188,7 @@
             spawnBurst(W * 0.34, H * 0.38, 16, ["#fde68a", "#f472b6", "#67e8f9"], "star4", true);
             spawnBurst(W * 0.66, H * 0.38, 16, ["#fef08a", "#c084fc", "#93c5fd"], "heart", true);
             spawnTextPopup(W / 2, H * 0.25, tt("toast.effortMax"), "#fef08a");
-            playClipOnce("work_success", { bubble: line || "🌌 思考强度轰至满血超限 Max！！", tone: "egg", durationMs: 6200, silentSound: true });
+            playClipOnce(resolvePlayableClip("play_gemini_stars", "work_success"), { bubble: line || "🌌 思考强度轰至满血超限 Max！！", tone: "egg", durationMs: 6200, silentSound: true });
           }
           if (seenEfforts.size >= 3 && !(prefs.unlockedEggs || []).includes("effort_master")) {
             setTimeout(() => scheduleComboReaction(() => triggerEasterEgg("effort_master")), 2600);
@@ -6606,6 +7212,23 @@
           }
         }
         playClipOnce(arg);
+      } else if (cmd === "randomClip") {
+        stopStroll();
+        const chosen = pickContextualAmbientClip();
+        playClipOnce(chosen);
+      } else if (cmd === "festivalPreview" && typeof arg === "string") {
+        stopStroll();
+        const fest = FESTIVAL_MAP[arg];
+        const festTarget = arg === "auto" ? FESTIVAL_MAP[detectAutoFestival()] : fest;
+        const previewClip = festTarget?.clips?.length
+          ? pickAvailableClip(festTarget.clips, "click_wave")
+          : "click_wave";
+        const festLbl = tt("play.festivals." + (festTarget?.id || "auto")) || festTarget?.label || arg;
+        playClipOnce(previewClip, {
+          bubble: tt("play.festSwitched", { name: `${festTarget?.icon || "✦"} ${festLbl}` }),
+          tone: "egg",
+          durationMs: 4200,
+        });
       } else if (cmd === "bubble" && arg) showBubble(arg.text || "", arg.tone || "", arg.ms || 2600);
     }
 
@@ -7017,7 +7640,7 @@
           </div>
         `;
       } else if (activeTab === "shortcuts") {
-        const curVer = updateState?.currentVersion || "10.92";
+        const curVer = updateState?.currentVersion || "10.93";
         qpBody.innerHTML = `
           <div class="qp-grid">
             <button class="qp-card-btn" data-agv="new_chat" data-label="${tt("sc.newChat")}">${ICONS.plus}<span>${tt("sc.newChat")}</span></button>
@@ -7055,7 +7678,22 @@
       } else if (activeTab === "play") {
         const pomoRunning = pomoEndAt > Date.now();
         const pomoRemMin = pomoRunning ? Math.max(1, Math.ceil((pomoEndAt - Date.now()) / 60000)) : 0;
-        const keys = manifest ? Object.keys(manifest.clips) : Object.keys(CLIP_META);
+        const installedSet = new Set(manifest?.clips ? Object.keys(manifest.clips) : []);
+        const installedN = installedSet.size || pack106State.installedCount || 18;
+        const totalN = ALL_CATALOG_CLIP_KEYS.length;
+        const packReady = installedN >= Math.min(100, totalN);
+        const curFestMode = prefs.festivalMode || "auto";
+        const autoFestId = detectAutoFestival();
+        const filteredKeys = ALL_CATALOG_CLIP_KEYS.filter((k) => activeClipCat === "all" || CLIP_META[k]?.cat === activeClipCat);
+        const p106StageTxt = pack106State.installing
+          ? (pack106State.stage === "extracting"
+              ? tt("play.packExtracting")
+              : pack106State.stage === "installing"
+                ? tt("play.packInstalling")
+                : tt("play.packDownloading", { pct: Math.max(2, pack106State.progressPct || 0) }))
+          : pack106State.error
+            ? `${tt("play.packError")}: ${pack106State.error.slice(0, 48)}`
+            : tt("play.packHint", { n: installedN, t: totalN });
         qpBody.innerHTML = `
           <div class="qp-sec-title"><span>${tt("play.snackTitle")}</span><span>${tt("play.feedCount", { n: prefs.feeds || 0 })}</span></div>
           <div class="qp-grid-4">
@@ -7085,13 +7723,45 @@
             </div>
           </div>
           ${prefs.lastFortuneText ? `<div class="qp-glass-box" style="font-size:10.5px;color:#f6e8c8;line-height:1.35;">${curLang() === "zh-TW" && I18N ? I18N.toTradZh(prefs.lastFortuneText) : prefs.lastFortuneText}</div>` : ""}
+          <div class="qp-glass-box" style="display:flex;flex-direction:column;gap:4px;padding:6px 8px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;font-size:10.5px;gap:6px;">
+              <span>${packReady ? `✦ ${tt("play.packUnlocked", { n: installedN, t: totalN })}` : `📦 ${tt("play.packTitle", { n: installedN, t: totalN })}`}</span>
+              <span style="display:inline-flex;gap:4px;align-items:center;">
+                <button class="egg-badge" data-cmd="randomClip" type="button">🎲 ${tt("play.randomClipBtn")}</button>
+                ${!packReady ? `<button class="qp-chip active" data-cmd="install-pack106" type="button" style="padding:2px 7px;font-size:9.8px;" ${pack106State.installing ? "disabled" : ""}>${pack106State.installing ? `${pack106State.progressPct || 0}%` : tt("play.packDownloadBtn")}</button>` : ""}
+              </span>
+            </div>
+            ${!packReady ? `<div style="font-size:9.5px;color:${pack106State.error ? "#fda4af" : "var(--ink-muted)"};">${p106StageTxt}</div>` : ""}
+            ${pack106State.installing ? `<div class="bond-bar" style="height:4px;"><span style="width:${Math.max(4, pack106State.progressPct || 4)}%;background:linear-gradient(90deg,#60a5fa,#f5a6d8,#fde68a);"></span></div>` : ""}
+            <div style="display:flex;align-items:center;gap:5px;margin-top:1px;">
+              <span style="font-size:9.5px;color:var(--ink-muted);flex:none;">${tt("play.festLabel")}</span>
+              <div class="fest-bar">
+                ${FESTIVAL_MODES.map((f) => {
+                  const lbl = tt("play.festivals." + f.id) || f.label;
+                  const sub = f.id === "auto" ? `(${tt("play.festivals." + autoFestId) || FESTIVAL_MAP[autoFestId]?.label || ""})` : "";
+                  return `<button class="fest-pill ${curFestMode === f.id ? "active" : ""}" data-fest="${f.id}" type="button">${f.icon} ${lbl}${sub}</button>`;
+                }).join("")}
+              </div>
+            </div>
+          </div>
           <div class="qp-sec-title" style="cursor:pointer;" data-cmd="toggle-clips">
-            <span>${tt("play.theaterTitle", { n: keys.length })}</span>
+            <span>${tt("play.theaterTitle", { n: `${installedN}/${totalN}` })}</span>
             <span style="color:#a6c4ff;">${showClipsDrawer ? tt("play.collapse") : tt("play.expand")}</span>
           </div>
           ${showClipsDrawer ? `
+            <div class="egg-cat-bar" style="margin-bottom:4px;">
+              ${ACTION_CATS.map((c) => {
+                const cnt = c.id === "all" ? ALL_CATALOG_CLIP_KEYS.length : ALL_CATALOG_CLIP_KEYS.filter((k) => CLIP_META[k]?.cat === c.id).length;
+                return `<button class="egg-cat-pill ${activeClipCat === c.id ? "active" : ""}" data-clip-cat="${c.id}" type="button">${c.icon} ${tt("play.clipCats." + c.id) || c.label} ${cnt}</button>`;
+              }).join("")}
+            </div>
             <div class="qp-actions-grid">
-              ${keys.map((k) => `<button class="qp-act-btn" data-play="${k}">${tt("clips." + k) || CLIP_META[k]?.label || k}</button>`).join("")}
+              ${filteredKeys.map((k) => {
+                const cm = CLIP_META[k] || {};
+                const unlocked = installedSet.size === 0 || installedSet.has(k);
+                const lbl = tt("clips." + k) !== ("clips." + k) ? tt("clips." + k) : (curLang() === "en" ? (cm.en || cm.label || k) : (curLang() === "zh-TW" && I18N ? I18N.toTradZh(cm.label || k) : (cm.label || k)));
+                return `<button class="qp-act-btn ${unlocked ? "" : "locked"}" data-play="${k}" data-locked="${unlocked ? "0" : "1"}" title="${lbl}">${cm.icon ? cm.icon + " " : ""}${lbl}${unlocked ? "" : " 🔒"}</button>`;
+              }).join("")}
             </div>
           ` : ""}
         `;
@@ -7239,7 +7909,7 @@
           <div class="qp-glass-box" style="display:flex;flex-direction:column;gap:5px;${updReadyRestart ? "border-color:rgba(110,231,183,0.52);background:linear-gradient(135deg,rgba(16,185,129,0.12),rgba(59,130,246,0.08));" : ""}">
             <div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;gap:6px;">
               <span style="font-weight:500;">🚀 ${tt("set.updateTitle")}</span>
-              <span style="font-size:10px;color:${upd.error ? "#fda4af" : updReadyRestart ? "#6ee7b7" : upd.hasUpdate ? "#fde68a" : "#6ee7b7"};">v${upd.currentVersion || "10.92"}${(upd.hasUpdate || updReadyRestart || updRestarting) && updTargetVer ? ` → v${updTargetVer}${updReadyRestart ? " ✓" : ""}` : ""}</span>
+              <span style="font-size:10px;color:${upd.error ? "#fda4af" : updReadyRestart ? "#6ee7b7" : upd.hasUpdate ? "#fde68a" : "#6ee7b7"};">v${upd.currentVersion || "10.93"}${(upd.hasUpdate || updReadyRestart || updRestarting) && updTargetVer ? ` → v${updTargetVer}${updReadyRestart ? " ✓" : ""}` : ""}</span>
             </div>
             <div style="font-size:10px;color:var(--ink-muted);line-height:1.35;">${formatUpdateStageLine()}${(upd.hasUpdate || upd.installing || updReadyRestart) ? `<br/><span style="color:#e6ecff;">${getUpdateNotesText()}</span>` : ""}</div>
             ${(upd.installing || updReadyRestart || updRestarting) ? `<div class="bond-bar" style="height:4px;"><span style="width:${(updReadyRestart || updRestarting) ? 100 : Math.max(8, upd.progressPct || (upd.stage === "extracting" ? 72 : upd.stage === "overwriting" ? 86 : 15))}%;background:${(updReadyRestart || updRestarting) ? "linear-gradient(90deg,#34d399,#60a5fa,#fde68a)" : "linear-gradient(90deg,#60a5fa,#f5a6d8,#fde68a)"};"></span></div>` : ""}
@@ -7386,7 +8056,24 @@
 
       // Bind handlers
       qpBody.querySelectorAll("[data-agv]").forEach((btn) => btn.addEventListener("click", () => runAgvShortcut(btn.dataset.agv, btn.dataset.label)));
-      qpBody.querySelectorAll("[data-play]").forEach((btn) => btn.addEventListener("click", () => sendPetCmd("play", btn.dataset.play)));
+      qpBody.querySelectorAll("[data-play]").forEach((btn) => btn.addEventListener("click", () => {
+        if (btn.dataset.locked === "1") {
+          showBubble(tt("play.packNeedDownload"), "", 3200);
+          return;
+        }
+        sendPetCmd("play", btn.dataset.play);
+      }));
+      qpBody.querySelectorAll("[data-clip-cat]").forEach((btn) => btn.addEventListener("click", () => {
+        activeClipCat = btn.dataset.clipCat || "all";
+        renderQuickPanel();
+      }));
+      qpBody.querySelectorAll("[data-fest]").forEach((btn) => btn.addEventListener("click", () => {
+        const nextFest = btn.dataset.fest || "auto";
+        prefs.festivalMode = nextFest;
+        savePrefsPatch({ festivalMode: nextFest });
+        sendPetCmd("festivalPreview", nextFest);
+        renderQuickPanel();
+      }));
       qpBody.querySelectorAll("[data-snack]").forEach((btn) => btn.addEventListener("click", () => sendPetCmd("feed", btn.dataset.snack)));
       qpBody.querySelectorAll("[data-pomo]").forEach((btn) => btn.addEventListener("click", () => sendPetCmd("pomo", Number(btn.dataset.pomo) || 0)));
       qpBody.querySelectorAll("[data-egg]").forEach((btn) => btn.addEventListener("click", () => sendPetCmd("egg", btn.dataset.egg)));
@@ -7765,6 +8452,22 @@
             renderQuickPanel();
           }
           else if (cmd === "toggle-clips") { showClipsDrawer = !showClipsDrawer; renderQuickPanel(); }
+          else if (cmd === "randomClip") { sendPetCmd("randomClip"); }
+          else if (cmd === "install-pack106") {
+            if (pack106State.installing) return;
+            pack106State = { ...pack106State, installing: true, stage: "downloading", progressPct: 2, error: "" };
+            renderQuickPanel();
+            fetch(`${BASE}/api/pack106/install`, { method: "POST" })
+              .then((r) => r.json())
+              .then((d) => {
+                if (d?.status) pack106State = { ...pack106State, ...d.status };
+                renderQuickPanel();
+              })
+              .catch((err) => {
+                pack106State = { ...pack106State, installing: false, stage: "error", error: String(err?.message || err) };
+                renderQuickPanel();
+              });
+          }
           else if (cmd === "randomAi") { setPanelOpen(false); sendPetCmd("randomAi"); }
           else if (cmd === "entrance") { setPanelOpen(false); sendPetCmd("entrance"); }
           else if (cmd === "reload") runAgvShortcut("reload_theme", tt("sc.reload"));
@@ -7889,30 +8592,30 @@
         spawnBurst(fxX, fxY, 12, ["#fde68a", "#93c5fd", "#ffffff"], "star4");
         spawnTextPopup(fxX, fxY - 12, "✦ 星辉共鸣", "#fde68a");
         const msg = DB ? DB.pickZone("hairpin") : "发夹上的四芒星在发光哦✦（连点三下试试？）";
-        playClipOnce("click_wave", { bubble: msg, silentSound: true });
+        playClipOnce(Math.random() < 0.45 ? pickAvailableClip(["play_gemini_stars", "play_magic_flower", "click_wave"], "click_wave") : "click_wave", { bubble: msg, silentSound: true });
       } else if (zone === "ahoge") {
         synthPlay("radarPing");
         spawnBurst(fxX, fxY, 8, ["#67e8f9", "#93c5fd", "#ffffff"], "star4");
         const msg = DB ? DB.pickZone("ahoge") : "弹——呆毛是星际接收天线，连点三下试试📡";
-        playClipOnce("turn", { bubble: msg, silentSound: true });
+        playClipOnce(Math.random() < 0.4 ? resolvePlayableClip("act_startled", "turn") : "turn", { bubble: msg, silentSound: true });
       } else if (zone === "head") {
         spawnBurst(fxX, fxY, 8, ["#f9a8d4", "#ddd6fe", "#fde68a"], "heart");
         spawnTextPopup(fxX, fxY - 12, "+1 ♥", "#f9a8d4");
         const msg = DB ? DB.pickZone("head") : "呜喵~ 猫耳根那里最舒服了…";
-        playClipOnce(Math.random() < 0.65 ? "click_happy" : "click_shy", { bubble: msg });
+        playClipOnce(pickAvailableClip(["click_happy", "click_happy", "click_shy", "act_squish", "play_pet_cat"], "click_happy"), { bubble: msg });
       } else if (zone === "face") {
         spawnBurst(fxX, fxY, 8, ["#f9a8d4", "#fda4af", "#fde68a"], "bokeh");
         const msg = DB ? DB.pickZone("face") : "戳脸颊会变软的啦…";
-        playClipOnce("click_shy", { bubble: msg });
+        playClipOnce(pickAvailableClip(["click_shy", "click_shy", "act_mirror", "act_squish"], "click_shy"), { bubble: msg });
       } else if (zone === "tail") {
         impulseJelly(-0.13, 0.16, -1.25, 1.45);
         spawnBurst(fxX, fxY, 10, ["#fda4af", "#c4b5fd", "#93c5fd"], "star4");
         const msg = DB ? DB.pickZone("tail") : "呀！尾巴是敏感带，不许偷袭！";
-        playClipOnce(Math.random() < 0.55 ? "click_tsundere" : "click_shy", { bubble: msg });
+        playClipOnce(pickAvailableClip(["click_tsundere", "act_tail_pat", "act_startled", "click_shy"], "click_tsundere"), { bubble: msg });
       } else {
         spawnBurst(fxX, fxY, 9, ["#93c5fd", "#ddd6fe", "#f5a6d8"], "star4");
         const msg = DB ? DB.pickZone("body") : "好痒哈哈，住手啦喵~";
-        playClipOnce(Math.random() < 0.55 ? "click_tickle" : "click_happy", { bubble: msg });
+        playClipOnce(pickAvailableClip(["click_tickle", "click_happy", "play_bubbles", "act_spin"], "click_tickle"), { bubble: msg });
       }
     }
 
@@ -7963,7 +8666,12 @@
             triggerEasterEgg("sugar_rush");
             return;
           }
-          playClipOnce("eat_token", { bubble: DB ? DB.pickSnack(flavor) : s.lines[Math.floor(Math.random() * s.lines.length)], durationMs: 4200 });
+          const snackClip =
+            flavor === "matcha" ? pickAvailableClip(["eat_snack", "eat_tanghulu", "eat_watermelon", "eat_token"], "eat_token") :
+            flavor === "espresso" ? pickAvailableClip(["eat_icecream", "act_stretch", "eat_token"], "eat_token") :
+            flavor === "marshmallow" ? pickAvailableClip(["play_balloon", "eat_tanghulu", "eat_icecream", "eat_token"], "eat_token") :
+            "eat_token";
+          playClipOnce(snackClip, { bubble: DB ? DB.pickSnack(flavor) : s.lines[Math.floor(Math.random() * s.lines.length)], durationMs: 4200 });
         },
       };
     }
@@ -7999,6 +8707,7 @@
     fetch(`${BASE}/health`, { cache: "no-store" }).then((r) => r.json()).then((h) => {
       if (typeof h?.platform === "string") hostPlatform = h.platform;
       if (typeof h?.macosLauncherPath === "string") macosLauncherPath = h.macosLauncherPath;
+      if (h?.pack106 && typeof h.pack106 === "object") pack106State = { ...pack106State, ...h.pack106 };
       if (IS_PANEL_VIEW && typeof h?.cdpConnected === "boolean") updateCdpUi(h.cdpConnected);
       else if (IS_PANEL_VIEW || panelOpen) renderQuickPanel();
     }).catch(() => {});
@@ -8055,6 +8764,21 @@
         } catch {}
       });
       es.addEventListener("pet-cmd", (ev) => { try { const d = JSON.parse(ev.data); execPetCmd(d.cmd, d.arg); } catch {} });
+      es.addEventListener("pack106-status", (ev) => {
+        try {
+          const d = JSON.parse(ev.data);
+          pack106State = { ...pack106State, ...d };
+          if (IS_PANEL_VIEW || panelOpen) renderQuickPanel();
+        } catch {}
+      });
+      es.addEventListener("manifest-updated", () => {
+        reloadManifest(false).then((m) => {
+          if (!IS_PANEL_VIEW && m?.pack106Installed) {
+            synthPlay("konamiFanfare");
+            showBubble(tt("play.packUnlockedToast", { n: m.installedCount || 106 }), "egg", 5200);
+          }
+        });
+      });
       es.addEventListener("update-status", (ev) => {
         try {
           const d = JSON.parse(ev.data);

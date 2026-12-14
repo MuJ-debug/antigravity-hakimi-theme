@@ -11,6 +11,7 @@ import {
   readLocalVersionMeta,
   checkRemoteVersion,
   applyUpdateFromUrl,
+  installPack106FromUrl,
 } from "./updater.mjs";
 
 const execFileAsync = promisify(execFile);
@@ -25,7 +26,7 @@ if (typeof globalThis.WebSocket !== "function" || typeof globalThis.fetch !== "f
 const IS_MAC = process.platform === "darwin";
 const IS_WIN = process.platform === "win32";
 
-const VERSION = "10.92";
+const VERSION = "10.93";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -155,6 +156,26 @@ const DIM_LEVELS = [0.38, 0.52, 0.68, 0.78];
 const BLUR_LEVELS = [0, 6, 14, 24];
 const THEME_PRESETS = ["crystal", "velvet", "aurora"];
 const VALID_SPLASH_MODES = ["full", "fast", "off"];
+const VALID_FESTIVAL_MODES = [
+  "auto",
+  "none",
+  "spring_festival",
+  "lantern",
+  "qingming",
+  "dragon_boat",
+  "qixi",
+  "mid_autumn",
+  "chongyang",
+  "halloween",
+  "christmas",
+  "laba",
+  "spring",
+  "summer",
+  "autumn",
+  "winter",
+];
+const DEFAULT_PACK106_ZIP_URL =
+  "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/latest/download/antigravity-hakimi-106-pack.zip";
 
 function normalizeLocalTargetPath(rawInput) {
   if (typeof rawInput !== "string") return "";
@@ -469,6 +490,7 @@ function loadPrefs() {
     soundEnabled: true,
     showBubbles: true,
     autoStroll: false,
+    festivalMode: "auto",
     petDockMode: "desktop",
     petPerchPct: 16,
     sizePx: 240,
@@ -525,6 +547,9 @@ function loadPrefs() {
       if (typeof j?.soundEnabled === "boolean") defaults.soundEnabled = j.soundEnabled;
       if (typeof j?.showBubbles === "boolean") defaults.showBubbles = j.showBubbles;
       if (typeof j?.autoStroll === "boolean") defaults.autoStroll = j.autoStroll;
+      if (typeof j?.festivalMode === "string" && VALID_FESTIVAL_MODES.includes(j.festivalMode)) {
+        defaults.festivalMode = j.festivalMode;
+      }
       if (j?.petDockMode === "composer" || j?.petDockMode === "desktop") defaults.petDockMode = j.petDockMode;
       if (Number.isFinite(Number(j?.petPerchPct))) {
         defaults.petPerchPct = Math.max(6, Math.min(94, Math.round(Number(j.petPerchPct))));
@@ -923,6 +948,7 @@ const updateRuntime = {
   zipUrl: localVersionMeta.zipUrl || "",
   releaseZipUrl: localVersionMeta.releaseZipUrl || "",
   codeZipUrl: localVersionMeta.codeZipUrl || "",
+  pack106ZipUrl: localVersionMeta.pack106ZipUrl || DEFAULT_PACK106_ZIP_URL,
   notes: localVersionMeta.notes || {},
   stage: "idle",
   progressPct: 0,
@@ -981,6 +1007,7 @@ async function checkForUpdates({ manual = false } = {}) {
     updateRuntime.zipUrl = res.zipUrl || updateRuntime.zipUrl;
     updateRuntime.releaseZipUrl = res.releaseZipUrl || "";
     updateRuntime.codeZipUrl = res.codeZipUrl || "";
+    if (res.pack106ZipUrl) updateRuntime.pack106ZipUrl = res.pack106ZipUrl;
     updateRuntime.notes = res.notes && Object.keys(res.notes).length ? res.notes : updateRuntime.notes;
     updateRuntime.checkedAt = res.checkedAt;
     if (updateRuntime.pendingRestart && !res.hasUpdate) {
@@ -1001,6 +1028,125 @@ async function checkForUpdates({ manual = false } = {}) {
     emitUpdateStatus();
   }
   return publicUpdateStatus();
+}
+
+// --- Dynamic 106-Action Manifest Filter & 1-Click Expansion Pack Installer ---
+function buildDynamicSheetsManifest() {
+  const manifestPath = path.join(SHEETS_DIR, "manifest.json");
+  const raw = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+  const allClips = raw && raw.clips && typeof raw.clips === "object" ? raw.clips : {};
+  const availableClips = {};
+  const catalogClips = Object.keys(allClips);
+  for (const name of catalogClips) {
+    const meta = allClips[name];
+    if (!meta || !Array.isArray(meta.files) || meta.files.length === 0) continue;
+    const allPresent = meta.files.every((f) => ALLOWED_WEBP_RE.test(f) && fs.existsSync(path.join(SHEETS_DIR, f)));
+    if (allPresent) availableClips[name] = meta;
+  }
+  const installedCount = Object.keys(availableClips).length;
+  const totalCatalogCount = catalogClips.length;
+  return {
+    ...raw,
+    clips: availableClips,
+    catalogClips,
+    installedCount,
+    totalCatalogCount,
+    pack106Installed: installedCount >= Math.min(100, totalCatalogCount),
+  };
+}
+
+const pack106Runtime = {
+  installing: false,
+  stage: "idle",
+  progressPct: 0,
+  downloadedBytes: 0,
+  totalBytes: 0,
+  error: "",
+  copied: 0,
+};
+
+function publicPack106Status() {
+  let installedCount = 0;
+  let totalCatalogCount = 106;
+  let pack106Installed = false;
+  try {
+    const dyn = buildDynamicSheetsManifest();
+    installedCount = dyn.installedCount;
+    totalCatalogCount = dyn.totalCatalogCount;
+    pack106Installed = dyn.pack106Installed;
+  } catch {}
+  return {
+    installing: pack106Runtime.installing,
+    stage: pack106Installed && !pack106Runtime.installing ? "installed" : pack106Runtime.stage,
+    progressPct: pack106Installed && !pack106Runtime.installing ? 100 : pack106Runtime.progressPct,
+    downloadedBytes: pack106Runtime.downloadedBytes,
+    totalBytes: pack106Runtime.totalBytes,
+    error: pack106Runtime.error,
+    copied: pack106Runtime.copied,
+    installedCount,
+    totalCatalogCount,
+    pack106Installed,
+  };
+}
+
+function emitPack106Status() {
+  broadcastEvent("pack106-status", publicPack106Status());
+}
+
+async function installPack106Archive() {
+  if (pack106Runtime.installing) return publicPack106Status();
+  pack106Runtime.installing = true;
+  pack106Runtime.stage = "downloading";
+  pack106Runtime.progressPct = 2;
+  pack106Runtime.downloadedBytes = 0;
+  pack106Runtime.totalBytes = 0;
+  pack106Runtime.error = "";
+  pack106Runtime.copied = 0;
+  emitPack106Status();
+
+  try {
+    let packUrl = updateRuntime.pack106ZipUrl || localVersionMeta.pack106ZipUrl || DEFAULT_PACK106_ZIP_URL;
+    try {
+      const fresh = await checkRemoteVersion({
+        currentVersion: VERSION,
+        userAgent: `antigravity-hakimi-theme/${VERSION}`,
+      });
+      if (fresh?.pack106ZipUrl) {
+        packUrl = fresh.pack106ZipUrl;
+        updateRuntime.pack106ZipUrl = fresh.pack106ZipUrl;
+      }
+    } catch {}
+
+    const res = await installPack106FromUrl({
+      packUrl,
+      sheetsDir: SHEETS_DIR,
+      userAgent: `antigravity-hakimi-theme/${VERSION}`,
+      onStage: (patch) => {
+        if (patch.stage) pack106Runtime.stage = patch.stage;
+        if (typeof patch.progressPct === "number") pack106Runtime.progressPct = patch.progressPct;
+        if (typeof patch.downloadedBytes === "number") pack106Runtime.downloadedBytes = patch.downloadedBytes;
+        if (typeof patch.totalBytes === "number") pack106Runtime.totalBytes = patch.totalBytes;
+        emitPack106Status();
+      },
+    });
+    pack106Runtime.copied = res.copied || 0;
+    pack106Runtime.stage = "installed";
+    pack106Runtime.progressPct = 100;
+    pack106Runtime.error = "";
+    const dyn = buildDynamicSheetsManifest();
+    broadcastEvent("manifest-updated", {
+      installedCount: dyn.installedCount,
+      totalCatalogCount: dyn.totalCatalogCount,
+      pack106Installed: dyn.pack106Installed,
+    });
+  } catch (err) {
+    pack106Runtime.stage = "error";
+    pack106Runtime.error = String(err?.message || err);
+  } finally {
+    pack106Runtime.installing = false;
+    emitPack106Status();
+  }
+  return publicPack106Status();
 }
 
 function shutdownCompanionAndPet(reason = "auto-exit") {
@@ -2251,6 +2397,7 @@ function createHttpServer() {
           workState: currentWorkState,
           unlockedEggsCount: (currentPrefs.unlockedEggs || []).length,
           update: publicUpdateStatus(),
+          pack106: publicPack106Status(),
           cdpConnected,
           sseClients: sseClients.size,
         })
@@ -2261,6 +2408,32 @@ function createHttpServer() {
     if (reqUrl.pathname === "/api/update/status") {
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify(publicUpdateStatus()));
+      return;
+    }
+
+    if (reqUrl.pathname === "/api/pack106/status") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify(publicPack106Status()));
+      return;
+    }
+
+    if (reqUrl.pathname === "/api/pack106/install") {
+      if (req.method === "POST") {
+        if (pack106Runtime.installing) {
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ ok: true, alreadyInstalling: true, status: publicPack106Status() }));
+          return;
+        }
+        installPack106Archive().catch((err) => {
+          recordRuntimeError("pack106:install", err?.message || String(err));
+          console.error("[pack106] install failed:", err?.message || err);
+        });
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ ok: true, started: true, status: publicPack106Status() }));
+        return;
+      }
+      res.writeHead(405);
+      res.end("Method not allowed");
       return;
     }
 
@@ -2905,6 +3078,9 @@ function createHttpServer() {
         let dockChanged = false;
         if (typeof body.showBubbles === "boolean") currentPrefs.showBubbles = body.showBubbles;
         if (typeof body.autoStroll === "boolean") currentPrefs.autoStroll = body.autoStroll;
+        if (typeof body.festivalMode === "string" && VALID_FESTIVAL_MODES.includes(body.festivalMode)) {
+          currentPrefs.festivalMode = body.festivalMode;
+        }
         if ((body.petDockMode === "composer" || body.petDockMode === "desktop") && body.petDockMode !== currentPrefs.petDockMode) {
           currentPrefs.petDockMode = body.petDockMode;
           dockChanged = true;
@@ -3488,7 +3664,16 @@ function createHttpServer() {
     }
 
     if (reqUrl.pathname === "/sheets/manifest.json") {
-      serveFileWithRange(req, res, path.join(SHEETS_DIR, "manifest.json"), "application/json");
+      try {
+        const dyn = buildDynamicSheetsManifest();
+        res.writeHead(200, {
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "no-store",
+        });
+        res.end(JSON.stringify(dyn));
+      } catch {
+        serveFileWithRange(req, res, path.join(SHEETS_DIR, "manifest.json"), "application/json");
+      }
       return;
     }
 
@@ -6558,6 +6743,13 @@ function buildInjectionScript(
     "疯狂星期四", "v我50", "赛博功德", "木鱼", "包过的", "手拿把掐", "那很有生活了",
     "抽象", "神人", "尊嘟假嘟", "泰裤辣", "遥遥领先", "优雅永不过时", "只因", "小黑子",
     "thisisfine", "doge", "nyancat", "pressf", "skillissue", "lgtm", "worksonmymachine",
+    "吃什么", "火锅", "大闸蟹", "螃蟹", "西瓜", "冰淇淋", "雪糕", "糖葫芦", "长寿面", "面条",
+    "早餐", "早饭", "午饭", "午餐", "晚饭", "晚餐", "宵夜",
+    "烟花", "过年", "新年", "舞狮", "红包", "圣诞", "雪人", "月饼", "中秋", "粽子", "端午",
+    "饺子", "冬至", "汤圆", "元宵", "南瓜", "万圣节", "七夕", "腊八", "重阳", "青团", "清明",
+    "魔方", "小提琴", "吹笛子", "笛子", "宅舞", "跳舞", "华尔兹", "泡泡", "撸猫", "五子棋",
+    "荡秋千", "秋千", "放风筝", "风筝", "魔术", "扑克", "水枪", "杂耍", "陀螺", "踢毽子", "双子星",
+    "深度思考", "写代码", "刷牙", "伸懒腰", "照镜子", "发呆", "擦屏幕",
   ];
   let konamiIdx = 0;
   let konamiLastAt = 0;
@@ -9180,19 +9372,28 @@ function buildInjectionScript(
     }
   }
 
-  function loadPeekAsset(fileName, cb) {
+  function loadPeekAsset(fileName, cb, onErr) {
     const cached = peekImgCache.get(fileName);
     if (cached && cached.complete && cached.naturalWidth > 0) {
       if (cb) cb(cached);
       return cached;
     }
+    if (cached && cached.__failed) {
+      if (onErr) onErr();
+      return cached;
+    }
     if (cached) {
       if (cb) cached.addEventListener("load", () => cb(cached), { once: true });
+      if (onErr) cached.addEventListener("error", () => onErr(), { once: true });
       return cached;
     }
     const im = new Image();
     im.decoding = "async";
     if (cb) im.addEventListener("load", () => cb(im), { once: true });
+    im.addEventListener("error", () => {
+      im.__failed = true;
+      if (onErr) onErr();
+    }, { once: true });
     im.src = PEEK_SHEETS_BASE + fileName;
     peekImgCache.set(fileName, im);
     return im;
@@ -9224,6 +9425,17 @@ function buildInjectionScript(
     const startWith = (sheet) => {
       if (!peekCtx || !document.getElementById(COMPOSER_PEEK_ID)) return;
       if (peekClipRaf) { cancelAnimationFrame(peekClipRaf); peekClipRaf = 0; }
+      // Auto-detect Core HD (4800x2400, 8x6 @ 600x400, 48f) vs Ext106 (4050x2400, 9x8 @ 450x300, 72f)
+      const isCompact = sheet.naturalWidth > 0 && sheet.naturalWidth <= 4200;
+      const cols = isCompact ? 9 : 8;
+      const totalFrames = isCompact ? 72 : 48;
+      const fps = isCompact ? 9.1 : 12;
+      const fw = isCompact ? 450 : 600;
+      const fh = isCompact ? 300 : 400;
+      const sxOff = isCompact ? 60 : 80;
+      const syOff = isCompact ? 2 : 3;
+      const sw = isCompact ? 330 : 440;
+      const sh = isCompact ? 194 : 259;
       const clip = { name: clipName, sheet, loop, startedAt: performance.now(), lastIdx: -1 };
       peekActiveClip = clip;
       const step = (now) => {
@@ -9232,24 +9444,27 @@ function buildInjectionScript(
           return;
         }
         const elapsed = (now - clip.startedAt) / 1000;
-        const rawIdx = Math.floor(elapsed * 12);
-        if (!clip.loop && rawIdx >= 48) {
+        const rawIdx = Math.floor(elapsed * fps);
+        if (!clip.loop && rawIdx >= totalFrames) {
           stopPeekClip(true);
           return;
         }
-        const idx = rawIdx % 48;
+        const idx = rawIdx % totalFrames;
         if (idx !== clip.lastIdx) {
           clip.lastIdx = idx;
-          const col = idx % 8;
-          const row = (idx / 8) | 0;
+          const col = idx % cols;
+          const row = (idx / cols) | 0;
           peekCtx.clearRect(0, 0, peekCvsW, peekCvsH);
-          peekCtx.drawImage(sheet, col * 600 + 80, row * 400 + 3, 440, 259, 0, 0, peekCvsW, peekCvsH);
+          peekCtx.drawImage(sheet, col * fw + sxOff, row * fh + syOff, sw, sh, 0, 0, peekCvsW, peekCvsH);
         }
         peekClipRaf = requestAnimationFrame(step);
       };
       peekClipRaf = requestAnimationFrame(step);
     };
-    const im = loadPeekAsset(file, startWith);
+    const fallbackClip = clipName.startsWith("move_") ? "move_step" : "click_happy";
+    const im = loadPeekAsset(file, startWith, () => {
+      if (clipName !== fallbackClip) playPeekClip(fallbackClip, loop);
+    });
     if (im.complete && im.naturalWidth > 0) startWith(im);
   }
 

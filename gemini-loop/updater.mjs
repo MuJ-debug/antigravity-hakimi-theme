@@ -63,7 +63,7 @@ export function isAllowedArchiveUrl(urlStr) {
   }
 }
 
-export function readLocalVersionMeta(versionJsonPath, fallbackVersion = "10.92") {
+export function readLocalVersionMeta(versionJsonPath, fallbackVersion = "10.93") {
   let meta = {
     version: fallbackVersion,
     repo: DEFAULT_REPO,
@@ -71,6 +71,7 @@ export function readLocalVersionMeta(versionJsonPath, fallbackVersion = "10.92")
     zipUrl: DEFAULT_ZIP_URL,
     releaseZipUrl: "",
     codeZipUrl: "",
+    pack106ZipUrl: "",
     notes: {},
   };
   try {
@@ -412,6 +413,7 @@ export async function checkRemoteVersion({
   let zipUrl = defaultZipUrl;
   let releaseZipUrl = "";
   let codeZipUrl = "";
+  let pack106ZipUrl = "";
   let notes = {};
   let updatedAt = "";
 
@@ -428,6 +430,9 @@ export async function checkRemoteVersion({
       }
       if (typeof j.codeZipUrl === "string" && isAllowedArchiveUrl(j.codeZipUrl)) {
         codeZipUrl = j.codeZipUrl.trim();
+      }
+      if (typeof j.pack106ZipUrl === "string" && isAllowedArchiveUrl(j.pack106ZipUrl)) {
+        pack106ZipUrl = j.pack106ZipUrl.trim();
       }
       if (j.notes && typeof j.notes === "object") notes = j.notes;
       if (typeof j.updatedAt === "string") updatedAt = j.updatedAt;
@@ -466,6 +471,7 @@ export async function checkRemoteVersion({
     zipUrl,
     releaseZipUrl,
     codeZipUrl,
+    pack106ZipUrl,
     notes,
     updatedAt,
     checkedAt: Date.now(),
@@ -832,6 +838,147 @@ export async function applyUpdateFromUrl({
       changedCount: deltaResult ? deltaResult.changedCount : copyStats.copied,
       installedVersion: newMeta.version || "",
     };
+  } finally {
+    try { fs.rmSync(workDir, { recursive: true, force: true }); } catch {}
+  }
+}
+
+export async function installPack106FromUrl({
+  packUrl,
+  sheetsDir,
+  onStage,
+  userAgent,
+} = {}) {
+  const cleanUrl = typeof packUrl === "string" ? packUrl.trim() : "";
+  if (!cleanUrl || !isAllowedArchiveUrl(cleanUrl)) {
+    throw new Error(`Blocked untrusted 106-action pack URL: ${cleanUrl}`);
+  }
+  if (!sheetsDir) throw new Error("Missing target sheetsDir");
+
+  const emit = (patch) => {
+    if (typeof onStage === "function") onStage(patch);
+  };
+
+  const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "hakimi-pack106-"));
+  const zipPath = path.join(workDir, "pack106.zip");
+  const extractDir = path.join(workDir, "extracted");
+
+  try {
+    let lastErr = null;
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        if (fs.existsSync(zipPath)) fs.unlinkSync(zipPath);
+        emit({ stage: "downloading", progressPct: 4, downloadedBytes: 0, totalBytes: 0 });
+        await httpDownloadFile(cleanUrl, zipPath, {
+          userAgent,
+          maxBytes: 220 * 1024 * 1024,
+          minBytes: 1024 * 1024,
+          stallTimeoutMs: 30000,
+          onProgress: ({ pct, received, total }) => {
+            const mapped =
+              typeof pct === "number"
+                ? Math.max(4, Math.min(72, Math.round(4 + pct * 0.68)))
+                : estimateChunkedProgressPct(received);
+            emit({
+              stage: "downloading",
+              progressPct: mapped,
+              downloadedBytes: received,
+              totalBytes: total,
+            });
+          },
+        });
+        lastErr = null;
+        break;
+      } catch (err) {
+        lastErr = err;
+        try { if (fs.existsSync(zipPath)) fs.unlinkSync(zipPath); } catch {}
+        if (attempt < 2) await new Promise((r) => setTimeout(r, 900));
+      }
+    }
+    if (lastErr) throw lastErr;
+
+    emit({ stage: "extracting", progressPct: 75 });
+    await extractZipArchive(zipPath, extractDir);
+
+    const candidateDirs = [
+      path.join(extractDir, "sheets"),
+      extractDir,
+    ];
+    try {
+      for (const ent of fs.readdirSync(extractDir, { withFileTypes: true })) {
+        if (ent.isDirectory()) {
+          candidateDirs.push(path.join(extractDir, ent.name, "sheets"));
+          candidateDirs.push(path.join(extractDir, ent.name));
+        }
+      }
+    } catch {}
+
+    const webpRe = /^[a-z0-9_]+_[01]\.webp$/;
+    const foundFiles = [];
+    const seen = new Set();
+    for (const dir of candidateDirs) {
+      if (!fs.existsSync(dir)) continue;
+      for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (!ent.isFile()) continue;
+        if (!webpRe.test(ent.name)) continue;
+        if (seen.has(ent.name)) continue;
+        seen.add(ent.name);
+        foundFiles.push({ name: ent.name, src: path.join(dir, ent.name) });
+      }
+    }
+    if (foundFiles.length < 40) {
+      throw new Error(`Invalid 106-action pack archive: only ${foundFiles.length} webp sheets found`);
+    }
+
+    fs.mkdirSync(sheetsDir, { recursive: true });
+    emit({ stage: "installing", progressPct: 82 });
+    let copied = 0;
+    for (let i = 0; i < foundFiles.length; i++) {
+      const f = foundFiles[i];
+      writeFileAtomicallyRobust(f.src, path.join(sheetsDir, f.name), `gemini-loop/sheets/${f.name}`);
+      copied += 1;
+      if (i % 8 === 0 || i === foundFiles.length - 1) {
+        emit({
+          stage: "installing",
+          progressPct: Math.min(98, Math.round(82 + ((i + 1) / foundFiles.length) * 16)),
+        });
+      }
+    }
+
+    // Ensure local manifest.json contains all expansion clip definitions if needed
+    const extManifestCandidates = [
+      path.join(extractDir, "expansion-manifest.json"),
+      ...candidateDirs.map((d) => path.join(d, "expansion-manifest.json")),
+    ];
+    const extManifestPath = extManifestCandidates.find((p) => fs.existsSync(p));
+    const localManifestPath = path.join(sheetsDir, "manifest.json");
+    if (extManifestPath && fs.existsSync(localManifestPath)) {
+      try {
+        const localMan = JSON.parse(fs.readFileSync(localManifestPath, "utf8"));
+        const extMan = JSON.parse(fs.readFileSync(extManifestPath, "utf8"));
+        const extClips = extMan?.clips || extMan;
+        if (localMan?.clips && extClips && typeof extClips === "object") {
+          let added = 0;
+          for (const [clipName, meta] of Object.entries(extClips)) {
+            if (!localMan.clips[clipName] && meta && Array.isArray(meta.files)) {
+              localMan.clips[clipName] = meta;
+              added += 1;
+            }
+          }
+          if (added > 0) {
+            const tmpM = `${localManifestPath}.tmp-${process.pid}`;
+            fs.writeFileSync(tmpM, JSON.stringify(localMan, null, 2), "utf8");
+            try { fs.renameSync(tmpM, localManifestPath); } catch {
+              fs.copyFileSync(tmpM, localManifestPath);
+              try { fs.unlinkSync(tmpM); } catch {}
+            }
+          }
+        }
+      } catch {}
+    }
+
+    emit({ stage: "done", progressPct: 100 });
+    return { ok: true, copied };
   } finally {
     try { fs.rmSync(workDir, { recursive: true, force: true }); } catch {}
   }

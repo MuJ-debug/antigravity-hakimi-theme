@@ -147,6 +147,69 @@ function run() {
   var isOrbMode = false;
   var isPanelOpen = false;
   var isShowingOnScreen = false;
+  var soundsDirPath = String(ObjC.unwrap($.NSString.stringWithString("~/.agent-theme/gemini-loop/sounds").stringByExpandingTildeInPath));
+  var nativeWavDataCache = {};
+  var nativeWavCacheKeys = [];
+  var nativeActiveSounds = [];
+  function playNativeSoundData(nsData, vol) {
+    if (!nsData) return false;
+    try {
+      var snd = $.NSSound.alloc.initWithData(nsData);
+      if (!snd) return false;
+      var v = Math.max(0.02, Math.min(1.0, Number(vol) || 0.35));
+      try { snd.setVolume(v); } catch (e) {}
+      var ok = Boolean(snd.play);
+      if (ok) {
+        // Keep active NSSound refs alive until playback ends (prevents premature ARC release)
+        var alive = [];
+        for (var i = 0; i < nativeActiveSounds.length; i++) {
+          try { if (nativeActiveSounds[i].isPlaying) alive.push(nativeActiveSounds[i]); } catch (e) {}
+        }
+        alive.push(snd);
+        if (alive.length > 12) alive = alive.slice(alive.length - 12);
+        nativeActiveSounds = alive;
+      }
+      return ok;
+    } catch (e) {
+      return false;
+    }
+  }
+  function cacheNativeSoundData(key, nsData) {
+    if (!key || !nsData) return;
+    if (!nativeWavDataCache[key]) {
+      nativeWavCacheKeys.push(key);
+      if (nativeWavCacheKeys.length > 48) {
+        var oldK = nativeWavCacheKeys.shift();
+        if (oldK && oldK.indexOf("file:") !== 0) delete nativeWavDataCache[oldK];
+      }
+    }
+    nativeWavDataCache[key] = nsData;
+  }
+  function playNativeSoundFile(name, vol) {
+    if (!name || !/^[a-z0-9_]+$/.test(name)) return false;
+    var key = "file:" + name;
+    var cached = nativeWavDataCache[key];
+    if (!cached) {
+      var fullPath = soundsDirPath + "/" + name + ".wav";
+      cached = $.NSData.dataWithContentsOfFile(fullPath);
+      if (!cached) return false;
+      cacheNativeSoundData(key, cached);
+    }
+    return playNativeSoundData(cached, vol);
+  }
+  function playNativeSoundWav(key, b64, vol) {
+    var cacheKey = key ? ("wav:" + String(key).slice(0, 64)) : "";
+    var data = cacheKey ? nativeWavDataCache[cacheKey] : null;
+    if (!data && b64 && typeof b64 === "string" && b64.length < 1800000) {
+      try {
+        data = $.NSData.alloc.initWithBase64EncodedStringOptions(b64, 0);
+        if (data && cacheKey) cacheNativeSoundData(cacheKey, data);
+      } catch (e) {
+        data = null;
+      }
+    }
+    return playNativeSoundData(data, vol);
+  }
   var savedFullOrigin = { x: initX, y: initY };
   var lastAgyRunning = false;
   var lastAgyRect = null;
@@ -1039,6 +1102,7 @@ function run() {
       exitOrbMode();
       win.orderFrontRegardless;
       isShowingOnScreen = true;
+      evalPetJs("window.__petUnlockAudio && window.__petUnlockAudio();");
       if (playEntrance) {
         triggerEntrance("summon");
       }
@@ -1436,6 +1500,20 @@ function run() {
               try { closeOrb = Boolean(ObjC.unwrap(body.objectForKey("orb"))); } catch (e) {}
               applyVisibility(false, closeOrb, false);
               postCompanion("/api/pet-visibility", { visible: false });
+            } else if (type === "playSound") {
+              var sName = "";
+              var sVol = 0.28;
+              try { sName = String(ObjC.unwrap(body.objectForKey("name")) || ""); } catch (e) {}
+              try { var rawVol = body.objectForKey("volume"); if (rawVol) sVol = Number(ObjC.unwrap(rawVol)) || 0.28; } catch (e) {}
+              playNativeSoundFile(sName, sVol);
+            } else if (type === "playWav") {
+              var wKey = "";
+              var wB64 = "";
+              var wVol = 0.72;
+              try { wKey = String(ObjC.unwrap(body.objectForKey("key")) || ""); } catch (e) {}
+              try { var rawB64 = body.objectForKey("b64"); if (rawB64) wB64 = String(ObjC.unwrap(rawB64) || ""); } catch (e) {}
+              try { var rawWVol = body.objectForKey("volume"); if (rawWVol) wVol = Number(ObjC.unwrap(rawWVol)) || 0.72; } catch (e) {}
+              playNativeSoundWav(wKey, wB64, wVol);
             } else if (type === "quit") {
               app.terminate(null);
             }
@@ -1450,6 +1528,7 @@ function run() {
   var handler = $.PetMessageHandler.alloc.init;
 
   var cfgPet = $.WKWebViewConfiguration.alloc.init;
+  try { cfgPet.mediaTypesRequiringUserActionForPlayback = 0; } catch (e) {}
   cfgPet.userContentController.addScriptMessageHandlerName(handler, "pet");
   var wv = $.WKWebView.alloc.initWithFrameConfiguration($.NSMakeRect(0, 0, initDims.w, initDims.h), cfgPet);
   wv.setValueForKey(false, "drawsBackground");
@@ -1464,6 +1543,7 @@ function run() {
   );
 
   var cfgPanel = $.WKWebViewConfiguration.alloc.init;
+  try { cfgPanel.mediaTypesRequiringUserActionForPlayback = 0; } catch (e) {}
   cfgPanel.userContentController.addScriptMessageHandlerName(handler, "pet");
   var panelWv = $.WKWebView.alloc.initWithFrameConfiguration($.NSMakeRect(0, 0, PANEL_W, PANEL_H), cfgPanel);
   panelWv.setValueForKey(false, "drawsBackground");
