@@ -26,7 +26,7 @@ if (typeof globalThis.WebSocket !== "function" || typeof globalThis.fetch !== "f
 const IS_MAC = process.platform === "darwin";
 const IS_WIN = process.platform === "win32";
 
-const VERSION = "10.96";
+const VERSION = "10.97";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -4486,6 +4486,12 @@ function buildInjectionScript(
       --gh-bubble-b: rgba(39, 27, 74, 0.60);
       --gh-bubble-c: rgba(64, 27, 68, 0.60);
       --gh-code-bg: rgba(7, 11, 28, 0.74);
+      --gh-backdrop-bg: rgba(7, 9, 24, 0.60);
+      --gh-modal-a: rgba(15, 22, 50, 0.94);
+      --gh-modal-b: rgba(24, 20, 48, 0.93);
+      --gh-modal-c: rgba(38, 20, 50, 0.92);
+      --gh-modal-solid: rgba(18, 21, 46, 0.95);
+      --gh-modal-card: rgba(30, 34, 68, 0.80);
     }
     html[data-gh-preset="velvet"] {
       --gh-grain-img: url("${SILK_TILE_URL}");
@@ -4513,6 +4519,12 @@ function buildInjectionScript(
       --gh-bubble-b: rgba(30, 22, 56, 0.72);
       --gh-bubble-c: rgba(48, 22, 54, 0.72);
       --gh-code-bg: rgba(5, 8, 20, 0.84);
+      --gh-backdrop-bg: rgba(5, 7, 18, 0.66);
+      --gh-modal-a: rgba(13, 18, 40, 0.96);
+      --gh-modal-b: rgba(20, 17, 38, 0.95);
+      --gh-modal-c: rgba(30, 16, 40, 0.94);
+      --gh-modal-solid: rgba(15, 18, 38, 0.96);
+      --gh-modal-card: rgba(26, 28, 56, 0.84);
     }
     html[data-gh-preset="aurora"] {
       --gh-grain-img: url("${GRAIN_TILE_URL}");
@@ -4540,6 +4552,12 @@ function buildInjectionScript(
       --gh-bubble-b: rgba(44, 30, 86, 0.50);
       --gh-bubble-c: rgba(74, 30, 78, 0.50);
       --gh-code-bg: rgba(9, 14, 36, 0.66);
+      --gh-backdrop-bg: rgba(8, 10, 28, 0.58);
+      --gh-modal-a: rgba(16, 25, 58, 0.93);
+      --gh-modal-b: rgba(28, 21, 56, 0.92);
+      --gh-modal-c: rgba(46, 21, 58, 0.91);
+      --gh-modal-solid: rgba(20, 22, 52, 0.94);
+      --gh-modal-card: rgba(34, 36, 74, 0.78);
     }
     html[data-gh-texture="0"] {
       --gh-grain-img: linear-gradient(transparent, transparent);
@@ -4882,7 +4900,7 @@ function buildInjectionScript(
     html body [class*="bg-[var(--shell-canvas)]"],
     .agy-inset-shell,
     .agy-sheet:not([role="dialog"]):not([role="alertdialog"]),
-    .bg-background:not([role="dialog"]):not([role="alertdialog"]):not([role="menu"]):not([role="listbox"]),
+    .bg-background:not([role="dialog"]):not([role="alertdialog"]):not([role="menu"]):not([role="listbox"]):not(.agy-dialog):not(.aux-drawer-popup):not([data-modal-shell]):not([data-hover-card-popup]),
     [data-main-content-body], [class*="group/pane"],
     body .browser-hole-opaque,
     body[data-has-browser-hole="true"] .browser-hole-opaque,
@@ -5121,35 +5139,51 @@ function buildInjectionScript(
       backdrop-filter: blur(var(--gh-blur-panel)) saturate(var(--gh-sat-panel));
     }
 
-    /* Modals, Slide-Over Sheets & Settings Dialog */
+    /* Modal / Drawer Frosted Cosmic Scrim Backdrops */
+    html [data-modal-shell][data-testid="modal-backdrop"],
+    html .aux-drawer-backdrop,
+    html [data-slot="dialog-overlay"] {
+      background-color: var(--gh-backdrop-bg, rgba(7, 9, 24, 0.60)) !important;
+      -webkit-backdrop-filter: blur(18px) saturate(135%) !important;
+      backdrop-filter: blur(18px) saturate(135%) !important;
+    }
+
+    /* Modals, Plugin Detail Dialogs, Slide-Over Sheets & Settings Dialog: High-Readability Frosted Glass */
+    html .agy-dialog,
     html .bg-background.rounded-2xl.shadow-2xl,
-    html [role="dialog"]:is(.bg-background, .agy-sheet),
-    html [role="alertdialog"]:is(.bg-background, .agy-sheet) {
-      background-color: transparent !important;
+    html [data-modal-shell][role="dialog"],
+    html [data-modal-shell][role="alertdialog"],
+    html [role="dialog"]:not([data-hover-card-popup]):not(.compact-tooltip),
+    html [role="alertdialog"],
+    html .aux-drawer-popup,
+    html [data-testid="webview-prompt-card"],
+    html [data-testid="webview-device-chooser-bubble"] {
+      --background: var(--gh-modal-solid, rgba(18, 21, 46, 0.95)) !important;
+      --color-background: var(--gh-modal-solid, rgba(18, 21, 46, 0.95)) !important;
+      --card: var(--gh-modal-card, rgba(30, 34, 68, 0.80)) !important;
+      background-color: var(--gh-modal-solid, rgba(18, 21, 46, 0.95)) !important;
       background-image:
         var(--gh-grain-img),
-        linear-gradient(90deg, transparent 12%, rgba(184, 218, 255, 0.44) 38%, rgba(248, 226, 180, 0.48) 50%, rgba(250, 178, 226, 0.42) 64%, transparent 88%),
-        linear-gradient(180deg, var(--gh-top-sheen) 0%, transparent 18%),
-        url("${CARD_PLATE_URL}"),
-        radial-gradient(ellipse 56% 46% at 8% 0%, rgba(122, 174, 255, 0.20), transparent 70%),
-        radial-gradient(ellipse 56% 46% at 92% 100%, rgba(246, 156, 216, 0.18), transparent 70%),
-        linear-gradient(148deg, rgba(14, 24, 56, 0.84) 0%, rgba(24, 19, 52, 0.82) 54%, rgba(42, 20, 54, 0.82) 100%) !important;
-      background-size: var(--gh-grain-size), 100% 1px, 100% 100%, 320px 220px, 100% 100%, 100% 100%, 100% 100% !important;
-      background-repeat: repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat !important;
-      background-position: 0 0, top center, 0 0, right center, 0 0, 0 0, 0 0 !important;
-      border: 1px solid var(--gh-bevel-border) !important;
-      -webkit-backdrop-filter: blur(34px) saturate(var(--gh-sat-panel));
-      backdrop-filter: blur(34px) saturate(var(--gh-sat-panel));
+        linear-gradient(90deg, transparent 10%, rgba(184, 218, 255, 0.42) 36%, rgba(248, 226, 180, 0.44) 50%, rgba(250, 178, 226, 0.40) 66%, transparent 90%),
+        linear-gradient(180deg, rgba(232, 240, 255, 0.085) 0%, transparent 18%),
+        radial-gradient(ellipse 60% 42% at 8% 0%, rgba(122, 174, 255, 0.14), transparent 72%),
+        radial-gradient(ellipse 60% 42% at 92% 100%, rgba(246, 156, 216, 0.11), transparent 72%),
+        linear-gradient(152deg, var(--gh-modal-a, rgba(15, 22, 50, 0.94)) 0%, var(--gh-modal-b, rgba(24, 20, 48, 0.93)) 54%, var(--gh-modal-c, rgba(38, 20, 50, 0.92)) 100%) !important;
+      background-size: var(--gh-grain-size), 100% 1px, 100% 100%, 100% 100%, 100% 100%, 100% 100% !important;
+      background-repeat: repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat !important;
+      background-position: 0 0, top center, 0 0, 0 0, 0 0, 0 0 !important;
+      border: 1px solid rgba(214, 224, 255, 0.28) !important;
+      -webkit-backdrop-filter: blur(42px) saturate(170%) !important;
+      backdrop-filter: blur(42px) saturate(170%) !important;
       box-shadow:
-        0 8px 22px rgba(4, 6, 20, 0.56),
-        0 30px 72px rgba(6, 8, 30, 0.64),
-        inset 0 0 0 4px var(--gh-bevel-inner-dark),
-        inset 0 0 0 5px var(--gh-bevel-inner-light),
-        inset 0 -1px 0 rgba(248, 174, 224, 0.16) !important;
+        0 12px 32px rgba(4, 6, 20, 0.68),
+        0 34px 82px rgba(5, 7, 26, 0.76),
+        inset 0 1px 0 rgba(238, 244, 255, 0.24),
+        inset 0 -1px 0 rgba(248, 174, 224, 0.14) !important;
     }
 
     /* Generic cards (diff cards / step cards / tool output): Satin Etched Crystal + Cursor Specular */
-    html .bg-card:not(.agy-user-bubble):not(.surface-composer-card):not(.animate-overview-panel) {
+    html .bg-card:not(:is(.agy-user-bubble, .surface-composer-card, .animate-overview-panel, .agy-dialog, [role="dialog"], [role="alertdialog"], [data-modal-shell], .agy-overlay, [data-hover-card-popup], [data-select-popup], .compact-tooltip)) {
       background-color: transparent !important;
       background-image:
         radial-gradient(240px circle at var(--gh-mx, -999px) var(--gh-my, -999px), var(--gh-spec-core), var(--gh-spec-mid) 44%, transparent 72%),
@@ -5168,7 +5202,7 @@ function buildInjectionScript(
       backdrop-filter: blur(var(--gh-blur-card)) saturate(var(--gh-sat-card));
       transition: border-color 0.18s ease, box-shadow 0.18s ease;
     }
-    html .bg-card:not(.agy-user-bubble):not(.surface-composer-card):not(.animate-overview-panel):hover {
+    html .bg-card:not(:is(.agy-user-bubble, .surface-composer-card, .animate-overview-panel, .agy-dialog, [role="dialog"], [role="alertdialog"], [data-modal-shell], .agy-overlay, [data-hover-card-popup], [data-select-popup], .compact-tooltip)):hover {
       border-color: rgba(214, 226, 255, 0.30) !important;
       box-shadow:
         0 4px 10px rgba(4, 6, 20, 0.40),
@@ -5177,24 +5211,41 @@ function buildInjectionScript(
         inset 0 -1px 0 rgba(248, 176, 224, 0.16) !important;
     }
 
-    /* Popovers, Dropdown Menus & Command Lists */
+    /* Crisp elevated frosted inner surfaces & sticky headers inside modals/dialogs (placed AFTER generic .bg-card so inner cards stay cleanly frosted!) */
+    html body :is(.agy-dialog, [role="dialog"]:not([data-hover-card-popup]), [role="alertdialog"], .aux-drawer-popup) .bg-background {
+      background-color: var(--gh-modal-solid, rgba(18, 21, 46, 0.95)) !important;
+      background-image: none !important;
+    }
+    html body :is(.agy-dialog, [role="dialog"]:not([data-hover-card-popup]), [role="alertdialog"], .aux-drawer-popup) .bg-card {
+      background-color: var(--gh-modal-card, rgba(30, 34, 68, 0.80)) !important;
+      background-image:
+        linear-gradient(180deg, rgba(232, 240, 255, 0.055) 0%, transparent 45%) !important;
+      border-color: rgba(206, 218, 255, 0.22) !important;
+      box-shadow: inset 0 1px 0 rgba(238, 244, 255, 0.14) !important;
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
+    }
+
+    /* Popovers, Hover Cards, Tooltips, Dropdown Menus & Command Lists: Crisp Frosted Glass */
     html [role="menu"], html [role="listbox"], html .bg-popover,
+    html .agy-overlay, html [data-hover-card-popup], html [data-select-popup],
+    html [role="tooltip"].surface-glass, html .compact-tooltip,
     html [data-radix-popper-content-wrapper] [role="menu"] {
-      background-color: transparent !important;
+      background-color: var(--gh-modal-solid, rgba(18, 21, 46, 0.94)) !important;
       background-image:
         var(--gh-grain-img),
         linear-gradient(90deg, transparent 10%, rgba(182, 218, 255, 0.38) 38%, rgba(248, 226, 178, 0.40) 52%, rgba(248, 176, 224, 0.36) 72%, transparent 90%),
-        radial-gradient(ellipse 70% 50% at 10% 0%, rgba(132, 178, 255, 0.16), transparent 72%),
-        linear-gradient(145deg, rgba(15, 22, 48, 0.88) 0%, rgba(25, 19, 48, 0.86) 55%, rgba(40, 21, 48, 0.84) 100%) !important;
+        radial-gradient(ellipse 70% 50% at 10% 0%, rgba(132, 178, 255, 0.14), transparent 72%),
+        linear-gradient(148deg, var(--gh-modal-a, rgba(15, 22, 50, 0.94)) 0%, var(--gh-modal-b, rgba(24, 20, 48, 0.93)) 55%, var(--gh-modal-c, rgba(38, 20, 50, 0.92)) 100%) !important;
       background-size: var(--gh-grain-size), 100% 1px, 100% 100%, 100% 100% !important;
       background-repeat: repeat, no-repeat, no-repeat, no-repeat !important;
       background-position: 0 0, top center, 0 0, 0 0 !important;
-      border: 1px solid var(--gh-bevel-border) !important;
-      -webkit-backdrop-filter: blur(30px) saturate(var(--gh-sat-panel));
-      backdrop-filter: blur(30px) saturate(var(--gh-sat-panel));
+      border: 1px solid rgba(214, 224, 255, 0.28) !important;
+      -webkit-backdrop-filter: blur(36px) saturate(170%) !important;
+      backdrop-filter: blur(36px) saturate(170%) !important;
       box-shadow:
-        0 4px 12px rgba(4, 6, 20, 0.46),
-        0 18px 42px rgba(6, 8, 24, 0.54),
+        0 6px 16px rgba(4, 6, 20, 0.56),
+        0 20px 48px rgba(6, 8, 24, 0.64),
         inset 0 1px 0 rgba(236, 242, 255, 0.22),
         inset 0 -1px 0 rgba(246, 168, 218, 0.14) !important;
     }
