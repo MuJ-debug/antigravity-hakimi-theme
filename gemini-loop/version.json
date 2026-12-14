@@ -1,17 +1,17 @@
 {
-  "version": "10.94",
+  "version": "10.95",
   "repo": "hillarybeasley8876-dot/antigravity-hakimi-theme",
   "branch": "main",
   "zipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/archive/refs/heads/main.zip",
-  "releaseZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.94/antigravity-hakimi-theme-v10.94.zip",
-  "codeZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.94/antigravity-hakimi-code-v10.94.zip",
-  "pack106ZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.94/antigravity-hakimi-106-pack.zip",
-  "updatedAt": "2026-12-14T13:25:00+08:00",
+  "releaseZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.95/antigravity-hakimi-theme-v10.95.zip",
+  "codeZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.95/antigravity-hakimi-code-v10.95.zip",
+  "pack106ZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v10.95/antigravity-hakimi-106-pack.zip",
+  "updatedAt": "2026-12-14T15:10:00+08:00",
   "notes": {
-    "zh-CN": "全量 106 序列帧视觉与帧率精修：1) 重制「全息写码（act_code）」：彻底修复原版 AI 笔记本电脑 180° 反向朝向镜头且遮挡正脸的穿帮问题，重绘匹配猫猫画风的星光双子星后盖朝向（屏幕正确面向哈基米），不遮挡异色瞳正脸并带全息代码流与键盘辉光；2) 修复「挥毫写福（sea_fu）」：清除原版 AI 生成的错字「釆」，替换为渐进式书写的高清鎏金宋体「福」字；3) 修复「元气疾跑（move_run）」：抽取纯净单向奔跑步态无缝循环，彻底消除散步时中途停顿转身或倒着滑步的问题；4) 为落叶、雪人、抓星、泡泡、舞狮 5 组全屏粒子动作添加 26px 边缘柔化羽化，消除透明桌面上的矩形硬切边；5) 渲染引擎帧间混合（BLEND_MS）升级为按帧率自适应平滑插值，9fps 扩展动作观感更丝滑。",
-    "zh-TW": "全量 106 序列幀視覺與幀率精修：1) 重製「全息寫碼（act_code）」修復筆電 180° 反向與遮臉穿幫，改為雙子星後蓋朝向並附全息程式碼流；2) 修復「揮毫寫福（sea_fu）」AI 錯字，換成清晰鎏金宋體「福」字；3) 重構「元氣疾跑（move_run）」為無縫單向奔跑循環，散步方向 100% 一致；4) 為落葉、雪人等 5 組全屏粒子動作加入邊緣羽化並升級自適應幀間平滑插值。",
-    "en": "106-Action Sprite & Frame-Rate Polish: 1) Rebuilt `act_code` (Coding) to fix the backwards AI-generated laptop facing the camera and blocking her face — now features a properly oriented rear-view pastel Starlight Laptop with a glowing Gemini 4-point star emblem facing the viewer while Hakimi types toward her screen with floating holographic code lines; 2) Fixed garbled AI calligraphy in `sea_fu` with a crisp progressive golden Songti '福'; 3) Rebuilt `move_run` into a seamless unidirectional sprint loop so left/right strolls never turn backwards mid-run; 4) Added 26px soft border feathering to full-frame particle clips (`sea_leaves`, `sea_snowman`, `play_pop_orb`, `play_bubbles`, `sea_lion_dance`) and adaptive cross-frame blending for smoother 9fps expansion playback.",
-    "ja": "全106アクション・スプライト＆フレーム補間ブラッシュアップ：1) `act_code` のノートPCがカメラ側に逆向き＆顔を隠していた不具合を全面修正し、星光エンブレム背面カバー＋ホログラムコード演出に刷新；2) `sea_fu` のAI崩れ文字を鮮明な金文字「福」へ修正；3) `move_run` を滑らかな単方向ダッシュループに再構成；4) 落ち葉・雪だるま等の外縁フェザー処理と適応型フレーム補間を追加。",
-    "ko": "전체 106종 스프라이트·프레임 보간 정밀 수정: 1) `act_code` 노트북이 카메라 쪽으로 거꾸로 향하고 얼굴을 가리던 오류를 완전히 수정(별빛 엠블럼 뒷면 커버 + 홀로그램 코드 연출); 2) `sea_fu` 깨진 AI 한자를 선명한 금빛 '福'으로 교체; 3) `move_run`을 매끄러운 단방향 전력질주 루프로 재구성; 4) 낙엽·눈사람 등 5종 외곽 페더링 및 적응형 프레임 블렌딩 적용."
+    "zh-CN": "修复「360°转圈（act_spin）」序列帧穿帮与转身配饰遮挡：1) 重制 `act_spin_0.webp`：彻底移除原版第 #19–#29 帧背对镜头卡滞 10 帧、背面左右反复晃动及第 #29→#30 帧瞬移跳变的问题，重构为连续、单向丝滑的两周 360° 星光彩带芭蕾转圈（含渐进星光粒子绽放与收尾眨眼），全程零卡顿、零跳帧；2) 同步排查全部转身/舞蹈/跑动动作，在 `act_spin`、`play_waltz`、`act_tail_pat` 背身帧以及 `move_run` 纯侧身疾跑时自动隐藏正面「赛博星框」眼镜配饰，避免眼镜浮在后脑勺头发上；3) 本次修复已同时打包进轻量自动更新包（code-zip）与 106 动作扩展包，老用户一键更新即可直接生效，无需重复下载 102MB 扩展包。",
+    "zh-TW": "修復「360°轉圈（act_spin）」序列幀穿幫與轉身配飾遮擋：1) 重製 `act_spin_0.webp`，移除原版背對鏡頭卡滯、左右晃動與瞬移跳幀問題，重構為單向絲滑的兩圈 360° 星光彩帶旋轉與可愛眨眼收尾；2) 在 `act_spin`、`play_waltz`、`act_tail_pat` 背身幀與 `move_run` 側身疾跑時自動隱藏正面「賽博星框」眼鏡配飾，避免穿幫浮在後腦勺；3) 已同步納入輕量自動更新包與 106 動作擴充包，老用戶一鍵更新即刻生效。",
+    "en": "Fixed `act_spin` (360° Twirl) Sprite Glitch & Back-Turn Accessory Occlusion: 1) Rebuilt `act_spin_0.webp` to eliminate the broken 10-frame back-facing stall, backwards wobble, and abrupt #29→#30 teleport snap — now performs two silky, continuous counterclockwise 360° starlight-ribbon twirls with smooth particle bloom and a cute finish wink; 2) Automatically hides front-only Cyber Frames (`glasses`) during back-facing frames of `act_spin`, `play_waltz`, `act_tail_pat`, and 90° side-profile `move_run` so eyewear never floats on the back of her hair; 3) Included in both the fast lightweight code-zip auto-update and the 106-action pack.",
+    "ja": "「360°くるっと回転（act_spin）」のフレーム崩れ＆背面アクセサリー遮蔽を修正：1) `act_spin_0.webp` を再構成し、背面停止・逆振り・#29→#30のワープ飛びを完全解消、星光リボンが滑らかに舞う連続2回転360°ターン＋ウインク演出に刷新；2) `act_spin`・`play_waltz`・`act_tail_pat` の背面フレームおよび `move_run` 横向きダッシュ中に前面専用メガネ（サイバーフレーム）を自動非表示化；3) 軽量自動更新パックと106種拡張パックの双方へ同梱済み。",
+    "ko": "「360° 빙글빙글(act_spin)」 스프라이트 오류 및 뒤돌기 액세서리 가림 수정: 1) `act_spin_0.webp`를 재구성하여 뒤돌아 멈춤·좌우 흔들림·#29→#30 순간이동 끊김을 완전히 제거하고 매끄러운 연속 2회전 360° 별빛 리본 턴과 윙크 마무리로 개선; 2) `act_spin`, `play_waltz`, `act_tail_pat` 뒷모습 프레임 및 `move_run` 측면 질주 시 정면 전용 안경(사이버 프레임)을 자동 숨김 처리; 3) 경량 자동 업데이트 패키지와 106종 확장팩 모두에 반영."
   }
 }
