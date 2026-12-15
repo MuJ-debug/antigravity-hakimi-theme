@@ -40,7 +40,7 @@ const IS_WIN = process.platform === "win32";
   process.env.no_proxy = merged;
 })();
 
-const VERSION = "10.99";
+const VERSION = "11.00";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -11880,8 +11880,11 @@ function buildInjectionScript(
     const ASPECT = 1.5;
     const EXTRA_H = 104;
     const MIN_STAGE_W = 432;
-    const PANEL_W = 400;
-    const PANEL_H = 384;
+    const PANEL_PAD_X = 28;
+    const PANEL_PAD_T = 22;
+    const PANEL_PAD_B = 34;
+    const PANEL_W = 388 + PANEL_PAD_X * 2;
+    const PANEL_H = 372 + PANEL_PAD_T + PANEL_PAD_B;
     const calcEmbW = (sz) => Math.max(MIN_STAGE_W, Math.round(sz * ASPECT) + 56);
     let petSizeH = INIT_PET_SIZE;
     let petW = calcEmbW(petSizeH);
@@ -11988,11 +11991,11 @@ function buildInjectionScript(
 
     function positionEmbPanel() {
       let px = Math.round(petX + (petW - PANEL_W) / 2);
-      px = Math.max(8, Math.min(window.innerWidth - PANEL_W - 8, px));
-      let py = Math.round(petY - PANEL_H + 6);
-      if (py < 8) {
-        const belowY = Math.round(petY + petH - 6);
-        py = belowY + PANEL_H <= window.innerHeight - 8 ? belowY : 8;
+      px = Math.max(8 - PANEL_PAD_X, Math.min(window.innerWidth - 8 - (PANEL_W - PANEL_PAD_X), px));
+      let py = Math.round(petY - PANEL_H + PANEL_PAD_B);
+      if (py + PANEL_PAD_T < 8) {
+        const belowY = Math.round(petY + petH - PANEL_PAD_T);
+        py = belowY + PANEL_H - PANEL_PAD_B <= window.innerHeight - 8 ? belowY : (8 - PANEL_PAD_T);
       }
       panelHost.style.transform = "translate3d(" + px + "px," + py + "px,0)";
     }

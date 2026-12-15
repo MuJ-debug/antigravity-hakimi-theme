@@ -115,7 +115,7 @@
       background-image: var(--gh-grain-img), linear-gradient(135deg, rgba(16, 30, 70, 0.82), rgba(50, 24, 64, 0.80));
       background-size: var(--gh-grain-size), 100% 100%;
       border: 1px solid rgba(214, 224, 255, 0.28);
-      box-shadow: 0 6px 18px rgba(6, 8, 28, 0.42), inset 0 1px 0 rgba(236, 242, 255, 0.22);
+      box-shadow: 0 4px 10px -1px rgba(6, 8, 28, 0.42), inset 0 1px 0 rgba(236, 242, 255, 0.22);
       color: var(--gold);
       font-size: 10.5px;
       font-weight: 550;
@@ -165,8 +165,8 @@
       background-size: var(--gh-grain-size), 100% 100%;
       border: 1px solid var(--line);
       box-shadow:
-        0 3px 10px rgba(4, 6, 22, 0.44),
-        0 7px 16px rgba(8, 10, 32, 0.36),
+        0 3px 8px -1px rgba(4, 6, 22, 0.42),
+        0 6px 14px -2px rgba(8, 10, 32, 0.34),
         inset 0 1px 0 rgba(236, 242, 255, 0.24);
       color: var(--ink);
       font-size: 10.5px;
@@ -263,7 +263,7 @@
 
     #pet-controls {
       position: absolute;
-      bottom: 10px;
+      bottom: 12px;
       left: 50%;
       transform: translateX(-50%);
       display: flex;
@@ -276,8 +276,8 @@
       background-repeat: repeat, no-repeat;
       border: 1px solid var(--line);
       box-shadow:
-        0 3px 8px rgba(4, 6, 20, 0.44),
-        0 6px 14px rgba(8, 10, 32, 0.38),
+        0 2px 5px -1px rgba(4, 6, 20, 0.42),
+        0 3px 7px -2px rgba(8, 10, 32, 0.34),
         inset 0 1px 0 rgba(236, 242, 255, 0.24),
         inset 0 -1px 0 rgba(246, 170, 222, 0.14);
       opacity: 0;
@@ -321,7 +321,7 @@
 
     #pet-bubble {
       position: absolute;
-      top: 10px;
+      top: 13px;
       left: 50%;
       transform: translateX(-50%) translateY(-4px);
       box-sizing: border-box;
@@ -353,8 +353,8 @@
       -webkit-backdrop-filter: blur(26px) saturate(185%);
       backdrop-filter: blur(26px) saturate(185%);
       box-shadow:
-        0 3px 9px rgba(4, 6, 20, 0.42),
-        0 7px 16px rgba(8, 10, 32, 0.38),
+        0 3px 7px -1px rgba(4, 6, 20, 0.40),
+        0 6px 12px -2px rgba(8, 10, 32, 0.34),
         inset 0 -1px 0 rgba(248, 172, 222, 0.18),
         inset 0 0 0 1px rgba(228, 238, 255, 0.07);
       z-index: 14;
@@ -382,9 +382,9 @@
     #pet-bubble[data-tone="egg"] {
       border-color: rgba(248, 224, 166, 0.60);
       box-shadow:
-        0 4px 12px rgba(4, 6, 20, 0.46),
-        0 12px 30px rgba(8, 10, 32, 0.50),
-        0 0 18px rgba(248, 218, 148, 0.24),
+        0 3px 8px -1px rgba(4, 6, 20, 0.44),
+        0 7px 14px -2px rgba(8, 10, 32, 0.42),
+        0 2px 9px -1px rgba(248, 218, 148, 0.24),
         inset 0 1px 0 rgba(255, 240, 200, 0.34);
     }
     #pet-bubble .b-dot {
@@ -401,13 +401,13 @@
 
     #pet-update-dialog {
       position: absolute;
-      top: 4px;
+      top: 12px;
       left: 50%;
       transform: translateX(-50%) translateY(-6px) scale(0.96);
       box-sizing: border-box;
       width: max-content;
       min-width: 244px;
-      max-width: calc(100% - 24px);
+      max-width: calc(100% - 32px);
       padding: 7px 10px 7.5px 11px;
       border-radius: 12px;
       background-image:
@@ -424,8 +424,8 @@
       -webkit-backdrop-filter: blur(26px) saturate(185%);
       backdrop-filter: blur(26px) saturate(185%);
       box-shadow:
-        0 6px 20px rgba(4, 6, 22, 0.52),
-        0 0 20px rgba(253, 230, 138, 0.22),
+        0 4px 10px -1px rgba(4, 6, 22, 0.46),
+        0 2px 8px -1px rgba(253, 230, 138, 0.20),
         inset 0 1px 0 rgba(255, 244, 214, 0.28);
       z-index: 18;
       opacity: 0;
@@ -453,8 +453,8 @@
     #pet-update-dialog.ready-restart {
       border-color: rgba(110, 231, 183, 0.60);
       box-shadow:
-        0 6px 20px rgba(4, 6, 22, 0.52),
-        0 0 20px rgba(110, 231, 183, 0.24),
+        0 4px 10px -1px rgba(4, 6, 22, 0.46),
+        0 2px 8px -1px rgba(110, 231, 183, 0.22),
         inset 0 1px 0 rgba(209, 250, 229, 0.30);
     }
     #pet-update-dialog.ready-restart::after {
@@ -585,7 +585,7 @@
 
     #btn-relaunch {
       position: absolute;
-      bottom: 12px;
+      bottom: 13px;
       left: 50%;
       transform: translateX(-50%);
       padding: 5px 12px;
@@ -597,7 +597,7 @@
       font-weight: 500;
       white-space: nowrap;
       cursor: pointer;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.44);
+      box-shadow: 0 3px 8px -1px rgba(0, 0, 0, 0.44);
       -webkit-backdrop-filter: blur(20px);
       backdrop-filter: blur(20px);
       z-index: 16;
@@ -630,8 +630,8 @@
       background-position: 0 0, 0 0, top center, 0 0, right bottom, 0 0, 0 0, 0 0;
       border: 1px solid transparent;
       box-shadow:
-        0 6px 16px rgba(4, 6, 20, 0.50),
-        0 26px 60px rgba(6, 8, 30, 0.60),
+        0 3px 8px -1px rgba(4, 6, 20, 0.36),
+        0 8px 16px -3px rgba(6, 8, 28, 0.40),
         inset 0 0 0 4px rgba(12, 16, 40, 0.26),
         inset 0 0 0 5px rgba(224, 234, 255, 0.08),
         inset 0 -16px 26px rgba(10, 8, 28, 0.30),
@@ -642,6 +642,21 @@
       z-index: 30;
       flex-direction: column;
       overflow: hidden;
+    }
+    html[data-gh-pet-shadow="0"] #quick-panel {
+      box-shadow:
+        inset 0 0 0 4px rgba(12, 16, 40, 0.26),
+        inset 0 0 0 5px rgba(224, 234, 255, 0.08),
+        inset 0 -16px 26px rgba(10, 8, 28, 0.30),
+        inset 0 -1px 0 rgba(248, 172, 222, 0.20) !important;
+    }
+    html[data-gh-pet-shadow="0"] #pet-bubble,
+    html[data-gh-pet-shadow="0"] #quota-pill,
+    html[data-gh-pet-shadow="0"] #pomo-pill,
+    html[data-gh-pet-shadow="0"] #pet-controls,
+    html[data-gh-pet-shadow="0"] #pet-update-dialog,
+    html[data-gh-pet-shadow="0"] #btn-relaunch {
+      box-shadow: inset 0 1px 0 rgba(236, 242, 255, 0.22) !important;
     }
     #quick-panel::before {
       content: "";
@@ -656,7 +671,7 @@
       pointer-events: none;
     }
     body.panel-only #pet-stage, body.panel-only #restore-orb { display: none !important; }
-    body.panel-only #quick-panel { display: flex !important; position: fixed; inset: 6px; height: auto; }
+    body.panel-only #quick-panel { display: flex !important; position: fixed; top: 22px; left: 28px; right: 28px; bottom: 34px; height: auto; }
     body.panel-open #quick-panel { display: flex; }
 
     .qp-head {
@@ -1213,7 +1228,7 @@
       touch-action: none;
       align-items: center;
       justify-content: center;
-      box-shadow: 0 4px 10px rgba(8, 10, 28, 0.40), 0 0 10px rgba(144, 180, 255, 0.16), inset 0 1px 0 rgba(242, 247, 255, 0.34), inset 0 -1px 0 rgba(10, 10, 28, 0.36);
+      box-shadow: 0 3px 9px -1px rgba(8, 10, 28, 0.40), 0 0 9px -1px rgba(144, 180, 255, 0.16), inset 0 1px 0 rgba(242, 247, 255, 0.34), inset 0 -1px 0 rgba(10, 10, 28, 0.36);
       transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.18s ease;
       position: fixed;
       left: 18px;
@@ -1253,7 +1268,7 @@
       border-radius: 7.5px;
       border: 1px solid rgba(210, 220, 255, 0.36);
       background: linear-gradient(145deg, rgba(14, 17, 40, 0.95), rgba(32, 20, 56, 0.93));
-      box-shadow: 0 6px 18px rgba(4, 5, 18, 0.62), 0 0 10px rgba(154, 188, 255, 0.16), inset 0 1px 0 rgba(246, 248, 255, 0.20);
+      box-shadow: 0 4px 9px -1px rgba(4, 5, 18, 0.56), 0 0 8px -1px rgba(154, 188, 255, 0.16), inset 0 1px 0 rgba(246, 248, 255, 0.20);
       -webkit-backdrop-filter: blur(18px) saturate(175%);
       backdrop-filter: blur(18px) saturate(175%);
       color: #f6f7ff;
@@ -1389,7 +1404,7 @@
       hasUpdate: false,
       pendingRestart: false,
       restarting: false,
-      currentVersion: "10.99",
+      currentVersion: "11.00",
       remoteVersion: "",
       installedVersion: "",
       notes: null,
@@ -7700,7 +7715,7 @@
           </div>
         `;
       } else if (activeTab === "shortcuts") {
-        const curVer = updateState?.currentVersion || "10.99";
+        const curVer = updateState?.currentVersion || "11.00";
         qpBody.innerHTML = `
           <div class="qp-grid">
             <button class="qp-card-btn" data-agv="new_chat" data-label="${tt("sc.newChat")}">${ICONS.plus}<span>${tt("sc.newChat")}</span></button>
@@ -8543,6 +8558,13 @@
       t.addEventListener("click", () => { activeTab = t.dataset.tab; renderQuickPanel(); });
     });
     document.getElementById("qp-close").addEventListener("click", () => setPanelOpen(false));
+    if (IS_PANEL_VIEW) {
+      document.addEventListener("pointerdown", (ev) => {
+        if (ev.target && ev.target instanceof Element && !ev.target.closest("#quick-panel")) {
+          setPanelOpen(false);
+        }
+      });
+    }
 
     let affClicks = 0, affClickAt = 0;
     document.getElementById("qp-aff-pill")?.addEventListener("click", () => {
@@ -9545,9 +9567,9 @@
       const tw = petCtrlTipEl.offsetWidth || 100;
       const th = petCtrlTipEl.offsetHeight || 24;
       let x = Math.round(r.left + r.width * 0.5 - tw * 0.5);
-      x = Math.max(8, Math.min(vw - tw - 8, x));
+      x = Math.max(14, Math.min(vw - tw - 14, x));
       let y = Math.round(r.top - th - 7);
-      if (y < 6) y = Math.min(vh - th - 6, Math.round(r.bottom + 7));
+      if (y < 14) y = Math.min(vh - th - 17, Math.round(r.bottom + 7));
       petCtrlTipEl.style.left = x + "px";
       petCtrlTipEl.style.top = y + "px";
     }

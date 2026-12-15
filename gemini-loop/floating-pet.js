@@ -43,8 +43,11 @@ function run() {
   var ASPECT = 1.5;
   var EXTRA_H = 104; // 50px top bubble strip + 54px bottom controls/pill/shadow strip
   var MIN_STAGE_W = 432; // wide enough so quota pills & 2-line bubbles never clip even on small pet size!
-  var PANEL_W = 400;
-  var PANEL_H = 384;
+  var PANEL_PAD_X = 28;
+  var PANEL_PAD_T = 22;
+  var PANEL_PAD_B = 34;
+  var PANEL_W = 388 + PANEL_PAD_X * 2; // 444 (388px card + 28px unclipped shadow buffer each side)
+  var PANEL_H = 372 + PANEL_PAD_T + PANEL_PAD_B; // 428 (372px card + 22px top / 34px bottom shadow buffer)
   var lastEdgeNotifyAt = 0;
 
   // Hydrate prefs synchronously on Frame 0 so pet opens at exact saved size/binding (zero flash)
@@ -483,11 +486,34 @@ function run() {
   var landCoastLastMs = 0;
   var landCoastUntil = 0;
 
+  var lastPanelIgnoresMouse = false;
   function setWinIgnoresMouse(flag) {
     var next = Boolean(flag);
     if (next === lastIgnoresMouse) return;
     lastIgnoresMouse = next;
     try { win.setIgnoresMouseEvents(next); } catch (e) {}
+  }
+  function setPanelIgnoresMouse(flag) {
+    var next = Boolean(flag);
+    if (next === lastPanelIgnoresMouse) return;
+    lastPanelIgnoresMouse = next;
+    try { panelWin.setIgnoresMouseEvents(next); } catch (e) {}
+  }
+  function syncPanelHitTestAtPoint(mx, my) {
+    if (!isPanelOpen) return;
+    if (!lastPanelIgnoresMouse && ((Number($.NSEvent.pressedMouseButtons) || 0) & 1) !== 0) return;
+    var pf = panelWin.frame;
+    var inPanelWin =
+      mx >= pf.origin.x &&
+      mx <= pf.origin.x + pf.size.width &&
+      my >= pf.origin.y &&
+      my <= pf.origin.y + pf.size.height;
+    var inPanelCard =
+      mx >= pf.origin.x + PANEL_PAD_X - 1 &&
+      mx <= pf.origin.x + pf.size.width - PANEL_PAD_X + 1 &&
+      my >= pf.origin.y + PANEL_PAD_B - 1 &&
+      my <= pf.origin.y + pf.size.height - PANEL_PAD_T + 1;
+    setPanelIgnoresMouse(inPanelWin && !inPanelCard);
   }
 
   function decodeAlphaMaskHex(w, h, hex) {
@@ -611,6 +637,10 @@ function run() {
   function fastMotionTick() {
     try {
       if (!isShowingOnScreen) return;
+      if (isPanelOpen) {
+        var pm = $.NSEvent.mouseLocation;
+        syncPanelHitTestAtPoint(pm.x, pm.y);
+      }
       if (!nativeDragging && !nativeStrolling && !landCoastActive) {
         if (isOrbMode) {
           var om = $.NSEvent.mouseLocation;
@@ -1012,23 +1042,25 @@ function run() {
     var cur = win.frame;
     var curVf = getPetScreenVisibleFrame();
     var px = Math.round(cur.origin.x + (cur.size.width - PANEL_W) / 2.0);
-    var py = Math.round(cur.origin.y + cur.size.height - 6);
+    var py = Math.round(cur.origin.y + cur.size.height - PANEL_PAD_B);
 
-    // Clamp horizontally within screen visibleFrame
-    if (px + PANEL_W > curVf.origin.x + curVf.size.width - 8) {
-      px = Math.round(curVf.origin.x + curVf.size.width - PANEL_W - 8);
+    // Clamp horizontally so the visual card stays >= 8px inside visibleFrame
+    var maxCardRightX = curVf.origin.x + curVf.size.width - 8;
+    var minCardLeftX = curVf.origin.x + 8;
+    if (px + PANEL_W - PANEL_PAD_X > maxCardRightX) {
+      px = Math.round(maxCardRightX - (PANEL_W - PANEL_PAD_X));
     }
-    if (px < curVf.origin.x + 8) {
-      px = Math.round(curVf.origin.x + 8);
+    if (px + PANEL_PAD_X < minCardLeftX) {
+      px = Math.round(minCardLeftX - PANEL_PAD_X);
     }
 
     // Flip below pet if not enough room above (pet itself NEVER moves!)
-    if (py + PANEL_H > curVf.origin.y + curVf.size.height - 8) {
-      var belowY = Math.round(cur.origin.y - PANEL_H + 6);
-      if (belowY >= curVf.origin.y + 8) {
+    if (py + PANEL_H - PANEL_PAD_T > curVf.origin.y + curVf.size.height - 8) {
+      var belowY = Math.round(cur.origin.y - PANEL_H + PANEL_PAD_T);
+      if (belowY + PANEL_PAD_B >= curVf.origin.y + 8) {
         py = belowY;
       } else {
-        py = Math.round(curVf.origin.y + curVf.size.height - PANEL_H - 8);
+        py = Math.round(curVf.origin.y + curVf.size.height - 8 - (PANEL_H - PANEL_PAD_T));
       }
     }
 
@@ -1042,10 +1074,12 @@ function run() {
     isPanelOpen = next;
     postCompanion("/api/panel-state", { open: isPanelOpen });
     if (isPanelOpen) {
+      setPanelIgnoresMouse(false);
       positionPanelNearPet();
       panelWin.orderFrontRegardless;
       panelWin.makeKeyWindow;
     } else {
+      setPanelIgnoresMouse(false);
       panelWin.orderOut(null);
     }
   }
@@ -1053,7 +1087,7 @@ function run() {
   function dockToAntigravity() {
     var agy = boundToAgy ? findAntigravityApp() : null;
     var rect = agy ? getAntigravityMainWindowAppKitRect(agy.processIdentifier) : null;
-    var dims = isOrbMode ? { w: 52, h: 52 } : calcPetDims(savedSizeH);
+    var dims = isOrbMode ? { w: ORB_SIZE, h: ORB_SIZE } : calcPetDims(savedSizeH);
     var tx, ty;
     if (boundToAgy && rect) {
       tx = rect.x + rect.w - dims.w - 6;

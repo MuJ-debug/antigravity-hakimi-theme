@@ -624,8 +624,11 @@ namespace HakimiFloatingPetWin
         private const double ASPECT = 1.5;
         private const int EXTRA_H = 104;
         private const int MIN_STAGE_W = 432;
-        private const int PANEL_W = 400;
-        private const int PANEL_H = 384;
+        private const int PANEL_PAD_X = 28;
+        private const int PANEL_PAD_T = 22;
+        private const int PANEL_PAD_B = 34;
+        private const int PANEL_W = 388 + PANEL_PAD_X * 2; // 444
+        private const int PANEL_H = 372 + PANEL_PAD_T + PANEL_PAD_B; // 428
         private const int ORB_SIZE = 76;
 
         [UnmanagedFunctionPointer(CallingConvention.StdCall, CharSet = CharSet.Unicode)]
@@ -717,6 +720,7 @@ namespace HakimiFloatingPetWin
         private bool _lastWandSentInside = false;
         private bool _lastWandSentNear = false;
         private bool _lastIgnoresMouse = false;
+        private bool _lastPanelIgnoresMouse = false;
         private bool _wasInsideWin = false;
         private int _alphaMaskW = 0;
         private int _alphaMaskH = 0;
@@ -1461,6 +1465,40 @@ namespace HakimiFloatingPetWin
             catch { }
         }
 
+        private void SetPanelIgnoresMouse(bool ignore)
+        {
+            if (ignore == _lastPanelIgnoresMouse) return;
+            _lastPanelIgnoresMouse = ignore;
+            if (!_panelWin.IsHandleCreated) return;
+            try
+            {
+                long ex = Native.GetWindowLongPtr(_panelWin.Handle, Native.GWL_EXSTYLE).ToInt64();
+                ex |= Native.WS_EX_LAYERED | Native.WS_EX_TOOLWINDOW | Native.WS_EX_TOPMOST;
+                if (ignore) ex |= Native.WS_EX_TRANSPARENT;
+                else ex &= ~Native.WS_EX_TRANSPARENT;
+                Native.SetWindowLongPtr(_panelWin.Handle, Native.GWL_EXSTYLE, new IntPtr(ex));
+            }
+            catch { }
+        }
+
+        private void SyncPanelHitTestAtPoint(POINT m, double scale)
+        {
+            if (!_isPanelOpen || !_panelWin.IsHandleCreated) return;
+            if (!_lastPanelIgnoresMouse && IsLeftButtonDown()) return;
+            RECT pf;
+            if (!Native.GetWindowRect(_panelWin.Handle, out pf)) return;
+            int padX = ScalePx(PANEL_PAD_X, scale);
+            int padT = ScalePx(PANEL_PAD_T, scale);
+            int padB = ScalePx(PANEL_PAD_B, scale);
+            bool inPanelWin = m.X >= pf.Left && m.X < pf.Right && m.Y >= pf.Top && m.Y < pf.Bottom;
+            bool inPanelCard =
+                m.X >= pf.Left + padX - 1 &&
+                m.X <= pf.Right - padX + 1 &&
+                m.Y >= pf.Top + padT - 1 &&
+                m.Y <= pf.Bottom - padB + 1;
+            SetPanelIgnoresMouse(inPanelWin && !inPanelCard);
+        }
+
         private void SetPetWindowPhysicalRect(int x, int y, int w, int h)
         {
             if (!_petWin.IsHandleCreated) return;
@@ -1505,6 +1543,7 @@ namespace HakimiFloatingPetWin
         private void ShowPanelWindow()
         {
             if (!_panelWin.IsHandleCreated) return;
+            SetPanelIgnoresMouse(false);
             PositionPanelNearPet();
             if (_panelCtrl != null) { try { _panelCtrl.put_IsVisible(true); } catch { } }
             Native.ShowWindow(_panelWin.Handle, Native.SW_SHOW);
@@ -1516,6 +1555,7 @@ namespace HakimiFloatingPetWin
         private void HidePanelWindow()
         {
             if (!_panelWin.IsHandleCreated) return;
+            SetPanelIgnoresMouse(false);
             if (_panelCtrl != null) { try { _panelCtrl.put_IsVisible(false); } catch { } }
             Native.ShowWindow(_panelWin.Handle, Native.SW_HIDE);
         }
@@ -1701,6 +1741,7 @@ namespace HakimiFloatingPetWin
                 double scale = Native.GetDpiScale(_petWin.Handle);
                 POINT m;
                 Native.GetCursorPos(out m);
+                if (_isPanelOpen) SyncPanelHitTestAtPoint(m, scale);
 
                 if (!_nativeDragging && !_nativeStrolling && !_landCoastActive)
                 {
@@ -2088,21 +2129,23 @@ namespace HakimiFloatingPetWin
             int pW = ScalePx(PANEL_W, scale);
             int pH = ScalePx(PANEL_H, scale);
             int pad8 = ScalePx(8, scale);
-            int overlap6 = ScalePx(6, scale);
+            int padX = ScalePx(PANEL_PAD_X, scale);
+            int padT = ScalePx(PANEL_PAD_T, scale);
+            int padB = ScalePx(PANEL_PAD_B, scale);
             RECT wa = Native.GetWorkAreaForWindow(_petWin.Handle);
 
             int px = (int)Math.Round(cur.Left + (cur.Width - pW) / 2.0);
-            int py = cur.Top - pH + overlap6; // Above pet
+            int py = cur.Top - pH + padB; // Above pet
 
-            if (px + pW > wa.Right - pad8) px = wa.Right - pW - pad8;
-            if (px < wa.Left + pad8) px = wa.Left + pad8;
+            if (px + pW - padX > wa.Right - pad8) px = wa.Right - pad8 - (pW - padX);
+            if (px + padX < wa.Left + pad8) px = wa.Left + pad8 - padX;
 
             // Flip below pet if not enough room above (pet itself never jumps)
-            if (py < wa.Top + pad8)
+            if (py + padT < wa.Top + pad8)
             {
-                int belowY = cur.Bottom - overlap6;
-                if (belowY + pH <= wa.Bottom - pad8) py = belowY;
-                else py = wa.Top + pad8;
+                int belowY = cur.Bottom - padT;
+                if (belowY + pH - padB <= wa.Bottom - pad8) py = belowY;
+                else py = wa.Top + pad8 - padT;
             }
             SetPanelWindowPhysicalRect(px, py, pW, pH);
         }
