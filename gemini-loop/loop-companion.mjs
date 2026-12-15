@@ -40,7 +40,7 @@ const IS_WIN = process.platform === "win32";
   process.env.no_proxy = merged;
 })();
 
-const VERSION = "11.00";
+const VERSION = "11.01";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -4638,7 +4638,7 @@ function buildInjectionScript(
        (Base UI dialogs) and third-party plugin Shadow Hosts (#ag-usage-monitor-portal, etc.)
        appended to document.body NEVER inherit transparent --background or 46%-alpha --card!
        Transparent 4K-wallpaper glass tokens are strictly scoped to Antigravity's main #root tree below. */
-    :root, html, body, body.dark, body.theme-dark, body.theme-light, .dark {
+    :root, html, html.dark, body, body.dark, body.theme-dark, body.theme-light {
       --cl-ink: #f6f4ff;
       --cl-ink-2: rgba(242, 240, 255, 0.88);
       --cl-ink-3: rgba(214, 218, 246, 0.70);
@@ -4957,9 +4957,15 @@ function buildInjectionScript(
       background-color: transparent !important;
     }
 
-    /* Keep #root strictly transparent & scope wallpaper-glass CSS variables inside #root ONLY
-       so native Electron browserWcv holes remain 100% see-through while third-party plugins & portals stay solid */
-    #root {
+    /* Keep #root (and its inner div.dark / theme wrappers) strictly transparent & scope wallpaper-glass CSS variables inside #root ONLY
+       so native Electron browserWcv holes and composer scroll-fade masks remain 100% see-through while third-party plugins & portals stay solid */
+    #root,
+    #root > .dark,
+    #root > .light,
+    #root .dark:not(.agy-dialog):not(.aux-drawer-popup):not([role="dialog"]):not([role="alertdialog"]):not([data-modal-shell]),
+    #root .theme-dark,
+    #root .theme-light,
+    #root [data-agy-theme] {
       --background: transparent !important;
       --color-background: transparent !important;
       --shell: transparent !important;
@@ -4971,10 +4977,15 @@ function buildInjectionScript(
       background: transparent !important;
       background-color: transparent !important;
     }
+    #root [style*="linear-gradient"][style*="--background"] {
+      background: transparent !important;
+      background-image: none !important;
+    }
 
     /* Isolate third-party plugin Shadow Hosts & satellite capsules (even when docked inside #root titlebar/composer!)
        so their canvases, tables, popovers & cards ALWAYS render with solid high-contrast surfaces */
     html body > :not(#root):not(#gemini-hakimi-bg-layer):not(#gemini-hakimi-fx-veil):not(#gemini-hakimi-splash),
+    html body > :not(#root):not(#gemini-hakimi-bg-layer):not(#gemini-hakimi-fx-veil):not(#gemini-hakimi-splash) .dark,
     html :is(#ag-usage-monitor-portal, #ag-usage-monitor-capsule, .wm-portal-host, .wm-capsule-host, .wm-zone-satellite, [data-ag-overlay-host="1"]) {
       --background: #12162e !important;
       --color-background: #12162e !important;

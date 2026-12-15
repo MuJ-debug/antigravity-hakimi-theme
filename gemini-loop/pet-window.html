@@ -1404,7 +1404,7 @@
       hasUpdate: false,
       pendingRestart: false,
       restarting: false,
-      currentVersion: "11.00",
+      currentVersion: "11.01",
       remoteVersion: "",
       installedVersion: "",
       notes: null,
@@ -7715,7 +7715,7 @@
           </div>
         `;
       } else if (activeTab === "shortcuts") {
-        const curVer = updateState?.currentVersion || "11.00";
+        const curVer = updateState?.currentVersion || "11.01";
         qpBody.innerHTML = `
           <div class="qp-grid">
             <button class="qp-card-btn" data-agv="new_chat" data-label="${tt("sc.newChat")}">${ICONS.plus}<span>${tt("sc.newChat")}</span></button>
