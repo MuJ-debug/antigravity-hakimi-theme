@@ -703,6 +703,15 @@ namespace HakimiFloatingPetWin
         private double _strollSubX;
         private double _strollSubY;
 
+        // IDE side-edge magnet: live tactile snap while dragging + edge tuck & hover peek
+        private string _sideDockEdge = ""; // "" | "left" | "right"
+        private bool _sideDockPeeking = false;
+        private long _sideDockLastHoverMs = 0;
+        private double _sideDockAnimX = 0;
+        private bool _sideDockAnimActive = false;
+        private long _sideDockLastTickMs = 0;
+        private string _dragMagnetEdge = ""; // "" | "left" | "right"
+
         // Drag, stroll, wand, click-through state
         private bool _nativeDragging = false;
         private bool _nativeStrolling = false;
@@ -1619,6 +1628,38 @@ namespace HakimiFloatingPetWin
             catch { return false; }
         }
 
+        // Computes IDE-bound window-origin bounds compensated for the transparent stage margins
+        // around the centered pet sprite (MIN_STAGE_W / catY0=50 / EXTRA_H=104), so the visible
+        // sprite sits flush against the Antigravity window edges while staying below the top bar.
+        private static void GetIdePetBounds(RECT agyRect, RECT workArea, int winW, int winH, double scale, out int minX, out int maxX, out int minY, out int maxY)
+        {
+            int insetX = (int)Math.Round(winW * 0.27);
+            int topAllow = ScalePx(6, scale);
+            int bottomAllow = ScalePx(36, scale);
+            minX = Math.Max(workArea.Left - insetX, agyRect.Left - insetX);
+            maxX = Math.Min(workArea.Right - winW + insetX, agyRect.Right - winW + insetX);
+            if (maxX < minX) maxX = minX;
+            minY = Math.Max(workArea.Top - topAllow, agyRect.Top - topAllow);
+            maxY = Math.Min(workArea.Bottom - winH + bottomAllow, agyRect.Bottom - winH + bottomAllow);
+            if (maxY < minY) maxY = minY;
+        }
+
+        private static int GetSideDockTargetX(string edge, bool peeking, int minX, int maxX, int winW)
+        {
+            int tuckOffset = (int)Math.Round(winW * 0.20);
+            if (edge == "left") return peeking ? minX : (minX - tuckOffset);
+            if (edge == "right") return peeking ? maxX : (maxX + tuckOffset);
+            return minX;
+        }
+
+        private void ClearSideDock()
+        {
+            _sideDockEdge = "";
+            _sideDockPeeking = false;
+            _sideDockAnimActive = false;
+            _dragMagnetEdge = "";
+        }
+
         private void FinishNativeDrag()
         {
             if (!_nativeDragging) return;
@@ -1643,6 +1684,7 @@ namespace HakimiFloatingPetWin
                 PostCompanion("/api/composer-snap-hover", "{\"active\":false}");
                 _petDockMode = "composer";
                 _petEnabledOverall = true;
+                ClearSideDock();
                 ApplyVisibility(false, false, false);
                 PostCompanion("/api/pet-dock", "{\"dockMode\":\"composer\",\"snapped\":true,\"perchPct\":" + snapPct.ToString(CultureInfo.InvariantCulture) + "}");
                 UpdateTrayMenuText();
@@ -1657,7 +1699,64 @@ namespace HakimiFloatingPetWin
             _dragTiltZeroSent = true;
             RECT lockWa = _hasDragActiveWa ? _dragActiveWa : Native.GetWorkAreaForWindow(_petWin.Handle);
             _hasDragActiveWa = false;
-            if (Math.Abs(rvx) >= 1.6 && !_isOrbMode)
+            // Side magnet + edge tuck: releasing the pet within 96px of the IDE's visible left/right edge
+            // (or while magnetically latched) docks her to that edge and smoothly tucks her partway in
+            // until the cursor hovers to peek or drags her back off.
+            bool snappedSide = false;
+            string latchedEdge = _dragMagnetEdge;
+            _dragMagnetEdge = "";
+            RECT petRectEnd;
+            if (!_isOrbMode && _boundToAgy && _hasLastAgyRect && Native.GetWindowRect(_petWin.Handle, out petRectEnd))
+            {
+                double scaleEnd = Native.GetDpiScale(_petWin.Handle);
+                int magnetReleasePx = ScalePx(96, scaleEnd);
+                int leftTarget, rightTarget, minYEnd, maxYEnd;
+                GetIdePetBounds(_lastAgyRect, lockWa, petRectEnd.Width, petRectEnd.Height, scaleEnd, out leftTarget, out rightTarget, out minYEnd, out maxYEnd);
+                int distLeft = Math.Abs(petRectEnd.Left - leftTarget);
+                int distRight = Math.Abs(petRectEnd.Left - rightTarget);
+                int clampedY = Math.Max(minYEnd, Math.Min(maxYEnd, petRectEnd.Top));
+                string chosenEdge = "";
+                if (!string.IsNullOrEmpty(latchedEdge))
+                {
+                    chosenEdge = latchedEdge;
+                }
+                else if (distLeft <= magnetReleasePx || distRight <= magnetReleasePx)
+                {
+                    chosenEdge = distLeft <= distRight ? "left" : "right";
+                }
+                if (!string.IsNullOrEmpty(chosenEdge))
+                {
+                    _sideDockEdge = chosenEdge;
+                    _sideDockPeeking = false;
+                    _sideDockLastHoverMs = 0;
+                    _sideDockAnimX = petRectEnd.Left;
+                    _sideDockAnimActive = true;
+                    _sideDockLastTickMs = NowMs();
+                    _nativeStrolling = false;
+                    _nativeStrollVx = 0;
+                    _nativeStrollVy = 0;
+                    if (clampedY != petRectEnd.Top)
+                    {
+                        MovePetWindowOrigin(petRectEnd.Left, clampedY);
+                    }
+                    _savedFullX = GetSideDockTargetX(chosenEdge, false, leftTarget, rightTarget, petRectEnd.Width);
+                    _savedFullY = clampedY;
+                    _strollSubX = petRectEnd.Left;
+                    _strollSubY = clampedY;
+                    _hasStrollSub = true;
+                    if (_isPanelOpen) PositionPanelNearPet();
+                    snappedSide = true;
+                }
+                else
+                {
+                    ClearSideDock();
+                }
+            }
+            else
+            {
+                ClearSideDock();
+            }
+            if (!snappedSide && Math.Abs(rvx) >= 1.6 && !_isOrbMode)
             {
                 RECT curF;
                 if (Native.GetWindowRect(_petWin.Handle, out curF))
@@ -1665,7 +1764,7 @@ namespace HakimiFloatingPetWin
                     _landCoastSubX = curF.Left;
                 }
                 _landCoastActive = true;
-                _landCoastWa = lockWa;
+                _landCoastWa = (_boundToAgy && _hasLastAgyRect) ? _lastAgyRect : lockWa;
                 _hasLandCoastWa = true;
                 _landCoastVx = Math.Max(-4.2, Math.Min(4.2, rvx * 0.24));
                 _landCoastLastMs = NowMs();
@@ -1702,7 +1801,7 @@ namespace HakimiFloatingPetWin
                 POINT m;
                 Native.GetCursorPos(out m);
 
-                if (!_nativeDragging && !_nativeStrolling && !_landCoastActive)
+                if (!_nativeDragging && !_nativeStrolling && !_landCoastActive && !_sideDockAnimActive)
                 {
                     if (_isOrbMode)
                     {
@@ -1784,8 +1883,37 @@ namespace HakimiFloatingPetWin
                     int maxX = curWa.Right - f.Width + padX;
                     int minY = _isOrbMode ? (curWa.Top - orbPad) : (curWa.Top - ScalePx(10, scale));
                     int maxY = _isOrbMode ? (curWa.Bottom - f.Height + orbPad) : (curWa.Bottom - f.Height + ScalePx(10, scale));
-                    int nx = Math.Max(minX, Math.Min(maxX, _dragWinStartX + (m.X - _dragMouseStartX)));
-                    int ny = Math.Max(minY, Math.Min(maxY, _dragWinStartY + (m.Y - _dragMouseStartY)));
+                    // Confine the full-size pet to the Antigravity window while it is IDE-bound, compensated for
+                    // transparent stage margins, with live magnetic detent when dragging near the left/right edge.
+                    int rawNx = Math.Max(minX, Math.Min(maxX, _dragWinStartX + (m.X - _dragMouseStartX)));
+                    int rawNy = Math.Max(minY, Math.Min(maxY, _dragWinStartY + (m.Y - _dragMouseStartY)));
+                    if (!_isOrbMode && _boundToAgy && _hasLastAgyRect)
+                    {
+                        GetIdePetBounds(_lastAgyRect, curWa, f.Width, f.Height, scale, out minX, out maxX, out minY, out maxY);
+                        rawNx = Math.Max(minX, Math.Min(maxX, _dragWinStartX + (m.X - _dragMouseStartX)));
+                        rawNy = Math.Max(minY, Math.Min(maxY, _dragWinStartY + (m.Y - _dragMouseStartY)));
+                        int snapInPx = ScalePx(44, scale);
+                        int breakOutPx = ScalePx(64, scale);
+                        int dLeft = Math.Abs(rawNx - minX);
+                        int dRight = Math.Abs(rawNx - maxX);
+                        if (_dragMagnetEdge == "left")
+                        {
+                            if (dLeft > breakOutPx) _dragMagnetEdge = "";
+                            else rawNx = minX;
+                        }
+                        else if (_dragMagnetEdge == "right")
+                        {
+                            if (dRight > breakOutPx) _dragMagnetEdge = "";
+                            else rawNx = maxX;
+                        }
+                        else
+                        {
+                            if (dLeft <= snapInPx && dLeft <= dRight) { _dragMagnetEdge = "left"; rawNx = minX; }
+                            else if (dRight <= snapInPx) { _dragMagnetEdge = "right"; rawNx = maxX; }
+                        }
+                    }
+                    int nx = rawNx;
+                    int ny = rawNy;
                     if (nx != f.Left || ny != f.Top)
                     {
                         MovePetWindowOrigin(nx, ny);
@@ -1891,6 +2019,11 @@ namespace HakimiFloatingPetWin
                         int padCX = (int)Math.Round(f.Width * 0.14);
                         int minCX = coastWa.Left - padCX;
                         int maxCX = coastWa.Right - f.Width + padCX;
+                        if (_boundToAgy && _hasLastAgyRect)
+                        {
+                            int unusedMinY, unusedMaxY;
+                            GetIdePetBounds(_lastAgyRect, Native.GetWorkAreaForWindow(_petWin.Handle), f.Width, f.Height, scale, out minCX, out maxCX, out unusedMinY, out unusedMaxY);
+                        }
                         double stepScale = dtCoast / 0.008;
                         double rawCx = _landCoastSubX + _landCoastVx * scale * stepScale;
                         if (rawCx <= minCX || rawCx >= maxCX)
@@ -1911,8 +2044,74 @@ namespace HakimiFloatingPetWin
                     }
                 }
 
+                // Smooth IDE side-edge tuck & hover peek animation when side-docked
+                if (!_nativeDragging && !_isOrbMode && _boundToAgy && _hasLastAgyRect && !string.IsNullOrEmpty(_sideDockEdge))
+                {
+                    RECT curWaD = Native.GetWorkAreaForWindow(_petWin.Handle);
+                    int dMinX, dMaxX, dMinY, dMaxY;
+                    GetIdePetBounds(_lastAgyRect, curWaD, f.Width, f.Height, scale, out dMinX, out dMaxX, out dMinY, out dMaxY);
+                    int bodyTop = f.Top + ScalePx(36, scale);
+                    int bodyBot = f.Bottom - ScalePx(18, scale);
+                    int edgePad = ScalePx(22, scale);
+                    int visibleInset = (int)Math.Round(f.Width * 0.22);
+                    bool hoverOnPeek = m.Y >= bodyTop && m.Y <= bodyBot && (
+                        (_sideDockEdge == "left" && m.X >= _lastAgyRect.Left - edgePad && m.X <= f.Right - visibleInset) ||
+                        (_sideDockEdge == "right" && m.X <= _lastAgyRect.Right + edgePad && m.X >= f.Left + visibleInset)
+                    );
+                    bool wantPeek = hoverOnPeek || _isPanelOpen || _wandActive || (!_lastIgnoresMouse && IsLeftButtonDown());
+                    long nowDock = NowMs();
+                    if (wantPeek)
+                    {
+                        _sideDockLastHoverMs = nowDock;
+                        if (!_sideDockPeeking)
+                        {
+                            _sideDockPeeking = true;
+                            _sideDockAnimX = f.Left;
+                            _sideDockAnimActive = true;
+                            _sideDockLastTickMs = nowDock;
+                        }
+                    }
+                    else if (_sideDockPeeking && (nowDock - _sideDockLastHoverMs) >= 420)
+                    {
+                        _sideDockPeeking = false;
+                        _sideDockAnimX = f.Left;
+                        _sideDockAnimActive = true;
+                        _sideDockLastTickMs = nowDock;
+                    }
+
+                    int targetDockX = GetSideDockTargetX(_sideDockEdge, _sideDockPeeking, dMinX, dMaxX, f.Width);
+                    int clampedDockY = Math.Max(dMinY, Math.Min(dMaxY, f.Top));
+                    if (_sideDockAnimActive || Math.Abs(f.Left - targetDockX) >= 1 || clampedDockY != f.Top)
+                    {
+                        double dtDock = _sideDockLastTickMs > 0
+                            ? Math.Min(0.05, Math.Max(0.004, (nowDock - _sideDockLastTickMs) / 1000.0))
+                            : 0.008;
+                        _sideDockLastTickMs = nowDock;
+                        if (!_sideDockAnimActive) _sideDockAnimX = f.Left;
+                        double alpha = 1.0 - Math.Exp(-dtDock * 18.0);
+                        _sideDockAnimX += (targetDockX - _sideDockAnimX) * alpha;
+                        int nextDockX = (int)Math.Round(_sideDockAnimX);
+                        if (Math.Abs(targetDockX - _sideDockAnimX) <= 0.8)
+                        {
+                            nextDockX = targetDockX;
+                            _sideDockAnimX = targetDockX;
+                            _sideDockAnimActive = false;
+                        }
+                        if (nextDockX != f.Left || clampedDockY != f.Top)
+                        {
+                            MovePetWindowOrigin(nextDockX, clampedDockY);
+                            _savedFullX = nextDockX;
+                            _savedFullY = clampedDockY;
+                            _strollSubX = nextDockX;
+                            _strollSubY = clampedDockY;
+                            _hasStrollSub = true;
+                            if (_isPanelOpen) PositionPanelNearPet();
+                        }
+                    }
+                }
+
                 // 120Hz frame-rate-independent 2D native stroll with 4-border bounce
-                if (_nativeStrolling && !_isOrbMode)
+                if (_nativeStrolling && !_isOrbMode && string.IsNullOrEmpty(_sideDockEdge))
                 {
                     long nowStroll = NowMs();
                     double dtSec = _lastStrollTickMs > 0
@@ -1926,11 +2125,18 @@ namespace HakimiFloatingPetWin
                             f.Right > _lastAgyRect.Left && f.Left < _lastAgyRect.Right &&
                             f.Bottom > _lastAgyRect.Top && f.Top < _lastAgyRect.Bottom;
                         int pad12 = ScalePx(12, scale);
-                        int pad8 = ScalePx(8, scale);
-                        int minXS = useAgy ? Math.Max(curWaS.Left + pad8, _lastAgyRect.Left + pad12) : curWaS.Left + pad12;
-                        int maxXS = useAgy ? Math.Min(curWaS.Right - f.Width - pad8, _lastAgyRect.Right - f.Width - pad12) : curWaS.Right - f.Width - pad12;
-                        int minYS = useAgy ? Math.Max(curWaS.Top + pad8, _lastAgyRect.Top + pad12) : curWaS.Top + pad12;
-                        int maxYS = useAgy ? Math.Min(curWaS.Bottom - f.Height - pad8, _lastAgyRect.Bottom - f.Height - pad12) : curWaS.Bottom - f.Height - pad12;
+                        int minXS, maxXS, minYS, maxYS;
+                        if (useAgy)
+                        {
+                            GetIdePetBounds(_lastAgyRect, curWaS, f.Width, f.Height, scale, out minXS, out maxXS, out minYS, out maxYS);
+                        }
+                        else
+                        {
+                            minXS = curWaS.Left + pad12;
+                            maxXS = curWaS.Right - f.Width - pad12;
+                            minYS = curWaS.Top + pad12;
+                            maxYS = curWaS.Bottom - f.Height - pad12;
+                        }
                         if (maxXS < minXS) maxXS = minXS;
                         if (maxYS < minYS) maxYS = minYS;
 
@@ -2153,6 +2359,7 @@ namespace HakimiFloatingPetWin
 
         private void EnterOrbMode()
         {
+            ClearSideDock();
             _nativeStrolling = false;
             _nativeStrollVx = 0;
             _nativeStrollVy = 0;
@@ -2573,20 +2780,30 @@ namespace HakimiFloatingPetWin
 
                 if (_hasLastAgyRect && hasAgyRect)
                 {
+                    int dLeft = agyRect.Left - _lastAgyRect.Left;
                     int dRight = agyRect.Right - _lastAgyRect.Right;
                     int dBottom = agyRect.Bottom - _lastAgyRect.Bottom;
-                    if (Math.Abs(dRight) >= 1 || Math.Abs(dBottom) >= 1)
+                    if (Math.Abs(dLeft) >= 1 || Math.Abs(dRight) >= 1 || Math.Abs(dBottom) >= 1)
                     {
                         RECT cur;
                         if (Native.GetWindowRect(_petWin.Handle, out cur))
                         {
                             int nx = cur.Left + dRight;
                             int ny = cur.Top + dBottom;
+                            if (!_isOrbMode && !string.IsNullOrEmpty(_sideDockEdge))
+                            {
+                                double scSync = Native.GetDpiScale(_petWin.Handle);
+                                RECT waSync = Native.GetWorkAreaForWindow(_petWin.Handle);
+                                int sMinX, sMaxX, sMinY, sMaxY;
+                                GetIdePetBounds(agyRect, waSync, cur.Width, cur.Height, scSync, out sMinX, out sMaxX, out sMinY, out sMaxY);
+                                nx = GetSideDockTargetX(_sideDockEdge, _sideDockPeeking, sMinX, sMaxX, cur.Width);
+                                ny = Math.Max(sMinY, Math.Min(sMaxY, cur.Top + dBottom));
+                            }
                             MovePetWindowOrigin(nx, ny);
-                            _savedFullX += dRight;
-                            _savedFullY += dBottom;
+                            _savedFullX = nx;
+                            _savedFullY = ny;
                             if (_hasSavedOrbPos) { _savedOrbX += dRight; _savedOrbY += dBottom; }
-                            if (_hasStrollSub) { _strollSubX += dRight; _strollSubY += dBottom; }
+                            if (_hasStrollSub) { _strollSubX = nx; _strollSubY = ny; }
                             if (_isPanelOpen) PositionPanelNearPet();
                         }
                         _lastAgyRect = agyRect;
@@ -2688,6 +2905,8 @@ namespace HakimiFloatingPetWin
                     double grabTopCss = logH - rawGrabY; // pet-window sends grabY measured from bottom edge
 
                     _nativeDragging = true;
+                    _sideDockAnimActive = false;
+                    _dragMagnetEdge = _sideDockEdge;
                     _landCoastActive = false;
                     _landCoastVx = 0;
                     _hasLandCoastWa = false;
@@ -2781,7 +3000,7 @@ namespace HakimiFloatingPetWin
                     bool stActive = GetBool(body, "active", false);
                     double stVx = GetDouble(body, "vx", 0);
                     double stVy = GetDouble(body, "vy", 0);
-                    if (stActive && !_isOrbMode && !_nativeDragging && (Math.Abs(stVx) > 0.1 || Math.Abs(stVy) > 0.1))
+                    if (stActive && !_isOrbMode && !_nativeDragging && string.IsNullOrEmpty(_sideDockEdge) && (Math.Abs(stVx) > 0.1 || Math.Abs(stVy) > 0.1))
                     {
                         _nativeStrolling = true;
                         _nativeStrollVx = stVx;
@@ -2890,10 +3109,15 @@ namespace HakimiFloatingPetWin
                 else if (type == "setBound")
                 {
                     _boundToAgy = GetBool(body, "bound", false);
+                    if (!_boundToAgy)
+                    {
+                        ClearSideDock();
+                    }
                     SyncBindingTick();
                 }
                 else if (type == "dock")
                 {
+                    ClearSideDock();
                     _nativeStrolling = false;
                     _nativeStrollVx = 0;
                     _nativeStrollVy = 0;
