@@ -1404,7 +1404,7 @@
       hasUpdate: false,
       pendingRestart: false,
       restarting: false,
-      currentVersion: "11.01",
+      currentVersion: "11.02",
       remoteVersion: "",
       installedVersion: "",
       notes: null,
@@ -7715,7 +7715,7 @@
           </div>
         `;
       } else if (activeTab === "shortcuts") {
-        const curVer = updateState?.currentVersion || "11.01";
+        const curVer = updateState?.currentVersion || "11.02";
         qpBody.innerHTML = `
           <div class="qp-grid">
             <button class="qp-card-btn" data-agv="new_chat" data-label="${tt("sc.newChat")}">${ICONS.plus}<span>${tt("sc.newChat")}</span></button>
@@ -8909,6 +8909,14 @@
               }
             })
             .catch(() => {});
+          fetch(`${API}/api/agy-window-rect`)
+            .then((r) => (r.ok ? r.json() : null))
+            .then((d) => {
+              if (d?.rect && typeof d.rect === "object") {
+                postNative({ type: "agyRect", rect: d.rect });
+              }
+            })
+            .catch(() => {});
         });
         es.addEventListener("easter-egg", (ev) => {
           try {
@@ -8927,6 +8935,14 @@
             const rect = JSON.parse(ev.data);
             if (rect && typeof rect === "object") {
               postNative({ type: "composerRect", rect });
+            }
+          } catch {}
+        });
+        es.addEventListener("agy-window-rect", (ev) => {
+          try {
+            const rect = JSON.parse(ev.data);
+            if (rect && typeof rect === "object") {
+              postNative({ type: "agyRect", rect });
             }
           } catch {}
         });

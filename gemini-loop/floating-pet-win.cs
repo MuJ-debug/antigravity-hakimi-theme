@@ -2099,7 +2099,7 @@ namespace HakimiFloatingPetWin
                         (_sideDockEdge == "left" && m.X >= _lastAgyRect.Left - edgePad && m.X <= f.Right - visibleInset) ||
                         (_sideDockEdge == "right" && m.X <= _lastAgyRect.Right + edgePad && m.X >= f.Left + visibleInset)
                     );
-                    bool wantPeek = hoverOnPeek || _isPanelOpen || _wandActive || (!_lastIgnoresMouse && IsLeftButtonDown());
+                    bool wantPeek = hoverOnPeek || (_sideDockPeeking && _wasInsideWin && !_lastIgnoresMouse) || _isPanelOpen || _wandActive || (!_lastIgnoresMouse && IsLeftButtonDown());
                     long nowDock = NowMs();
                     if (wantPeek)
                     {

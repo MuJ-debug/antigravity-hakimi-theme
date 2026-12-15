@@ -40,7 +40,7 @@ const IS_WIN = process.platform === "win32";
   process.env.no_proxy = merged;
 })();
 
-const VERSION = "11.01";
+const VERSION = "11.02";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -658,6 +658,119 @@ let currentWorkState = "idle";
 let cdpConnected = false;
 let panelIsOpen = false;
 let latestComposerRect = null;
+let latestAgyWindowRect = null;
+let lastMacAgyWinProbeAt = 0;
+let macAgyWinProbeInFlight = null;
+
+function updateLatestAgyWindowRect(raw, source = "cdp") {
+  if (!raw || typeof raw !== "object") return latestAgyWindowRect;
+  const w = Math.round(Number(raw.w) || 0);
+  const h = Math.round(Number(raw.h) || 0);
+  if (w < 360 || h < 260) return latestAgyWindowRect;
+  const x = Math.round(Number(raw.x) || 0);
+  const y = Math.round(Number(raw.y) || 0);
+  const visible = raw.visible !== false;
+  const focused = Boolean(raw.focused);
+  const windowId = String(raw.windowId || "");
+  if (
+    !focused &&
+    latestAgyWindowRect &&
+    latestAgyWindowRect.focused &&
+    windowId &&
+    latestAgyWindowRect.windowId &&
+    windowId !== latestAgyWindowRect.windowId &&
+    Date.now() - (latestAgyWindowRect.updatedAt || 0) < 2000
+  ) {
+    return latestAgyWindowRect;
+  }
+  const prevSig = latestAgyWindowRect
+    ? [latestAgyWindowRect.x, latestAgyWindowRect.y, latestAgyWindowRect.w, latestAgyWindowRect.h, latestAgyWindowRect.visible ? 1 : 0].join(",")
+    : "";
+  const nextSig = [x, y, w, h, visible ? 1 : 0].join(",");
+  latestAgyWindowRect = {
+    x,
+    y,
+    w,
+    h,
+    visible,
+    focused,
+    windowId,
+    source,
+    updatedAt: Date.now(),
+  };
+  if (nextSig !== prevSig) {
+    broadcastEvent("agy-window-rect", latestAgyWindowRect);
+  }
+  return latestAgyWindowRect;
+}
+
+async function probeMacAgyWindowSubprocess(opts = {}) {
+  if (process.platform !== "darwin") return { rect: latestAgyWindowRect, occluded: false };
+  const checkOcc = Boolean(opts.checkOcclusion);
+  const now = Date.now();
+  if (!checkOcc && macAgyWinProbeInFlight) return macAgyWinProbeInFlight;
+  if (!checkOcc && latestAgyWindowRect && now - lastMacAgyWinProbeAt < 1100) {
+    return { rect: latestAgyWindowRect, occluded: false };
+  }
+  lastMacAgyWinProbeAt = now;
+  const targetPid = Number(opts.pid) || 0;
+  const cgX = Number(opts.cgX) || 0;
+  const cgY = Number(opts.cgY) || 0;
+  const script = `
+    ObjC.import("AppKit");
+    ObjC.import("CoreGraphics");
+    var tPid = ${targetPid};
+    if (tPid <= 0) {
+      var apps = $.NSWorkspace.sharedWorkspace.runningApplications;
+      for (var i = 0; i < apps.count; i++) {
+        var a = apps.objectAtIndex(i);
+        var nm = a.localizedName ? String(ObjC.unwrap(a.localizedName)) : "";
+        var pObj = a.bundleURL;
+        var ps = pObj && pObj.path ? String(ObjC.unwrap(pObj.path)) : "";
+        if (ps.indexOf("/Contents/Frameworks/") !== -1 || nm.indexOf("Helper") !== -1) continue;
+        if (nm === "Antigravity" || ps.slice(-16) === "/Antigravity.app") { tPid = a.processIdentifier; break; }
+      }
+    }
+    var raw = $.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly, $.kCGNullWindowID);
+    var list = raw ? ObjC.deepUnwrap(ObjC.castRefToObject(raw)) : [];
+    var best = null, bestArea = 0, occluded = false, sawAgyFront = false;
+    var checkOcc = ${checkOcc ? "true" : "false"};
+    var cx = ${Number.isFinite(cgX) ? cgX.toFixed(1) : "0"}, cy = ${Number.isFinite(cgY) ? cgY.toFixed(1) : "0"};
+    for (var j = 0; j < list.length; j++) {
+      var w = list[j];
+      if (w.kCGWindowLayer !== 0) continue;
+      var b = w.kCGWindowBounds;
+      if (!b) continue;
+      if (w.kCGWindowOwnerPID === tPid) {
+        if (b.Width >= 360 && b.Height >= 260) {
+          sawAgyFront = true;
+          var area = b.Width * b.Height;
+          if (area > bestArea) { bestArea = area; best = b; }
+        }
+        continue;
+      }
+      if (checkOcc && !sawAgyFront && !occluded && b.Width >= 40 && b.Height >= 40) {
+        if (typeof w.kCGWindowAlpha === "number" && w.kCGWindowAlpha < 0.08) continue;
+        if (cx >= b.X && cx <= b.X + b.Width && cy >= b.Y && cy <= b.Y + b.Height) occluded = true;
+      }
+    }
+    JSON.stringify({ rect: best ? { x: best.X, y: best.Y, w: best.Width, h: best.Height, visible: true } : null, occluded: occluded });
+  `;
+  const runPromise = execFileAsync("/usr/bin/osascript", ["-l", "JavaScript", "-e", script], { timeout: 1800 })
+    .then(({ stdout }) => {
+      const parsed = JSON.parse(String(stdout || "").trim() || "{}");
+      if (parsed && parsed.rect) {
+        updateLatestAgyWindowRect(parsed.rect, "mac-subproc");
+      }
+      return { rect: latestAgyWindowRect, occluded: Boolean(parsed?.occluded) };
+    })
+    .catch(() => ({ rect: latestAgyWindowRect, occluded: false }))
+    .finally(() => {
+      if (!checkOcc) macAgyWinProbeInFlight = null;
+    });
+  if (!checkOcc) macAgyWinProbeInFlight = runPromise;
+  return runPromise;
+}
 let uninstallingPauseTick = false;
 let lastDomWorkAt = 0;
 let lastTransientState = "";
@@ -2289,6 +2402,8 @@ async function probeComposerRectViaCdp() {
     const ih = Math.max(1, window.innerHeight || 1);
     const sx = Number(window.screenX) || 0;
     const sy = Number(window.screenY) || 0;
+    const ow = Math.round(Number(window.outerWidth) || iw);
+    const oh = Math.round(Number(window.outerHeight) || ih);
     return {
       left: Math.round(sx + r.left),
       top: Math.round(sy + r.top),
@@ -2300,6 +2415,10 @@ async function probeComposerRectViaCdp() {
       relBottom: Number((r.bottom / ih).toFixed(4)),
       innerW: iw,
       innerH: ih,
+      winX: Math.round(sx),
+      winY: Math.round(sy),
+      winW: ow,
+      winH: oh,
       dpr: Number(window.devicePixelRatio) || 1,
       visible: true,
     };
@@ -2311,6 +2430,9 @@ async function probeComposerRectViaCdp() {
       ]);
       const val = res?.[0]?.result?.result?.value;
       if (val && val.visible && val.right > val.left) {
+        if (val.winW >= 360 && val.winH >= 260) {
+          updateLatestAgyWindowRect({ x: val.winX, y: val.winY, w: val.winW, h: val.winH, visible: true }, "cdp-probe");
+        }
         latestComposerRect = { ...val, updatedAt: Date.now() };
         broadcastEvent("composer-rect", latestComposerRect);
         return latestComposerRect;
@@ -2797,6 +2919,9 @@ function createHttpServer() {
       if (latestComposerRect) {
         res.write(`event: composer-rect\ndata: ${JSON.stringify(latestComposerRect)}\n\n`);
       }
+      if (latestAgyWindowRect) {
+        res.write(`event: agy-window-rect\ndata: ${JSON.stringify(latestAgyWindowRect)}\n\n`);
+      }
       sseClients.add(res);
       const ping = setInterval(() => {
         try {
@@ -2964,6 +3089,42 @@ function createHttpServer() {
       }
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ ok: true, rect: latestComposerRect }));
+      return;
+    }
+
+    if (reqUrl.pathname === "/api/agy-window-rect") {
+      if (req.method === "POST") {
+        const body = await readJsonBody(req);
+        if (body && typeof body === "object") {
+          updateLatestAgyWindowRect(body, "dom");
+        }
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ ok: true }));
+        return;
+      }
+      const checkOcc = reqUrl.searchParams.get("checkOcclusion") === "1";
+      let occluded = false;
+      if (checkOcc) {
+        const sub = await probeMacAgyWindowSubprocess({
+          checkOcclusion: true,
+          pid: Number(reqUrl.searchParams.get("pid")) || 0,
+          cgX: Number(reqUrl.searchParams.get("x")) || 0,
+          cgY: Number(reqUrl.searchParams.get("y")) || 0,
+        });
+        occluded = sub.occluded;
+      } else if (
+        process.platform === "darwin" &&
+        (!cdpConnected || !latestAgyWindowRect || Date.now() - (latestAgyWindowRect.updatedAt || 0) > 15000)
+      ) {
+        if (cdpConnected) {
+          await probeComposerRectViaCdp().catch(() => {});
+        }
+        if (!latestAgyWindowRect || !cdpConnected) {
+          await probeMacAgyWindowSubprocess().catch(() => {});
+        }
+      }
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ ok: true, rect: latestAgyWindowRect, occluded }));
       return;
     }
 
@@ -9795,6 +9956,55 @@ function buildInjectionScript(
   let peekIsSliding = false;
   let lastComposerRectSig = "";
   let lastComposerRectSentAt = 0;
+  let lastAgyWinX = -99999;
+  let lastAgyWinY = -99999;
+  let lastAgyWinW = 0;
+  let lastAgyWinH = 0;
+  let lastAgyWinVis = false;
+  let lastAgyWinFoc = false;
+  let lastAgyWinSentAt = 0;
+
+  function reportAgyWindowRect(force = false) {
+    const ow = Math.round(Number(window.outerWidth) || Number(window.innerWidth) || 0);
+    const oh = Math.round(Number(window.outerHeight) || Number(window.innerHeight) || 0);
+    if (ow < 360 || oh < 260) return;
+    const sx = Math.round(Number(window.screenX) || 0);
+    const sy = Math.round(Number(window.screenY) || 0);
+    const vis = !document.hidden;
+    const foc = Boolean(document.hasFocus && document.hasFocus());
+    const nowW = Date.now();
+    if (
+      !force &&
+      sx === lastAgyWinX &&
+      sy === lastAgyWinY &&
+      ow === lastAgyWinW &&
+      oh === lastAgyWinH &&
+      vis === lastAgyWinVis &&
+      foc === lastAgyWinFoc &&
+      nowW - lastAgyWinSentAt < 12000
+    ) {
+      return;
+    }
+    lastAgyWinX = sx;
+    lastAgyWinY = sy;
+    lastAgyWinW = ow;
+    lastAgyWinH = oh;
+    lastAgyWinVis = vis;
+    lastAgyWinFoc = foc;
+    lastAgyWinSentAt = nowW;
+    fetch("http://127.0.0.1:${PORT}/api/agy-window-rect", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ x: sx, y: sy, w: ow, h: oh, visible: vis, focused: foc, windowId: WINDOW_ID }),
+    }).catch(() => {});
+  }
+  const onAgyWinBoundsResize = () => reportAgyWindowRect(false);
+  window.addEventListener("resize", onAgyWinBoundsResize);
+  window.addEventListener("focus", onAgyWinBoundsResize);
+  const agyWinBoundsInterval = setInterval(() => {
+    if (!instanceDisposed) reportAgyWindowRect(false);
+  }, 85);
+  reportAgyWindowRect(true);
 
   function reportComposerRect(force = false) {
     const sc = findActiveComposer();
@@ -12621,6 +12831,9 @@ ${getSplashScriptSource()}
     clearSpecEl();
     clearInterval(frameInterval);
     clearInterval(taskWatchInterval);
+    clearInterval(agyWinBoundsInterval);
+    window.removeEventListener("resize", onAgyWinBoundsResize);
+    window.removeEventListener("focus", onAgyWinBoundsResize);
     document.removeEventListener("contextmenu", onConversationOutputContextMenu, true);
     document.removeEventListener("pointerdown", onFileCtxDismiss, true);
     document.removeEventListener("keydown", onFileCtxDismiss, true);
@@ -13250,6 +13463,9 @@ async function tick() {
       }
     }
     setCdpConnected(false);
+    if (process.platform === "darwin" && currentPrefs.boundToAgy) {
+      probeMacAgyWindowSubprocess().catch(() => {});
+    }
     const sharedScan = await maybeAutoAttachVanillaAntigravity();
     await maybeAutoExitWithAntigravity(sharedScan);
   } finally {
