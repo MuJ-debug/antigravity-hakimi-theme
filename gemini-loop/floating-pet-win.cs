@@ -272,7 +272,13 @@ namespace HakimiFloatingPetWin
         public const int VK_LBUTTON = 0x01;
         public const uint MONITOR_DEFAULTTONEAREST = 2;
         public const uint GW_OWNER = 4;
+        public const int DWMWA_NCRENDERING_POLICY = 2;
+        public const int DWMNCRP_DISABLED = 1;
         public const int DWMWA_EXTENDED_FRAME_BOUNDS = 9;
+        public const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
+        public const int DWMWCP_DONOTROUND = 1;
+        public const int DWMWA_BORDER_COLOR = 34;
+        public const uint DWMWA_COLOR_NONE = 0xFFFFFFFEu;
 
         public static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
 
@@ -289,6 +295,9 @@ namespace HakimiFloatingPetWin
 
         [DllImport("dwmapi.dll")]
         public static extern int DwmGetWindowAttribute(IntPtr hwnd, int dwAttribute, out RECT pvAttribute, int cbAttribute);
+
+        [DllImport("dwmapi.dll")]
+        public static extern int DwmSetWindowAttribute(IntPtr hwnd, int dwAttribute, ref int pvAttribute, int cbAttribute);
 
         [DllImport("user32.dll")]
         public static extern bool SetLayeredWindowAttributes(IntPtr hwnd, uint crKey, byte bAlpha, uint dwFlags);
@@ -523,6 +532,25 @@ namespace HakimiFloatingPetWin
         {
             if (!IsHandleCreated) return;
             try { Native.SetLayeredWindowAttributes(Handle, 0, 255, Native.LWA_ALPHA); } catch { }
+            // Disable DWM non-client drop shadow, rounded frame shadow, and 1px Win11 border around transparent HWND
+            try
+            {
+                int ncDisabled = Native.DWMNCRP_DISABLED;
+                Native.DwmSetWindowAttribute(Handle, Native.DWMWA_NCRENDERING_POLICY, ref ncDisabled, sizeof(int));
+            }
+            catch { }
+            try
+            {
+                int noRound = Native.DWMWCP_DONOTROUND;
+                Native.DwmSetWindowAttribute(Handle, Native.DWMWA_WINDOW_CORNER_PREFERENCE, ref noRound, sizeof(int));
+            }
+            catch { }
+            try
+            {
+                int noBorder = unchecked((int)Native.DWMWA_COLOR_NONE);
+                Native.DwmSetWindowAttribute(Handle, Native.DWMWA_BORDER_COLOR, ref noBorder, sizeof(int));
+            }
+            catch { }
             try
             {
                 var m = new MARGINS { Left = -1, Right = -1, Top = -1, Bottom = -1 };
@@ -598,7 +626,7 @@ namespace HakimiFloatingPetWin
         private const int MIN_STAGE_W = 432;
         private const int PANEL_W = 400;
         private const int PANEL_H = 384;
-        private const int ORB_SIZE = 52;
+        private const int ORB_SIZE = 76;
 
         [UnmanagedFunctionPointer(CallingConvention.StdCall, CharSet = CharSet.Unicode)]
         private delegate int CreateEnvInternalDel(
@@ -664,6 +692,9 @@ namespace HakimiFloatingPetWin
         private bool _isShowingOnScreen = false;
         private int _savedFullX;
         private int _savedFullY;
+        private int _savedOrbX;
+        private int _savedOrbY;
+        private bool _hasSavedOrbPos = false;
         private bool _lastAgyRunning = false;
         private bool _hasLastAgyRect = false;
         private RECT _lastAgyRect;
@@ -1117,9 +1148,21 @@ namespace HakimiFloatingPetWin
                 {
                     _bgEnabled = (bool)v;
                 }
-                if (obj.TryGetValue("petVisible", out v) && v is bool)
+                    if (obj.TryGetValue("petVisible", out v) && v is bool)
                 {
                     _petEnabledOverall = (bool)v;
+                }
+                object orbObj;
+                if (obj.TryGetValue("orbPosWin", out orbObj) && orbObj is Dictionary<string, object>)
+                {
+                    var od = (Dictionary<string, object>)orbObj;
+                    double oxv, oyv;
+                    if (TryGetDouble(od, "x", out oxv) && TryGetDouble(od, "y", out oyv))
+                    {
+                        _savedOrbX = (int)Math.Round(oxv);
+                        _savedOrbY = (int)Math.Round(oyv);
+                        _hasSavedOrbPos = true;
+                    }
                 }
                 _isPetVisible = _petEnabledOverall && !string.Equals(_petDockMode, "composer", StringComparison.OrdinalIgnoreCase);
             }
@@ -1634,6 +1677,13 @@ namespace HakimiFloatingPetWin
                 _landCoastVx = 0;
                 _hasLandCoastWa = false;
             }
+            if (_isOrbMode && _hasSavedOrbPos)
+            {
+                PostCompanion(
+                    "/api/pet-prefs",
+                    "{\"orbPosWin\":{\"x\":" + _savedOrbX.ToString(CultureInfo.InvariantCulture) + ",\"y\":" + _savedOrbY.ToString(CultureInfo.InvariantCulture) + "}}"
+                );
+            }
             EvalPetJs(
                 "window.__petDragEnd && window.__petDragEnd(" +
                 rvx.ToString("F1", CultureInfo.InvariantCulture) + "," +
@@ -1656,7 +1706,11 @@ namespace HakimiFloatingPetWin
                 {
                     if (_isOrbMode)
                     {
-                        SetWinIgnoresMouse(false);
+                        double oxRel = (m.X - f.Left) / scale - (ORB_SIZE * 0.5);
+                        double oyRel = (m.Y - f.Top) / scale - (ORB_SIZE * 0.5);
+                        bool onOrb = (oxRel * oxRel + oyRel * oyRel) <= (22.0 * 22.0);
+                        if (!onOrb && !_lastIgnoresMouse && IsLeftButtonDown()) return;
+                        SetWinIgnoresMouse(!onOrb);
                         return;
                     }
                     if (_wandActive)
@@ -1724,20 +1778,23 @@ namespace HakimiFloatingPetWin
                     _dragActiveWa = curWa;
                     _hasDragActiveWa = true;
 
-                    int padX = (int)Math.Round(f.Width * 0.14);
+                    int orbPad = ScalePx(14, scale);
+                    int padX = _isOrbMode ? orbPad : (int)Math.Round(f.Width * 0.14);
                     int minX = curWa.Left - padX;
                     int maxX = curWa.Right - f.Width + padX;
-                    int minY = curWa.Top - ScalePx(10, scale);
-                    int maxY = curWa.Bottom - f.Height + ScalePx(10, scale);
+                    int minY = _isOrbMode ? (curWa.Top - orbPad) : (curWa.Top - ScalePx(10, scale));
+                    int maxY = _isOrbMode ? (curWa.Bottom - f.Height + orbPad) : (curWa.Bottom - f.Height + ScalePx(10, scale));
                     int nx = Math.Max(minX, Math.Min(maxX, _dragWinStartX + (m.X - _dragMouseStartX)));
                     int ny = Math.Max(minY, Math.Min(maxY, _dragWinStartY + (m.Y - _dragMouseStartY)));
-                        if (nx != f.Left || ny != f.Top)
+                    if (nx != f.Left || ny != f.Top)
                     {
                         MovePetWindowOrigin(nx, ny);
-                        if (!_isOrbMode) { _savedFullX = nx; _savedFullY = ny; }
+                        if (_isOrbMode) { _savedOrbX = nx; _savedOrbY = ny; _hasSavedOrbPos = true; }
+                        else { _savedFullX = nx; _savedFullY = ny; }
                         _strollSubX = nx; _strollSubY = ny; _hasStrollSub = true;
                         if (_isPanelOpen) PositionPanelNearPet();
                     }
+                    if (_isOrbMode) return;
                     if (_hasDragSnapZone && !_isOrbMode)
                     {
                         int padH = ScalePx(36, scale);
@@ -2085,6 +2142,11 @@ namespace HakimiFloatingPetWin
                 ty = wa.Bottom - physH - ScalePx(34, scale);
             }
             if (!_isOrbMode) { _savedFullX = tx; _savedFullY = ty; }
+            if (_hasSavedOrbPos)
+            {
+                _hasSavedOrbPos = false;
+                PostCompanion("/api/pet-prefs", "{\"orbPosWin\":null}");
+            }
             SetPetWindowPhysicalRect(tx, ty, physW, physH);
             if (_isPanelOpen) PositionPanelNearPet();
         }
@@ -2104,8 +2166,19 @@ namespace HakimiFloatingPetWin
                     _savedFullY = cur.Top;
                     double scale = Native.GetDpiScale(_petWin.Handle);
                     int orbPhys = ScalePx(ORB_SIZE, scale);
-                    int ox = _savedFullX + cur.Width - orbPhys - ScalePx(8, scale);
-                    int oy = _savedFullY + cur.Height - orbPhys - ScalePx(8, scale);
+                    int orbPad = ScalePx(14, scale);
+                    int ox, oy;
+                    if (_hasSavedOrbPos)
+                    {
+                        RECT owa = Native.GetWorkAreaForPoint(new POINT { X = _savedOrbX + orbPhys / 2, Y = _savedOrbY + orbPhys / 2 });
+                        ox = Math.Max(owa.Left - orbPad, Math.Min(owa.Right - orbPhys + orbPad, _savedOrbX));
+                        oy = Math.Max(owa.Top - orbPad, Math.Min(owa.Bottom - orbPhys + orbPad, _savedOrbY));
+                    }
+                    else
+                    {
+                        ox = _savedFullX + cur.Width - orbPhys + ScalePx(4, scale);
+                        oy = _savedFullY + cur.Height - orbPhys + ScalePx(4, scale);
+                    }
                     _isOrbMode = true;
                     SetPetWindowPhysicalRect(ox, oy, orbPhys, orbPhys);
                 }
@@ -2512,6 +2585,7 @@ namespace HakimiFloatingPetWin
                             MovePetWindowOrigin(nx, ny);
                             _savedFullX += dRight;
                             _savedFullY += dBottom;
+                            if (_hasSavedOrbPos) { _savedOrbX += dRight; _savedOrbY += dBottom; }
                             if (_hasStrollSub) { _strollSubX += dRight; _strollSubY += dBottom; }
                             if (_isPanelOpen) PositionPanelNearPet();
                         }
@@ -2600,7 +2674,6 @@ namespace HakimiFloatingPetWin
 
                 if (type == "dragStart")
                 {
-                    if (_isOrbMode) return;
                     _nativeStrolling = false;
                     _nativeStrollVx = 0;
                     _nativeStrollVy = 0;
@@ -2635,7 +2708,7 @@ namespace HakimiFloatingPetWin
                     _dragShakeFlips = 0;
                     _dragShakeAt = _dragLastTickMs;
                     _dragDizzySent = false;
-                    _hasDragSnapZone = ComputeWindowsComposerSnapZone(out _dragSnapZone);
+                    _hasDragSnapZone = !_isOrbMode && ComputeWindowsComposerSnapZone(out _dragSnapZone);
                     _dragNearComposer = false;
                     _dragSnapLastSentPct = -1;
                 }
@@ -2729,15 +2802,16 @@ namespace HakimiFloatingPetWin
                     RECT f;
                     if (!Native.GetWindowRect(_petWin.Handle, out f)) return;
                     RECT wa = Native.GetWorkAreaForWindow(_petWin.Handle);
-                    int padX = (int)Math.Round(f.Width * 0.28);
+                    int padX = _isOrbMode ? 0 : (int)Math.Round(f.Width * 0.28);
                     int minX = wa.Left - padX;
                     int maxX = wa.Right - f.Width + padX;
-                    int minY = wa.Top - ScalePx(16, scale);
-                    int maxY = wa.Bottom - f.Height + ScalePx(24, scale);
+                    int minY = _isOrbMode ? wa.Top : (wa.Top - ScalePx(16, scale));
+                    int maxY = _isOrbMode ? (wa.Bottom - f.Height) : (wa.Bottom - f.Height + ScalePx(24, scale));
                     int nx = Math.Max(minX, Math.Min(maxX, f.Left + ScalePx(dx, scale)));
                     int ny = Math.Max(minY, Math.Min(maxY, f.Top + ScalePx(dy, scale)));
                     MovePetWindowOrigin(nx, ny);
-                    if (!_isOrbMode) { _savedFullX = nx; _savedFullY = ny; }
+                    if (_isOrbMode) { _savedOrbX = nx; _savedOrbY = ny; _hasSavedOrbPos = true; }
+                    else { _savedFullX = nx; _savedFullY = ny; }
                     _strollSubX = nx; _strollSubY = ny; _hasStrollSub = true;
                     if (_isPanelOpen) PositionPanelNearPet();
                 }

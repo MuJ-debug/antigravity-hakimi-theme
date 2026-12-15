@@ -254,6 +254,31 @@ function ensureLaunchAgents(nodeBin) {
 
   const nodeDir = path.dirname(nodeBin);
   const envPath = [...new Set([nodeDir, path.join(HOME, ".local", "bin"), "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"])].join(":");
+  const netEnvKeys = [
+    "HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy",
+    "ALL_PROXY", "all_proxy", "NO_PROXY", "no_proxy",
+    "AGY_PROXY_URL", "AGY_PROXY_STRICT_SSL", "AGY_CA_CERT",
+    "SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS",
+  ];
+  const extraPlistEnvLines = [];
+  const capturedNet = {};
+  for (const k of netEnvKeys) {
+    const val = String(process.env[k] || "").trim();
+    if (val && !/[\r\n\0]/.test(val)) capturedNet[k] = val;
+  }
+  if (["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy", "AGY_PROXY_URL"].some((k) => Boolean(capturedNet[k]))) {
+    const rawNo = String(capturedNet.NO_PROXY || capturedNet.no_proxy || "").trim();
+    const parts = rawNo ? rawNo.split(",").map((s) => s.trim()).filter(Boolean) : [];
+    for (const host of ["localhost", "127.0.0.1", "::1"]) {
+      if (!parts.some((p) => p.toLowerCase() === host)) parts.push(host);
+    }
+    capturedNet.NO_PROXY = parts.join(",");
+    capturedNet.no_proxy = capturedNet.NO_PROXY;
+  }
+  for (const [k, v] of Object.entries(capturedNet)) {
+    extraPlistEnvLines.push(`    <key>${xmlEscape(k)}</key>\n    <string>${xmlEscape(v)}</string>`);
+  }
+  const extraEnvXml = extraPlistEnvLines.length > 0 ? "\n" + extraPlistEnvLines.join("\n") : "";
 
   const loopPlistPath = existingLoop || path.join(laDir, "com.hakimi.antigravity-loop.plist");
   if (!existingLoop) {
@@ -281,7 +306,7 @@ function ensureLaunchAgents(nodeBin) {
   <key>EnvironmentVariables</key>
   <dict>
     <key>PATH</key>
-    <string>${xmlEscape(envPath)}</string>
+    <string>${xmlEscape(envPath)}</string>${extraEnvXml}
   </dict>
 </dict>
 </plist>

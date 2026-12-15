@@ -101,6 +101,9 @@
       transform: translateZ(0);
       backface-visibility: hidden;
     }
+    html[data-gh-pet-shadow="0"] #pet-canvas {
+      filter: none !important;
+    }
 
     #pomo-pill {
       position: absolute;
@@ -1199,19 +1202,35 @@
       width: 40px;
       height: 40px;
       border-radius: 999px;
-      border: 1px solid rgba(210, 220, 255, 0.38);
-      background-image: var(--gh-grain-img), linear-gradient(135deg, rgba(28, 44, 94, 0.84), rgba(66, 30, 78, 0.80));
+      border: 1px solid rgba(214, 226, 255, 0.46);
+      background-image: var(--gh-grain-img), linear-gradient(135deg, rgba(24, 38, 86, 0.92), rgba(58, 28, 74, 0.90));
       background-size: var(--gh-grain-size), 100% 100%;
+      background-clip: padding-box;
       color: #f7f5ff;
-      cursor: pointer;
+      cursor: grab;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
       align-items: center;
       justify-content: center;
-      box-shadow: 0 8px 24px rgba(10, 10, 32, 0.48), inset 0 1px 0 rgba(236, 242, 255, 0.28);
-      -webkit-backdrop-filter: blur(22px) saturate(175%);
-      backdrop-filter: blur(22px) saturate(175%);
+      box-shadow: 0 4px 10px rgba(8, 10, 28, 0.40), 0 0 10px rgba(144, 180, 255, 0.16), inset 0 1px 0 rgba(242, 247, 255, 0.34), inset 0 -1px 0 rgba(10, 10, 28, 0.36);
+      transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.18s ease;
       position: fixed;
-      inset: 6px;
+      left: 18px;
+      top: 18px;
       z-index: 40;
+    }
+    html[data-gh-pet-shadow="0"] #restore-orb {
+      box-shadow: inset 0 1px 0 rgba(242, 247, 255, 0.34), inset 0 -1px 0 rgba(10, 10, 28, 0.42) !important;
+    }
+    #restore-orb:hover {
+      border-color: rgba(236, 242, 255, 0.72);
+      transform: scale(1.05);
+    }
+    #restore-orb.orb-dragging {
+      cursor: grabbing;
+      transform: scale(0.97);
+      transition: none;
     }
     body.orb-mode #pet-stage, body.orb-mode #quick-panel { display: none !important; }
     body.orb-mode #restore-orb { display: flex; }
@@ -2303,6 +2322,7 @@
       splashMode: "full",
       splashEnabled: true,
       codexEffortSlider: true,
+      petShadow: true,
       soundEnabled: true,
       showBubbles: true,
       autoStroll: false,
@@ -2392,7 +2412,9 @@
       document.documentElement.dataset.ghPreset = preset;
       document.documentElement.dataset.ghTexture = p?.textureEnabled !== false ? "1" : "0";
       document.documentElement.dataset.ghSpecular = p?.specularGlow !== false ? "1" : "0";
+      document.documentElement.dataset.ghPetShadow = p?.petShadow !== false ? "1" : "0";
     }
+    applyMaterialAttrs(prefs);
 
     function ensureCareObj() {
       const defBag = { fish_jerky: 2, star_can: 0, nebula_coffee: 1, zero_g_drink: 0, catnip_ball: 1, aurora_musicbox: 0, royal_feast: 0, singularity_elixir: 0 };
@@ -8064,6 +8086,7 @@
             : `<div class="qp-row"><span>${tt("set.freeDesktopLabel")}</span>${switchHtml('data-opt="freeDesktop"', prefs.boundToAgy === false)}</div>`}
           <div class="qp-row"><span>${tt("set.autoStrollLabel")}</span>${switchHtml('data-opt="autoStroll"', Boolean(prefs.autoStroll))}</div>
           <div class="qp-row"><span>${tt("set.composerPetLabel")}</span>${switchHtml('data-opt="perchComposer"', prefs.petDockMode === "composer")}</div>
+          <div class="qp-row"><span>${tt("set.petShadowLabel")}</span>${switchHtml('data-opt="petShadow"', prefs.petShadow !== false)}</div>
           <div class="qp-row"><span>${tt("set.soundLabel")}</span>${switchHtml('data-opt="soundEnabled"', prefs.soundEnabled !== false)}</div>
           <div class="qp-row"><span>${tt("set.bubblesLabel")}</span>${switchHtml('data-opt="showBubbles"', prefs.showBubbles !== false)}</div>
           <div class="qp-row">
@@ -8186,6 +8209,7 @@
           else if (key === "autoExitWithAgy") showBubble(tt(val ? "toast.autoExitOn" : "toast.autoExitOff"), "", 3000);
           else if (key === "splashEnabled") showBubble(tt(val ? "toast.splashOn" : "toast.splashOff"), "", 2600);
           else if (key === "codexEffortSlider") showBubble(tt(val ? "toast.codexSliderOn" : "toast.codexSliderOff"), "", 2400);
+          else if (key === "petShadow") { applyMaterialAttrs(prefs); showBubble(tt(val ? "toast.petShadowOn" : "toast.petShadowOff"), "", 2400); }
           else if (key === "autoStroll") showBubble(tt(val ? "toast.strollOn" : "toast.strollOff"), "", 2200);
           else if (key === "soundEnabled" && val) playSound("nya");
         });
@@ -9246,7 +9270,28 @@
       triggerEasterEgg("dizzy");
     };
 
+    let orbDown = false;
+    let orbMoved = false;
+    let orbDragActive = false;
+    let orbStartX = 0;
+    let orbStartY = 0;
+    let orbClientX = 26;
+    let orbGrabY = 26;
+    let orbSuppressClickUntil = 0;
+
     window.__petDragEnd = function (releaseVx = 0, releaseVy = 0) {
+      if (orbDragActive || document.body.classList.contains("orb-mode")) {
+        orbDown = false;
+        orbDragActive = false;
+        restoreOrb.classList.remove("orb-dragging");
+        dragging = false;
+        moved = false;
+        nativeDragActive = false;
+        dragFeedVx = 0;
+        dragFeedVy = 0;
+        stageEl.classList.remove("cat-dragging");
+        return;
+      }
       const wasDrag = nativeDragActive || moved || mode === "drag" || pendingTransition?.mode === "drag";
       const capturedDragFrame = mode === "drag" && activeClip === "drag" ? frameIdx : 0;
       dragging = false;
@@ -9671,8 +9716,45 @@
     document.getElementById("btn-close").addEventListener("click", (e) => { e.stopPropagation(); setPanelOpen(false); hidePet(); });
     pomoPill.addEventListener("click", (e) => { e.stopPropagation(); startPomodoro(0); });
     relaunchBtn.addEventListener("click", (e) => { e.stopPropagation(); triggerRelaunch(); });
+    restoreOrb.addEventListener("mousedown", (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      orbDown = true;
+      orbMoved = false;
+      orbDragActive = false;
+      orbStartX = e.screenX;
+      orbStartY = e.screenY;
+      orbClientX = e.clientX;
+      orbGrabY = window.innerHeight - e.clientY;
+    });
+    window.addEventListener("mousemove", (e) => {
+      if (!orbDown || orbDragActive) return;
+      if (Math.hypot(e.screenX - orbStartX, e.screenY - orbStartY) >= 5) {
+        orbMoved = true;
+        orbDragActive = true;
+        orbSuppressClickUntil = Date.now() + 500;
+        restoreOrb.classList.add("orb-dragging");
+        postNative({ type: "dragStart", grabX: orbClientX, grabY: orbGrabY });
+      }
+    });
+    window.addEventListener("mouseup", () => {
+      if (!orbDown) return;
+      orbDown = false;
+      if (orbDragActive) {
+        orbSuppressClickUntil = Date.now() + 380;
+        orbDragActive = false;
+        restoreOrb.classList.remove("orb-dragging");
+        postNative({ type: "dragRelease" });
+      }
+    });
     restoreOrb.addEventListener("click", (e) => {
       e.stopPropagation();
+      if (orbMoved || Date.now() < orbSuppressClickUntil) {
+        e.preventDefault();
+        orbMoved = false;
+        return;
+      }
       document.body.classList.remove("orb-mode");
       fetch(`${BASE}/api/pet-toggle`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ visible: true }) }).catch(() => {
         postNative({ type: "show", entrance: true });

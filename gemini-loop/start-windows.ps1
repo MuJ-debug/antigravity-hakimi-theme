@@ -68,10 +68,27 @@ function Stop-HakimiCompanion {
 }
 
 function Start-CompanionDetached {
+  # Forward current session proxy/cert/Antigravity env vars across WMI Win32_Process.Create
+  # (WmiPrvSE.exe otherwise drops all active shell/session proxy variables!)
+  $forwardKeys = @(
+    "HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy",
+    "ALL_PROXY", "all_proxy", "NO_PROXY", "no_proxy",
+    "AGY_PROXY_URL", "AGY_PROXY_STRICT_SSL", "AGY_CA_CERT",
+    "SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS", "ANTIGRAVITY_BIN", "HAKIMI_PORT"
+  )
+  $envMap = @{}
+  foreach ($k in $forwardKeys) {
+    $v = [Environment]::GetEnvironmentVariable($k, "Process")
+    if (-not $v) { $v = [Environment]::GetEnvironmentVariable($k, "User") }
+    if (-not $v) { $v = [Environment]::GetEnvironmentVariable($k, "Machine") }
+    if ($v) { $envMap[$k] = [string]$v }
+  }
+  $envB64 = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes(($envMap | ConvertTo-Json -Compress)))
+
   # Use Win32_Process.Create so loop-companion.mjs runs in WMI's process tree, completely outside
   # any parent Windows Job Object (survives terminal close, IDE task runner exit, or wrapper exit).
-  $bootCode = "const fs=require('node:fs'),{spawn}=require('node:child_process');let o='ignore',e='ignore';try{o=fs.openSync(process.argv[2],'w')}catch{}try{e=fs.openSync(process.argv[3],'w')}catch{}const c=spawn(process.execPath,[process.argv[1]],{cwd:process.argv[4],detached:true,windowsHide:true,stdio:['ignore',o,e]});c.unref();if(typeof o==='number'){try{fs.closeSync(o)}catch{}}if(typeof e==='number'){try{fs.closeSync(e)}catch{}}process.exit(0);"
-  $cmdLine = '"' + $NodeBin + '" -e "' + $bootCode + '" "' + $CompanionJs + '" "' + $OutLog + '" "' + $ErrLog + '" "' + $ScriptDir + '"'
+  $bootCode = "const fs=require('node:fs'),{spawn}=require('node:child_process');let o='ignore',e='ignore';try{o=fs.openSync(process.argv[2],'w')}catch{}try{e=fs.openSync(process.argv[3],'w')}catch{}const env={...process.env};try{Object.assign(env,JSON.parse(Buffer.from(process.argv[5]||'e30=','base64').toString('utf8')))}catch{}const c=spawn(process.execPath,[process.argv[1]],{cwd:process.argv[4],env,detached:true,windowsHide:true,stdio:['ignore',o,e]});c.unref();if(typeof o==='number'){try{fs.closeSync(o)}catch{}}if(typeof e==='number'){try{fs.closeSync(e)}catch{}}process.exit(0);"
+  $cmdLine = '"' + $NodeBin + '" -e "' + $bootCode + '" "' + $CompanionJs + '" "' + $OutLog + '" "' + $ErrLog + '" "' + $ScriptDir + '" "' + $envB64 + '"'
   try {
     $startup = New-CimInstance -ClassName Win32_ProcessStartup -Property @{ ShowWindow = [uint16]0 } -ClientOnly
     $res = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{

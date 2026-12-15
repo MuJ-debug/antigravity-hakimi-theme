@@ -26,7 +26,21 @@ if (typeof globalThis.WebSocket !== "function" || typeof globalThis.fetch !== "f
 const IS_MAC = process.platform === "darwin";
 const IS_WIN = process.platform === "win32";
 
-const VERSION = "10.97";
+// Guarantee loopback CDP & local HTTP calls never route through external HTTP_PROXY / HTTPS_PROXY
+(() => {
+  const proxyKeys = ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy", "AGY_PROXY_URL"];
+  if (!proxyKeys.some((k) => Boolean(String(process.env[k] || "").trim()))) return;
+  const raw = String(process.env.NO_PROXY || process.env.no_proxy || "").trim();
+  const parts = raw ? raw.split(",").map((s) => s.trim()).filter(Boolean) : [];
+  for (const host of ["localhost", "127.0.0.1", "::1"]) {
+    if (!parts.some((p) => p.toLowerCase() === host)) parts.push(host);
+  }
+  const merged = parts.join(",");
+  process.env.NO_PROXY = merged;
+  process.env.no_proxy = merged;
+})();
+
+const VERSION = "10.98";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -487,6 +501,9 @@ function loadPrefs() {
     splashMode: "full",
     splashEnabled: true,
     codexEffortSlider: true,
+    petShadow: true,
+    orbPosWin: null,
+    orbPosMac: null,
     soundEnabled: true,
     showBubbles: true,
     autoStroll: false,
@@ -544,6 +561,13 @@ function loadPrefs() {
         defaults.splashMode = j.splashEnabled ? "full" : "off";
       }
       if (typeof j?.codexEffortSlider === "boolean") defaults.codexEffortSlider = j.codexEffortSlider;
+      if (typeof j?.petShadow === "boolean") defaults.petShadow = j.petShadow;
+      if (j?.orbPosWin && Number.isFinite(Number(j.orbPosWin.x)) && Number.isFinite(Number(j.orbPosWin.y))) {
+        defaults.orbPosWin = { x: Math.round(Number(j.orbPosWin.x)), y: Math.round(Number(j.orbPosWin.y)) };
+      }
+      if (j?.orbPosMac && Number.isFinite(Number(j.orbPosMac.x)) && Number.isFinite(Number(j.orbPosMac.y))) {
+        defaults.orbPosMac = { x: Math.round(Number(j.orbPosMac.x)), y: Math.round(Number(j.orbPosMac.y)) };
+      }
       if (typeof j?.soundEnabled === "boolean") defaults.soundEnabled = j.soundEnabled;
       if (typeof j?.showBubbles === "boolean") defaults.showBubbles = j.showBubbles;
       if (typeof j?.autoStroll === "boolean") defaults.autoStroll = j.autoStroll;
@@ -790,6 +814,7 @@ function buildBugDiagnosticBundle(opts = {}) {
       autoAttachTheme: currentPrefs.autoAttachTheme !== false,
       autoExitWithAgy: Boolean(currentPrefs.autoExitWithAgy),
       splashEnabled: currentPrefs.splashEnabled !== false,
+      petShadow: currentPrefs.petShadow !== false,
       soundEnabled: Boolean(currentPrefs.soundEnabled),
       showBubbles: Boolean(currentPrefs.showBubbles),
       autoStroll: Boolean(currentPrefs.autoStroll),
@@ -2392,6 +2417,7 @@ function createHttpServer() {
           splashMode: VALID_SPLASH_MODES.includes(currentPrefs.splashMode) ? currentPrefs.splashMode : (currentPrefs.splashEnabled === false ? "off" : "full"),
           splashEnabled: currentPrefs.splashMode ? currentPrefs.splashMode !== "off" : currentPrefs.splashEnabled !== false,
           codexEffortSlider: currentPrefs.codexEffortSlider !== false,
+          petShadow: currentPrefs.petShadow !== false,
           macosLauncherPath: findMacosLauncherPath(),
           language: currentPrefs.language || "zh-CN",
           workState: currentWorkState,
@@ -3073,6 +3099,19 @@ function createHttpServer() {
         }
         if (typeof body.codexEffortSlider === "boolean") {
           currentPrefs.codexEffortSlider = body.codexEffortSlider;
+        }
+        if (typeof body.petShadow === "boolean") {
+          currentPrefs.petShadow = body.petShadow;
+        }
+        if (body.orbPosWin === null) {
+          currentPrefs.orbPosWin = null;
+        } else if (body.orbPosWin && Number.isFinite(Number(body.orbPosWin.x)) && Number.isFinite(Number(body.orbPosWin.y))) {
+          currentPrefs.orbPosWin = { x: Math.round(Number(body.orbPosWin.x)), y: Math.round(Number(body.orbPosWin.y)) };
+        }
+        if (body.orbPosMac === null) {
+          currentPrefs.orbPosMac = null;
+        } else if (body.orbPosMac && Number.isFinite(Number(body.orbPosMac.x)) && Number.isFinite(Number(body.orbPosMac.y))) {
+          currentPrefs.orbPosMac = { x: Math.round(Number(body.orbPosMac.x)), y: Math.round(Number(body.orbPosMac.y)) };
         }
         if (typeof body.soundEnabled === "boolean") currentPrefs.soundEnabled = body.soundEnabled;
         let dockChanged = false;
@@ -4410,6 +4449,7 @@ function buildInjectionScript(
   document.documentElement.dataset.ghPreset = "${safePreset}";
   document.documentElement.dataset.ghTexture = "${textureEnabled ? "1" : "0"}";
   document.documentElement.dataset.ghSpecular = "${specularGlow ? "1" : "0"}";
+  document.documentElement.dataset.ghPetShadow = "${currentPrefs.petShadow !== false ? "1" : "0"}";
 
   function detectNativeDarkTheme() {
     const htmlCl = document.documentElement.classList;
@@ -5643,6 +5683,11 @@ function buildInjectionScript(
     #gemini-hakimi-composer-peek:focus-within .gh-peek-canvas {
       bottom: 3px !important;
       filter: drop-shadow(0 0 8px rgba(176, 212, 255, 0.54)) drop-shadow(0 3px 10px rgba(10, 8, 28, 0.54)) !important;
+    }
+    html[data-gh-pet-shadow="0"] #gemini-hakimi-composer-peek .gh-peek-canvas,
+    html[data-gh-pet-shadow="0"] #gemini-hakimi-composer-peek.gh-peek-open .gh-peek-canvas,
+    html[data-gh-pet-shadow="0"] #gemini-hakimi-composer-peek:focus-within .gh-peek-canvas {
+      filter: none !important;
     }
     #gemini-hakimi-composer-peek.gh-peek-hop .gh-peek-canvas {
       animation: ghPeekHop 0.44s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
@@ -10420,6 +10465,9 @@ function buildInjectionScript(
             codexEffortSliderEnabled = p.codexEffortSlider;
             if (typeof syncCodexEffortSlider === "function") syncCodexEffortSlider();
           }
+          if (typeof p?.petShadow === "boolean") {
+            document.documentElement.dataset.ghPetShadow = p.petShadow ? "1" : "0";
+          }
           if (Number.isFinite(Number(p?.sizePx))) {
             peekSizePx = Math.max(180, Math.min(340, Math.round(Number(p.sizePx))));
             applyPeekMetricsToEl(document.getElementById(COMPOSER_PEEK_ID), true);
@@ -11810,6 +11858,7 @@ function buildInjectionScript(
     let petX = Number.isFinite(prevEmb?.petX) ? prevEmb.petX : Math.max(12, window.innerWidth - petW - 14);
     let petY = Number.isFinite(prevEmb?.petY) ? prevEmb.petY : Math.max(12, window.innerHeight - petH - 28);
     let savedFullPos = (prevEmb?.savedFullPos && Number.isFinite(prevEmb.savedFullPos.x)) ? prevEmb.savedFullPos : { x: petX, y: petY };
+    let savedEmbOrbPos = (prevEmb?.savedEmbOrbPos && Number.isFinite(prevEmb.savedEmbOrbPos.x)) ? prevEmb.savedEmbOrbPos : null;
     let floatOffX = 0;
     let floatOffY = 0;
     let embVisible = INIT_PET_VISIBLE;
@@ -11894,8 +11943,8 @@ function buildInjectionScript(
     }
 
     function applyPetBox() {
-      const w = embOrb ? 52 : petW;
-      const h = embOrb ? 52 : petH;
+      const w = embOrb ? 76 : petW;
+      const h = embOrb ? 76 : petH;
       petHost.style.width = w + "px";
       petHost.style.height = h + "px";
       const rx = Math.round(petX + (embOrb ? 0 : floatOffX));
@@ -12144,21 +12193,25 @@ function buildInjectionScript(
       dragLastY = ev.clientY;
       embDragVelX = embDragVelX * 0.60 + dx * 0.40;
       embDragVelY = embDragVelY * 0.60 + dy * 0.40;
-      const padX = Math.round(petW * 0.14);
-      const minX = -padX;
-      const maxX = window.innerWidth - petW + padX;
-      const minY = -10;
-      const maxY = window.innerHeight - petH + 10;
+      const curW = embOrb ? 76 : petW;
+      const curH = embOrb ? 76 : petH;
+      const padX = embOrb ? 14 : Math.round(curW * 0.14);
+      const minX = embOrb ? -14 : -padX;
+      const maxX = embOrb ? Math.max(-14, window.innerWidth - curW + 14) : (window.innerWidth - curW + padX);
+      const minY = embOrb ? -14 : -10;
+      const maxY = embOrb ? Math.max(-14, window.innerHeight - curH + 14) : (window.innerHeight - curH + 10);
       const nx = Math.max(minX, Math.min(maxX, Math.round(ev.clientX - dragGrabX)));
       const ny = Math.max(minY, Math.min(maxY, Math.round(ev.clientY - dragGrabTopY)));
       if (nx !== petX || ny !== petY) {
         petX = nx;
         petY = ny;
-        savedFullPos = { x: nx, y: ny };
+        if (embOrb) savedEmbOrbPos = { x: nx, y: ny };
+        else savedFullPos = { x: nx, y: ny };
         embStrollSubX = nx;
         embStrollSubY = ny;
         applyPetBox();
       }
+      if (embOrb) return;
       const nowMs = Date.now();
       if (Math.abs(dx) >= 5) {
         const dir = dx > 0 ? 1 : -1;
@@ -12216,11 +12269,13 @@ function buildInjectionScript(
       if (embDragging || (!embVisible && !embOrb)) return;
       if (petInteractive && (ev.buttons & 1) !== 0) return;
       if (embOrb || embWand) {
-        const w = embOrb ? 52 : petW;
-        const h = embOrb ? 52 : petH;
+        const w = embOrb ? 76 : petW;
+        const h = embOrb ? 76 : petH;
         const wx = ev.clientX - petX;
         const wy = ev.clientY - petY;
-        const over = wx >= 0 && wx <= w && wy >= 0 && wy <= h;
+        const over = embOrb
+          ? ((wx - 38) * (wx - 38) + (wy - 38) * (wy - 38)) <= (22 * 22)
+          : (wx >= 0 && wx <= w && wy >= 0 && wy <= h);
         setPetInteractive(over);
         if (embWand && !embOrb) {
           const near = wx >= -160 && wx <= w + 160 && wy >= -90 && wy <= h + 90;
@@ -12268,7 +12323,6 @@ function buildInjectionScript(
       const msg = d.payload;
       const type = String(msg.type || "");
       if (type === "dragStart") {
-        if (embOrb) return;
         stopEmbStroll();
         if (embCoastRaf) { cancelAnimationFrame(embCoastRaf); embCoastRaf = 0; }
         floatOffX = 0;
@@ -12278,9 +12332,11 @@ function buildInjectionScript(
         embDragVelY = 0;
         dragTiltZeroSent = true;
         setPetInteractive(true);
-        dragGrabX = Number.isFinite(Number(msg.grabX)) ? Number(msg.grabX) : petW / 2;
-        const rawGrabY = Number.isFinite(Number(msg.grabY)) ? Number(msg.grabY) : petH / 2;
-        dragGrabTopY = petH - rawGrabY;
+        const curW = embOrb ? 76 : petW;
+        const curH = embOrb ? 76 : petH;
+        dragGrabX = Number.isFinite(Number(msg.grabX)) ? Number(msg.grabX) : curW / 2;
+        const rawGrabY = Number.isFinite(Number(msg.grabY)) ? Number(msg.grabY) : curH / 2;
+        dragGrabTopY = curH - rawGrabY;
         dragTargetX = petX;
         dragTargetY = petY;
         dragCurX = petX;
@@ -12351,6 +12407,7 @@ function buildInjectionScript(
         petX = Math.max(12, window.innerWidth - petW - 14);
         petY = Math.max(12, window.innerHeight - petH - 28);
         savedFullPos = { x: petX, y: petY };
+        savedEmbOrbPos = null;
         embStrollSubX = petX;
         embStrollSubY = petY;
         applyPetBox();
@@ -12366,8 +12423,13 @@ function buildInjectionScript(
           if (!embOrb) {
             savedFullPos = { x: petX, y: petY };
             embOrb = true;
-            petX = Math.max(8, savedFullPos.x + petW - 60);
-            petY = Math.max(8, savedFullPos.y + petH - 60);
+            if (savedEmbOrbPos) {
+              petX = Math.max(-14, Math.min(window.innerWidth - 62, savedEmbOrbPos.x));
+              petY = Math.max(-14, Math.min(window.innerHeight - 62, savedEmbOrbPos.y));
+            } else {
+              petX = Math.max(-8, savedFullPos.x + petW - 72);
+              petY = Math.max(-8, savedFullPos.y + petH - 72);
+            }
           }
         } else {
           embOrb = false;
@@ -12405,7 +12467,7 @@ function buildInjectionScript(
     applyPetBox();
 
     cleanupEmbeddedPet = () => {
-      window.__ghSavedEmbPetState = { petX, petY, savedFullPos, embOrb };
+      window.__ghSavedEmbPetState = { petX, petY, savedFullPos, savedEmbOrbPos, embOrb };
       stopEmbStroll();
       if (embDragRaf) { cancelAnimationFrame(embDragRaf); embDragRaf = 0; }
       if (embCoastRaf) { cancelAnimationFrame(embCoastRaf); embCoastRaf = 0; }
@@ -12605,6 +12667,7 @@ ${getSplashScriptSource()}
     delete document.documentElement.dataset.ghPreset;
     delete document.documentElement.dataset.ghTexture;
     delete document.documentElement.dataset.ghSpecular;
+    delete document.documentElement.dataset.ghPetShadow;
     if (autoQuotaBootTimer) clearTimeout(autoQuotaBootTimer);
     if (weeklySyncTimer) clearTimeout(weeklySyncTimer);
     clearInterval(periodicWeeklyInterval);
@@ -13178,6 +13241,7 @@ async function detectVanillaAntigravityMainPid() {
         const cmd = m[2];
         if (/Antigravity.*(?:ShipIt|Squirrel)/i.test(cmd)) return { updating: true, pid: "" };
         if (!/\/Antigravity\.app\/Contents\/MacOS\/Antigravity(?:\s|$)/.test(cmd)) continue;
+        if (/antigravity:\/\//i.test(cmd)) return { oauthInFlight: true, pid: "" };
         if (/--remote-debugging-port=/.test(cmd)) return { hasCdpFlag: true, pid: "" };
         if (!vanillaPid) vanillaPid = pid;
       }
@@ -13210,6 +13274,7 @@ async function detectVanillaAntigravityMainPid() {
           if (/antigravity/i.test(cmd)) return { updating: true, pid: "" };
           continue;
         }
+        if (/antigravity:\/\//i.test(cmd)) return { oauthInFlight: true, pid: "" };
         if (/--type=|relaunch-antigravity|--squirrel/i.test(cmd)) continue;
         if (/--remote-debugging-port=/.test(cmd)) return { hasCdpFlag: true, pid: "" };
         if (!vanillaPid && item?.ProcessId) vanillaPid = String(item.ProcessId);
@@ -13228,6 +13293,7 @@ async function detectVanillaAntigravityMainPid() {
       const pid = m[1];
       const cmd = m[2];
       if (!/(?:^|\/)antigravity(?:\s|$)/i.test(cmd)) continue;
+      if (/antigravity:\/\//i.test(cmd)) return { oauthInFlight: true, pid: "" };
       if (/--type=|relaunch-antigravity|loop-companion/i.test(cmd)) continue;
       if (/--remote-debugging-port=/.test(cmd)) return { hasCdpFlag: true, pid: "" };
       if (!vanillaPid) vanillaPid = pid;
@@ -13256,7 +13322,7 @@ async function maybeAutoAttachVanillaAntigravity() {
   if (autoAttachTimestamps.length >= 2) return undefined;
 
   const scan = await detectVanillaAntigravityMainPid();
-  if (!scan || scan.updating || scan.hasCdpFlag || !scan.pid) {
+  if (!scan || scan.updating || scan.oauthInFlight || scan.hasCdpFlag || !scan.pid) {
     autoAttachNoCdpPid = "";
     autoAttachNoCdpSince = 0;
     return scan;
@@ -13269,8 +13335,8 @@ async function maybeAutoAttachVanillaAntigravity() {
     return scan;
   }
 
-  // Confirmed vanilla Antigravity running without CDP across consecutive checks (>= 950ms)
-  if (now - autoAttachNoCdpSince >= 950) {
+  // Confirmed vanilla Antigravity running without CDP across consecutive checks (>= 3200ms so keyring/OAuth boot settles cleanly)
+  if (now - autoAttachNoCdpSince >= 3200) {
     autoAttachAttemptedPids.add(scan.pid);
     if (autoAttachAttemptedPids.size > 24) {
       const oldest = autoAttachAttemptedPids.values().next().value;
@@ -13312,7 +13378,7 @@ async function maybeAutoExitWithAntigravity(preScan) {
     scan = await detectVanillaAntigravityMainPid();
   }
   if (!scan) return; // Process query failed/timed out -> never false-exit
-  if (scan.updating || scan.hasCdpFlag || scan.pid) {
+  if (scan.updating || scan.oauthInFlight || scan.hasCdpFlag || scan.pid) {
     autoExitSawAgyRunning = true;
     autoExitAgyGoneSince = 0;
     return;

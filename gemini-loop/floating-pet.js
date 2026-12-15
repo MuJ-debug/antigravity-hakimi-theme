@@ -48,7 +48,8 @@ function run() {
   var lastEdgeNotifyAt = 0;
 
   // Hydrate prefs synchronously on Frame 0 so pet opens at exact saved size/binding (zero flash)
-  var initialPrefs = { sizePx: 240, boundToAgy: false, petVisible: true, petDockMode: "desktop" };
+  var ORB_SIZE = 76;
+  var initialPrefs = { sizePx: 240, boundToAgy: false, petVisible: true, petDockMode: "desktop", orbPosMac: null };
   var prefsPathStr = String(ObjC.unwrap($.NSString.stringWithString("~/.agent-theme/gemini-loop/prefs.json").stringByExpandingTildeInPath));
   var lastPrefsMtimeSec = 0;
   var lastPopOutTs = Date.now();
@@ -74,6 +75,9 @@ function run() {
       if (parsed && parsed.petDockMode === "composer") initialPrefs.petDockMode = "composer";
       if (parsed && parsed.popOutAt && typeof parsed.popOutAt.ts === "number") {
         lastPopOutTs = parsed.popOutAt.ts;
+      }
+      if (parsed && parsed.orbPosMac && typeof parsed.orbPosMac.x === "number" && typeof parsed.orbPosMac.y === "number" && isFinite(parsed.orbPosMac.x) && isFinite(parsed.orbPosMac.y)) {
+        initialPrefs.orbPosMac = { x: Math.round(parsed.orbPosMac.x), y: Math.round(parsed.orbPosMac.y) };
       }
     }
   } catch (e) {}
@@ -211,6 +215,7 @@ function run() {
     return playNativeSoundData(data, vol);
   }
   var savedFullOrigin = { x: initX, y: initY };
+  var savedOrbOrigin = initialPrefs.orbPosMac ? { x: initialPrefs.orbPosMac.x, y: initialPrefs.orbPosMac.y } : null;
   var lastAgyRunning = false;
   var lastAgyRect = null;
   var dockedOnce = false;
@@ -264,12 +269,12 @@ function run() {
     return $.NSScreen.mainScreen.visibleFrame;
   }
 
-  function clampOriginToVf(x, y, w, h, vf) {
-    var padX = Math.round(w * 0.14);
+  function clampOriginToVf(x, y, w, h, vf, orbMode) {
+    var padX = orbMode ? 14 : Math.round(w * 0.14);
     var minX = vf.origin.x - padX;
     var maxX = vf.origin.x + vf.size.width - w + padX;
-    var minY = vf.origin.y - 10;
-    var maxY = vf.origin.y + vf.size.height - h + 10;
+    var minY = orbMode ? (vf.origin.y - 14) : (vf.origin.y - 10);
+    var maxY = orbMode ? (vf.origin.y + vf.size.height - h + 14) : (vf.origin.y + vf.size.height - h + 10);
     return {
       x: Math.max(minX, Math.min(maxX, x)),
       y: Math.max(minY, Math.min(maxY, y)),
@@ -596,6 +601,9 @@ function run() {
       landCoastVx = 0;
       landCoastVf = null;
     }
+    if (isOrbMode && savedOrbOrigin) {
+      postCompanion("/api/pet-prefs", { orbPosMac: { x: Math.round(savedOrbOrigin.x), y: Math.round(savedOrbOrigin.y) } });
+    }
     ensurePetOnScreen();
     evalPetJs("window.__petDragEnd && window.__petDragEnd(" + rvx.toFixed(1) + "," + rvy.toFixed(1) + ");");
   }
@@ -605,7 +613,13 @@ function run() {
       if (!isShowingOnScreen) return;
       if (!nativeDragging && !nativeStrolling && !landCoastActive) {
         if (isOrbMode) {
-          setWinIgnoresMouse(false);
+          var om = $.NSEvent.mouseLocation;
+          var ofr = win.frame;
+          var oxRel = (om.x - ofr.origin.x) - (ORB_SIZE * 0.5);
+          var oyRel = (om.y - ofr.origin.y) - (ORB_SIZE * 0.5);
+          var onOrb = (oxRel * oxRel + oyRel * oyRel) <= (22 * 22);
+          if (!onOrb && !lastIgnoresMouse && ((Number($.NSEvent.pressedMouseButtons) || 0) & 1) !== 0) return;
+          setWinIgnoresMouse(!onOrb);
           return;
         }
         if (wandActive) {
@@ -678,17 +692,20 @@ function run() {
           dragWinStartY + (m.y - dragMouseStartY),
           f.size.width,
           f.size.height,
-          curVf
+          curVf,
+          isOrbMode
         );
         var nx = Math.round(clamped.x);
         var ny = Math.round(clamped.y);
         if (nx !== Math.round(f.origin.x) || ny !== Math.round(f.origin.y)) {
           win.setFrameOrigin($.NSMakePoint(nx, ny));
-          if (!isOrbMode) savedFullOrigin = { x: nx, y: ny };
+          if (isOrbMode) savedOrbOrigin = { x: nx, y: ny };
+          else savedFullOrigin = { x: nx, y: ny };
           strollSubX = nx;
           strollSubY = ny;
           if (isPanelOpen) positionPanelNearPet();
         }
+        if (isOrbMode) return;
         var movingTilt = Math.abs(dragVelX) >= 0.14 || Math.abs(dragVelY) >= 0.14;
         if (movingTilt && nowMs - dragLastTiltSentAt >= 16) {
           dragLastTiltSentAt = nowMs;
@@ -1049,6 +1066,10 @@ function run() {
     if (!isOrbMode) {
       savedFullOrigin = { x: tx, y: ty };
     }
+    if (savedOrbOrigin) {
+      savedOrbOrigin = null;
+      postCompanion("/api/pet-prefs", { orbPosMac: null });
+    }
     setPetWindowRect(tx, ty, dims.w, dims.h);
     if (isPanelOpen) positionPanelNearPet();
     if (rect) lastAgyRect = rect;
@@ -1063,9 +1084,17 @@ function run() {
       var cur = win.frame;
       savedFullOrigin = { x: cur.origin.x, y: cur.origin.y };
       isOrbMode = true;
-      var orbSize = 52;
-      var ox = savedFullOrigin.x + cur.size.width - orbSize - 8;
-      var oy = savedFullOrigin.y + 8;
+      var orbSize = ORB_SIZE;
+      var ox, oy;
+      if (savedOrbOrigin) {
+        var ovf = getScreenVisibleFrameAtPoint(savedOrbOrigin.x + orbSize * 0.5, savedOrbOrigin.y + orbSize * 0.5, getPetScreenVisibleFrame());
+        var oc = clampOriginToVf(savedOrbOrigin.x, savedOrbOrigin.y, orbSize, orbSize, ovf, true);
+        ox = Math.round(oc.x);
+        oy = Math.round(oc.y);
+      } else {
+        ox = savedFullOrigin.x + cur.size.width - orbSize + 4;
+        oy = savedFullOrigin.y - 4;
+      }
       setPetWindowRect(ox, oy, orbSize, orbSize);
     }
     win.orderFrontRegardless;
@@ -1238,6 +1267,10 @@ function run() {
             win.setFrameOrigin($.NSMakePoint(Math.round(nx), Math.round(ny)));
             savedFullOrigin.x += dRight;
             savedFullOrigin.y += dBottom;
+            if (savedOrbOrigin) {
+              savedOrbOrigin.x += dRight;
+              savedOrbOrigin.y += dBottom;
+            }
             if (strollSubX !== null) strollSubX += dRight;
             if (strollSubY !== null) strollSubY += dBottom;
             if (isPanelOpen) positionPanelNearPet();
@@ -1280,7 +1313,6 @@ function run() {
             if (!body) return;
             var type = String(ObjC.unwrap(body.objectForKey("type")));
             if (type === "dragStart") {
-              if (isOrbMode) return;
               nativeStrolling = false;
               nativeStrollVx = 0;
               nativeStrollVy = 0;
@@ -1313,7 +1345,7 @@ function run() {
               dragShakeFlips = 0;
               dragShakeAt = dragLastTickMs;
               dragDizzySent = false;
-              dragSnapZone = computeAppKitComposerSnapZone();
+              dragSnapZone = isOrbMode ? null : computeAppKitComposerSnapZone();
               dragNearComposer = false;
               dragSnapLastSentPct = -1;
             } else if (type === "dragRelease") {
@@ -1374,17 +1406,19 @@ function run() {
               var dy = Number(ObjC.unwrap(body.objectForKey("dy"))) || 0;
               var f = win.frame;
               var curVf = getPetScreenVisibleFrame();
-              var padX = Math.round(f.size.width * 0.28);
+              var padX = isOrbMode ? 0 : Math.round(f.size.width * 0.28);
               var minX = curVf.origin.x - padX;
               var maxX = curVf.origin.x + curVf.size.width - f.size.width + padX;
-              var minY = curVf.origin.y - 24;
-              var maxY = curVf.origin.y + curVf.size.height - f.size.height + 16;
+              var minY = isOrbMode ? curVf.origin.y : (curVf.origin.y - 24);
+              var maxY = isOrbMode ? (curVf.origin.y + curVf.size.height - f.size.height) : (curVf.origin.y + curVf.size.height - f.size.height + 16);
               var rawNx = Math.round(f.origin.x + dx);
               var rawNy = Math.round(f.origin.y - dy);
               var nx = Math.max(minX, Math.min(maxX, rawNx));
               var ny = Math.max(minY, Math.min(maxY, rawNy));
               win.setFrameOrigin($.NSMakePoint(nx, ny));
-              if (!isOrbMode) {
+              if (isOrbMode) {
+                savedOrbOrigin = { x: nx, y: ny };
+              } else {
                 savedFullOrigin = { x: nx, y: ny };
               }
               strollSubX = nx;
