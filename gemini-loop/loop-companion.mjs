@@ -40,7 +40,7 @@ const IS_WIN = process.platform === "win32";
   process.env.no_proxy = merged;
 })();
 
-const VERSION = "10.98";
+const VERSION = "10.99";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -4634,6 +4634,10 @@ function buildInjectionScript(
       100% { opacity: 0; filter: hue-rotate(48deg); }
     }
 
+    /* Global root tokens use solid, high-contrast starlight obsidian surfaces so sibling portals
+       (Base UI dialogs) and third-party plugin Shadow Hosts (#ag-usage-monitor-portal, etc.)
+       appended to document.body NEVER inherit transparent --background or 46%-alpha --card!
+       Transparent 4K-wallpaper glass tokens are strictly scoped to Antigravity's main #root tree below. */
     :root, html, body, body.dark, body.theme-dark, body.theme-light, .dark {
       --cl-ink: #f6f4ff;
       --cl-ink-2: rgba(242, 240, 255, 0.88);
@@ -4642,24 +4646,24 @@ function buildInjectionScript(
       --cl-accent-soft: #f5b4df;
       --cl-gold: #ffd98e;
 
-      --background: transparent !important;
-      --color-background: transparent !important;
-      --shell: transparent !important;
-      --shell-canvas: transparent !important;
+      --background: #12162e !important;
+      --color-background: #12162e !important;
+      --shell: #10142a !important;
+      --shell-canvas: #10142a !important;
       --foreground: #f6f4ff !important;
-      --card: rgba(18, 22, 44, 0.46) !important;
+      --card: #1a1f3d !important;
       --card-foreground: #f6f4ff !important;
-      --card-border: rgba(196, 204, 255, 0.20) !important;
-      --popover: rgba(16, 20, 42, 0.82) !important;
+      --card-border: rgba(196, 204, 255, 0.22) !important;
+      --popover: rgba(18, 21, 46, 0.96) !important;
       --popover-foreground: #f6f4ff !important;
-      --secondary: rgba(154, 176, 255, 0.12) !important;
+      --secondary: rgba(154, 176, 255, 0.14) !important;
       --secondary-foreground: rgba(244, 242, 255, 0.92) !important;
-      --muted: rgba(162, 178, 255, 0.09) !important;
-      --muted-foreground: rgba(216, 220, 248, 0.72) !important;
-      --accent: rgba(178, 170, 255, 0.14) !important;
+      --muted: rgba(162, 178, 255, 0.11) !important;
+      --muted-foreground: rgba(216, 220, 248, 0.76) !important;
+      --accent: rgba(178, 170, 255, 0.16) !important;
       --accent-foreground: #f6f4ff !important;
-      --border: rgba(196, 206, 255, 0.16) !important;
-      --input: rgba(18, 22, 44, 0.48) !important;
+      --border: rgba(196, 206, 255, 0.18) !important;
+      --input: rgba(22, 26, 52, 0.72) !important;
       --ring: rgba(176, 188, 255, 0.42) !important;
       --sidebar: rgba(14, 19, 40, 0.54) !important;
       --sidebar-foreground: rgba(242, 242, 255, 0.88) !important;
@@ -4670,13 +4674,15 @@ function buildInjectionScript(
       --sidebar-accent-foreground: #f6f4ff !important;
 
       --vscode-foreground: #f6f4ff !important;
-      --vscode-editor-background: transparent !important;
-      --vscode-sideBar-background: rgba(14, 19, 40, 0.54) !important;
+      --vscode-editor-background: #12162e !important;
+      --vscode-sideBar-background: #141834 !important;
+      --vscode-panel-background: #12162e !important;
+      --vscode-editorWidget-background: #1a1f3d !important;
       --vscode-sideBarSectionHeader-background: transparent !important;
-      --vscode-input-background: rgba(18, 22, 44, 0.48) !important;
-      --vscode-dropdown-background: rgba(16, 20, 42, 0.82) !important;
-      --vscode-menu-background: rgba(16, 20, 42, 0.82) !important;
-      --vscode-quickInput-background: rgba(16, 20, 42, 0.82) !important;
+      --vscode-input-background: rgba(22, 26, 52, 0.72) !important;
+      --vscode-dropdown-background: rgba(18, 21, 46, 0.96) !important;
+      --vscode-menu-background: rgba(18, 21, 46, 0.96) !important;
+      --vscode-quickInput-background: rgba(18, 21, 46, 0.96) !important;
       --vscode-titleBar-activeBackground: transparent !important;
       --vscode-titleBar-inactiveBackground: transparent !important;
       --vscode-titleBar-activeForeground: #eef2ff !important;
@@ -4939,8 +4945,8 @@ function buildInjectionScript(
     html body [data-testid="pane-titlebar-toolbar"],
     html body [class*="bg-[var(--shell-canvas)]"],
     .agy-inset-shell,
-    .agy-sheet:not([role="dialog"]):not([role="alertdialog"]),
-    .bg-background:not([role="dialog"]):not([role="alertdialog"]):not([role="menu"]):not([role="listbox"]):not(.agy-dialog):not(.aux-drawer-popup):not([data-modal-shell]):not([data-hover-card-popup]),
+    #root .agy-sheet:not([role="dialog"]):not([role="alertdialog"]),
+    #root .bg-background:not([role="dialog"]):not([role="alertdialog"]):not([role="menu"]):not([role="listbox"]):not(.agy-dialog):not(.aux-drawer-popup):not([data-modal-shell]):not([data-hover-card-popup]),
     [data-main-content-body], [class*="group/pane"],
     body .browser-hole-opaque,
     body[data-has-browser-hole="true"] .browser-hole-opaque,
@@ -4951,10 +4957,36 @@ function buildInjectionScript(
       background-color: transparent !important;
     }
 
-    /* Keep #root strictly transparent so native Electron browserWcv holes ([data-browser-hole]) remain 100% see-through */
+    /* Keep #root strictly transparent & scope wallpaper-glass CSS variables inside #root ONLY
+       so native Electron browserWcv holes remain 100% see-through while third-party plugins & portals stay solid */
     #root {
+      --background: transparent !important;
+      --color-background: transparent !important;
+      --shell: transparent !important;
+      --shell-canvas: transparent !important;
+      --card: rgba(18, 22, 44, 0.46) !important;
+      --input: rgba(18, 22, 44, 0.48) !important;
+      --vscode-editor-background: transparent !important;
+      --vscode-sideBar-background: rgba(14, 19, 40, 0.54) !important;
       background: transparent !important;
       background-color: transparent !important;
+    }
+
+    /* Isolate third-party plugin Shadow Hosts & satellite capsules (even when docked inside #root titlebar/composer!)
+       so their canvases, tables, popovers & cards ALWAYS render with solid high-contrast surfaces */
+    html body > :not(#root):not(#gemini-hakimi-bg-layer):not(#gemini-hakimi-fx-veil):not(#gemini-hakimi-splash),
+    html :is(#ag-usage-monitor-portal, #ag-usage-monitor-capsule, .wm-portal-host, .wm-capsule-host, .wm-zone-satellite, [data-ag-overlay-host="1"]) {
+      --background: #12162e !important;
+      --color-background: #12162e !important;
+      --shell: #10142a !important;
+      --shell-canvas: #10142a !important;
+      --card: #1a1f3d !important;
+      --popover: rgba(18, 21, 46, 0.96) !important;
+      --input: rgba(22, 26, 52, 0.80) !important;
+      --vscode-editor-background: #12162e !important;
+      --vscode-sideBar-background: #141834 !important;
+      --vscode-panel-background: #12162e !important;
+      --vscode-editorWidget-background: #1a1f3d !important;
     }
 
     /* Sidebar outer chassis: Frosted Crystal Micro-Grain + Live Specular Sheen + Deep Edge Bevel (language-agnostic + multilingual aria-label) */
