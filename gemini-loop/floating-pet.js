@@ -1849,6 +1849,10 @@ function run() {
               try { var rawWVol = body.objectForKey("volume"); if (rawWVol) wVol = Number(ObjC.unwrap(rawWVol)) || 0.72; } catch (e) {}
               playNativeSoundWav(wKey, wB64, wVol);
             } else if (type === "quit") {
+              try {
+                applyVisibility(false, false, false);
+                postCompanionJsonSync("/api/pet-toggle", { visible: false }, 0.65);
+              } catch (e) {}
               app.terminate(null);
             }
           } catch (e) {

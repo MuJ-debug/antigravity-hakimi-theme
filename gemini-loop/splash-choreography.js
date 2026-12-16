@@ -1571,7 +1571,7 @@
     const tone = PRESET_TONES[presetKey];
     const lang = String(opts.language || "zh-CN");
     const L = UI_I18N[lang] || UI_I18N["zh-CN"];
-    const version = String(opts.version || "11.03");
+    const version = String(opts.version || "11.04");
     const port = Number(opts.port) || 19829;
     let soundEnabled = opts.soundEnabled !== false;
     const isWindowsHost = /Win/i.test(navigator.platform || navigator.userAgent || "");

@@ -788,6 +788,11 @@ namespace HakimiFloatingPetWin
         private long _noCdpFirstSeenMs = 0;
         private IntPtr _lastNotifiedNoCdpHwnd = IntPtr.Zero;
         private long _lastRelaunchReqMs = 0;
+        private bool _userQuitRequested = false;
+        private bool _companionShutdown = false;
+        private bool _internalDisposing = false;
+        private bool _initialPopAtCursor = false;
+        private bool _pendingInitialOpenPanel = false;
 
         public HakimiPetApp(int port, string baseDir, int companionPid)
         {
@@ -812,14 +817,32 @@ namespace HakimiFloatingPetWin
             double scale = Native.GetDpiScale(_petWin.Handle);
             int physW = ScalePx(logW, scale);
             int physH = ScalePx(logH, scale);
-            _savedFullX = wa.Right - physW - ScalePx(8, scale);
-            _savedFullY = wa.Bottom - physH - ScalePx(32, scale);
+            if (_initialPopAtCursor)
+            {
+                Point ml = Cursor.Position;
+                Rectangle curWa = Screen.FromPoint(ml).WorkingArea;
+                _savedFullX = Math.Max(curWa.Left, Math.Min(curWa.Right - physW, ml.X - physW / 2));
+                _savedFullY = Math.Max(curWa.Top, Math.Min(curWa.Bottom - physH, ml.Y - physH / 2));
+            }
+            else
+            {
+                _savedFullX = wa.Right - physW - ScalePx(8, scale);
+                _savedFullY = wa.Bottom - physH - ScalePx(32, scale);
+            }
 
             SetPetWindowPhysicalRect(_savedFullX, _savedFullY, physW, physH);
             SetPanelWindowPhysicalRect(_savedFullX, Math.Max(wa.Top + 8, _savedFullY - ScalePx(PANEL_H, scale)), ScalePx(PANEL_W, scale), ScalePx(PANEL_H, scale));
 
             _petWin.OnDpiScaleChanged = OnPetDpiChanged;
-            _petWin.FormClosed += delegate { ExitThread(); };
+            _petWin.FormClosed += delegate
+            {
+                if (!_internalDisposing && !_companionShutdown && !_userQuitRequested)
+                {
+                    QuitPetFromUser();
+                    return;
+                }
+                ExitThread();
+            };
 
             _noopExecHandler = new ActionExecHandler(delegate { });
             _probeExecHandler = new ActionExecHandler(OnProbeHitResult);
@@ -1030,21 +1053,22 @@ namespace HakimiFloatingPetWin
                 });
                 _trayDockItem = new ToolStripMenuItem("一键归位停靠", null, delegate
                 {
+                    _petEnabledOverall = true;
                     if (string.Equals(_petDockMode, "composer", StringComparison.OrdinalIgnoreCase))
                     {
                         _petDockMode = "desktop";
+                        ApplyVisibility(true, false, false);
                         PostCompanion("/api/pet-dock", "{\"dockMode\":\"desktop\"}");
                     }
-                    if (!_isPetVisible)
+                    else if (!_isPetVisible)
                     {
-                        _petEnabledOverall = true;
                         ApplyVisibility(true, false, false);
                         PostCompanion("/api/pet-toggle", "{\"visible\":true}");
                     }
                     DockToAntigravity();
                     UpdateTrayMenuText();
                 });
-                _trayQuitItem = new ToolStripMenuItem("退出哈基米桌宠", null, delegate { ExitThread(); });
+                _trayQuitItem = new ToolStripMenuItem("退出哈基米桌宠", null, delegate { QuitPetFromUser(); });
                 menu.Items.Add(_trayToggleItem);
                 menu.Items.Add(_trayRelaunchThemeItem);
                 menu.Items.Add(_traySplashItem);
@@ -1178,6 +1202,33 @@ namespace HakimiFloatingPetWin
                     }
                 }
                 _isPetVisible = _petEnabledOverall && !string.Equals(_petDockMode, "composer", StringComparison.OrdinalIgnoreCase);
+                object popObj;
+                if (_isPetVisible && obj.TryGetValue("popOutAt", out popObj) && popObj is Dictionary<string, object>)
+                {
+                    var pop = (Dictionary<string, object>)popObj;
+                    long popTs = 0;
+                    object tsObj;
+                    if (pop.TryGetValue("ts", out tsObj) && tsObj != null)
+                    {
+                        try { popTs = Convert.ToInt64(tsObj, CultureInfo.InvariantCulture); } catch { }
+                    }
+                    long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                    if (popTs > 0 && (nowMs - popTs) < 5000)
+                    {
+                        _lastPopOutTs = popTs;
+                        _composerSnapCooldownUntil = NowMs() + 1400;
+                        object atCurObj;
+                        if (pop.TryGetValue("atCursor", out atCurObj) && atCurObj is bool && (bool)atCurObj)
+                        {
+                            _initialPopAtCursor = true;
+                        }
+                        object openPanelObj;
+                        if (pop.TryGetValue("openPanel", out openPanelObj) && openPanelObj is bool && (bool)openPanelObj)
+                        {
+                            _pendingInitialOpenPanel = true;
+                        }
+                    }
+                }
             }
             catch { }
         }
@@ -1450,6 +1501,11 @@ namespace HakimiFloatingPetWin
             _panelCtrl = ctrl;
             ConfigureController(ctrl, _panelWin, _isPanelOpen, "http://127.0.0.1:" + _port + "/pet-window.html?view=panel", _panelMsgHandler, out _panelWv);
             Log("Panel WebView2 mounted");
+            if (_pendingInitialOpenPanel && _isPetVisible)
+            {
+                _pendingInitialOpenPanel = false;
+                SetPanelOpenState(true);
+            }
         }
 
         private void EvalPetJs(string code)
@@ -2451,6 +2507,44 @@ namespace HakimiFloatingPetWin
             SetPetWindowPhysicalRect(_savedFullX, _savedFullY, ScalePx(logW, scale), ScalePx(logH, scale));
         }
 
+        private void PostCompanionSync(string pathname, string jsonBody, int timeoutMs)
+        {
+            try
+            {
+                var req = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:" + _port + pathname);
+                req.Proxy = null;
+                req.Method = "POST";
+                req.ContentType = "application/json";
+                req.Timeout = timeoutMs;
+                req.ReadWriteTimeout = timeoutMs;
+                byte[] data = Encoding.UTF8.GetBytes(jsonBody ?? "{}");
+                req.ContentLength = data.Length;
+                using (var s = req.GetRequestStream()) s.Write(data, 0, data.Length);
+                using (var resp = req.GetResponse()) { }
+            }
+            catch { }
+        }
+
+        private void QuitPetFromUser()
+        {
+            if (_userQuitRequested) return;
+            _userQuitRequested = true;
+            _petEnabledOverall = false;
+            _isPetVisible = false;
+            try
+            {
+                if (_isPanelOpen) SetPanelOpenState(false);
+                HidePanelWindow();
+                HidePetWindow();
+                if (_trayIcon != null) _trayIcon.Visible = false;
+            }
+            catch { }
+            Log("User requested pet quit; syncing visible=false to companion.");
+            PostCompanionSync("/api/pet-toggle", "{\"visible\":false}", 900);
+            Environment.ExitCode = 0;
+            ExitThread();
+        }
+
         private void PostCompanion(string pathname, string jsonBody)
         {
             ThreadPool.QueueUserWorkItem(delegate
@@ -2640,6 +2734,8 @@ namespace HakimiFloatingPetWin
                 if (_healthFailCount >= 3)
                 {
                     Log("Companion unreachable after parent exit; shutting down cleanly.");
+                    _companionShutdown = true;
+                    Environment.ExitCode = 9;
                     try { _petWin.BeginInvoke((Action)delegate { ExitThread(); }); } catch { }
                 }
             });
@@ -3201,7 +3297,7 @@ namespace HakimiFloatingPetWin
                 }
                 else if (type == "quit")
                 {
-                    ExitThread();
+                    QuitPetFromUser();
                 }
             }
             catch (Exception ex)
@@ -3212,6 +3308,7 @@ namespace HakimiFloatingPetWin
 
         protected override void ExitThreadCore()
         {
+            _internalDisposing = true;
             try { _fastTimer.Stop(); } catch { }
             try { _bindTimer.Stop(); } catch { }
             try
@@ -3283,7 +3380,7 @@ namespace HakimiFloatingPetWin
             bool createdNew;
             using (var mutex = new Mutex(true, @"Local\AntigravityHakimiFloatingPetWin_" + port, out createdNew))
             {
-                if (!createdNew) return 0; // Already running
+                if (!createdNew) return 10; // Already running
 
                 Native.timeBeginPeriod(1);
                 try

@@ -40,7 +40,7 @@ const IS_WIN = process.platform === "win32";
   process.env.no_proxy = merged;
 })();
 
-const VERSION = "11.03";
+const VERSION = "11.04";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -1364,6 +1364,7 @@ function shutdownCompanionAndPet(reason = "auto-exit") {
 }
 
 function restartCompanionAndPet() {
+  suppressNativePetExitSyncUntil = Date.now() + 10000;
   for (const client of sseClients) {
     try { client.destroy(); } catch {}
   }
@@ -2025,9 +2026,29 @@ function buildVisibilityPayload(extra = {}) {
     visible: vis,
     dockMode,
     floatingVisible,
+    perchPct: currentPrefs.petPerchPct,
     orb: !cdpConnected && !vis,
     ...extra,
   };
+}
+
+function syncPetVisibilityEverywhere(extra = {}) {
+  if (!currentPrefs.petVisible) {
+    if (panelIsOpen) {
+      panelIsOpen = false;
+      broadcastEvent("panel-state", { open: false });
+    }
+    broadcastEvent("composer-snap-hover", { active: false });
+  }
+  const visPayload = buildVisibilityPayload(extra);
+  broadcastEvent("prefs", publicPrefs(currentPrefs));
+  broadcastEvent("visibility", visPayload);
+  if (cdpConnected) {
+    evalInAllAppTargets(
+      `window.__ghSyncPetVisibility && window.__ghSyncPetVisibility(${JSON.stringify(visPayload)})`
+    ).catch(() => {});
+  }
+  return visPayload;
 }
 
 function setCdpConnected(nextVal) {
@@ -2211,8 +2232,10 @@ function escapeRegExp(s) {
 }
 
 let winPetLaunchInFlight = null;
+let suppressNativePetExitSyncUntil = 0;
 async function stopStrayNativePetForEmbeddedMode() {
   if (EXPLICIT_PET_MODE !== "embedded") return;
+  suppressNativePetExitSyncUntil = Date.now() + 5000;
   if (IS_MAC) {
     try {
       await execFileAsync("/usr/bin/pkill", ["-f", `^/usr/bin/osascript -l JavaScript ${escapeRegExp(PET_SCRIPT_PATH)}$`]);
@@ -2284,6 +2307,43 @@ async function ensureFloatingPetRunning() {
         );
         child.on("error", (err) => {
           console.error("[loop-companion] floating-pet-win.exe spawn error:", err?.message || err);
+        });
+        child.on("exit", (code) => {
+          if (
+            code !== 0 ||
+            uninstallingPauseTick ||
+            updateRuntime.installing ||
+            updateRuntime.restarting ||
+            USE_EMBEDDED_PET ||
+            Date.now() < suppressNativePetExitSyncUntil ||
+            !currentPrefs.petVisible
+          ) {
+            return;
+          }
+          setTimeout(async () => {
+            if (
+              uninstallingPauseTick ||
+              updateRuntime.installing ||
+              updateRuntime.restarting ||
+              USE_EMBEDDED_PET ||
+              Date.now() < suppressNativePetExitSyncUntil ||
+              !currentPrefs.petVisible
+            ) {
+              return;
+            }
+            try {
+              const { stdout } = await execFileAsync(
+                "tasklist.exe",
+                ["/FI", "IMAGENAME eq floating-pet-win.exe", "/NH"],
+                { windowsHide: true, timeout: 2500 }
+              );
+              if (/floating-pet-win\.exe/i.test(stdout)) return;
+            } catch {}
+            if (!currentPrefs.petVisible) return;
+            currentPrefs.petVisible = false;
+            savePrefs(currentPrefs);
+            syncPetVisibilityEverywhere({ reason: "pet-quit" });
+          }, 140);
         });
         child.unref();
         console.log(`[loop-companion] Spawned floating-pet-win.exe (pid=${child.pid})`);
@@ -3037,7 +3097,10 @@ function createHttpServer() {
             tick().catch(() => {});
           }
         }
-        broadcastEvent("visibility", buildVisibilityPayload());
+        const visPayload = syncPetVisibilityEverywhere();
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify(visPayload));
+        return;
       }
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify(buildVisibilityPayload()));
@@ -3072,29 +3135,28 @@ function createHttpServer() {
         }
         savePrefs(currentPrefs);
         broadcastEvent("composer-snap-hover", { active: false });
-        if (effectiveDock === "desktop") {
+        if (effectiveDock === "desktop" || (IS_WIN && !USE_EMBEDDED_PET)) {
           const prevEmb = USE_EMBEDDED_PET;
           await ensureFloatingPetRunning();
           if (USE_EMBEDDED_PET !== prevEmb) {
             tick().catch(() => {});
           }
         }
-        broadcastEvent("prefs", publicPrefs(currentPrefs));
         const snappedOk = Boolean(body.snapped && effectiveDock === "composer");
-        broadcastEvent(
-          "visibility",
-          buildVisibilityPayload({
-            popOut: wasComposer && effectiveDock === "desktop",
-            openPanel: Boolean(body.openPanel && effectiveDock === "desktop"),
-            snapped: snappedOk,
-            perchPct: currentPrefs.petPerchPct,
-          })
-        );
+        const visPayload = syncPetVisibilityEverywhere({
+          popOut: wasComposer && effectiveDock === "desktop",
+          openPanel: Boolean(body.openPanel && effectiveDock === "desktop"),
+          snapped: snappedOk,
+          perchPct: currentPrefs.petPerchPct,
+        });
         if (cdpConnected) {
           evalInAllAppTargets(
             `window.__ghSyncPetDock && window.__ghSyncPetDock(${JSON.stringify(effectiveDock)}, ${currentPrefs.petPerchPct}, ${snappedOk ? "true" : "false"})`
           ).catch(() => {});
         }
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ ok: true, ...visPayload, perchPct: currentPrefs.petPerchPct }));
+        return;
       }
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ ok: true, ...buildVisibilityPayload(), perchPct: currentPrefs.petPerchPct }));
@@ -3217,7 +3279,17 @@ function createHttpServer() {
         if (typeof body.visible === "boolean") {
           currentPrefs.petVisible = body.visible;
           savePrefs(currentPrefs);
-          broadcastEvent("visibility", buildVisibilityPayload());
+          if (body.visible) {
+            const prevEmb = USE_EMBEDDED_PET;
+            await ensureFloatingPetRunning();
+            if (USE_EMBEDDED_PET !== prevEmb) {
+              tick().catch(() => {});
+            }
+          }
+          const visPayload = syncPetVisibilityEverywhere();
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(JSON.stringify(visPayload));
+          return;
         }
       }
       res.writeHead(200, { "Content-Type": "application/json" });
@@ -9123,6 +9195,7 @@ function buildInjectionScript(
 
   // --- Antigravity Sidebar Wallpaper & Pet Toggles (above Settings; includes community contribution from @wangwei-028) ---
   let sidebarVisible = ${currentPrefs.petVisible ? "true" : "false"};
+  let sidebarTogglePending = false;
   let sidebarBgEnabled = BG_ENABLED;
   let sidebarBgPending = false;
 
@@ -9262,7 +9335,14 @@ function buildInjectionScript(
     const baseColor = sidebarBgEnabled ? "rgba(238, 242, 255, 0.80)" : "var(--sidebar-foreground, currentColor)";
     const wpEl = row.querySelector('[data-gh-role="wallpaper"]');
     const tgEl = row.querySelector('[data-gh-role="toggle"]');
-    if (tgEl && !tgEl.matches(":hover")) tgEl.style.color = baseColor;
+    if (tgEl) {
+      if (!tgEl.matches(":hover")) {
+        tgEl.style.color = baseColor;
+        tgEl.style.opacity = sidebarVisible ? "1" : "0.72";
+      } else {
+        tgEl.style.opacity = "1";
+      }
+    }
     if (wpEl) {
       wpEl.innerHTML = sidebarBgEnabled
         ? '<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.5" fill="currentColor" stroke="none"/><path d="M21 16l-5.2-5.2L6 20"/></svg>'
@@ -9285,6 +9365,7 @@ function buildInjectionScript(
     });
     const dockBtn = row.querySelector('[data-gh-role="dock"]');
     if (dockBtn) {
+      dockBtn.style.display = sidebarVisible ? "flex" : "none";
       const L = SIDEBAR_I18N[sidebarLang] || SIDEBAR_I18N["zh-CN"] || {};
       dockBtn.innerHTML = perched
         ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7"/><path d="M9 7h8v8"/></svg>'
@@ -9386,10 +9467,12 @@ function buildInjectionScript(
     toggleBtn.addEventListener("mouseenter", () => {
       toggleBtn.style.background = sidebarBgEnabled ? "rgba(255, 255, 255, 0.06)" : "rgba(128, 136, 168, 0.12)";
       toggleBtn.style.color = sidebarBgEnabled ? "#ffffff" : "var(--sidebar-foreground, currentColor)";
+      toggleBtn.style.opacity = "1";
     });
     toggleBtn.addEventListener("mouseleave", () => {
       toggleBtn.style.background = "transparent";
       toggleBtn.style.color = sidebarBgEnabled ? "rgba(238, 242, 255, 0.80)" : "var(--sidebar-foreground, currentColor)";
+      toggleBtn.style.opacity = sidebarVisible ? "1" : "0.72";
     });
     const flashSidebarOfflineTip = (btn) => {
       try {
@@ -9408,17 +9491,35 @@ function buildInjectionScript(
     };
 
     toggleBtn.addEventListener("click", () => {
-      fetch("http://127.0.0.1:${PORT}/api/pet-toggle", { method: "POST" })
+      if (sidebarTogglePending) return;
+      const prevVis = sidebarVisible;
+      const nextVis = !prevVis;
+      sidebarVisible = nextVis;
+      sidebarTogglePending = true;
+      if (!nextVis) renderComposerSnapPreview(false);
+      renderSidebarState(row);
+      ensureComposerPeek();
+      fetch("http://127.0.0.1:${PORT}/api/pet-toggle", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ visible: nextVis }),
+      })
         .then((r) => r.json())
         .then((d) => {
-          if (typeof d?.visible === "boolean") {
-            sidebarVisible = d.visible;
-            if (typeof d?.dockMode === "string") petDockMode = d.dockMode;
-            renderSidebarState(row);
-            ensureComposerPeek();
-          }
+          if (typeof d?.visible === "boolean") sidebarVisible = d.visible;
+          if (typeof d?.dockMode === "string") petDockMode = d.dockMode;
+          renderSidebarState(document.getElementById(SIDEBAR_CTRL_ID) || row);
+          ensureComposerPeek();
         })
-        .catch(() => flashSidebarOfflineTip(toggleBtn));
+        .catch(() => {
+          sidebarVisible = prevVis;
+          renderSidebarState(document.getElementById(SIDEBAR_CTRL_ID) || row);
+          ensureComposerPeek();
+          flashSidebarOfflineTip(toggleBtn);
+        })
+        .finally(() => {
+          sidebarTogglePending = false;
+        });
     });
 
     const wpBtn = document.createElement("button");
@@ -9489,7 +9590,8 @@ function buildInjectionScript(
       }
     });
     dockBtn.addEventListener("click", () => {
-      const nextDock = petDockMode === "composer" ? "desktop" : "composer";
+      const currentlyPerched = sidebarVisible && petDockMode === "composer";
+      const nextDock = currentlyPerched ? "desktop" : "composer";
       fetch("http://127.0.0.1:${PORT}/api/pet-dock", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -10669,22 +10771,33 @@ function buildInjectionScript(
   let sidebarEsReconnectTimer = null;
   let lastSnapCelebratedAt = 0;
   let agvPanelOpen = Boolean(window.__ghAgvPanelOpen);
-  function applySyncedPetDock(nextDock, nextPerchPct, snapped) {
-    sidebarVisible = true;
-    if (nextDock === "composer" || nextDock === "desktop") petDockMode = nextDock;
-    if (Number.isFinite(Number(nextPerchPct))) {
-      petPerchPct = Math.max(6, Math.min(94, Math.round(Number(nextPerchPct))));
+  function applySyncedPetVisibility(d) {
+    if (!d || typeof d !== "object") return;
+    if (typeof d.visible === "boolean") sidebarVisible = d.visible;
+    if (typeof d.dockMode === "string") petDockMode = d.dockMode;
+    if (Number.isFinite(Number(d.perchPct))) {
+      petPerchPct = Math.max(6, Math.min(94, Math.round(Number(d.perchPct))));
     }
     renderComposerSnapPreview(false);
     renderSidebarState(document.getElementById(SIDEBAR_CTRL_ID));
     ensureComposerPeek();
-    if (snapped && petDockMode === "composer" && Date.now() - lastSnapCelebratedAt > 800) {
+    if (d.snapped && sidebarVisible && petDockMode === "composer" && Date.now() - lastSnapCelebratedAt > 800) {
       lastSnapCelebratedAt = Date.now();
       nudgeComposerPeekHop();
       playPeekClip("click_happy", false);
       const L = SIDEBAR_I18N[sidebarLang] || SIDEBAR_I18N["zh-CN"] || {};
       showPeekBubble(L.snapLanded || "哒！稳稳吸上聊天框啦~ 悬停展开小开关✦", 2800);
     }
+  }
+  window.__ghSyncPetVisibility = applySyncedPetVisibility;
+
+  function applySyncedPetDock(nextDock, nextPerchPct, snapped) {
+    applySyncedPetVisibility({
+      visible: true,
+      dockMode: nextDock === "composer" || nextDock === "desktop" ? nextDock : petDockMode,
+      perchPct: nextPerchPct,
+      snapped: Boolean(snapped),
+    });
   }
   window.__ghSyncPetDock = applySyncedPetDock;
 
@@ -10710,22 +10823,7 @@ function buildInjectionScript(
       });
       sidebarEs.addEventListener("visibility", (ev) => {
         try {
-          const d = JSON.parse(ev.data);
-          if (typeof d?.visible === "boolean") sidebarVisible = d.visible;
-          if (typeof d?.dockMode === "string") petDockMode = d.dockMode;
-          if (Number.isFinite(Number(d?.perchPct))) {
-            petPerchPct = Math.max(6, Math.min(94, Math.round(Number(d.perchPct))));
-          }
-          renderComposerSnapPreview(false);
-          renderSidebarState(document.getElementById(SIDEBAR_CTRL_ID));
-          ensureComposerPeek();
-          if (d?.snapped && petDockMode === "composer" && Date.now() - lastSnapCelebratedAt > 800) {
-            lastSnapCelebratedAt = Date.now();
-            nudgeComposerPeekHop();
-            playPeekClip("click_happy", false);
-            const L = SIDEBAR_I18N[sidebarLang] || SIDEBAR_I18N["zh-CN"] || {};
-            showPeekBubble(L.snapLanded || "哒！稳稳吸上聊天框啦~ 悬停展开小开关✦", 2800);
-          }
+          applySyncedPetVisibility(JSON.parse(ev.data));
         } catch {}
       });
       sidebarEs.addEventListener("composer-snap-hover", (ev) => {
@@ -10809,11 +10907,19 @@ function buildInjectionScript(
             peekSizePx = Math.max(180, Math.min(340, Math.round(Number(p.sizePx))));
             applyPeekMetricsToEl(document.getElementById(COMPOSER_PEEK_ID), true);
           }
+          let needVisRender = false;
+          if (typeof p?.petVisible === "boolean" && !sidebarTogglePending && p.petVisible !== sidebarVisible) {
+            sidebarVisible = p.petVisible;
+            needVisRender = true;
+          }
           if (typeof p?.petDockMode === "string") {
+            if (p.petDockMode !== petDockMode) needVisRender = true;
             petDockMode = p.petDockMode;
             if (!peekIsSliding && Number.isFinite(Number(p?.petPerchPct))) {
               petPerchPct = Math.max(6, Math.min(94, Math.round(Number(p.petPerchPct))));
             }
+          }
+          if (needVisRender) {
             renderSidebarState(document.getElementById(SIDEBAR_CTRL_ID));
             ensureComposerPeek();
           }
@@ -12962,6 +13068,8 @@ ${getSplashScriptSource()}
       CanvasRenderingContext2D.prototype.stroke = window.__ghOrigCtx2DStroke;
     }
     delete window.__ghSnowState;
+    delete window.__ghSyncPetVisibility;
+    delete window.__ghSyncPetDock;
     window.removeEventListener("pointermove", onArtPointerMove);
     window.removeEventListener("pointerleave", onArtPointerLeave);
     window.removeEventListener("pointerdown", onArtPointerDown, true);
