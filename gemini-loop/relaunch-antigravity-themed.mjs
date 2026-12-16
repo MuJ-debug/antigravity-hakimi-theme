@@ -165,6 +165,11 @@ async function resolveAgyBinary() {
   return "antigravity";
 }
 
+// Antigravity 2.41.1+ spawns Node sidecars via agy-node.cmd (`Antigravity.exe --import=...sidecar_sdk/register_loader.js`)
+// with ELECTRON_RUN_AS_NODE=1. Exclude these headless sidecars so they are never mistaken for the GUI window.
+const AGY_NODE_SIDECAR_RE =
+  /(?:^|\s)(?:--import(?:=|\s)|--require(?:=|\s)|-r\s|--eval(?:=|\s)|-e\s|--print(?:=|\s)|-p\s|--inspect(?:-[a-z]+)?(?:=|\s))|sidecar_sdk|register_loader\.(?:m?js|cjs)|agy-node\.(?:cmd|bat|exe|sh)/i;
+
 async function findRunningAgyPids(agyBin) {
   if (IS_WIN) {
     try {
@@ -185,7 +190,7 @@ async function findRunningAgyPids(agyBin) {
         const parsed = JSON.parse(raw);
         const list = Array.isArray(parsed) ? parsed : [parsed];
         const hits = list
-          .filter((p) => p && p.ProcessId)
+          .filter((p) => p && p.ProcessId && !AGY_NODE_SIDECAR_RE.test(String(p.CommandLine || "")))
           .map((p) => {
             const cmd = String(p.CommandLine || "");
             return {
@@ -195,8 +200,9 @@ async function findRunningAgyPids(agyBin) {
               hasCdpFlag: /--remote-debugging-port=/.test(cmd),
             };
           });
-        if (hits.length > 0) return hits;
+        return hits;
       }
+      return [];
     } catch {}
     try {
       const { stdout } = await execFileAsync(
@@ -218,6 +224,7 @@ async function findRunningAgyPids(agyBin) {
       if (!m) continue;
       const pid = m[1];
       const cmd = m[2];
+      if (AGY_NODE_SIDECAR_RE.test(cmd)) continue;
       if (IS_MAC) {
         if (/\/Antigravity\.app\/Contents\/MacOS\/Antigravity(?:\s|$)/.test(cmd)) {
           hits.push({
@@ -268,9 +275,21 @@ async function quitAntigravity(agyBin) {
   }
 
   if (IS_WIN) {
-    if (await isAgyRunning(agyBin)) {
+    const initialHits = await findRunningAgyPids(agyBin);
+    if (initialHits.length > 0) {
+      const numericPids = initialHits.filter((h) => /^\d+$/.test(String(h.pid || ""))).map((h) => String(h.pid));
+      const mainPids = initialHits
+        .filter((h) => !h.isHelper && /^\d+$/.test(String(h.pid || "")))
+        .map((h) => String(h.pid));
+      const gracefulPids = mainPids.length > 0 ? mainPids : numericPids;
       try {
-        await execFileAsync("taskkill.exe", ["/IM", "Antigravity.exe"], { windowsHide: true, timeout: 4000 });
+        if (gracefulPids.length > 0) {
+          const args = [];
+          for (const pid of gracefulPids) args.push("/PID", pid);
+          await execFileAsync("taskkill.exe", args, { windowsHide: true, timeout: 4000 });
+        } else {
+          await execFileAsync("taskkill.exe", ["/IM", "Antigravity.exe"], { windowsHide: true, timeout: 4000 });
+        }
       } catch (e) {
         log(`taskkill graceful note: ${e?.message || e}`);
       }
@@ -279,13 +298,21 @@ async function quitAntigravity(agyBin) {
         await sleep(250);
       }
     }
-    if (await isAgyRunning(agyBin)) {
-      log("Force-closing remaining Antigravity.exe process tree...");
+    const remainingHits = await findRunningAgyPids(agyBin);
+    if (remainingHits.length > 0) {
+      log("Force-closing remaining Antigravity.exe GUI process tree...");
+      const remPids = remainingHits.filter((h) => /^\d+$/.test(String(h.pid || ""))).map((h) => String(h.pid));
       try {
-        await execFileAsync("taskkill.exe", ["/F", "/IM", "Antigravity.exe", "/T"], {
-          windowsHide: true,
-          timeout: 5000,
-        });
+        if (remPids.length > 0) {
+          const args = ["/F", "/T"];
+          for (const pid of remPids) args.push("/PID", pid);
+          await execFileAsync("taskkill.exe", args, { windowsHide: true, timeout: 5000 });
+        } else {
+          await execFileAsync("taskkill.exe", ["/F", "/IM", "Antigravity.exe", "/T"], {
+            windowsHide: true,
+            timeout: 5000,
+          });
+        }
       } catch {}
       for (let i = 0; i < 16; i++) {
         if (!(await isAgyRunning(agyBin))) break;

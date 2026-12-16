@@ -1,4 +1,4 @@
-﻿param(
+param(
   [switch]$CompanionOnly,
   [switch]$ForceRelaunch,
   [switch]$Restart
@@ -15,21 +15,49 @@ $ErrLog = Join-Path $ScriptDir "companion.err.log"
 $Port = if ($env:HAKIMI_PORT) { $env:HAKIMI_PORT } else { "19829" }
 $HealthUrl = "http://127.0.0.1:$Port/health"
 
-# 1. Verify Node.js 22+
+# 1. Verify Node.js 22+ (refresh Machine+User PATH and check common Windows install locations for Startup/wscript shells)
+$machPath = [Environment]::GetEnvironmentVariable("Path", "Machine")
+$userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+$mergedPath = (@($env:Path, $userPath, $machPath) | Where-Object { $_ }) -join ";"
+if ($mergedPath) { $env:Path = $mergedPath }
+
+$NodeBin = ""
 $NodeCmd = Get-Command node.exe -ErrorAction SilentlyContinue
 if (-not $NodeCmd) {
   $NodeCmd = Get-Command node -ErrorAction SilentlyContinue
 }
-if (-not $NodeCmd) {
-  Write-Host "[ERROR] 未检测到 Node.js，请先安装 Node.js 22+ (https://nodejs.org)" -ForegroundColor Red
+if ($NodeCmd -and $NodeCmd.Source -and (Test-Path $NodeCmd.Source)) {
+  $NodeBin = $NodeCmd.Source
+} else {
+  $nodeCandidates = @(
+    (Join-Path $env:ProgramFiles "nodejs\node.exe"),
+    (Join-Path ${env:ProgramFiles(x86)} "nodejs\node.exe"),
+    (Join-Path $env:LOCALAPPDATA "Programs\nodejs\node.exe"),
+    (Join-Path $env:LOCALAPPDATA "Programs\DevCLI\node\node.exe"),
+    (Join-Path $env:USERPROFILE ".volta\bin\node.exe"),
+    (Join-Path $env:APPDATA "nvm\current\node.exe"),
+    (Join-Path $env:LOCALAPPDATA "fnm_multishells\node.exe")
+  )
+  foreach ($cand in $nodeCandidates) {
+    if ($cand -and (Test-Path $cand)) {
+      $NodeBin = $cand
+      break
+    }
+  }
+}
+if (-not $NodeBin) {
+  $msg = "[ERROR] 未检测到 Node.js，请先安装 Node.js 22+ (https://nodejs.org)"
+  Write-Host $msg -ForegroundColor Red
+  try { Add-Content -Path $ErrLog -Value $msg -Encoding UTF8 } catch {}
   exit 1
 }
-$NodeBin = $NodeCmd.Source
 $NodeVerRaw = (& $NodeBin -v).Trim()
 if ($NodeVerRaw -match '^v(\d+)\.') {
   $Major = [int]$Matches[1]
   if ($Major -lt 22) {
-    Write-Host "[ERROR] 当前 Node.js 版本为 $NodeVerRaw，需要 Node.js 22+ 以支持内置 WebSocket (https://nodejs.org)" -ForegroundColor Red
+    $msg = "[ERROR] 当前 Node.js 版本为 $NodeVerRaw，需要 Node.js 22+ 以支持内置 WebSocket (https://nodejs.org)"
+    Write-Host $msg -ForegroundColor Red
+    try { Add-Content -Path $ErrLog -Value $msg -Encoding UTF8 } catch {}
     exit 1
   }
 }

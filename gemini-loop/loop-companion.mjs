@@ -40,7 +40,7 @@ const IS_WIN = process.platform === "win32";
   process.env.no_proxy = merged;
 })();
 
-const VERSION = "11.02";
+const VERSION = "11.03";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -811,6 +811,10 @@ function triggerThemedRelaunch(reason = "manual") {
     stdio: "ignore",
     windowsHide: true,
   });
+  child.on("error", (err) => {
+    recordRuntimeError("companion:relaunch", err?.message || String(err));
+    console.error("[loop-companion] Failed to spawn relaunch script:", err?.message || err);
+  });
   child.unref();
   return true;
 }
@@ -857,6 +861,13 @@ process.on("unhandledRejection", (reason) => {
   const msg = reason instanceof Error ? reason.message : String(reason);
   const stack = reason instanceof Error ? String(reason.stack || "") : "";
   recordRuntimeError("companion:rejection", msg, stack.split("\n").slice(0, 4).join(" | "));
+});
+
+process.on("uncaughtException", (err) => {
+  const msg = err instanceof Error ? err.message : String(err);
+  const stack = err instanceof Error ? String(err.stack || "") : "";
+  recordRuntimeError("companion:exception", msg, stack.split("\n").slice(0, 4).join(" | "));
+  console.error("[loop-companion] Uncaught exception (recovered):", msg);
 });
 
 function readSanitizedLogTail(filePath, maxLines = 24) {
@@ -1404,12 +1415,14 @@ function restartCompanionAndPet() {
   if (IS_WIN) {
     const outLog = path.join(BASE_DIR, "companion.log");
     const errLog = path.join(BASE_DIR, "companion.err.log");
+    const startPs1 = path.join(BASE_DIR, "start-windows.ps1");
     const helperCode = `
 const fs = require("node:fs");
 const { spawn, execFileSync } = require("node:child_process");
 const oldPid = ${process.pid};
 const nodeBin = ${JSON.stringify(process.execPath)};
 const loopJs = ${JSON.stringify(loopJs)};
+const startPs1 = ${JSON.stringify(startPs1)};
 const baseDir = ${JSON.stringify(BASE_DIR)};
 const outLog = ${JSON.stringify(outLog)};
 const errLog = ${JSON.stringify(errLog)};
@@ -1424,19 +1437,34 @@ function launchNext() {
   }
   try { execFileSync("taskkill.exe", ["/F", "/IM", "floating-pet-win.exe"], { windowsHide: true, stdio: "ignore", timeout: 3000 }); } catch {}
   setTimeout(() => {
-    let outFd = "ignore";
-    let errFd = "ignore";
-    try { outFd = fs.openSync(outLog, "w"); } catch {}
-    try { errFd = fs.openSync(errLog, "w"); } catch {}
-    const next = spawn(nodeBin, [loopJs], {
-      cwd: baseDir,
-      detached: true,
-      stdio: ["ignore", outFd, errFd],
-      windowsHide: true,
-    });
-    next.unref();
-    if (typeof outFd === "number") { try { fs.closeSync(outFd); } catch {} }
-    if (typeof errFd === "number") { try { fs.closeSync(errFd); } catch {} }
+    let launched = false;
+    if (fs.existsSync(startPs1)) {
+      try {
+        execFileSync("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", startPs1, "-CompanionOnly"], {
+          cwd: baseDir,
+          windowsHide: true,
+          stdio: "ignore",
+          timeout: 15000,
+        });
+        launched = true;
+      } catch {}
+    }
+    if (!launched) {
+      let outFd = "ignore";
+      let errFd = "ignore";
+      try { outFd = fs.openSync(outLog, "w"); } catch {}
+      try { errFd = fs.openSync(errLog, "w"); } catch {}
+      const next = spawn(nodeBin, [loopJs], {
+        cwd: baseDir,
+        detached: true,
+        stdio: ["ignore", outFd, errFd],
+        windowsHide: true,
+      });
+      next.on("error", () => {});
+      next.unref();
+      if (typeof outFd === "number") { try { fs.closeSync(outFd); } catch {} }
+      if (typeof errFd === "number") { try { fs.closeSync(errFd); } catch {} }
+    }
     process.exit(0);
   }, 220);
 }
@@ -1448,6 +1476,7 @@ setTimeout(launchNext, 260);
       stdio: "ignore",
       windowsHide: true,
     });
+    child.on("error", () => {});
     child.unref();
     setTimeout(() => process.exit(0), 180);
     return;
@@ -2253,6 +2282,9 @@ async function ensureFloatingPetRunning() {
             cwd: BASE_DIR,
           }
         );
+        child.on("error", (err) => {
+          console.error("[loop-companion] floating-pet-win.exe spawn error:", err?.message || err);
+        });
         child.unref();
         console.log(`[loop-companion] Spawned floating-pet-win.exe (pid=${child.pid})`);
         return true;
@@ -2291,13 +2323,14 @@ function readJsonBody(req) {
 }
 
 function serveFileWithRange(req, res, filePath, contentType) {
-  if (!fs.existsSync(filePath)) {
-    res.writeHead(404);
+  let stat;
+  try {
+    stat = fs.statSync(filePath);
+  } catch {
+    if (!res.headersSent) res.writeHead(404);
     res.end("Missing asset");
     return;
   }
-
-  const stat = fs.statSync(filePath);
   const total = stat.size;
   const range = req.headers.range;
 
@@ -2314,6 +2347,25 @@ function serveFileWithRange(req, res, filePath, contentType) {
     res.end();
     return;
   }
+
+  const pipeSafely = (opts) => {
+    const stream = opts ? fs.createReadStream(filePath, opts) : fs.createReadStream(filePath);
+    const cleanup = () => {
+      try {
+        if (!stream.destroyed) stream.destroy();
+      } catch {}
+    };
+    stream.on("error", () => {
+      cleanup();
+      try {
+        if (!res.headersSent) res.writeHead(500);
+        if (!res.writableEnded) res.end();
+      } catch {}
+    });
+    res.on("close", cleanup);
+    res.on("error", cleanup);
+    stream.pipe(res);
+  };
 
   if (range) {
     const m = range.match(/bytes=(\d+)-(\d*)/);
@@ -2332,7 +2384,7 @@ function serveFileWithRange(req, res, filePath, contentType) {
         "Accept-Ranges": "bytes",
         "Cache-Control": cacheHeader,
       });
-      fs.createReadStream(filePath, { start, end }).pipe(res);
+      pipeSafely({ start, end });
       return;
     }
   }
@@ -2343,7 +2395,7 @@ function serveFileWithRange(req, res, filePath, contentType) {
     "Accept-Ranges": "bytes",
     "Cache-Control": cacheHeader,
   });
-  fs.createReadStream(filePath).pipe(res);
+  pipeSafely(null);
 }
 
 async function evalInAllAppTargets(expression) {
@@ -2499,6 +2551,7 @@ function isTrustedLocalOrigin(originHeader) {
 
 function createHttpServer() {
   const server = http.createServer(async (req, res) => {
+   try {
     const reqOrigin = req.headers.origin;
     const originTrusted = isTrustedLocalOrigin(reqOrigin);
     res.setHeader("Access-Control-Allow-Origin", originTrusted && reqOrigin ? reqOrigin : `http://127.0.0.1:${PORT}`);
@@ -2823,9 +2876,24 @@ function createHttpServer() {
             const args = action === "reveal" ? ["-R", resolved] : [resolved];
             execFile("/usr/bin/open", args, () => {});
           } else if (IS_WIN) {
-            const winPath = path.win32.normalize(resolved);
-            const args = action === "reveal" ? [`/select,${winPath}`] : [winPath];
-            execFile("explorer.exe", args, { windowsHide: false }, () => {});
+            const winPath = path.win32.normalize(resolved).replace(/"/g, "");
+            const clean = /^[a-zA-Z]:\\$/.test(winPath) ? winPath : winPath.replace(/\\+$/, "");
+            const child =
+              action === "reveal"
+                ? spawn("explorer.exe", [`/select,"${clean}"`], {
+                    detached: true,
+                    stdio: "ignore",
+                    windowsHide: false,
+                    windowsVerbatimArguments: true,
+                  })
+                : spawn("explorer.exe", [`"${clean}"`], {
+                    detached: true,
+                    stdio: "ignore",
+                    windowsHide: false,
+                    windowsVerbatimArguments: true,
+                  });
+            child.on("error", () => {});
+            child.unref();
           } else {
             const linuxTarget = action === "reveal" && !st.isDirectory() ? path.dirname(resolved) : resolved;
             execFile("xdg-open", [linuxTarget], () => {});
@@ -3924,6 +3992,14 @@ function createHttpServer() {
 
     res.writeHead(404);
     res.end("Not found");
+   } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    recordRuntimeError("companion:http", msg);
+    try {
+      if (!res.headersSent) res.writeHead(500, { "Content-Type": "application/json" });
+      if (!res.writableEnded) res.end(JSON.stringify({ ok: false, error: msg }));
+    } catch {}
+   }
   });
 
   activeServer = server;
@@ -5283,13 +5359,19 @@ function buildInjectionScript(
       box-shadow: inset 0 1px 0 rgba(238, 244, 255, 0.18) !important;
     }
 
-    /* User Chat Bubbles: Crystal Micro-Grain + Cursor Specular + Jewel Glass + Multi-tier Elevation */
+    /* User Chat Bubbles: Crystal Micro-Grain + Cursor Specular + Jewel Glass + Multi-tier Elevation
+       Note: Antigravity's chat scroller applies mask-image + isolation (Backdrop Root), so backdrop-filter
+       on .agy-user-bubble cannot blur the wallpaper behind the scroller and on Windows D3D11/Skia triggers
+       partial-swap tile seams & left/right half flicker against .agy-user-bubble-frame's gradient fill. */
     html .agy-user-bubble-frame {
       background: linear-gradient(132deg, var(--gh-rim-cool) 0%, rgba(208, 174, 255, 0.44) 48%, var(--gh-rim-warm) 100%) !important;
       box-shadow:
         0 2px 6px rgba(4, 6, 20, 0.46),
         0 14px 36px rgba(8, 10, 32, 0.48),
         0 0 18px rgba(154, 186, 255, 0.10) !important;
+      isolation: isolate;
+      transform: translateZ(0);
+      backface-visibility: hidden;
     }
     html .agy-user-bubble {
       background-color: transparent !important;
@@ -5299,8 +5381,8 @@ function buildInjectionScript(
         linear-gradient(90deg, transparent 8%, rgba(226, 238, 255, 0.44) 34%, rgba(255, 232, 184, 0.42) 50%, rgba(248, 180, 228, 0.38) 68%, transparent 92%),
         linear-gradient(180deg, var(--gh-top-sheen) 0%, transparent 32%),
         url("${BUBBLE_PLATE_URL}"),
-        radial-gradient(ellipse 75% 80% at 8% 0%, rgba(124, 176, 255, 0.24), transparent 72%),
-        radial-gradient(ellipse 70% 80% at 96% 100%, rgba(248, 158, 218, 0.22), transparent 72%),
+        radial-gradient(ellipse 75% 80% at 8% 0%, rgba(124, 176, 255, 0.28), transparent 72%),
+        radial-gradient(ellipse 70% 80% at 96% 100%, rgba(248, 158, 218, 0.26), transparent 72%),
         linear-gradient(135deg, var(--gh-bubble-a) 0%, var(--gh-bubble-b) 54%, var(--gh-bubble-c) 100%) !important;
       background-size: 100% 100%, var(--gh-grain-size), 100% 1px, 100% 100%, 200px 80px, 100% 100%, 100% 100%, 100% 100% !important;
       background-repeat: no-repeat, repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat !important;
@@ -5309,8 +5391,10 @@ function buildInjectionScript(
         inset 0 -1px 0 rgba(248, 176, 224, 0.22),
         inset 0 0 0 1px var(--gh-bevel-inner-light),
         inset 0 -10px 18px rgba(8, 10, 28, 0.24) !important;
-      -webkit-backdrop-filter: blur(var(--gh-blur-panel)) saturate(var(--gh-sat-panel));
-      backdrop-filter: blur(var(--gh-blur-panel)) saturate(var(--gh-sat-panel));
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
+      contain: paint;
+      backface-visibility: hidden;
     }
 
     /* Composer: Flagship Crystal Deck + Micro-Grain + Cursor Specular + Double-Bezel Chamfer + Breathing Focus Prism */
@@ -13454,6 +13538,10 @@ async function tick() {
         setCdpConnected(true);
         autoAttachNoCdpPid = "";
         autoAttachNoCdpSince = 0;
+        if (!cdpStableSince) cdpStableSince = now;
+        else if (now - cdpStableSince >= 15000 && autoAttachTimestamps.length > 0) {
+          autoAttachTimestamps.length = 0;
+        }
         autoExitSawAgyRunning = true;
         autoExitAgyGoneSince = 0;
         if (!latestComposerRect) {
@@ -13488,8 +13576,13 @@ let autoAttachNoCdpPid = "";
 let autoAttachNoCdpSince = 0;
 let lastAutoAttachScanAt = 0;
 let lastAutoAttachRelaunchAt = 0;
+let cdpStableSince = 0;
 const autoAttachAttemptedPids = new Set();
 const autoAttachTimestamps = [];
+// Antigravity 2.41.1+ spawns Node sidecars using `Antigravity.exe --import=...sidecar_sdk/register_loader.js`
+// (via agy-node.cmd with ELECTRON_RUN_AS_NODE=1). Never mistake these headless sidecars for the main GUI window.
+const AGY_NODE_SIDECAR_RE =
+  /(?:^|\s)(?:--import(?:=|\s)|--require(?:=|\s)|-r\s|--eval(?:=|\s)|-e\s|--print(?:=|\s)|-p\s|--inspect(?:-[a-z]+)?(?:=|\s))|sidecar_sdk|register_loader\.(?:m?js|cjs)|agy-node\.(?:cmd|bat|exe|sh)/i;
 
 async function detectVanillaAntigravityMainPid() {
   if (IS_MAC) {
@@ -13503,6 +13596,7 @@ async function detectVanillaAntigravityMainPid() {
         const cmd = m[2];
         if (/Antigravity.*(?:ShipIt|Squirrel)/i.test(cmd)) return { updating: true, pid: "" };
         if (!/\/Antigravity\.app\/Contents\/MacOS\/Antigravity(?:\s|$)/.test(cmd)) continue;
+        if (AGY_NODE_SIDECAR_RE.test(cmd)) continue;
         if (/antigravity:\/\//i.test(cmd)) return { oauthInFlight: true, pid: "" };
         if (/--remote-debugging-port=/.test(cmd)) return { hasCdpFlag: true, pid: "" };
         if (!vanillaPid) vanillaPid = pid;
@@ -13537,7 +13631,7 @@ async function detectVanillaAntigravityMainPid() {
           continue;
         }
         if (/antigravity:\/\//i.test(cmd)) return { oauthInFlight: true, pid: "" };
-        if (/--type=|relaunch-antigravity|--squirrel/i.test(cmd)) continue;
+        if (/--type=|relaunch-antigravity|--squirrel/i.test(cmd) || AGY_NODE_SIDECAR_RE.test(cmd)) continue;
         if (/--remote-debugging-port=/.test(cmd)) return { hasCdpFlag: true, pid: "" };
         if (!vanillaPid && item?.ProcessId) vanillaPid = String(item.ProcessId);
       }
@@ -13556,7 +13650,7 @@ async function detectVanillaAntigravityMainPid() {
       const cmd = m[2];
       if (!/(?:^|\/)antigravity(?:\s|$)/i.test(cmd)) continue;
       if (/antigravity:\/\//i.test(cmd)) return { oauthInFlight: true, pid: "" };
-      if (/--type=|relaunch-antigravity|loop-companion/i.test(cmd)) continue;
+      if (/--type=|relaunch-antigravity|loop-companion/i.test(cmd) || AGY_NODE_SIDECAR_RE.test(cmd)) continue;
       if (/--remote-debugging-port=/.test(cmd)) return { hasCdpFlag: true, pid: "" };
       if (!vanillaPid) vanillaPid = pid;
     }
@@ -13567,7 +13661,17 @@ async function detectVanillaAntigravityMainPid() {
 }
 
 async function maybeAutoAttachVanillaAntigravity() {
-  if (cdpConnected || !currentPrefs.autoAttachTheme) {
+  if (cdpConnected) {
+    autoAttachNoCdpPid = "";
+    autoAttachNoCdpSince = 0;
+    if (!cdpStableSince) cdpStableSince = Date.now();
+    else if (Date.now() - cdpStableSince >= 15000 && autoAttachTimestamps.length > 0) {
+      autoAttachTimestamps.length = 0;
+    }
+    return undefined;
+  }
+  cdpStableSince = 0;
+  if (!currentPrefs.autoAttachTheme) {
     autoAttachNoCdpPid = "";
     autoAttachNoCdpSince = 0;
     return undefined;
@@ -13581,7 +13685,7 @@ async function maybeAutoAttachVanillaAntigravity() {
   while (autoAttachTimestamps.length > 0 && now - autoAttachTimestamps[0] > 5 * 60 * 1000) {
     autoAttachTimestamps.shift();
   }
-  if (autoAttachTimestamps.length >= 2) return undefined;
+  if (autoAttachTimestamps.length >= 5) return undefined;
 
   const scan = await detectVanillaAntigravityMainPid();
   if (!scan || scan.updating || scan.oauthInFlight || scan.hasCdpFlag || !scan.pid) {
