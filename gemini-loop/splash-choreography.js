@@ -2073,7 +2073,7 @@
     const tone = PRESET_TONES[presetKey];
     const lang = String(opts.language || "zh-CN");
     const L = UI_I18N[lang] || UI_I18N["zh-CN"];
-    const version = String(opts.version || "11.05");
+    const version = String(opts.version || "11.06");
     const port = Number(opts.port) || 19829;
     let soundEnabled = opts.soundEnabled !== false;
     const isWindowsHost = /Win/i.test(navigator.platform || navigator.userAgent || "");
@@ -2643,10 +2643,24 @@
     };
     window.addEventListener("pointermove", onPointerMove, { passive: true });
 
-    // On cold Antigravity boot, hold the dark cinema stage until workbench shell mounts & 2 clean VSync frames settle
+    // On cold Antigravity boot, hold the dark cinema stage until any native loading cover hides,
+    // the window reaches valid visible bounds (>= 560x360), workbench shell mounts & 2 clean VSync frames settle
     // so main.js bundle execution / React initial hydration never steals frames from the 3D choreography!
+    const onVisibleStartCb = typeof opts.onVisibleStart === "function" ? opts.onVisibleStart : null;
+    let visibleStartReported = false;
+    const reportVisibleStart = () => {
+      if (visibleStartReported) return;
+      visibleStartReported = true;
+      if (onVisibleStartCb) {
+        try { onVisibleStartCb(); } catch {}
+      }
+    };
+    let waitingForCover = Boolean(opts.waitForBoot && (opts.holdForCover || window.__ghHoldSplash));
     let bootSettled = !opts.waitForBoot;
     const bootMountPerf = performance.now();
+    let settleBasePerf = bootMountPerf;
+    let hiddenSincePerf = 0;
+    let smallWinSincePerf = 0;
     let lastBootProbePerf = 0;
     let cleanVsyncStreak = 0;
     let prevAnimPerf = -1;
@@ -2663,9 +2677,36 @@
     let cueDissolve = false;
     let cueWordShimmer = false;
 
+    const releaseFromCover = () => {
+      if (!waitingForCover) return;
+      waitingForCover = false;
+      window.__ghHoldSplash = false;
+      settleBasePerf = performance.now();
+      cleanVsyncStreak = 0;
+      lastBootProbePerf = 0;
+      if (!destroyed) syncSize();
+    };
+    window.__ghReleaseSplash = releaseFromCover;
+
+    const onVisChange = () => {
+      if (!destroyed && !document.hidden) {
+        hiddenSincePerf = 0;
+        if (!bootSettled) {
+          settleBasePerf = performance.now();
+          cleanVsyncStreak = 0;
+          lastBootProbePerf = 0;
+        }
+        syncSize();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisChange);
+
     const triggerSkip = () => {
       if (skipAt >= 0) return;
+      waitingForCover = false;
+      window.__ghHoldSplash = false;
       bootSettled = true;
+      reportVisibleStart();
       wakeBgBeforeDissolve();
       skipAt = simElapsed;
       root.style.pointerEvents = "none";
@@ -2718,7 +2759,11 @@
       window.removeEventListener("resize", syncSize);
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("keydown", onKeyDown, true);
+      document.removeEventListener("visibilitychange", onVisChange);
       root.removeEventListener("pointerdown", onRootDown);
+      if (window.__ghReleaseSplash === releaseFromCover) {
+        delete window.__ghReleaseSplash;
+      }
       sound.fadeOutAndClose();
       try { canvas.width = 0; canvas.height = 0; } catch {}
       try { shadow.replaceChildren(); } catch {}
@@ -2824,7 +2869,58 @@
     function renderFrame(nowPerf, fromResize = false) {
       if (destroyed) return;
       if (!bootSettled && !fromResize) {
-        const waitedMs = nowPerf - bootMountPerf;
+        if (waitingForCover) {
+          if (!window.__ghHoldSplash || nowPerf - bootMountPerf >= 9000) {
+            waitingForCover = false;
+            window.__ghHoldSplash = false;
+            settleBasePerf = nowPerf;
+            cleanVsyncStreak = 0;
+            lastBootProbePerf = 0;
+            syncSize();
+          } else {
+            rafId = requestAnimationFrame(renderFrame);
+            return;
+          }
+        }
+        if (document.hidden) {
+          if (!hiddenSincePerf) hiddenSincePerf = nowPerf;
+          if (nowPerf - hiddenSincePerf >= 25000) {
+            destroy();
+            return;
+          }
+          settleBasePerf = nowPerf;
+          cleanVsyncStreak = 0;
+          lastBootProbePerf = 0;
+          rafId = requestAnimationFrame(renderFrame);
+          return;
+        }
+        hiddenSincePerf = 0;
+
+        const curW = window.innerWidth || 0;
+        const curH = window.innerHeight || 0;
+        if (curW < 560 || curH < 360) {
+          if (curW > 0 && curH > 0) {
+            if (!smallWinSincePerf) smallWinSincePerf = nowPerf;
+            if (nowPerf - smallWinSincePerf >= 2500) {
+              destroy();
+              return;
+            }
+          } else if (nowPerf - bootMountPerf >= 12000) {
+            destroy();
+            return;
+          }
+          settleBasePerf = nowPerf;
+          cleanVsyncStreak = 0;
+          lastBootProbePerf = 0;
+          rafId = requestAnimationFrame(renderFrame);
+          return;
+        }
+        smallWinSincePerf = 0;
+        if (curW !== viewW || curH !== viewH) {
+          syncSize();
+        }
+
+        const waitedMs = nowPerf - settleBasePerf;
         const dtPre = lastBootProbePerf > 0 ? nowPerf - lastBootProbePerf : 999;
         lastBootProbePerf = nowPerf;
         const shellReady =
@@ -2841,12 +2937,16 @@
           if (cleanVsyncStreak >= 2 || waitedMs >= 1250) {
             bootSettled = true;
             measureRailGeometry();
+            reportVisibleStart();
           }
         }
         if (!bootSettled) {
           rafId = requestAnimationFrame(renderFrame);
           return;
         }
+      }
+      if (bootSettled && !visibleStartReported && !fromResize) {
+        reportVisibleStart();
       }
 
       if (!fromResize) {

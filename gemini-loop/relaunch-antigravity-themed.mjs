@@ -12,6 +12,8 @@ const IS_MAC = process.platform === "darwin";
 const IS_WIN = process.platform === "win32";
 const BASE_DIR = path.dirname(fileURLToPath(import.meta.url));
 const LOG_FILE = path.join(BASE_DIR, "relaunch.log");
+const RELAUNCH_LOCK_FILE = path.join(BASE_DIR, "relaunch.lock");
+const LAST_AGY_BIN_FILE = path.join(BASE_DIR, "last-agy-bin.txt");
 
 const PROXY_URL_ENV_KEYS = [
   "HTTPS_PROXY",
@@ -80,6 +82,107 @@ async function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
+function isPidAlive(pid) {
+  const n = Number(pid);
+  if (!Number.isInteger(n) || n <= 0) return false;
+  try {
+    process.kill(n, 0);
+    return true;
+  } catch (err) {
+    return Boolean(err && err.code === "EPERM");
+  }
+}
+
+async function waitPidsGone(pids, maxMs) {
+  const list = [...new Set((pids || []).map((p) => Number(p)).filter((n) => Number.isInteger(n) && n > 0))];
+  if (list.length === 0) return true;
+  const deadline = Date.now() + Math.max(200, Number(maxMs) || 3000);
+  while (Date.now() < deadline) {
+    if (!list.some((pid) => isPidAlive(pid))) return true;
+    await sleep(120);
+  }
+  return !list.some((pid) => isPidAlive(pid));
+}
+
+let ownsRelaunchLock = false;
+function acquireRelaunchLock() {
+  try {
+    if (fs.existsSync(RELAUNCH_LOCK_FILE)) {
+      try {
+        const raw = JSON.parse(fs.readFileSync(RELAUNCH_LOCK_FILE, "utf8"));
+        const pid = Number(raw?.pid);
+        const ts = Number(raw?.ts) || 0;
+        if (pid > 0 && pid !== process.pid && Date.now() - ts < 30000 && isPidAlive(pid)) {
+          log(`Another relaunch script is already active (pid=${pid}); skipping duplicate invocation.`);
+          return false;
+        }
+      } catch {}
+    }
+    fs.writeFileSync(RELAUNCH_LOCK_FILE, JSON.stringify({ pid: process.pid, ts: Date.now() }), "utf8");
+    ownsRelaunchLock = true;
+    return true;
+  } catch {
+    return true;
+  }
+}
+
+function releaseRelaunchLock() {
+  if (!ownsRelaunchLock) return;
+  ownsRelaunchLock = false;
+  try {
+    if (!fs.existsSync(RELAUNCH_LOCK_FILE)) return;
+    const raw = JSON.parse(fs.readFileSync(RELAUNCH_LOCK_FILE, "utf8"));
+    if (Number(raw?.pid) === process.pid) {
+      fs.unlinkSync(RELAUNCH_LOCK_FILE);
+    }
+  } catch {}
+}
+
+function readCachedAgyBin() {
+  try {
+    if (!fs.existsSync(LAST_AGY_BIN_FILE)) return "";
+    const p = fs.readFileSync(LAST_AGY_BIN_FILE, "utf8").trim();
+    if (p && fs.existsSync(p)) return p;
+  } catch {}
+  return "";
+}
+
+function saveCachedAgyBin(p) {
+  try {
+    if (p && fs.existsSync(p)) {
+      fs.writeFileSync(LAST_AGY_BIN_FILE, p + "\n", "utf8");
+    }
+  } catch {}
+}
+
+async function readWindowsShortcutTargetExe() {
+  if (!IS_WIN) return "";
+  try {
+    const ps =
+      "[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; " +
+      "$cands = @(" +
+      "  (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Antigravity.lnk')," +
+      "  (Join-Path ([Environment]::GetFolderPath('Programs')) 'Antigravity\\Antigravity.lnk')," +
+      "  (Join-Path ([Environment]::GetFolderPath('Programs')) 'Antigravity.lnk')," +
+      "  (Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) 'Antigravity.lnk')" +
+      "); " +
+      "$wsh = New-Object -ComObject WScript.Shell; " +
+      "foreach ($p in $cands) { " +
+      "  if ($p -and (Test-Path $p)) { " +
+      "    $sc = $wsh.CreateShortcut($p); " +
+      "    if ($sc.TargetPath -and $sc.TargetPath -match 'Antigravity\\.exe$' -and (Test-Path $sc.TargetPath)) { Write-Output $sc.TargetPath; exit } " +
+      "  } " +
+      "}";
+    const { stdout } = await execFileAsync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", ps], {
+      windowsHide: true,
+      timeout: 3500,
+    });
+    const p = stdout.trim().split(/\r?\n/)[0]?.trim();
+    if (p && fs.existsSync(p)) return p;
+  } catch {}
+  return "";
+}
+
 async function detectWindowsRunningExe() {
   try {
     const { stdout } = await execFileAsync(
@@ -100,23 +203,35 @@ async function detectWindowsRunningExe() {
 
 async function resolveAgyBinary() {
   if (process.env.ANTIGRAVITY_BIN && fs.existsSync(process.env.ANTIGRAVITY_BIN)) {
+    saveCachedAgyBin(process.env.ANTIGRAVITY_BIN);
     return process.env.ANTIGRAVITY_BIN;
   }
 
   if (IS_MAC) {
+    const cached = readCachedAgyBin();
     const candidates = [
+      ...(cached ? [cached] : []),
       "/Applications/Antigravity.app/Contents/MacOS/Antigravity",
       path.join(os.homedir(), "Applications", "Antigravity.app", "Contents", "MacOS", "Antigravity"),
     ];
     for (const c of candidates) {
-      if (fs.existsSync(c)) return c;
+      if (fs.existsSync(c)) {
+        saveCachedAgyBin(c);
+        return c;
+      }
     }
-    return candidates[0];
+    return "/Applications/Antigravity.app/Contents/MacOS/Antigravity";
   }
 
   if (IS_WIN) {
     const running = await detectWindowsRunningExe();
-    if (running) return running;
+    if (running) {
+      saveCachedAgyBin(running);
+      return running;
+    }
+
+    const cached = readCachedAgyBin();
+    if (cached) return cached;
 
     const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
     const programFiles = process.env.PROGRAMFILES || "C:\\Program Files";
@@ -128,14 +243,26 @@ async function resolveAgyBinary() {
       path.join(programFilesX86, "Antigravity", "Antigravity.exe"),
     ];
     for (const c of candidates) {
-      if (fs.existsSync(c)) return c;
+      if (fs.existsSync(c)) {
+        saveCachedAgyBin(c);
+        return c;
+      }
+    }
+
+    const shortcutExe = await readWindowsShortcutTargetExe();
+    if (shortcutExe) {
+      saveCachedAgyBin(shortcutExe);
+      return shortcutExe;
     }
 
     // Fallback: search PATH or Windows Start Menu / Registry
     try {
       const { stdout } = await execFileAsync("where.exe", ["Antigravity.exe"], { windowsHide: true, timeout: 3000 });
       const first = stdout.trim().split(/\r?\n/)[0]?.trim();
-      if (first && fs.existsSync(first)) return first;
+      if (first && fs.existsSync(first)) {
+        saveCachedAgyBin(first);
+        return first;
+      }
     } catch {}
     try {
       const { stdout } = await execFileAsync(
@@ -153,7 +280,10 @@ async function resolveAgyBinary() {
         { windowsHide: true, timeout: 5000 }
       );
       const regPath = stdout.trim().split(/\r?\n/)[0]?.trim();
-      if (regPath && fs.existsSync(regPath)) return regPath;
+      if (regPath && fs.existsSync(regPath)) {
+        saveCachedAgyBin(regPath);
+        return regPath;
+      }
     } catch {}
     return "";
   }
@@ -168,9 +298,9 @@ async function resolveAgyBinary() {
 // Antigravity 2.41.1+ spawns Node sidecars via agy-node.cmd (`Antigravity.exe --import=...sidecar_sdk/register_loader.js`)
 // with ELECTRON_RUN_AS_NODE=1. Exclude these headless sidecars so they are never mistaken for the GUI window.
 const AGY_NODE_SIDECAR_RE =
-  /(?:^|\s)(?:--import(?:=|\s)|--require(?:=|\s)|-r\s|--eval(?:=|\s)|-e\s|--print(?:=|\s)|-p\s|--inspect(?:-[a-z]+)?(?:=|\s))|sidecar_sdk|register_loader\.(?:m?js|cjs)|agy-node\.(?:cmd|bat|exe|sh)/i;
+  /(?:^|\s)(?:--import(?:=|\s)|--require(?:=|\s)|-r\s|--eval(?:=|\s)|-e\s|--print(?:=|\s)|-p\s|--inspect(?:-[a-z]+)?(?:=|\s)|--ms-enable-electron-run-as-node|--node-ipc|--crashpad-handler)|sidecar_sdk|register_loader\.(?:m?js|cjs)|agy-node\.(?:cmd|bat|exe|sh)/i;
 
-async function findRunningAgyPids(agyBin) {
+async function findRunningAgyPids(agyBin, includeMacHelpers = false) {
   if (IS_WIN) {
     try {
       const { stdout } = await execFileAsync(
@@ -180,7 +310,12 @@ async function findRunningAgyPids(agyBin) {
           "-NonInteractive",
           "-Command",
           "[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; " +
-            "$procs = @(Get-CimInstance Win32_Process -Filter \"Name='Antigravity.exe'\" -ErrorAction SilentlyContinue | Select-Object ProcessId,CommandLine); " +
+            "$all = @(Get-CimInstance Win32_Process -Filter \"Name='Antigravity.exe' OR Name='language_server.exe' OR Name='cmd.exe'\" -ErrorAction SilentlyContinue | Select-Object Name,ProcessId,ParentProcessId,CommandLine); " +
+            "$sidecarParents = @{}; " +
+            "foreach ($p in $all) { " +
+            "  if ($p.Name -eq 'language_server.exe' -or ($p.Name -eq 'cmd.exe' -and [string]$p.CommandLine -match 'agy-node|sidecar_sdk')) { $sidecarParents[[string]$p.ProcessId] = $true } " +
+            "}; " +
+            "$procs = @($all | Where-Object { $_.Name -eq 'Antigravity.exe' -and -not $sidecarParents[[string]$_.ParentProcessId] } | Select-Object ProcessId,CommandLine); " +
             "if ($procs.Count -gt 0) { $procs | ConvertTo-Json -Compress }",
         ],
         { windowsHide: true, timeout: 4500 }
@@ -196,7 +331,7 @@ async function findRunningAgyPids(agyBin) {
             return {
               pid: String(p.ProcessId),
               cmd,
-              isHelper: /--type=|--squirrel|relaunch-antigravity/i.test(cmd),
+              isHelper: /--type=|--squirrel|relaunch-antigravity|--crashpad/i.test(cmd),
               hasCdpFlag: /--remote-debugging-port=/.test(cmd),
             };
           });
@@ -217,7 +352,9 @@ async function findRunningAgyPids(agyBin) {
   }
   try {
     const psBin = IS_MAC ? "/bin/ps" : "ps";
-    const { stdout } = await execFileAsync(psBin, ["-ax", "-o", "pid=,command="], { timeout: 3000 });
+    // Always pass -ww so BSD/macOS ps never truncates long command lines at 80 columns when piped
+    const psArgs = IS_MAC ? ["-awwx", "-o", "pid=,command="] : ["-axww", "-o", "pid=,args="];
+    const { stdout } = await execFileAsync(psBin, psArgs, { timeout: 3000, maxBuffer: 4 * 1024 * 1024 });
     const hits = [];
     for (const line of stdout.split("\n")) {
       const m = line.trim().match(/^(\d+)\s+(.*)$/);
@@ -230,11 +367,21 @@ async function findRunningAgyPids(agyBin) {
           hits.push({
             pid,
             cmd,
-            isHelper: /--type=|relaunch-antigravity/.test(cmd),
+            isHelper: /--type=|relaunch-antigravity|--crashpad/i.test(cmd),
             hasCdpFlag: /--remote-debugging-port=/.test(cmd),
           });
+        } else if (
+          includeMacHelpers &&
+          /\/Antigravity\.app\/Contents\/Frameworks\/[^/]*Helper[^/]*\.app\/Contents\/MacOS\//i.test(cmd)
+        ) {
+          hits.push({
+            pid,
+            cmd,
+            isHelper: true,
+            hasCdpFlag: false,
+          });
         }
-      } else if (cmd.includes(agyBin) && !/--type=|relaunch-antigravity/.test(cmd)) {
+      } else if (cmd.includes(agyBin) && !/--type=|relaunch-antigravity|--crashpad/i.test(cmd)) {
         hits.push({ pid, cmd, isHelper: false, hasCdpFlag: /--remote-debugging-port=/.test(cmd) });
       }
     }
@@ -244,32 +391,48 @@ async function findRunningAgyPids(agyBin) {
   }
 }
 
-async function isAgyRunning(agyBin) {
-  const hits = await findRunningAgyPids(agyBin);
+async function isAgyRunning(agyBin, includeMacHelpers = false) {
+  const hits = await findRunningAgyPids(agyBin, includeMacHelpers);
   return hits.length > 0;
 }
 
 async function quitAntigravity(agyBin) {
   if (IS_MAC) {
+    const initialHits = await findRunningAgyPids(agyBin, true);
+    if (initialHits.length === 0) return;
+
+    // 1. Try graceful AppleEvent quit with strict timeout (LaunchAgent may lack Automation TCC -> -1743!)
+    let osascriptOk = false;
     try {
-      await execFileAsync("/usr/bin/osascript", ["-e", 'tell application "Antigravity" to quit']);
+      await execFileAsync("/usr/bin/osascript", ["-e", 'tell application "Antigravity" to quit'], { timeout: 2500 });
+      osascriptOk = true;
     } catch (e) {
-      log(`osascript quit note: ${e?.message || e}`);
+      log(`osascript quit note (falling through to SIGTERM): ${e?.message || e}`);
     }
-    for (let i = 0; i < 24; i++) {
-      if (!(await isAgyRunning(agyBin))) break;
-      await sleep(250);
+    if (osascriptOk) {
+      await waitPidsGone(initialHits.map((h) => h.pid), 4500);
     }
-    if (await isAgyRunning(agyBin)) {
-      log("Sending SIGTERM to remaining Antigravity process...");
-      const rem = await findRunningAgyPids(agyBin);
-      for (const p of rem) {
+
+    // 2. SIGTERM remaining main/helper processes (fast native PID wait -> zero ps spam)
+    let rem = await findRunningAgyPids(agyBin, true);
+    if (rem.length > 0) {
+      const mainRem = rem.filter((h) => !h.isHelper);
+      const targets = mainRem.length > 0 ? mainRem : rem;
+      log(`Sending SIGTERM to remaining Antigravity process(es): ${targets.map((p) => p.pid).join(",")}`);
+      for (const p of targets) {
         try { process.kill(Number(p.pid), "SIGTERM"); } catch {}
       }
-      for (let i = 0; i < 30; i++) {
-        if (!(await isAgyRunning(agyBin))) break;
-        await sleep(250);
+      await waitPidsGone(rem.map((h) => h.pid), 4500);
+    }
+
+    // 3. SIGKILL fallback so a stuck process/helper never holds SingletonLock and blocks new CDP launch
+    rem = await findRunningAgyPids(agyBin, true);
+    if (rem.length > 0) {
+      log(`Sending SIGKILL to stubborn Antigravity process(es): ${rem.map((p) => p.pid).join(",")}`);
+      for (const p of rem) {
+        try { process.kill(Number(p.pid), "SIGKILL"); } catch {}
       }
+      await waitPidsGone(rem.map((h) => h.pid), 2500);
     }
     return;
   }
@@ -286,16 +449,20 @@ async function quitAntigravity(agyBin) {
         if (gracefulPids.length > 0) {
           const args = [];
           for (const pid of gracefulPids) args.push("/PID", pid);
-          await execFileAsync("taskkill.exe", args, { windowsHide: true, timeout: 4000 });
+          await execFileAsync("taskkill.exe", args, { windowsHide: true, timeout: 3500 });
         } else {
-          await execFileAsync("taskkill.exe", ["/IM", "Antigravity.exe"], { windowsHide: true, timeout: 4000 });
+          await execFileAsync("taskkill.exe", ["/IM", "Antigravity.exe"], { windowsHide: true, timeout: 3500 });
         }
       } catch (e) {
         log(`taskkill graceful note: ${e?.message || e}`);
       }
-      for (let i = 0; i < 30; i++) {
-        if (!(await isAgyRunning(agyBin))) break;
-        await sleep(250);
+      if (numericPids.length > 0) {
+        await waitPidsGone(numericPids, 4500);
+      } else {
+        for (let i = 0; i < 10; i++) {
+          if (!(await isAgyRunning(agyBin))) break;
+          await sleep(250);
+        }
       }
     }
     const remainingHits = await findRunningAgyPids(agyBin);
@@ -306,39 +473,64 @@ async function quitAntigravity(agyBin) {
         if (remPids.length > 0) {
           const args = ["/F", "/T"];
           for (const pid of remPids) args.push("/PID", pid);
-          await execFileAsync("taskkill.exe", args, { windowsHide: true, timeout: 5000 });
+          await execFileAsync("taskkill.exe", args, { windowsHide: true, timeout: 4500 });
         } else {
           await execFileAsync("taskkill.exe", ["/F", "/IM", "Antigravity.exe", "/T"], {
             windowsHide: true,
-            timeout: 5000,
+            timeout: 4500,
           });
         }
       } catch {}
-      for (let i = 0; i < 16; i++) {
-        if (!(await isAgyRunning(agyBin))) break;
-        await sleep(250);
+      if (remPids.length > 0) {
+        await waitPidsGone(remPids, 3500);
+      } else {
+        for (let i = 0; i < 8; i++) {
+          if (!(await isAgyRunning(agyBin))) break;
+          await sleep(250);
+        }
       }
     }
     return;
   }
 
+  const linuxHits = await findRunningAgyPids(agyBin);
   try {
-    await execFileAsync("pkill", ["-TERM", "-f", agyBin]);
+    await execFileAsync("pkill", ["-TERM", "-f", agyBin], { timeout: 3000 });
   } catch {}
-  for (let i = 0; i < 20; i++) {
-    if (!(await isAgyRunning(agyBin))) break;
-    await sleep(250);
-  }
+  await waitPidsGone(linuxHits.map((h) => h.pid), 4500);
 }
 
 function hasAnyLockFile() {
   for (const dir of AGY_DATA_DIRS) {
-    for (const name of ["SingletonLock", "lockfile"]) {
+    if (IS_WIN) {
+      const p = path.join(dir, "lockfile");
       try {
-        fs.lstatSync(path.join(dir, name));
-        return true;
-      } catch {}
+        if (!fs.existsSync(p)) continue;
+        // On Windows, a stale 0-byte lockfile left after crash/force-kill can be opened r+;
+        // an actively locked Electron instance fails with EBUSY/EPERM/EACCES.
+        const fd = fs.openSync(p, "r+");
+        fs.closeSync(fd);
+      } catch (err) {
+        if (err && (err.code === "EBUSY" || err.code === "EPERM" || err.code === "EACCES")) {
+          return true;
+        }
+      }
+      continue;
     }
+    const p = path.join(dir, "SingletonLock");
+    try {
+      const st = fs.lstatSync(p);
+      if (st.isSymbolicLink()) {
+        const target = fs.readlinkSync(p);
+        const m = String(target || "").match(/-(\d+)$/);
+        if (m && !isPidAlive(Number(m[1]))) {
+          // Stale symlink pointing to a dead PID -> do not stall launch for 5s
+          continue;
+        }
+        return true;
+      }
+      return true;
+    } catch {}
   }
   return false;
 }
@@ -782,90 +974,23 @@ async function buildLaunchEnvironment(preservedArgs, rescuedMacEnv = {}) {
   return env;
 }
 
-async function main() {
-  const smartMode = process.argv.includes("--smart");
-  log(`Relaunch requested (platform=${process.platform}, node=${process.version}, smart=${smartMode})`);
-
-  const agyBin = await resolveAgyBinary();
-  if (!agyBin || (!IS_WIN && agyBin.startsWith("/") && !fs.existsSync(agyBin))) {
-    const msg =
-      "ERROR: Antigravity executable not found. Set ANTIGRAVITY_BIN env var to Antigravity.exe / Antigravity binary path.";
-    log(msg);
-    console.error(msg);
-    process.exit(1);
-  }
-  log(`Resolved Antigravity binary: ${agyBin}`);
-
-  const runningHits = await findRunningAgyPids(agyBin);
-  const wasRunning = runningHits.length > 0;
-  if (smartMode && wasRunning) {
-    const existing = readDetectedPort();
-    const portAlive = existing ? await isCdpPortAlive(existing.port) : false;
-    const anyHasCdpFlag = runningHits.some((h) => h && typeof h === "object" && h.hasCdpFlag);
-    let companionCdpOk = false;
-    if (!portAlive && typeof globalThis.fetch === "function") {
-      try {
-        const ctrl = new AbortController();
-        const t = setTimeout(() => ctrl.abort(), 1000);
-        const hr = await fetch(`http://127.0.0.1:${Number(process.env.HAKIMI_PORT) || 19829}/health`, { signal: ctrl.signal });
-        clearTimeout(t);
-        if (hr.ok) {
-          const hj = await hr.json();
-          companionCdpOk = Boolean(hj?.cdpConnected);
-        }
-      } catch {}
-    }
-    if (portAlive || companionCdpOk || anyHasCdpFlag) {
-      log(
-        `Smart launch: Antigravity already running with active CDP (port=${existing?.port || "cmdline"}, companion=${companionCdpOk}); focusing window.`
-      );
-      await focusAntigravity(agyBin);
-      return;
-    }
-  }
-
-  // Capture user CLI flags & process network env BEFORE quitting the running Antigravity instance!
-  const mainHit = runningHits.find((h) => h && !h.isHelper && h.cmd) || runningHits.find((h) => h && h.cmd) || null;
-  let preservedArgs = mainHit ? extractPreservedUserArgs(mainHit.cmd, agyBin, false) : [];
-  if (preservedArgs.length === 0 && IS_WIN) {
-    preservedArgs = await readWindowsShortcutUserArgs();
-  }
-  if (preservedArgs.length > 0) {
-    registerCustomUserDataDirFromArgs(preservedArgs);
-    log(`Preserving user CLI flags: ${preservedArgs.join(" ")}`);
-  }
-  const rescuedMacEnv = IS_MAC ? await captureMacRunningProcessNetEnv(mainHit?.pid || "") : {};
-
-  // 1 & 2. Gracefully quit Antigravity before relaunching with CDP flags (skip if not running!)
-  if (wasRunning) {
-    await quitAntigravity(agyBin);
-    // 3. Wait for SingletonLock to clear
-    for (let i = 0; i < 20; i++) {
-      if (!hasAnyLockFile()) break;
-      await sleep(250);
-    }
-  } else {
-    log("Antigravity not running; performing direct cold launch with CDP flags.");
-  }
-
+function removeStaleDevToolsPortFiles() {
   for (const dir of AGY_DATA_DIRS) {
     try {
       fs.unlinkSync(path.join(dir, "DevToolsActivePort"));
     } catch {}
   }
+}
 
-  const launchEnv = await buildLaunchEnvironment(preservedArgs, rescuedMacEnv);
-
-  // 4. Launch Antigravity with preserved user flags + exact CDP flags (zero shell globbing!)
+async function launchAgyWithCdp(agyBin, args, launchEnv) {
   // On macOS, MUST launch the .app bundle via LaunchServices (`/usr/bin/open -n -a ... --args`)
   // instead of directly spawning Contents/MacOS/Antigravity, otherwise macOS TCC attributes
   // Microphone/Camera/Screen permissions to `node` instead of Antigravity.app and silently
   // feeds all-zero PCM silence to every microphone inside Antigravity!
-  const args = [...preservedArgs, "--remote-debugging-port=0", "--remote-allow-origins=*"];
   if (IS_MAC) {
     const appBundleMatch = agyBin.match(/^(.*\.app)(?:\/Contents\/MacOS\/[^/]+)?$/);
     const appBundle = appBundleMatch ? appBundleMatch[1] : "/Applications/Antigravity.app";
-    await sleep(350);
+    await sleep(320);
     const openEnvArgs = [];
     for (const k of FORWARDABLE_NET_ENV_KEYS) {
       const val = String(launchEnv[k] || "").trim();
@@ -893,44 +1018,155 @@ async function main() {
         env: launchEnv,
       });
     }
-  } else {
-    log(`Spawning ${agyBin} ${args.join(" ")}`);
-    let errFd = null;
-    try {
-      if (!IS_WIN) errFd = fs.openSync(LOG_FILE, "a");
-    } catch {}
-    const child = spawn(agyBin, args, {
-      detached: true,
-      stdio: errFd !== null ? ["ignore", "ignore", errFd] : "ignore",
-      windowsHide: false,
-      env: launchEnv,
-    });
-    child.unref();
-    if (errFd !== null) {
-      try { fs.closeSync(errFd); } catch {}
-    }
-    log(`Spawned Antigravity PID=${child.pid}`);
+    return;
   }
 
-  // 5. Wait up to 12s for DevToolsActivePort at 60ms cadence & nudge loop-companion immediately
-  const companionPort = Number(process.env.HAKIMI_PORT) || 19829;
-  for (let i = 0; i < 200; i++) {
-    const found = readDetectedPort();
-    if (found) {
-      log(`SUCCESS: DevToolsActivePort ready on port ${found.port} (${found.file})`);
-      if (typeof globalThis.fetch === "function") {
-        try {
-          await fetch(`http://127.0.0.1:${companionPort}/api/nudge-tick`, { method: "POST" });
-        } catch {}
-      }
+  log(`Spawning ${agyBin} ${args.join(" ")}`);
+  let errFd = null;
+  try {
+    if (!IS_WIN) errFd = fs.openSync(LOG_FILE, "a");
+  } catch {}
+  const child = spawn(agyBin, args, {
+    detached: true,
+    stdio: errFd !== null ? ["ignore", "ignore", errFd] : "ignore",
+    windowsHide: false,
+    env: launchEnv,
+  });
+  child.unref();
+  if (errFd !== null) {
+    try { fs.closeSync(errFd); } catch {}
+  }
+  log(`Spawned Antigravity PID=${child.pid}`);
+}
+
+async function main() {
+  const smartMode = process.argv.includes("--smart");
+  log(`Relaunch requested (platform=${process.platform}, node=${process.version}, smart=${smartMode})`);
+
+  if (!acquireRelaunchLock()) {
+    return;
+  }
+  process.once("exit", releaseRelaunchLock);
+
+  try {
+    const agyBin = await resolveAgyBinary();
+    if (!agyBin || (!IS_WIN && agyBin.startsWith("/") && !fs.existsSync(agyBin))) {
+      const msg =
+        "ERROR: Antigravity executable not found. Set ANTIGRAVITY_BIN env var to Antigravity.exe / Antigravity binary path.";
+      log(msg);
+      console.error(msg);
+      process.exitCode = 1;
       return;
     }
-    await sleep(60);
+    log(`Resolved Antigravity binary: ${agyBin}`);
+
+    const runningHits = await findRunningAgyPids(agyBin);
+    const wasRunning = runningHits.length > 0;
+    if (smartMode && wasRunning) {
+      let existing = readDetectedPort();
+      let portAlive = existing ? await isCdpPortAlive(existing.port) : false;
+      const anyHasCdpFlag = runningHits.some((h) => h && typeof h === "object" && h.hasCdpFlag);
+      let companionCdpOk = false;
+      if (!portAlive && typeof globalThis.fetch === "function") {
+        try {
+          const ctrl = new AbortController();
+          const t = setTimeout(() => ctrl.abort(), 1000);
+          const hr = await fetch(`http://127.0.0.1:${Number(process.env.HAKIMI_PORT) || 19829}/health`, { signal: ctrl.signal });
+          clearTimeout(t);
+          if (hr.ok) {
+            const hj = await hr.json();
+            companionCdpOk = Boolean(hj?.cdpConnected);
+          }
+        } catch {}
+      }
+      if (!portAlive && !companionCdpOk && anyHasCdpFlag) {
+        // Give a freshly-booting CDP instance a brief chance to bind before deciding it is broken
+        await sleep(1200);
+        existing = readDetectedPort();
+        portAlive = existing ? await isCdpPortAlive(existing.port) : false;
+      }
+      if (portAlive || companionCdpOk) {
+        log(
+          `Smart launch: Antigravity already running with live CDP (port=${existing?.port || "companion"}, companion=${companionCdpOk}); focusing window.`
+        );
+        await focusAntigravity(agyBin);
+        return;
+      }
+    }
+
+    // Capture user CLI flags & process network env BEFORE quitting the running Antigravity instance!
+    const mainHit = runningHits.find((h) => h && !h.isHelper && h.cmd) || runningHits.find((h) => h && h.cmd) || null;
+    let preservedArgs = mainHit ? extractPreservedUserArgs(mainHit.cmd, agyBin, false) : [];
+    if (preservedArgs.length === 0 && IS_WIN) {
+      preservedArgs = await readWindowsShortcutUserArgs();
+    }
+    if (preservedArgs.length > 0) {
+      registerCustomUserDataDirFromArgs(preservedArgs);
+      log(`Preserving user CLI flags: ${preservedArgs.join(" ")}`);
+    }
+    const rescuedMacEnv = IS_MAC ? await captureMacRunningProcessNetEnv(mainHit?.pid || "") : {};
+
+    // 1 & 2. Gracefully quit Antigravity before relaunching with CDP flags (skip if not running!)
+    if (wasRunning) {
+      await quitAntigravity(agyBin);
+      // 3. Wait for active SingletonLock / lockfile to clear (ignoring dead stale locks)
+      for (let i = 0; i < 16; i++) {
+        if (!hasAnyLockFile()) break;
+        await sleep(200);
+      }
+    } else {
+      log("Antigravity not running; performing direct cold launch with CDP flags.");
+    }
+
+    removeStaleDevToolsPortFiles();
+
+    const launchEnv = await buildLaunchEnvironment(preservedArgs, rescuedMacEnv);
+
+    // 4. Launch Antigravity with preserved user flags + exact CDP flags (zero shell globbing!)
+    const args = [...preservedArgs, "--remote-debugging-port=0", "--remote-allow-origins=*"];
+    await launchAgyWithCdp(agyBin, args, launchEnv);
+
+    // 5. Wait up to 14s for live DevToolsActivePort at 80ms cadence & nudge loop-companion immediately
+    const companionPort = Number(process.env.HAKIMI_PORT) || 19829;
+    let retriedOnce = false;
+    for (let i = 0; i < 175; i++) {
+      const found = readDetectedPort();
+      if (found && (await isCdpPortAlive(found.port))) {
+        log(`SUCCESS: DevToolsActivePort live on port ${found.port} (${found.file})`);
+        if (typeof globalThis.fetch === "function") {
+          try {
+            await fetch(`http://127.0.0.1:${companionPort}/api/nudge-tick`, { method: "POST" });
+          } catch {}
+        }
+        return;
+      }
+      if (!retriedOnce && i === 60) {
+        const curHits = await findRunningAgyPids(agyBin);
+        const hasCdp = curHits.some((h) => h && h.hasCdpFlag);
+        if (!hasCdp) {
+          retriedOnce = true;
+          log(`Post-launch watchdog: no CDP Antigravity detected after ~4.8s (hits=${curHits.length}); retrying launch once.`);
+          if (curHits.length > 0) {
+            await quitAntigravity(agyBin);
+            for (let j = 0; j < 12; j++) {
+              if (!hasAnyLockFile()) break;
+              await sleep(200);
+            }
+          }
+          removeStaleDevToolsPortFiles();
+          await launchAgyWithCdp(agyBin, args, launchEnv);
+        }
+      }
+      await sleep(80);
+    }
+    log("Warning: Live DevToolsActivePort not detected within 14s");
+  } finally {
+    releaseRelaunchLock();
   }
-  log("Warning: DevToolsActivePort not detected within 12s");
 }
 
 main().catch((err) => {
+  releaseRelaunchLock();
   log(`FATAL: ${err?.stack || err}`);
   process.exit(1);
 });

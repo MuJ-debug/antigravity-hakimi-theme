@@ -40,7 +40,7 @@ const IS_WIN = process.platform === "win32";
   process.env.no_proxy = merged;
 })();
 
-const VERSION = "11.05";
+const VERSION = "11.06";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -798,10 +798,11 @@ function findMacosLauncherPath() {
 }
 
 let relaunchInFlightUntil = 0;
+let activeRelaunchChild = null;
 function triggerThemedRelaunch(reason = "manual") {
   const now = Date.now();
   if (now < relaunchInFlightUntil) return false;
-  relaunchInFlightUntil = now + 18000;
+  relaunchInFlightUntil = now + 22000;
   if (!USE_EMBEDDED_PET && IS_WIN) {
     ensureFloatingPetRunning().catch(() => {});
   }
@@ -811,9 +812,22 @@ function triggerThemedRelaunch(reason = "manual") {
     stdio: "ignore",
     windowsHide: true,
   });
+  activeRelaunchChild = child;
   child.on("error", (err) => {
+    if (activeRelaunchChild === child) activeRelaunchChild = null;
+    relaunchInFlightUntil = Math.min(relaunchInFlightUntil, Date.now() + 2500);
     recordRuntimeError("companion:relaunch", err?.message || String(err));
     console.error("[loop-companion] Failed to spawn relaunch script:", err?.message || err);
+  });
+  child.on("exit", (code) => {
+    if (activeRelaunchChild === child) activeRelaunchChild = null;
+    if (cdpConnected) {
+      relaunchInFlightUntil = 0;
+      return;
+    }
+    const graceMs = code === 0 ? 3500 : 2500;
+    relaunchInFlightUntil = Math.min(relaunchInFlightUntil, Date.now() + graceMs);
+    scheduleNextTick(60);
   });
   child.unref();
   return true;
@@ -2905,6 +2919,20 @@ function createHttpServer() {
       return;
     }
 
+    if (reqUrl.pathname === "/api/splash-started") {
+      if (req.method === "POST") {
+        const body = await readJsonBody(req);
+        const sid = typeof body?.sessionId === "string" ? body.sessionId.trim().slice(0, 160) : "";
+        if (sid) markBrowserSessionSplashStarted(sid);
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ ok: true }));
+        return;
+      }
+      res.writeHead(405);
+      res.end("Method not allowed");
+      return;
+    }
+
     if (reqUrl.pathname === "/api/reveal-in-explorer") {
       if (req.method === "POST") {
         const body = await readJsonBody(req);
@@ -3030,6 +3058,7 @@ function createHttpServer() {
     }
 
     if (reqUrl.pathname === "/api/events") {
+      const isWorkbenchClient = reqUrl.searchParams.get("client") === "workbench";
       res.writeHead(200, {
         "Content-Type": "text/event-stream",
         "Cache-Control": "no-cache",
@@ -3062,6 +3091,11 @@ function createHttpServer() {
       req.on("close", () => {
         clearInterval(ping);
         sseClients.delete(res);
+        // Workbench SSE drop signals Antigravity quit / restart / reload immediately (120ms vs 3000ms poll!)
+        if (isWorkbenchClient && !uninstallingPauseTick) {
+          browserSessionCache.clear();
+          scheduleNextTick(120);
+        }
       });
       return;
     }
@@ -4730,13 +4764,21 @@ function buildInjectionScript(
   }
   const MOUNT_GEN = (window.__ghMountGen = (Number(window.__ghMountGen) || 0) + 1);
   let instanceDisposed = false;
+  const BOOT_SESSION_ID = typeof window.__ghBootSessionId === "string" ? window.__ghBootSessionId : "";
+  const SESSION_SPLASH_DONE = Boolean(window.__ghSessionSplashDone);
   const willPlayBootSplash = (() => {
     try {
       if (splashMode === "off") return false;
       // Honor explicit splashMode ("full"/"fast") even when OS animation effects / prefers-reduced-motion are disabled
       if (window.__ghSplashPlayed) return false;
-      if (window.sessionStorage && window.sessionStorage.getItem("__ghSplashDone") === "1") return false;
-      return window.innerWidth >= 560 && window.innerHeight >= 360;
+      if (SESSION_SPLASH_DONE) return false;
+      if (BOOT_SESSION_ID && window.sessionStorage && window.sessionStorage.getItem("__ghSplashSession") === BOOT_SESSION_ID) {
+        return false;
+      }
+      if (window.innerWidth > 0 && window.innerHeight > 0 && (window.innerWidth < 560 || window.innerHeight < 360)) {
+        return false;
+      }
+      return true;
     } catch {
       return false;
     }
@@ -11026,7 +11068,7 @@ function buildInjectionScript(
       sidebarEs = null;
     }
     try {
-      sidebarEs = new EventSource("http://127.0.0.1:${PORT}/api/events");
+      sidebarEs = new EventSource("http://127.0.0.1:${PORT}/api/events?client=workbench");
       sidebarEs.addEventListener("open", () => {
         lastComposerRectSig = "";
         reportComposerRect(true);
@@ -13198,7 +13240,7 @@ ${getSplashScriptSource()}
   try {
     if (willPlayBootSplash && typeof window.__ghPlaySplash === "function") {
       window.__ghSplashPlayed = true;
-      try { window.sessionStorage && window.sessionStorage.setItem("__ghSplashDone", "1"); } catch {}
+      const bootSess = BOOT_SESSION_ID;
       window.__ghPlaySplash({
         mode: splashMode === "fast" ? "fast" : "full",
         preset: "${safePreset}",
@@ -13207,6 +13249,21 @@ ${getSplashScriptSource()}
         version: "${VERSION}",
         port: ${PORT},
         waitForBoot: true,
+        holdForCover: Boolean(window.__ghHoldSplash),
+        onVisibleStart: () => {
+          try {
+            if (bootSess && window.sessionStorage) {
+              window.sessionStorage.setItem("__ghSplashSession", bootSess);
+            }
+          } catch {}
+          if (bootSess) {
+            fetch("http://127.0.0.1:${PORT}/api/splash-started", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ sessionId: bootSess }),
+            }).catch(() => {});
+          }
+        },
       });
     } else if (willPlayBootSplash) {
       window.__ghSplashActive = false;
@@ -13348,6 +13405,40 @@ ${getSplashScriptSource()}
 }
 
 let lastProcScanAt = 0;
+const watchedPortDirs = new Set();
+
+function registerDynamicDevToolsPortDir(userDataDir) {
+  const dir = String(userDataDir || "").trim().replace(/^["']|["']$/g, "");
+  if (!dir) return;
+  const portFile = path.join(dir, "DevToolsActivePort");
+  if (!DEVTOOLS_ACTIVE_PORT_FILES.includes(portFile)) {
+    DEVTOOLS_ACTIVE_PORT_FILES.unshift(portFile);
+  }
+  watchDevToolsPortDir(dir);
+}
+
+function watchDevToolsPortDir(dir) {
+  if (!dir || watchedPortDirs.has(dir)) return;
+  try {
+    if (!fs.existsSync(dir)) return;
+    watchedPortDirs.add(dir);
+    const w = fs.watch(dir, { persistent: false }, (_eventType, filename) => {
+      if (!filename || String(filename).includes("DevToolsActivePort")) {
+        scheduleNextTick(15);
+      }
+    });
+    w.on("error", () => {});
+  } catch {}
+}
+
+function extractUserDataDirFromCmd(cmd) {
+  const s = String(cmd || "");
+  const mEq = s.match(/--user-data-dir=(?:"([^"]+)"|'([^']+)'|(\S+))/i);
+  if (mEq) return (mEq[1] || mEq[2] || mEq[3] || "").trim();
+  const mSp = s.match(/--user-data-dir\s+(?:"([^"]+)"|'([^']+)'|(\S+))/i);
+  if (mSp) return (mSp[1] || mSp[2] || mSp[3] || "").trim();
+  return "";
+}
 
 async function getCandidatePorts() {
   const ports = new Set();
@@ -13364,18 +13455,24 @@ async function getCandidatePorts() {
 
   // Only spawn ps/lsof/powershell fallback when DevToolsActivePort wasn't found or CDP is currently disconnected
   const now = Date.now();
-  if ((ports.size === 0 || !cdpConnected) && now - lastProcScanAt > 6000) {
+  const procScanThrottleMs = !cdpConnected ? 2500 : 6000;
+  if ((ports.size === 0 || !cdpConnected) && now - lastProcScanAt > procScanThrottleMs) {
     lastProcScanAt = now;
     if (IS_MAC) {
       const pids = [];
       try {
-        const { stdout } = await execFileAsync("/bin/ps", ["-ax", "-o", "pid=,command="]);
+        const { stdout } = await execFileAsync("/bin/ps", ["-awwx", "-o", "pid=,command="], {
+          timeout: 3000,
+          maxBuffer: 4 * 1024 * 1024,
+        });
         for (const line of stdout.split("\n")) {
           if (!line.includes("/Antigravity.app/")) continue;
           const mPid = line.trim().match(/^(\d+)\s+(.*)$/);
           if (!mPid) continue;
           const pid = mPid[1];
           const cmd = mPid[2];
+          const customDir = extractUserDataDirFromCmd(cmd);
+          if (customDir) registerDynamicDevToolsPortDir(customDir);
           const mPort = cmd.match(/--remote-debugging-port=(\d+)/);
           if (mPort) {
             const p = Number(mPort[1]);
@@ -13389,9 +13486,11 @@ async function getCandidatePorts() {
 
       for (const pid of pids) {
         try {
-          const { stdout } = await execFileAsync("/usr/sbin/lsof", ["-nP", "-a", "-p", pid, "-iTCP", "-sTCP:LISTEN"]);
+          const { stdout } = await execFileAsync("/usr/sbin/lsof", ["-nP", "-a", "-p", pid, "-iTCP", "-sTCP:LISTEN"], {
+            timeout: 2500,
+          });
           for (const line of stdout.split("\n")) {
-            const m = line.match(/127\.0\.0\.1:(\d+)\s+\(LISTEN\)/);
+            const m = line.match(/(?:127\.0\.0\.1|\[::1\]|localhost):(\d+)\s+\(LISTEN\)/i);
             if (m) ports.add(Number(m[1]));
           }
         } catch {}
@@ -13415,6 +13514,8 @@ async function getCandidatePorts() {
           const arr = Array.isArray(parsed) ? parsed : [parsed];
           for (const item of arr) {
             const cmd = String(item?.CommandLine || "");
+            const customDir = extractUserDataDirFromCmd(cmd);
+            if (customDir) registerDynamicDevToolsPortDir(customDir);
             const mPort = cmd.match(/--remote-debugging-port=(\d+)/);
             if (mPort) {
               const p = Number(mPort[1]);
@@ -13432,8 +13533,8 @@ async function getCandidatePorts() {
             timeout: 3000,
           });
           for (const line of stdout.split(/\r?\n/)) {
-            if (!/(?:LISTENING|侦听)/i.test(line)) continue;
-            const m = line.match(/(?:127\.0\.0\.1|\[::1\]):(\d+)\s+\S+\s+(?:LISTENING|侦听)\s+(\d+)/i);
+            // Locale-independent match: remote endpoint 0.0.0.0:0 or [::]:0 identifies LISTENING sockets on any OS language
+            const m = line.match(/(?:127\.0\.0\.1|\[::1\]):(\d+)\s+(?:0\.0\.0\.0:0|\[::\]:0)\s+\S+\s+(\d+)/i);
             if (m && pids.has(m[2])) {
               ports.add(Number(m[1]));
             }
@@ -13442,9 +13543,14 @@ async function getCandidatePorts() {
       }
     } else {
       try {
-        const { stdout } = await execFileAsync("ps", ["-ax", "-o", "pid=,args="]);
+        const { stdout } = await execFileAsync("ps", ["-axww", "-o", "pid=,args="], {
+          timeout: 3000,
+          maxBuffer: 4 * 1024 * 1024,
+        });
         for (const line of stdout.split("\n")) {
           if (!/antigravity/i.test(line)) continue;
+          const customDir = extractUserDataDirFromCmd(line);
+          if (customDir) registerDynamicDevToolsPortDir(customDir);
           const mPort = line.match(/--remote-debugging-port=(\d+)/);
           if (mPort) {
             const p = Number(mPort[1]);
@@ -13572,11 +13678,93 @@ function cdpSend(wsUrl, requests) {
 const registeredVersions = new Map();
 const verifiedTargetMap = new Map(); // wsUrl -> { verifiedAt }
 const rejectedTargetMap = new Map(); // wsUrl -> rejectedAt
+const nonAgyFirstSeenMap = new Map(); // wsUrl -> firstSeenAt
+const browserSessionCache = new Map(); // port -> { id, fetchedAt }
+const completedSplashSessions = new Set(); // browserSessionIds where boot splash visibly started
+const splashHoldTargets = new Map(); // wsUrl -> { startedAt, port, browserSessionId }
 let primaryEmbeddedWsUrl = "";
+
+function markBrowserSessionSplashStarted(sessionId) {
+  if (!sessionId) return;
+  completedSplashSessions.add(sessionId);
+  if (completedSplashSessions.size > 24) {
+    const oldest = completedSplashSessions.values().next().value;
+    completedSplashSessions.delete(oldest);
+  }
+}
+
+async function fetchCdpBrowserSession(port) {
+  const cached = browserSessionCache.get(port);
+  const now = Date.now();
+  if (cached && now - cached.fetchedAt < 30000) return cached.id;
+  let sessionId = "";
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 900);
+  try {
+    const res = await fetch(`http://127.0.0.1:${port}/json/version`, { signal: controller.signal });
+    if (res.ok) {
+      const info = await res.json();
+      const ws = String(info?.webSocketDebuggerUrl || "");
+      const m = ws.match(/\/devtools\/browser\/([^/?#]+)/i);
+      if (m && m[1]) sessionId = `cdp:${m[1]}`;
+    }
+  } catch {
+  } finally {
+    clearTimeout(timer);
+  }
+  if (!sessionId) {
+    for (const portFile of DEVTOOLS_ACTIVE_PORT_FILES) {
+      try {
+        if (!fs.existsSync(portFile)) continue;
+        const lines = fs.readFileSync(portFile, "utf8").trim().split(/\r?\n/);
+        if (Number(lines[0]) === Number(port) && lines[1]) {
+          sessionId = `file:${lines[1].trim()}`;
+          break;
+        }
+      } catch {}
+    }
+  }
+  if (!sessionId) sessionId = `port:${port}`;
+  browserSessionCache.set(port, { id: sessionId, fetchedAt: now });
+  return sessionId;
+}
+
+async function isAgyLoadingCoverVisible(targets) {
+  if (!Array.isArray(targets)) return false;
+  const covers = targets.filter(
+    (t) =>
+      t &&
+      t.type === "page" &&
+      typeof t.url === "string" &&
+      /agy-loading/i.test(t.url) &&
+      typeof t.webSocketDebuggerUrl === "string"
+  );
+  if (covers.length === 0) return false;
+  for (const cov of covers) {
+    try {
+      const resp = await cdpSend(cov.webSocketDebuggerUrl, [
+        {
+          method: "Runtime.evaluate",
+          params: {
+            expression: "Boolean(!document.hidden && document.visibilityState === 'visible' && window.innerWidth > 0 && window.innerHeight > 0)",
+            returnByValue: true,
+          },
+        },
+      ]);
+      if (resp?.[0]?.result?.result?.value === true) return true;
+    } catch {}
+  }
+  return false;
+}
 
 const WORKBENCH_PROBE_EXPR = `(() => ({
   ver: typeof window.__geminiHakimiLoopVersion === "string" ? window.__geminiHakimiLoopVersion : "",
   ready: Boolean(document.body && document.head),
+  readyState: String(document.readyState || ""),
+  perfMs: typeof performance !== "undefined" ? Math.round(performance.now()) : 0,
+  hasStyle: Boolean(document.getElementById("gemini-hakimi-theme-style")),
+  hasBg: Boolean(document.getElementById("gemini-hakimi-bg-layer")),
+  hasVideo: Boolean(document.getElementById("gemini-hakimi-bg-video")),
   isAgy: Boolean(
     window.electronNative ||
     window.__geminiHakimiLoopVersion ||
@@ -13744,20 +13932,8 @@ function scheduleNextTick(delayMs) {
 }
 
 function setupDevToolsPortWatchers() {
-  const watchedDirs = new Set();
   for (const portFile of DEVTOOLS_ACTIVE_PORT_FILES) {
-    const dir = path.dirname(portFile);
-    if (watchedDirs.has(dir)) continue;
-    try {
-      if (!fs.existsSync(dir)) continue;
-      watchedDirs.add(dir);
-      const w = fs.watch(dir, { persistent: false }, (_eventType, filename) => {
-        if (!filename || String(filename).includes("DevToolsActivePort")) {
-          scheduleNextTick(15);
-        }
-      });
-      w.on("error", () => {});
-    } catch {}
+    watchDevToolsPortDir(path.dirname(portFile));
   }
 }
 
@@ -13792,6 +13968,42 @@ async function tick() {
       for (const [k, rejAt] of rejectedTargetMap.entries()) {
         if (!liveWsSet.has(k) || now - rejAt > 15000) rejectedTargetMap.delete(k);
       }
+      for (const k of nonAgyFirstSeenMap.keys()) {
+        if (!liveWsSet.has(k)) nonAgyFirstSeenMap.delete(k);
+      }
+      for (const k of splashHoldTargets.keys()) {
+        if (!liveWsSet.has(k)) splashHoldTargets.delete(k);
+      }
+
+      const browserSessionId = await fetchCdpBrowserSession(port);
+      const sessionSplashDone = completedSplashSessions.has(browserSessionId);
+
+      // Only probe Antigravity's native agy-loading cover when a splash is held or this session hasn't splashed yet
+      let coverVisible = false;
+      let coverChecked = false;
+      const ensureCoverChecked = async () => {
+        if (coverChecked) return coverVisible;
+        coverChecked = true;
+        coverVisible = await isAgyLoadingCoverVisible(targets);
+        return coverVisible;
+      };
+
+      if (splashHoldTargets.size > 0) {
+        const stillCovered = await ensureCoverChecked();
+        for (const [heldWs, entry] of [...splashHoldTargets.entries()]) {
+          if (!stillCovered || now - entry.startedAt >= 8500) {
+            splashHoldTargets.delete(heldWs);
+            cdpSend(heldWs, [
+              {
+                method: "Runtime.evaluate",
+                params: {
+                  expression: "window.__ghHoldSplash = false; typeof window.__ghReleaseSplash === 'function' && window.__ghReleaseSplash();",
+                },
+              },
+            ]).catch(() => {});
+          }
+        }
+      }
 
       if (USE_EMBEDDED_PET && (!primaryEmbeddedWsUrl || !liveWsSet.has(primaryEmbeddedWsUrl) || rejectedTargetMap.has(primaryEmbeddedWsUrl))) {
         const firstVerified = appTargets.find((t) => verifiedTargetMap.has(t.webSocketDebuggerUrl));
@@ -13805,20 +14017,37 @@ async function tick() {
 
         try {
           let chosenTargetKey = "";
+          let willHoldSplashForTarget = false;
+          // If this session has not played its boot splash yet and this target isn't verified-mounted,
+          // check whether Antigravity's agy-loading overlay is currently covering the workbench!
+          const preloadCover = !sessionSplashDone && !registeredVersions.has(wsUrl)
+            ? await ensureCoverChecked()
+            : coverVisible;
+
           const outcome = await cdpProbeAndMount(wsUrl, (info) => {
             if (!info || typeof info !== "object") {
               sawBootingTarget = true;
               return { mount: false };
             }
             if (!info.isAgy) {
-              if (info.ready) {
-                rejectedTargetMap.set(wsUrl, now);
-                if (wsUrl === primaryEmbeddedWsUrl) primaryEmbeddedWsUrl = "";
+              if (info.ready && info.readyState === "complete") {
+                const firstSeen = nonAgyFirstSeenMap.get(wsUrl) || now;
+                if (!nonAgyFirstSeenMap.has(wsUrl)) nonAgyFirstSeenMap.set(wsUrl, firstSeen);
+                // Only reject genuine non-Antigravity localhost tabs after page finishes loading & settles,
+                // never ban a booting Antigravity workbench during early hydration!
+                if (info.perfMs >= 3000 || now - firstSeen >= 2500) {
+                  rejectedTargetMap.set(wsUrl, now);
+                  nonAgyFirstSeenMap.delete(wsUrl);
+                  if (wsUrl === primaryEmbeddedWsUrl) primaryEmbeddedWsUrl = "";
+                } else {
+                  sawBootingTarget = true;
+                }
               } else {
                 sawBootingTarget = true;
               }
               return { mount: false };
             }
+            nonAgyFirstSeenMap.delete(wsUrl);
             if (!info.ready) {
               sawBootingTarget = true;
               return { mount: false };
@@ -13829,10 +14058,18 @@ async function tick() {
             }
             const allowEmb = USE_EMBEDDED_PET && wsUrl === primaryEmbeddedWsUrl;
             chosenTargetKey = `${VERSION}:${assetVersion}:${allowEmb ? "emb" : "nat"}:${currentPrefs.bgEnabled ? "bg1" : "bg0"}:${currentPrefs.bgEnabled && hasBgVideo ? "v1" : "v0"}:${COMPANION_MTIME}`;
-            if (info.ver === chosenTargetKey) {
+            const domIntact =
+              (!currentPrefs.bgEnabled || (info.hasStyle && info.hasBg)) &&
+              (!(currentPrefs.bgEnabled && hasBgVideo) || info.hasVideo);
+            if (info.ver === chosenTargetKey && domIntact) {
               return { mount: false, alreadyMounted: true };
             }
-            return { mount: true, script: getScriptFor(allowEmb) };
+            willHoldSplashForTarget = Boolean(preloadCover && !sessionSplashDone);
+            const bootHints =
+              `window.__ghBootSessionId=${JSON.stringify(browserSessionId)};` +
+              `window.__ghHoldSplash=${willHoldSplashForTarget ? "true" : "false"};` +
+              `window.__ghSessionSplashDone=${sessionSplashDone ? "true" : "false"};`;
+            return { mount: true, script: bootHints + getScriptFor(allowEmb) };
           });
 
           if (outcome?.plan?.alreadyMounted && chosenTargetKey) {
@@ -13847,6 +14084,9 @@ async function tick() {
             }
             registeredVersions.set(wsUrl, chosenTargetKey);
             anySuccess = true;
+            if (willHoldSplashForTarget) {
+              splashHoldTargets.set(wsUrl, { startedAt: now, port, browserSessionId });
+            }
             if (outcome.val && outcome.val !== "already-mounted") {
               console.log(`[loop-companion] Injected into Antigravity CDP (${port}, target #${idx}): ${outcome.val}`);
             }
@@ -13854,16 +14094,21 @@ async function tick() {
         } catch {
           registeredVersions.delete(wsUrl);
           verifiedTargetMap.delete(wsUrl);
+          splashHoldTargets.delete(wsUrl);
         }
       }
       if (anySuccess) {
         setCdpConnected(true);
+        // CDP is live & theme mounted -> previous relaunch succeeded! Clear cooldowns so immediate user restarts attach fast.
+        relaunchInFlightUntil = 0;
+        lastAutoAttachRelaunchAt = 0;
         autoAttachNoCdpPid = "";
         autoAttachNoCdpSince = 0;
+        cdpFlagUnreachablePid = "";
+        cdpFlagUnreachableSince = 0;
+        autoAttachTimestamps.length = 0;
+        autoAttachAttemptsByPid.clear();
         if (!cdpStableSince) cdpStableSince = now;
-        else if (now - cdpStableSince >= 15000 && autoAttachTimestamps.length > 0) {
-          autoAttachTimestamps.length = 0;
-        }
         autoExitSawAgyRunning = true;
         autoExitAgyGoneSince = 0;
         if (!latestComposerRect) {
@@ -13873,6 +14118,8 @@ async function tick() {
       }
     }
     setCdpConnected(false);
+    splashHoldTargets.clear();
+    browserSessionCache.clear();
     if (process.platform === "darwin" && currentPrefs.boundToAgy) {
       probeMacAgyWindowSubprocess().catch(() => {});
     }
@@ -13883,11 +14130,13 @@ async function tick() {
     if (!uninstallingPauseTick) {
       const nextDelay = pendingFastNudge
         ? 25
-        : cdpConnected
-          ? 3000
-          : sawBootingTarget
-            ? 120
-            : 380;
+        : splashHoldTargets.size > 0
+          ? 100
+          : cdpConnected
+            ? 3000
+            : sawBootingTarget
+              ? 120
+              : 380;
       scheduleNextTick(nextDelay);
     }
   }
@@ -13896,21 +14145,27 @@ async function tick() {
 // --- Auto-Attach Watchdog: silently relaunch vanilla (no-CDP) Antigravity when prefs.autoAttachTheme is ON ---
 let autoAttachNoCdpPid = "";
 let autoAttachNoCdpSince = 0;
+let cdpFlagUnreachablePid = "";
+let cdpFlagUnreachableSince = 0;
 let lastAutoAttachScanAt = 0;
 let lastAutoAttachRelaunchAt = 0;
 let cdpStableSince = 0;
-const autoAttachAttemptedPids = new Set();
+const autoAttachAttemptsByPid = new Map(); // pid -> { count, lastAt }
 const autoAttachTimestamps = [];
 // Antigravity 2.41.1+ spawns Node sidecars using `Antigravity.exe --import=...sidecar_sdk/register_loader.js`
 // (via agy-node.cmd with ELECTRON_RUN_AS_NODE=1). Never mistake these headless sidecars for the main GUI window.
 const AGY_NODE_SIDECAR_RE =
-  /(?:^|\s)(?:--import(?:=|\s)|--require(?:=|\s)|-r\s|--eval(?:=|\s)|-e\s|--print(?:=|\s)|-p\s|--inspect(?:-[a-z]+)?(?:=|\s))|sidecar_sdk|register_loader\.(?:m?js|cjs)|agy-node\.(?:cmd|bat|exe|sh)/i;
+  /(?:^|\s)(?:--import(?:=|\s)|--require(?:=|\s)|-r\s|--eval(?:=|\s)|-e\s|--print(?:=|\s)|-p\s|--inspect(?:-[a-z]+)?(?:=|\s)|--ms-enable-electron-run-as-node|--node-ipc|--crashpad-handler)|sidecar_sdk|register_loader\.(?:m?js|cjs)|agy-node\.(?:cmd|bat|exe|sh)/i;
 
 async function detectVanillaAntigravityMainPid() {
   if (IS_MAC) {
     try {
-      const { stdout } = await execFileAsync("/bin/ps", ["-ax", "-o", "pid=,command="], { timeout: 3000 });
+      const { stdout } = await execFileAsync("/bin/ps", ["-awwx", "-o", "pid=,command="], {
+        timeout: 3000,
+        maxBuffer: 4 * 1024 * 1024,
+      });
       let vanillaPid = "";
+      let cdpPid = "";
       for (const line of stdout.split("\n")) {
         const m = line.trim().match(/^(\d+)\s+(.*)$/);
         if (!m) continue;
@@ -13918,11 +14173,15 @@ async function detectVanillaAntigravityMainPid() {
         const cmd = m[2];
         if (/Antigravity.*(?:ShipIt|Squirrel)/i.test(cmd)) return { updating: true, pid: "" };
         if (!/\/Antigravity\.app\/Contents\/MacOS\/Antigravity(?:\s|$)/.test(cmd)) continue;
-        if (AGY_NODE_SIDECAR_RE.test(cmd)) continue;
+        if (/--type=|relaunch-antigravity|--crashpad/i.test(cmd) || AGY_NODE_SIDECAR_RE.test(cmd)) continue;
         if (/antigravity:\/\//i.test(cmd)) return { oauthInFlight: true, pid: "" };
-        if (/--remote-debugging-port=/.test(cmd)) return { hasCdpFlag: true, pid: "" };
+        if (/--remote-debugging-port=/.test(cmd)) {
+          if (!cdpPid) cdpPid = pid;
+          continue;
+        }
         if (!vanillaPid) vanillaPid = pid;
       }
+      if (cdpPid) return { hasCdpFlag: true, pid: cdpPid };
       return { pid: vanillaPid };
     } catch {
       return null;
@@ -13936,7 +14195,13 @@ async function detectVanillaAntigravityMainPid() {
           "-NoProfile",
           "-NonInteractive",
           "-Command",
-          "Get-CimInstance Win32_Process -Filter \"Name='Antigravity.exe' OR Name='Update.exe'\" | Select-Object Name,ProcessId,CommandLine | ConvertTo-Json -Compress",
+          "$all = @(Get-CimInstance Win32_Process -Filter \"Name='Antigravity.exe' OR Name='Update.exe' OR Name='language_server.exe' OR Name='cmd.exe'\" -ErrorAction SilentlyContinue | Select-Object Name,ProcessId,ParentProcessId,CommandLine); " +
+            "$sidecarParents = @{}; " +
+            "foreach ($p in $all) { " +
+            "  if ($p.Name -eq 'language_server.exe' -or ($p.Name -eq 'cmd.exe' -and [string]$p.CommandLine -match 'agy-node|sidecar_sdk')) { $sidecarParents[[string]$p.ProcessId] = $true } " +
+            "}; " +
+            "$res = @($all | Where-Object { $_.Name -eq 'Update.exe' -or ($_.Name -eq 'Antigravity.exe' -and -not $sidecarParents[[string]$_.ParentProcessId]) } | Select-Object Name,ProcessId,CommandLine); " +
+            "if ($res.Count -gt 0) { $res | ConvertTo-Json -Compress }",
         ],
         { windowsHide: true, timeout: 4000 }
       );
@@ -13945,6 +14210,7 @@ async function detectVanillaAntigravityMainPid() {
       const parsed = JSON.parse(raw);
       const arr = Array.isArray(parsed) ? parsed : [parsed];
       let vanillaPid = "";
+      let cdpPid = "";
       for (const item of arr) {
         const name = String(item?.Name || "").toLowerCase();
         const cmd = String(item?.CommandLine || "");
@@ -13953,18 +14219,26 @@ async function detectVanillaAntigravityMainPid() {
           continue;
         }
         if (/antigravity:\/\//i.test(cmd)) return { oauthInFlight: true, pid: "" };
-        if (/--type=|relaunch-antigravity|--squirrel/i.test(cmd) || AGY_NODE_SIDECAR_RE.test(cmd)) continue;
-        if (/--remote-debugging-port=/.test(cmd)) return { hasCdpFlag: true, pid: "" };
+        if (/--type=|relaunch-antigravity|--squirrel|--crashpad/i.test(cmd) || AGY_NODE_SIDECAR_RE.test(cmd)) continue;
+        if (/--remote-debugging-port=/.test(cmd)) {
+          if (!cdpPid && item?.ProcessId) cdpPid = String(item.ProcessId);
+          continue;
+        }
         if (!vanillaPid && item?.ProcessId) vanillaPid = String(item.ProcessId);
       }
+      if (cdpPid) return { hasCdpFlag: true, pid: cdpPid };
       return { pid: vanillaPid };
     } catch {
       return null;
     }
   }
   try {
-    const { stdout } = await execFileAsync("ps", ["-ax", "-o", "pid=,args="], { timeout: 3000 });
+    const { stdout } = await execFileAsync("ps", ["-axww", "-o", "pid=,args="], {
+      timeout: 3000,
+      maxBuffer: 4 * 1024 * 1024,
+    });
     let vanillaPid = "";
+    let cdpPid = "";
     for (const line of stdout.split("\n")) {
       const m = line.trim().match(/^(\d+)\s+(.*)$/);
       if (!m) continue;
@@ -13972,13 +14246,26 @@ async function detectVanillaAntigravityMainPid() {
       const cmd = m[2];
       if (!/(?:^|\/)antigravity(?:\s|$)/i.test(cmd)) continue;
       if (/antigravity:\/\//i.test(cmd)) return { oauthInFlight: true, pid: "" };
-      if (/--type=|relaunch-antigravity|loop-companion/i.test(cmd) || AGY_NODE_SIDECAR_RE.test(cmd)) continue;
-      if (/--remote-debugging-port=/.test(cmd)) return { hasCdpFlag: true, pid: "" };
+      if (/--type=|relaunch-antigravity|loop-companion|--crashpad/i.test(cmd) || AGY_NODE_SIDECAR_RE.test(cmd)) continue;
+      if (/--remote-debugging-port=/.test(cmd)) {
+        if (!cdpPid) cdpPid = pid;
+        continue;
+      }
       if (!vanillaPid) vanillaPid = pid;
     }
+    if (cdpPid) return { hasCdpFlag: true, pid: cdpPid };
     return { pid: vanillaPid };
   } catch {
     return null;
+  }
+}
+
+function recordAutoAttachAttempt(pid, now) {
+  const prev = autoAttachAttemptsByPid.get(pid);
+  autoAttachAttemptsByPid.set(pid, { count: (prev?.count || 0) + 1, lastAt: now });
+  if (autoAttachAttemptsByPid.size > 24) {
+    const oldest = autoAttachAttemptsByPid.keys().next().value;
+    autoAttachAttemptsByPid.delete(oldest);
   }
 }
 
@@ -13986,36 +14273,72 @@ async function maybeAutoAttachVanillaAntigravity() {
   if (cdpConnected) {
     autoAttachNoCdpPid = "";
     autoAttachNoCdpSince = 0;
+    cdpFlagUnreachablePid = "";
+    cdpFlagUnreachableSince = 0;
     if (!cdpStableSince) cdpStableSince = Date.now();
-    else if (Date.now() - cdpStableSince >= 15000 && autoAttachTimestamps.length > 0) {
-      autoAttachTimestamps.length = 0;
-    }
     return undefined;
   }
   cdpStableSince = 0;
   if (!currentPrefs.autoAttachTheme) {
     autoAttachNoCdpPid = "";
     autoAttachNoCdpSince = 0;
+    cdpFlagUnreachablePid = "";
+    cdpFlagUnreachableSince = 0;
     return undefined;
   }
   if (uninstallingPauseTick || updateRuntime.installing || updateRuntime.restarting) return undefined;
   const now = Date.now();
-  if (now < relaunchInFlightUntil || now - lastAutoAttachRelaunchAt < 25000) return undefined;
-  if (now - lastAutoAttachScanAt < 850) return undefined;
+  // Cooldown only applies when a prior auto-attach has NOT yet connected to CDP (cleared immediately on CDP connect!)
+  if (now < relaunchInFlightUntil || (lastAutoAttachRelaunchAt > 0 && now - lastAutoAttachRelaunchAt < 12000)) {
+    return undefined;
+  }
+  if (now - lastAutoAttachScanAt < 650) return undefined;
   lastAutoAttachScanAt = now;
 
   while (autoAttachTimestamps.length > 0 && now - autoAttachTimestamps[0] > 5 * 60 * 1000) {
     autoAttachTimestamps.shift();
   }
+  // Rate-limit only unrecovered/failed relaunches to avoid restart loops
   if (autoAttachTimestamps.length >= 5) return undefined;
 
   const scan = await detectVanillaAntigravityMainPid();
-  if (!scan || scan.updating || scan.oauthInFlight || scan.hasCdpFlag || !scan.pid) {
+  if (!scan || scan.updating || scan.oauthInFlight || !scan.pid) {
     autoAttachNoCdpPid = "";
     autoAttachNoCdpSince = 0;
+    cdpFlagUnreachablePid = "";
+    cdpFlagUnreachableSince = 0;
     return scan;
   }
-  if (autoAttachAttemptedPids.has(scan.pid)) return scan;
+
+  // Case 1: Antigravity main process has --remote-debugging-port= flag, yet CDP stays unreachable >= 12s -> recover once!
+  if (scan.hasCdpFlag) {
+    autoAttachNoCdpPid = "";
+    autoAttachNoCdpSince = 0;
+    if (cdpFlagUnreachablePid !== scan.pid) {
+      cdpFlagUnreachablePid = scan.pid;
+      cdpFlagUnreachableSince = now;
+      return scan;
+    }
+    const prevRec = autoAttachAttemptsByPid.get(`broken:${scan.pid}`);
+    if (prevRec && prevRec.count >= 1) return scan;
+    if (now - cdpFlagUnreachableSince >= 12000) {
+      recordAutoAttachAttempt(`broken:${scan.pid}`, now);
+      lastAutoAttachRelaunchAt = now;
+      autoAttachTimestamps.push(now);
+      cdpFlagUnreachablePid = "";
+      cdpFlagUnreachableSince = 0;
+      triggerThemedRelaunch(`auto-attach-broken-cdp:pid=${scan.pid}`);
+    }
+    return scan;
+  }
+
+  // Case 2: Vanilla Antigravity (no CDP flag) -> confirm across consecutive scans (>= 1500ms) & relaunch cleanly
+  cdpFlagUnreachablePid = "";
+  cdpFlagUnreachableSince = 0;
+  const prevAttempt = autoAttachAttemptsByPid.get(scan.pid);
+  if (prevAttempt && (prevAttempt.count >= 2 || now - prevAttempt.lastAt < 14000)) {
+    return scan;
+  }
 
   if (autoAttachNoCdpPid !== scan.pid) {
     autoAttachNoCdpPid = scan.pid;
@@ -14023,13 +14346,8 @@ async function maybeAutoAttachVanillaAntigravity() {
     return scan;
   }
 
-  // Confirmed vanilla Antigravity running without CDP across consecutive checks (>= 3200ms so keyring/OAuth boot settles cleanly)
-  if (now - autoAttachNoCdpSince >= 3200) {
-    autoAttachAttemptedPids.add(scan.pid);
-    if (autoAttachAttemptedPids.size > 24) {
-      const oldest = autoAttachAttemptedPids.values().next().value;
-      autoAttachAttemptedPids.delete(oldest);
-    }
+  if (now - autoAttachNoCdpSince >= 1500) {
+    recordAutoAttachAttempt(scan.pid, now);
     lastAutoAttachRelaunchAt = now;
     autoAttachTimestamps.push(now);
     autoAttachNoCdpPid = "";

@@ -1404,7 +1404,7 @@
       hasUpdate: false,
       pendingRestart: false,
       restarting: false,
-      currentVersion: "11.05",
+      currentVersion: "11.06",
       remoteVersion: "",
       installedVersion: "",
       notes: null,
@@ -7726,7 +7726,7 @@
           </div>
         `;
       } else if (activeTab === "shortcuts") {
-        const curVer = updateState?.currentVersion || "11.05";
+        const curVer = updateState?.currentVersion || "11.06";
         qpBody.innerHTML = `
           <div class="qp-grid">
             <button class="qp-card-btn" data-agv="new_chat" data-label="${tt("sc.newChat")}">${ICONS.plus}<span>${tt("sc.newChat")}</span></button>
@@ -9404,6 +9404,9 @@
       if (downOnPill) {
         pillSuppressClickUntil = Date.now() + 500;
         downOnPill = null;
+        if (activeDragPointerId !== null) {
+          try { stageEl.setPointerCapture(activeDragPointerId); } catch {}
+        }
       }
       if (Date.now() < napUntil) napUntil = 0;
       floatOffsetCur = 0;
@@ -9500,6 +9503,9 @@
 
     stageEl.addEventListener("pointerdown", (e) => {
       if (IS_PANEL_VIEW || e.button !== 0) return;
+      if (nativeDragActive) {
+        postNative({ type: "dragRelease" });
+      }
       if (e.target.closest("#pet-controls") || e.target.closest("#pet-update-dialog") || e.target.closest("#btn-relaunch")) return;
       const pillHit = e.target.closest("#quota-pill, #pomo-pill");
       const rect = canvasBox.getBoundingClientRect();
@@ -9555,7 +9561,15 @@
     });
 
     window.addEventListener("pointermove", (e) => {
-      if (!dragging || nativeDragActive) return;
+      if (nativeDragActive) {
+        if (activeDragPointerId !== null && e.pointerId !== activeDragPointerId) return;
+        // UIPI fallback release: if mouse button is already up during active drag, release immediately
+        if (typeof e.buttons === "number" && (e.buttons & 1) === 0) {
+          finishPointerPress(false);
+        }
+        return;
+      }
+      if (!dragging) return;
       if (activeDragPointerId !== null && e.pointerId !== activeDragPointerId) return;
       // Self-heal if pointerup was ever missed outside an unactivated window
       if (typeof e.buttons === "number" && (e.buttons & 1) === 0) {
@@ -9672,7 +9686,13 @@
 
     document.addEventListener("keydown", (e) => {
       if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
-      if (e.key === "Escape") { if (wandMode) toggleWandMode(false); setPanelOpen(false); return; }
+      if (e.key === "Escape") {
+        if (nativeDragActive) postNative({ type: "dragRelease" });
+        if (orbDragActive) finishOrbPress();
+        if (wandMode) toggleWandMode(false);
+        setPanelOpen(false);
+        return;
+      }
       const now = Date.now();
       const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
 
@@ -9918,7 +9938,14 @@
       postNative({ type: "dragArm", grabX: orbClientX, grabY: orbGrabY, grabTop: orbClientY });
     });
     window.addEventListener("pointermove", (e) => {
-      if (!orbDown || orbDragActive) return;
+      if (orbDragActive) {
+        if (orbPointerId !== null && e.pointerId !== orbPointerId) return;
+        if (typeof e.buttons === "number" && (e.buttons & 1) === 0) {
+          finishOrbPress();
+        }
+        return;
+      }
+      if (!orbDown) return;
       if (orbPointerId !== null && e.pointerId !== orbPointerId) return;
       if (typeof e.buttons === "number" && (e.buttons & 1) === 0) {
         orbDown = false;

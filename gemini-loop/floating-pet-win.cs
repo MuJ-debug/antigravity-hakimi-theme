@@ -722,7 +722,11 @@ namespace HakimiFloatingPetWin
 
         // Drag, stroll, wand, click-through state
         private bool _nativeDragging = false;
+        private bool _dragSawNativeBtnDown = false;
+        private bool _dragUipiLogged = false;
         private bool _dragArmed = false;
+        private bool _dragArmSawNativeBtnDown = false;
+        private long _dragArmAtMs = 0;
         private int _dragArmMouseX = 0;
         private int _dragArmMouseY = 0;
         private double _dragArmGrabX = 0;
@@ -1783,6 +1787,12 @@ namespace HakimiFloatingPetWin
             double grabTopCss = hasGrabTop ? rawGrabTop : (logH - rawGrabY);
 
             _nativeDragging = true;
+            _dragSawNativeBtnDown = IsLeftButtonDown();
+            if (!_dragSawNativeBtnDown && !_dragUipiLogged)
+            {
+                _dragUipiLogged = true;
+                Log("Drag started with GetAsyncKeyState=0 (UIPI/elevated foreground or virtual input); using DOM pointer release fallback");
+            }
             _sideDockAnimActive = false;
             _dragMagnetEdge = _sideDockEdge;
             _landCoastActive = false;
@@ -1817,8 +1827,10 @@ namespace HakimiFloatingPetWin
         private void FinishNativeDrag()
         {
             _dragArmed = false;
+            _dragArmSawNativeBtnDown = false;
             if (!_nativeDragging) return;
             _nativeDragging = false;
+            _dragSawNativeBtnDown = false;
             _hasStrollSub = false;
             bool didSnapComposer = _dragNearComposer && _hasDragSnapZone && !_isOrbMode;
             int snapPct = _dragSnapRelPct;
@@ -1959,15 +1971,15 @@ namespace HakimiFloatingPetWin
 
                 // Native 120Hz drag auto-promotion: if cursor pressed on Hakimi and moved >=4.5px,
                 // start Win32 drag immediately even if unactivated WebView2 dropped DOM pointermove.
+                // UIPI-safe: if GetAsyncKeyState returns 0 (e.g., elevated/tray foreground window), keep
+                // _dragArmed alive for DOM pointermove->dragStart instead of cancelling immediately.
                 if (_dragArmed && !_nativeDragging)
                 {
                     SetWinIgnoresMouse(false);
-                    if (!IsLeftButtonDown())
+                    bool armDownNow = IsLeftButtonDown();
+                    if (armDownNow)
                     {
-                        _dragArmed = false;
-                    }
-                    else
-                    {
+                        _dragArmSawNativeBtnDown = true;
                         double armDx = m.X - _dragArmMouseX;
                         double armDy = m.Y - _dragArmMouseY;
                         double threshPx = Math.Max(4.0, 4.5 * scale);
@@ -1979,6 +1991,19 @@ namespace HakimiFloatingPetWin
                         {
                             return;
                         }
+                    }
+                    else if (_dragArmSawNativeBtnDown)
+                    {
+                        _dragArmed = false;
+                        _dragArmSawNativeBtnDown = false;
+                    }
+                    else if (NowMs() - _dragArmAtMs > 6000)
+                    {
+                        _dragArmed = false;
+                    }
+                    else
+                    {
+                        return;
                     }
                 }
 
@@ -2032,8 +2057,16 @@ namespace HakimiFloatingPetWin
                 if (_nativeDragging)
                 {
                     SetWinIgnoresMouse(false);
-                    if (!IsLeftButtonDown())
+                    bool nativeBtnDown = IsLeftButtonDown();
+                    if (nativeBtnDown)
                     {
+                        _dragSawNativeBtnDown = true;
+                    }
+                    else if (_dragSawNativeBtnDown)
+                    {
+                        // Genuine release: Win32 button was observed down during this drag and now went up.
+                        // When UIPI / elevated foreground / virtual input causes GetAsyncKeyState to stay 0,
+                        // keep dragging smoothly via GetCursorPos until DOM pointerup sends dragRelease!
                         FinishNativeDrag();
                         return;
                     }
@@ -2772,7 +2805,9 @@ namespace HakimiFloatingPetWin
             else
             {
                 _dragArmed = false;
+                _dragArmSawNativeBtnDown = false;
                 _nativeDragging = false;
+                _dragSawNativeBtnDown = false;
                 _nativeStrolling = false;
                 _nativeStrollVx = 0;
                 _nativeStrollVy = 0;
@@ -3122,11 +3157,6 @@ namespace HakimiFloatingPetWin
                 if (type == "dragArm")
                 {
                     if (_nativeDragging) return;
-                    if (!IsLeftButtonDown())
-                    {
-                        _dragArmed = false;
-                        return;
-                    }
                     POINT dm;
                     Native.GetCursorPos(out dm);
                     double rawGrabX = 0, rawGrabY = 0, rawGrabTop = 0;
@@ -3134,6 +3164,8 @@ namespace HakimiFloatingPetWin
                     bool hasGrabY = TryGetDouble(body, "grabY", out rawGrabY);
                     bool hasGrabTop = TryGetDouble(body, "grabTop", out rawGrabTop);
                     _dragArmed = true;
+                    _dragArmSawNativeBtnDown = IsLeftButtonDown();
+                    _dragArmAtMs = NowMs();
                     _dragArmMouseX = dm.X;
                     _dragArmMouseY = dm.Y;
                     _dragArmGrabX = rawGrabX;
@@ -3146,10 +3178,12 @@ namespace HakimiFloatingPetWin
                 else if (type == "dragDisarm")
                 {
                     _dragArmed = false;
+                    _dragArmSawNativeBtnDown = false;
                 }
                 else if (type == "dragStart")
                 {
                     _dragArmed = false;
+                    _dragArmSawNativeBtnDown = false;
                     if (_nativeDragging) return;
                     POINT dm;
                     Native.GetCursorPos(out dm);
@@ -3162,12 +3196,15 @@ namespace HakimiFloatingPetWin
                 else if (type == "dragRelease")
                 {
                     _dragArmed = false;
+                    _dragArmSawNativeBtnDown = false;
                     FinishNativeDrag();
                 }
                 else if (type == "dragCancel")
                 {
                     _dragArmed = false;
+                    _dragArmSawNativeBtnDown = false;
                     _nativeDragging = false;
+                    _dragSawNativeBtnDown = false;
                     _dragVelX = 0;
                     _dragVelY = 0;
                     _hasDragActiveWa = false;

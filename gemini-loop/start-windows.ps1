@@ -1,4 +1,4 @@
-param(
+﻿param(
   [switch]$CompanionOnly,
   [switch]$ForceRelaunch,
   [switch]$Restart
@@ -166,15 +166,16 @@ if ($CompanionOnly) {
   exit 0
 }
 
-# 3. Launch or relaunch Antigravity with CDP enabled if not already attached
-if ($ForceRelaunch -or -not $Health.cdpConnected) {
-  Write-Host "[Hakimi] 正在以主题模式启动 Antigravity..." -ForegroundColor Cyan
+# 3. Smart-launch or force-relaunch Antigravity with live CDP check (never trust stale /health cdpConnected after a recent quit!)
+if ($ForceRelaunch) {
+  Write-Host "[Hakimi] 正在以主题模式重启 Antigravity..." -ForegroundColor Cyan
   & $NodeBin $RelaunchJs
-  if ($LASTEXITCODE -ne 0) {
-    Write-Host "[WARN] 未自动找到 Antigravity.exe，可设置环境变量 ANTIGRAVITY_BIN 指向其路径后重试。" -ForegroundColor Yellow
-    exit $LASTEXITCODE
-  }
-  Write-Host "[Hakimi] 完成！主题壁纸与哈基米桌宠将在几秒内自动挂载。" -ForegroundColor Green
 } else {
-  Write-Host "[Hakimi] Antigravity 已挂载主题与哈基米桌宠，无需重启。" -ForegroundColor Green
+  Write-Host "[Hakimi] 正在以主题模式启动/聚焦 Antigravity..." -ForegroundColor Cyan
+  & $NodeBin $RelaunchJs --smart
 }
+if ($LASTEXITCODE -ne 0) {
+  Write-Host "[WARN] 未自动找到 Antigravity.exe，可设置环境变量 ANTIGRAVITY_BIN 指向其路径后重试。" -ForegroundColor Yellow
+  exit $LASTEXITCODE
+}
+Write-Host "[Hakimi] 完成！主题壁纸与哈基米桌宠将在几秒内自动挂载。" -ForegroundColor Green
