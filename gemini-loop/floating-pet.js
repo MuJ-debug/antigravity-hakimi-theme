@@ -333,6 +333,12 @@ function run() {
 
   // Native smooth drag, 120Hz stroll & pixel-accurate click-through state
   var nativeDragging = false;
+  var dragArmed = false;
+  var dragArmMouseX = 0;
+  var dragArmMouseY = 0;
+  var dragArmGrabX = 0;
+  var dragArmGrabY = 0;
+  var dragArmHasGrab = false;
   var nativeStrolling = false;
   var nativeStrollVx = 0;
   var nativeStrollVy = 0;
@@ -607,7 +613,7 @@ function run() {
     try {
       var errObj = (err === undefined || err === null) ? null : ObjC.unwrap(err);
       if (errObj !== undefined && errObj !== null) return;
-      if (!isShowingOnScreen || nativeDragging || isOrbMode || wandActive) return;
+      if (!isShowingOnScreen || nativeDragging || dragArmed || isOrbMode || wandActive) return;
       if (!wasInsideWin) return;
       if (!lastIgnoresMouse && ((Number($.NSEvent.pressedMouseButtons) || 0) & 1) !== 0) return;
       var raw = (res === undefined || res === null) ? null : ((typeof res === "number" || typeof res === "string") ? res : ObjC.unwrap(res));
@@ -646,7 +652,44 @@ function run() {
     dragMagnetEdge = "";
   }
 
+  function beginNativeDrag(dm, hasGrab, rawGrabX, rawGrabY, fromArm) {
+    dragArmed = false;
+    nativeStrolling = false;
+    nativeStrollVx = 0;
+    nativeStrollVy = 0;
+    var df = win.frame;
+    nativeDragging = true;
+    sideDockAnimActive = false;
+    dragMagnetEdge = sideDockEdge;
+    landCoastActive = false;
+    landCoastVx = 0;
+    landCoastVf = null;
+    dragVelX = 0;
+    dragVelY = 0;
+    dragTiltZeroSent = true;
+    setWinIgnoresMouse(false);
+    dragActiveVf = getScreenVisibleFrameAtPoint(dm.x, dm.y, getPetScreenVisibleFrame());
+    dragMouseStartX = dm.x;
+    dragMouseStartY = dm.y;
+    dragWinStartX = hasGrab ? dm.x - rawGrabX : df.origin.x;
+    dragWinStartY = hasGrab ? dm.y - rawGrabY : df.origin.y;
+    dragLastMX = dm.x;
+    dragLastMY = dm.y;
+    dragLastTickMs = Date.now();
+    dragShakeDir = 0;
+    dragShakeFlips = 0;
+    dragShakeAt = dragLastTickMs;
+    dragDizzySent = false;
+    dragSnapZone = isOrbMode ? null : computeAppKitComposerSnapZone();
+    dragNearComposer = false;
+    dragSnapLastSentPct = -1;
+    if (fromArm) {
+      evalPetJs("window.__petNativeDragPromote && window.__petNativeDragPromote();");
+    }
+  }
+
   function finishNativeDrag() {
+    dragArmed = false;
     if (!nativeDragging) return;
     nativeDragging = false;
     strollSubX = null;
@@ -758,6 +801,21 @@ function run() {
       if (isPanelOpen) {
         var pm = $.NSEvent.mouseLocation;
         syncPanelHitTestAtPoint(pm.x, pm.y);
+      }
+      if (dragArmed && !nativeDragging) {
+        setWinIgnoresMouse(false);
+        var armBtns = Number($.NSEvent.pressedMouseButtons) || 0;
+        if ((armBtns & 1) === 0) {
+          dragArmed = false;
+        } else {
+          var am = $.NSEvent.mouseLocation;
+          var armDist = Math.hypot(am.x - dragArmMouseX, am.y - dragArmMouseY);
+          if (armDist >= 4.5) {
+            beginNativeDrag(am, dragArmHasGrab, dragArmGrabX, dragArmGrabY, true);
+          } else {
+            return;
+          }
+        }
       }
       if (!nativeDragging && !nativeStrolling && !landCoastActive && !sideDockAnimActive) {
         if (isOrbMode) {
@@ -1129,14 +1187,12 @@ function run() {
       }
 
       // Transparent margin click-through when not dragging! (idle already throttled above)
-      if (nativeStrolling) {
-        if (wandActive) {
-          setWinIgnoresMouse(false);
-          return;
-        }
-        if (!lastIgnoresMouse && ((Number($.NSEvent.pressedMouseButtons) || 0) & 1) !== 0) {
-          return;
-        }
+      if (dragArmed || (!lastIgnoresMouse && ((Number($.NSEvent.pressedMouseButtons) || 0) & 1) !== 0)) {
+        return;
+      }
+      if (nativeStrolling && wandActive) {
+        setWinIgnoresMouse(false);
+        return;
       }
       var inWin =
         m.x >= f.origin.x &&
@@ -1156,8 +1212,11 @@ function run() {
       var relTopY = (f.origin.y + f.size.height) - m.y;
       var syncFirstEntry = !wasInsideWin;
       wasInsideWin = true;
+      var syncHit = checkSyncAlphaMask(relTopX, relTopY, f.size.width, f.size.height);
       if (syncFirstEntry) {
-        setWinIgnoresMouse(!checkSyncAlphaMask(relTopX, relTopY, f.size.width, f.size.height));
+        setWinIgnoresMouse(!syncHit);
+      } else if (lastIgnoresMouse && syncHit) {
+        setWinIgnoresMouse(false);
       }
       var nowProbeMs = Date.now();
       if (probeHitPending && nowProbeMs - probeHitLastSent > 320) {
@@ -1566,12 +1625,32 @@ function run() {
             var body = message.body;
             if (!body) return;
             var type = String(ObjC.unwrap(body.objectForKey("type")));
-            if (type === "dragStart") {
-              nativeStrolling = false;
-              nativeStrollVx = 0;
-              nativeStrollVy = 0;
+            if (type === "dragArm") {
+              if (nativeDragging) return;
+              if (((Number($.NSEvent.pressedMouseButtons) || 0) & 1) === 0) {
+                dragArmed = false;
+                return;
+              }
+              var dmA = $.NSEvent.mouseLocation;
+              var rawArmX = ObjC.unwrap(body.objectForKey("grabX"));
+              var rawArmY = ObjC.unwrap(body.objectForKey("grabY"));
+              dragArmed = true;
+              dragArmMouseX = dmA.x;
+              dragArmMouseY = dmA.y;
+              dragArmHasGrab =
+                typeof rawArmX === "number" &&
+                typeof rawArmY === "number" &&
+                isFinite(rawArmX) &&
+                isFinite(rawArmY);
+              dragArmGrabX = dragArmHasGrab ? rawArmX : 0;
+              dragArmGrabY = dragArmHasGrab ? rawArmY : 0;
+              setWinIgnoresMouse(false);
+            } else if (type === "dragDisarm") {
+              dragArmed = false;
+            } else if (type === "dragStart") {
+              dragArmed = false;
+              if (nativeDragging) return;
               var dm = $.NSEvent.mouseLocation;
-              var df = win.frame;
               var rawGrabX = ObjC.unwrap(body.objectForKey("grabX"));
               var rawGrabY = ObjC.unwrap(body.objectForKey("grabY"));
               var hasGrab =
@@ -1579,34 +1658,12 @@ function run() {
                 typeof rawGrabY === "number" &&
                 isFinite(rawGrabX) &&
                 isFinite(rawGrabY);
-              nativeDragging = true;
-              sideDockAnimActive = false;
-              dragMagnetEdge = sideDockEdge;
-              landCoastActive = false;
-              landCoastVx = 0;
-              landCoastVf = null;
-              dragVelX = 0;
-              dragVelY = 0;
-              dragTiltZeroSent = true;
-              setWinIgnoresMouse(false);
-              dragActiveVf = getScreenVisibleFrameAtPoint(dm.x, dm.y, getPetScreenVisibleFrame());
-              dragMouseStartX = dm.x;
-              dragMouseStartY = dm.y;
-              dragWinStartX = hasGrab ? dm.x - rawGrabX : df.origin.x;
-              dragWinStartY = hasGrab ? dm.y - rawGrabY : df.origin.y;
-              dragLastMX = dm.x;
-              dragLastMY = dm.y;
-              dragLastTickMs = Date.now();
-              dragShakeDir = 0;
-              dragShakeFlips = 0;
-              dragShakeAt = dragLastTickMs;
-              dragDizzySent = false;
-              dragSnapZone = isOrbMode ? null : computeAppKitComposerSnapZone();
-              dragNearComposer = false;
-              dragSnapLastSentPct = -1;
+              beginNativeDrag(dm, hasGrab, rawGrabX, rawGrabY, false);
             } else if (type === "dragRelease") {
+              dragArmed = false;
               finishNativeDrag();
             } else if (type === "dragCancel") {
+              dragArmed = false;
               nativeDragging = false;
               dragVelX = 0;
               dragVelY = 0;

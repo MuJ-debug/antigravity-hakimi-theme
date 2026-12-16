@@ -6,6 +6,11 @@
 //  - Live Code-to-Monolith 45deg/90deg Laser Telemetry Tether shooting data packets from TECTONIC.BOOT.TS into the Fault
 //  - 0.000g Singularity Prismatic Shockwave Ring, Anamorphic Horizon Flare & Aerospace Datum Leader Callouts
 //  - Center-Outward Staggered Optical Wordmark Reveal + Live 7-Bar Audio/Field Spectrum Micro-HUD
+//  - v11 Detail Pass: Act I laser boot-scan, aerospace focus-lock brackets (acquire -> snap -> retract),
+//    zero-G lift-off floor light-pool + ALT datum, post-lock twin rim comets racing the A silhouette,
+//    30-streak lock ignition spark burst + exposure punch + micro camera shake,
+//    cipher-decode wordmark ghosts, typewriter sub-line caret & horizon spark, wordmark glass shimmer SFX,
+//    frame-zero ignition star, deep parallax starfield, faint alpha-Felis star chart, antigravity upward exit
 // Audio Architecture (Calibrated -6.5 dBFS Cinema Loudness for Laptop Speakers & Headphones):
 //  - Near-Field Custom Mechanical Keyboard Live-Coding Synthesis (PBT keycap cavity thock + cushioned switch stem + Enter key)
 //  - Warm Magnetic Waveshaper Sub-Bass Exciter + LFO Anti-Gravity Reactor Core (audible down to 41Hz/55Hz/110Hz)
@@ -660,21 +665,22 @@
   }
 
   function tokenizeCodeLine(raw) {
-    if (raw.trimStart().startsWith("//")) {
+    const trimmed = raw.trimStart();
+    if (trimmed.startsWith("//") || trimmed.startsWith("#") || trimmed.startsWith("--") || trimmed.startsWith(";")) {
       return [{ cls: "ghs-cm", text: raw, s: 0, e: raw.length }];
     }
     const tokens = [];
-    const re = /(\/\/.*$)|("(?:[^"\\]|\\.)*")|(\b(?:import|from|const|await|export)\b)|(\b(?:Fault|Monolith|Starlight)\b)|(\b(?:route|fracture|lock)\b)|(-?\d+(?:\.\d+)?)/g;
+    const re = /("(?:[^"\\]|\\.)*")|(\/\/.*$|--\s.*$|#\s.*$)|('(?:[^'\\]|\\.)*')|(\b(?:import|from|const|let|var|await|async|export|return|while|for|if|else|try|catch|fn|pub|use|impl|struct|match|def|pass|yield|define|co_await|constexpr|auto|uniform|float|double|void|vec2|vec3|vec4|SELECT|FROM|WHERE|SET|UPDATE|AND|OR|NOT|true|false|null|git)\b)|(\b[A-Z][A-Za-z0-9_]*\b)|(\b[a-z_][a-zA-Z0-9_]*(?=(?:<[^<>]{1,16}>)?\())|(?<![a-zA-Z0-9_])(0x[0-9a-fA-F]+|-?\d+(?:\.\d+)?(?:e[+-]?\d+)?)(?![a-zA-Z0-9_])/g;
     let last = 0, m;
     while ((m = re.exec(raw)) !== null) {
       if (m.index > last) {
         tokens.push({ cls: "", text: raw.slice(last, m.index), s: last, e: m.index });
       }
-      const cls = m[1] ? "ghs-cm"
-        : m[2] ? "ghs-str"
-        : m[3] ? "ghs-kw"
-        : m[4] ? "ghs-ty"
-        : m[5] ? "ghs-fn"
+      const cls = m[2] ? "ghs-cm"
+        : (m[1] || m[3]) ? "ghs-str"
+        : m[4] ? "ghs-kw"
+        : m[5] ? "ghs-ty"
+        : m[6] ? "ghs-fn"
         : "ghs-num";
       tokens.push({ cls, text: m[0], s: m.index, e: re.lastIndex });
       last = re.lastIndex;
@@ -683,6 +689,479 @@
       tokens.push({ cls: "", text: raw.slice(last), s: last, e: raw.length });
     }
     return tokens;
+  }
+
+  // ============================================================================
+  // TECTONIC.BOOT.TS — rotating precision boot scripts + 33 full-script & 58 one-line easter eggs.
+  // Slot timing is fixed (line 4 always lands on the 0.000g lock); only the filename & code vary.
+  // Preview overrides: opts.scriptVariant = 0..8, opts.scriptEgg = key | "none".
+  // ============================================================================
+  function composeBootScript(slabCount, opts, ctxInfo = {}) {
+    const N = slabCount;
+    const presetKey = ctxInfo.presetKey || "crystal";
+    const mode = ctxInfo.mode || "full";
+    const soundEnabled = ctxInfo.soundEnabled !== false;
+
+    // ---- Regular rotation: 9 precision aerospace/crystal scripts (never same twice in a row) ----
+    const VARIANTS = [
+      { file: "TECTONIC.BOOT.TS", lines: [
+        ['import { Fault, Monolith, Starlight } from "@agy/core";', ""],
+        ['await Fault.route({ axis: -0.02, traces: 17 });', "17 TRACES"],
+        ['const arch = Monolith.fracture("A", { bsp: 8 });', `${N} SLABS`],
+        ['await Starlight.lock(arch, { gravity: 0.00 });', "0.00G LOCK"],
+      ] },
+      { file: "QUARTZ.FIELD.TS", lines: [
+        ['import { Quartz, Field, Starlight } from "@agy/core";', ""],
+        ['await Field.tune({ hz: 41, phase: 0.618 });', "41 HZ"],
+        ['const arch = Quartz.fracture("A", { seed: 1209 });', `${N} SLABS`],
+        ['await Starlight.lock(arch, { gravity: 0.00 });', "0.00G LOCK"],
+      ] },
+      { file: "ORBIT.CHART.TS", lines: [
+        ['import { Orbit, Monolith, Starlight } from "@agy/core";', ""],
+        ['const ring = Orbit.chart({ tilt: -0.155, sats: 2 });', "2 SATS"],
+        ['const arch = Monolith.fracture("A", { bsp: 8 });', `${N} SLABS`],
+        ['await Starlight.lock(arch, { ring, gravity: 0 });', "0.00G LOCK"],
+      ] },
+      { file: "PRISM.BLOOM.TS", lines: [
+        ['import { Prism, Fault, Starlight } from "@agy/core";', ""],
+        ['await Fault.route({ axis: -0.02, traces: 17 });', "17 TRACES"],
+        [`const arch = Prism.bloom("A", { facets: ${N} });`, `${N} FACETS`],
+        ['await Starlight.lock(arch, { gravity: 0.00 });', "0.00G LOCK"],
+      ] },
+      { file: "GRAVITY.RELEASE.TS", lines: [
+        ['import { Gravity, Monolith } from "@agy/core";', ""],
+        ['await Gravity.release({ from: 1.0, to: 0.0 });', "1.0\u21920.0G"],
+        ['const arch = Monolith.fracture("A", { bsp: 8 });', `${N} SLABS`],
+        ['await arch.settle({ drift: 0.0035 });', "0.00G LOCK"],
+      ] },
+      { file: "MONOLITH.CALIBRATE.TS", lines: [
+        ['import { Monolith, Field } from "@agy/core";', ""],
+        ['await Field.calibrate({ drift: 0.0024, axis: "z" });', "\u0394 0.0024"],
+        ['const arch = Monolith.fracture("A", { bsp: 8 });', `${N} SLABS`],
+        ['await arch.lock({ gravity: 0.00, ease: "quint" });', "0.00G LOCK"],
+      ] },
+      { file: "STARLIGHT.ALIGN.TS", lines: [
+        ['import { Starlight, Monolith } from "@agy/core";', ""],
+        ['await Starlight.align({ key: "upper-left" });', "KEY LIGHT"],
+        ['const arch = Monolith.fracture("A", { bsp: 8 });', `${N} SLABS`],
+        ['await Starlight.lock(arch, { halo: 0.76 });', "0.00G LOCK"],
+      ] },
+      { file: "CAUSTIC.REFRACT.TS", lines: [
+        ['import { Caustic, Quartz, Starlight } from "@agy/core";', ""],
+        ['await Caustic.split({ ior: 1.544, rays: 9 });', "IOR 1.544"],
+        ['const arch = Quartz.fracture("A", { bsp: 8 });', `${N} SLABS`],
+        ['await Starlight.lock(arch, { gravity: 0.00 });', "0.00G LOCK"],
+      ] },
+      { file: "TELEMETRY.SYNC.TS", lines: [
+        ['import { Telemetry, Fault, Monolith } from "@agy/core";', ""],
+        ['await Telemetry.bind({ target: "A", ticks: 48 });', "48 TICKS"],
+        ['const arch = Monolith.fracture("A", { bsp: 8 });', `${N} SLABS`],
+        ['await Telemetry.lock(arch, { vector: 0.000 });', "0.00G LOCK"],
+      ] },
+    ];
+
+    const isPreviewOverride = Number.isInteger(opts.scriptVariant) || typeof opts.scriptEgg === "string";
+    let runs = 0, lastVar = -1, recentEggs = [], holidaySeen = "";
+    try {
+      const storedRuns = parseInt(localStorage.getItem("ghSplashRuns") || "0", 10) || 0;
+      runs = isPreviewOverride ? Math.max(1, storedRuns) : storedRuns + 1;
+      if (!isPreviewOverride) localStorage.setItem("ghSplashRuns", String(runs));
+      lastVar = parseInt(localStorage.getItem("ghSplashLastVar") || "-1", 10);
+      recentEggs = (localStorage.getItem("ghSplashRecentEggs") || "").split(",").filter(Boolean);
+      holidaySeen = localStorage.getItem("ghSplashHolidaySeen") || "";
+    } catch {}
+
+    let vi = Number.isInteger(opts.scriptVariant) ? Math.abs(opts.scriptVariant) % VARIANTS.length : -1;
+    if (vi < 0) {
+      vi = Math.floor(Math.random() * VARIANTS.length);
+      if (vi === lastVar) vi = (vi + 1 + Math.floor(Math.random() * (VARIANTS.length - 1))) % VARIANTS.length;
+    }
+    let file = VARIANTS[vi].file;
+    let lines = VARIANTS[vi].lines.map(([txt, stat]) => ({ txt, stat }));
+
+    const now = new Date();
+    const Y = now.getFullYear(), M = now.getMonth() + 1, D = now.getDate();
+    const H = now.getHours(), WD = now.getDay();
+    const hh = String(H).padStart(2, "0");
+    const mi = String(now.getMinutes()).padStart(2, "0");
+    const md = `${String(M).padStart(2, "0")}.${String(D).padStart(2, "0")}`;
+    const ymd = `${Y}-${md.replace(".", "-")}`;
+    const SPRING_FESTIVAL = ["2026-02-17", "2027-02-06", "2028-01-26", "2029-02-13", "2030-02-03", "2031-01-23"];
+    const QIXI_FESTIVAL = ["2026-08-19", "2027-08-08", "2028-08-26", "2029-08-15", "2030-08-05", "2031-08-24"];
+    const MID_AUTUMN = ["2026-09-25", "2027-09-15", "2028-10-03", "2029-09-22", "2030-09-12", "2031-10-01"];
+
+    // ---- Whole-script easter eggs: 33 curated 4-line scripts (restrained, poetic & cross-language) ----
+    const FULL_EGGS = {
+      // Hakimi & Feline Cosmos
+      hakimi: { file: "HAKIMI.NAP.TS", lines: [
+        ['import { Hakimi } from "@agy/cat";', ""],
+        ['await Hakimi.stretch({ paws: 4, yawn: true });', "4 PAWS"],
+        [`const arch = Hakimi.knead("A", { rounds: ${N} });`, `${N} SLABS`],
+        ['await Hakimi.nap({ until: "gravity == 0" });', "0.00G LOCK"],
+      ] },
+      haiku: { file: "HAIKU.TS", lines: [
+        ["// shards of quiet glass", ""],
+        ["// forgetting which way is down", ""],
+        ["// the cat sleeps, weightless", "5 \u00b7 7 \u00b7 5"],
+        ['await Starlight.lock(arch, { gravity: 0.00 });', "0.00G LOCK"],
+      ] },
+      schrodinger: { file: "SCHRODINGER.RS", lines: [
+        ["use quantum::{Box, Cat, Observer};", ""],
+        ["let cat = Box::new(Cat::superposition(0.5, 0.5));", "|\u03c8\u27e9 50/50"],
+        ["let arch = cat.purr_at(41.0).into_monolith();", "41.0 HZ"],
+        ["let _ = Observer::defer(&cat); // undisturbed", "0.00G LOCK"],
+      ] },
+      felis_atlas: { file: "ALPHA_FELIS.CHART.TS", lines: [
+        ['import { Atlas, Felis } from "@agy/constellation";', ""],
+        ['const map = Atlas.plot("\u03b1-Felis", { stars: 9 });', "9 STARS"],
+        ['await map.illuminate({ eyes: 2, blink: false });', "\u03b1 FELIS"],
+        ['await Felis.watch(arch, { gravity: 0.00 });', "0.00G LOCK"],
+      ] },
+      loaf: { file: "LOAF.PHYSICS.TS", lines: [
+        ['import { Cat, Surface } from "@agy/feline";', ""],
+        ['await Surface.clear({ cups: 0, edge: "safe" });', "0 SPILLED"],
+        ['const loaf = Cat.tuck({ paws: 0, tail: "in" });', "LOAF MODE"],
+        ['await loaf.levitate({ altitude: 0.42 });', "0.00G LOCK"],
+      ] },
+      cat_orbit: { file: "FELIS.ORBIT.TS", lines: [
+        ['import { Felis, Orbit } from "@agy/cat";', ""],
+        ['await Felis.track({ satellites: 2, blink: 0 });', "2 SATS"],
+        ['const paw = Felis.reach("A", { touch: false });', "UNTOUCHED"],
+        ['await Felis.settle(paw, { gravity: 0.00 });', "0.00G LOCK"],
+      ] },
+
+      // Physics, Mathematics & Deep Space
+      newton: { file: "NEWTON.PATCH.TS", lines: [
+        ["// sorry, Isaac.", ""],
+        ['import { Apple } from "@newton/1687";', "1687"],
+        ['const apple = Apple.release({ g: 0 });', "0 m/s\u00b2"],
+        ["await apple.fall(); // still waiting", "0.00G LOCK"],
+      ] },
+      einstein: { file: "SPACETIME.1915.TS", lines: [
+        ["// G_\u03bc\u03bd + \u039bg_\u03bc\u03bd = 8\u03c0G / c\u2074 \u00b7 T_\u03bc\u03bd", ""],
+        ['import { Metric, Tensor } from "@relativity/1915";', "1915"],
+        ['const g = Metric.flatten({ curvature: 0.000 });', "FLAT"],
+        ['await Tensor.suspend(arch, { metric: g });', "0.00G LOCK"],
+      ] },
+      voyager: { file: "VOYAGER_1.1977.TS", lines: [
+        ["// 1977.09.05 \u2014 25 billion km and still singing.", ""],
+        ['import { GoldenRecord, DeepSpace } from "@nasa/vgr";', ""],
+        ['await GoldenRecord.spin({ greetings: 55 });', "16.9 KM/S"],
+        ['await DeepSpace.drift(arch, { gravity: 0.00 });', "0.00G LOCK"],
+      ] },
+      euler: { file: "EULER.IDENTITY.TS", lines: [
+        ["// e^(i\u00b7\u03c0) + 1 = 0", ""],
+        ['import { Complex, UnitCircle } from "@math/euler";', ""],
+        ['const phase = Complex.exp(0, Math.PI).add(1);', "\u2248 0.0000"],
+        ['await UnitCircle.orbit(arch, { phase });', "0.00G LOCK"],
+      ] },
+      kepler: { file: "KEPLER.1619.TS", lines: [
+        ["// T\u00b2 \u221d a\u00b3 \u2014 harmonies of the world, 1619.", ""],
+        ['import { Ellipse, Satellite } from "@kepler/1619";', ""],
+        ['const orbit = Ellipse.tilt(-0.155, { sats: 2 });', "ECC 0.217"],
+        ['await Satellite.sync(orbit, { drag: 0.00 });', "0.00G LOCK"],
+      ] },
+      lagrange: { file: "LAGRANGE.L2.TS", lines: [
+        ['import { HaloOrbit, SunEarth } from "@astro/l2";', ""],
+        ['const pt = SunEarth.solve("L2", { km: 1500000 });', "1.5M KM"],
+        ['await HaloOrbit.park(arch, { point: pt });', "L2 HALO"],
+        ['await pt.hold({ netForce: 0.000 });', "0.00G LOCK"],
+      ] },
+      planck: { file: "PLANCK.VACUUM.TS", lines: [
+        ["// \u2113_P = 1.616e-35 m \u2014 silence beneath matter.", ""],
+        ['import { Vacuum, Field } from "@quantum/planck";', ""],
+        ['const zero = Vacuum.quiet({ hbar: 1.054e-34 });', "ZERO POINT"],
+        ['await Field.crystallize(arch, { from: zero });', "0.00G LOCK"],
+      ] },
+      hawking: { file: "HORIZON.RADIATE.TS", lines: [
+        ["// beyond the horizon, light leans sideways.", ""],
+        ['import { Horizon, Photon } from "@astro/hawking";', ""],
+        [`const arch = Photon.escape("A", { pairs: ${N} });`, `${N} PAIRS`],
+        ['await Horizon.balance(arch, { gravity: 0.00 });', "0.00G LOCK"],
+      ] },
+
+      // Sci-Fi Cinema & Literature
+      kubrick: { file: "CLAVIUS.2001.TS", lines: [
+        ["// ratio 1 : 4 : 9 \u2014 Clavius Crater, Tycho TMA-1.", ""],
+        ['import { Monolith, Jupiter } from "@odyssey/2001";', ""],
+        ['const slab = Monolith.measure([1, 4, 9]);', "1 : 4 : 9"],
+        ['await Jupiter.open(slab, { stars: "full" });', "0.00G LOCK"],
+      ] },
+      interstellar: { file: "ENDURANCE.TARS.TS", lines: [
+        ['import { Tesseract, Tars } from "@endurance/2014";', ""],
+        ['await Tars.set({ humor: 0.75, honesty: 0.90 });', "HONESTY 90"],
+        ['const msg = Tesseract.encode("S.T.A.Y.");', "MORSE OK"],
+        ['await Tesseract.send(msg, { gravity: 0.00 });', "0.00G LOCK"],
+      ] },
+      threebody: { file: "SOPHON.FOLD.TS", lines: [
+        ['import { Sophon, Dimension } from "@trisolaris/core";', ""],
+        ['await Dimension.unfold({ from: 11, to: 2 });', "11D \u2192 2D"],
+        [`const arch = Sophon.etch("A", { facets: ${N} });`, `${N} FACETS`],
+        ['await Dimension.refold(arch, { gravity: 0.00 });', "0.00G LOCK"],
+      ] },
+      bladerunner: { file: "TYRELL.2049.TS", lines: [
+        ["// cells interlinked within cells interlinked.", ""],
+        ['import { Baseline, Memory } from "@tyrell/2049";', ""],
+        ['const ok = await Baseline.verify({ drift: 0.00 });', "BASELINE"],
+        ['await Memory.keep(arch, { tearsInRain: false });', "0.00G LOCK"],
+      ] },
+      hitchhiker: { file: "GUIDE.42.TS", lines: [
+        ["// the knack is throwing yourself at the ground", ""],
+        ["// and missing. \u2014 The Guide, p. 42", ""],
+        ['const miss = await Gravity.attemptFall({ hit: 0 });', "42 \u00b7 MISS"],
+        ['await Starlight.lock(arch, { panic: false });', "0.00G LOCK"],
+      ] },
+      magi: { file: "MAGI.CASPER.TS", lines: [
+        ['import { Melchior, Balthasar, Casper } from "@magi";', ""],
+        ['const v = [Melchior.ok(), Balthasar.ok()];', "2 / 3"],
+        ['await Casper.concur(v, { subject: "ZERO-G" });', "UNANIMOUS"],
+        ['await Starlight.lock(arch, { consensus: 3 });', "0.00G LOCK"],
+      ] },
+
+      // Multi-Language Developer Craft
+      xkcd: { file: "ANTIGRAVITY.PY", lines: [
+        ["import antigravity", ""],
+        ["# you're flying! how?", ""],
+        ["# python!", "XKCD #353"],
+        ["fly(arch, gravity=0.00)", "0.00G LOCK"],
+      ] },
+      glsl: { file: "STARLIGHT.FRAG.GLSL", lines: [
+        ["uniform float u_gravity, u_time;", ""],
+        ["vec3 n = normalize(cross(dFdx(p), dFdy(p)));", "NORMALS OK"],
+        ["float fr = pow(1.0 - max(dot(n, v), 0.0), 5.0);", "IOR 1.544"],
+        ["gl_FragColor = vec4(starlight(fr), 1.0);", "0.00G LOCK"],
+      ] },
+      rust_zero: { file: "ZERO_G.RS", lines: [
+        ["use agy_core::{Gravity, Monolith, Starlight};", ""],
+        ["let g = Gravity::acquire(9.80665);", "9.81 m/s\u00b2"],
+        ["drop(g); // mass freed at compile time", "0 BYTES"],
+        ['Starlight::lock(Monolith::fracture("A"));', "0.00G LOCK"],
+      ] },
+      sql: { file: "GRAVITY.MIGRATE.SQL", lines: [
+        ["-- migration 0042: suspend downward acceleration", ""],
+        ["UPDATE universe.constants SET value = 0.000", "1 ROW"],
+        ["WHERE symbol = 'g' AND scope = 'workspace';", "COMMITTED"],
+        ["SELECT starlight FROM monolith WHERE locked = 1;", "0.00G LOCK"],
+      ] },
+      git_sh: { file: "GRAVITY.REVERT.SH", lines: [
+        ["# commit 1687a09 \u2014 feat: universal gravitation", ""],
+        ["git revert 1687a09 --no-edit --quiet", "REVERTED"],
+        ["git checkout -b zero-g/monolith", "BRANCH OK"],
+        ["git push origin zero-g --force-with-lease", "0.00G LOCK"],
+      ] },
+      lisp: { file: "ZERO_G.LISP", lines: [
+        ["; Structure and Interpretation of Weightlessness", ""],
+        ['(define (fall x) (if (= gravity 0) "float" x))', "LAMBDA"],
+        [`(define arch (fracture "A" :bsp 8 :n ${N}))`, `${N} SLABS`],
+        ["(starlight-lock (fall arch))", "0.00G LOCK"],
+      ] },
+      cpp: { file: "MONOLITH.HPP", lines: [
+        ["// zero-cost abstraction: literally zero gravity", ""],
+        ["constexpr double g = 0.0; // evaluated at dawn", "CONSTEXPR"],
+        ["auto arch = Monolith::fracture<'A', 8>();", `${N} SLABS`],
+        ["co_await Starlight::lock(std::move(arch), g);", "0.00G LOCK"],
+      ] },
+
+      // Poetic, Zen & Ritual
+      zen: { file: "SILENCE.BOOT.TS", lines: [
+        ["// \u6d6e\u5149\u8dc3\u91d1\uff0c\u9759\u5f71\u6c89\u74a7", ""],
+        ['import { Silence, Starlight } from "@agy/zen";', ""],
+        ['await Silence.hold({ breath: 0.58, drift: 0 });', "STILLNESS"],
+        ['await Starlight.lock(arch, { gravity: 0.00 });', "0.00G LOCK"],
+      ] },
+      sushi: { file: "MOONLIGHT.1082.TS", lines: [
+        ["// \u60df\u6c5f\u4e0a\u4e4b\u6e05\u98ce\uff0c\u4e0e\u5c71\u95f4\u4e4b\u660e\u6708", ""],
+        ['import { Breeze, Moon, Starlight } from "@agy/song";', ""],
+        [`const arch = Moon.carve("A", { shards: ${N} });`, `${N} SHARDS`],
+        ['await Starlight.lock(arch, { gravity: 0.00 });', "0.00G LOCK"],
+      ] },
+      caffeine: { file: "POUROVER.LOCK.TS", lines: [
+        ['import { PourOver, Monolith } from "@agy/ritual";', ""],
+        ['await PourOver.bloom({ tempC: 92, grams: 18 });', "92 \u00b0C"],
+        ['const arch = Monolith.fracture("A", { bsp: 8 });', `${N} SLABS`],
+        ['await Starlight.lock(arch, { focus: "deep" });', "0.00G LOCK"],
+      ] },
+
+      // Preset-Exclusive Material Lore
+      crystal_lore: { file: "QUARTZ.CLEAVE.TS", preset: "crystal", lines: [
+        ["// SiO\u2082 \u00b7 trigonal crystal system \u00b7 Mohs 7", ""],
+        ['import { Quartz, Birefringence } from "@agy/gem";', ""],
+        [`const arch = Quartz.cleave("A", { facets: ${N} });`, "MOHS 7"],
+        ['await Birefringence.lock(arch, { ior: 1.544 });', "0.00G LOCK"],
+      ] },
+      velvet_lore: { file: "OBSIDIAN.NOCTURNE.TS", preset: "velvet", lines: [
+        ["// volcanic glass cooled before light remembers", ""],
+        ['import { Obsidian, Velvet } from "@agy/nocturne";', ""],
+        [`const arch = Obsidian.knap("A", { edges: ${N} });`, "NOCTURNE"],
+        ['await Velvet.drape(arch, { silence: 1.00 });', "0.00G LOCK"],
+      ] },
+      aurora_lore: { file: "AURORA.SOLAR.TS", preset: "aurora", lines: [
+        ["// 557.7 nm oxygen green \u00b7 630.0 nm crimson veil", ""],
+        ['import { SolarWind, Magnetosphere } from "@agy/sky";', ""],
+        ['await SolarWind.deflect({ kpIndex: 6.4 });', "KP 6.4"],
+        ['await Magnetosphere.lock(arch, { nm: 557.7 });', "0.00G LOCK"],
+      ] },
+    };
+
+    // ---- One-line easter eggs: replace a single slot inside a regular boot script ----
+    const LINE_EGGS = {
+      // Calendar & Milestones
+      milestone: [0, `// launch #${runs} \u2014 thank you for flying zero-g.`, ""],
+      newyear: [0, `// ${md} \u2014 new orbit, same zero-g.`, ""],
+      spring: [0, "// \u6625\u8282\u5feb\u4e50 \u2014 may your year be frictionless.", ""],
+      valentine: [0, `// ${md} \u2014 two satellites, one tilted orbit.`, ""],
+      pi: [2, 'const arch = Monolith.fracture("A", { pi: 3.1416 });', `${N} SLABS`],
+      april1: [1, "const g = -9.81; // upside down today only", "-9.81 m/s\u00b2"],
+      earthday: [0, `// ${md} \u2014 pale blue dot. handle with care.`, ""],
+      starwars: [0, "// May 4th \u2014 may the net force be zero.", ""],
+      solstice_s: [0, "// summer solstice \u2014 longest light on the bevel.", ""],
+      qixi: [0, "// \u4e03\u5915 \u2014 two stars crossing the fault line.", ""],
+      midautumn: [0, "// \u4e2d\u79cb \u2014 the moon pulls 0.165g. we pull 0.", ""],
+      devday: [0, `// ${md} \u2014 programmer's day. nothing falls today.`, ""],
+      halloween: [0, `// ${md} \u2014 a black cat is riding the orbit.`, ""],
+      solstice_w: [0, "// winter solstice \u2014 longest night for starlight.", ""],
+      xmas: [0, `// ${md} \u2014 tonight even the snow falls up.`, ""],
+      nye: [0, `// ${md} \u2014 closing one revolution around the sun.`, ""],
+
+      // Time of Day & Week
+      witching: [0, `// ${hh}:${mi} \u2014 midnight compile. gravity off duty.`, ""],
+      night: [0, `// ${hh}:${mi} \u2014 the cat is awake too.`, ""],
+      dawn: [0, "// first light. gravity is still asleep.", ""],
+      twilight: [0, "// dusk \u2014 starlight shifts to primary key light.", ""],
+      monday: [0, "// monday morning \u2014 easing back into orbit.", ""],
+      friday: [0, "// friday evening \u2014 gravity clocked out early.", ""],
+      weekend: [0, "// weekend. even gravity took the day off.", ""],
+
+      // Context-Aware
+      fast_mode: [0, "// warp 1.83x \u2014 skipping the pleasantries.", ""],
+      silent_mode: [0, "// in space, no one can hear the keyboard thock.", ""],
+      tally: [0, `// ${runs} launches \u00b7 0 falls.`, ""],
+
+      // Random Slot-0 Comments (restrained wit & poetics)
+      purr: [0, "// purr band: 25\u2013150 Hz. the field hums at 41.", ""],
+      updown: [0, "// what goes up need not come down.", ""],
+      todo: [0, "// TODO: put gravity back before monday.", ""],
+      blame: [0, "// git blame gravity \u2192 Newton, I. (1687)", ""],
+      floating: [0, "// floating point error: everything is floating.", ""],
+      cat_walk: [0, "// notice: feline detected near mechanical keys.", ""],
+      heisenberg: [0, "// we know its position. do not ask its velocity.", ""],
+      ship: [0, "// it floats on my machine.", ""],
+      silence: [0, `// ${N} shards, zero friction, infinite quiet.`, ""],
+      stargaze: [0, "// per aspera ad astra \u2014 through fracture, to stars.", ""],
+      poetic_cn: [0, "// \u5931\u91cd\u4e0d\u662f\u5760\u843d\u7684\u76f8\u53cd\uff0c\u800c\u662f\u88ab\u661f\u5149\u6258\u4f4f", ""],
+      jade_cn: [0, "// \u788e\u7389\u6210\u5cf0\uff0c\u4e07\u8c61\u5f52\u96f6", ""],
+      orbit_cn: [0, "// \u4eca\u591c\u5f15\u529b\u4f11\u7720\uff0c\u661f\u8f68\u7167\u5e38\u8fd0\u8f6c", ""],
+      cloud_cn: [0, "// \u732b\u5728\u4e91\u7aef\u6253\u76f9\uff0c\u4ee3\u7801\u81ea\u884c\u6d6e\u8d77", ""],
+      quiet_bugs: [0, "// 0 bugs found. (still checking under the slabs)", ""],
+      no_anchor: [0, "// anchor dropped; weight stayed behind.", ""],
+
+      // Random Slot-1 Calibration / Physics Statements
+      declined: [1, "const g = 9.81 * 0; // politely declined", "0 m/s\u00b2"],
+      halving: [1, "while (gravity > 0) gravity *= 0.5;", "\u2192 0.00G"],
+      felis: [1, "await Felis.chart({ stars: 9, eyes: 2 });", "\u03b1 FELIS"],
+      escape_v: [1, "await Velocity.exceed({ kms: 11.186 });", "ESCAPE V"],
+      golden: [1, "await Ratio.align({ phi: 1.6180339 });", "\u03c6 1.618"],
+      light_yr: [1, "await Starlight.travel({ c: 2.998e8 });", "1.00 C"],
+      whisper: [1, 'await Audio.tune({ chord: "Lydian", hz: 41 });', "LYDIAN"],
+      entropy: [1, "await Entropy.reverse({ deltaS: -0.001 });", "\u0394S < 0"],
+
+      // Random Slot-2 Fracture Twists
+      katakana: [2, 'const arch = Monolith.fracture("\u30cf", { bsp: 8 });', `${N} SLABS`],
+      origami: [2, 'const arch = Monolith.fold("A", { creases: 8 });', `${N} FOLDS`],
+      diamond: [2, 'const arch = Carbon.crystallize("A", { GPa: 5 });', "MOHS 10"],
+      kintsugi: [2, 'const arch = Monolith.mend("A", { seam: "gold" });', "KINTSUGI"],
+
+      // Random Slot-3 Zero-G Lock Twists
+      nap: [3, 'await Hakimi.nap({ until: "gravity == 0" });', "0.00G LOCK"],
+      anchor: [3, 'await Starlight.anchor(arch, { weight: "none" });', "0.00G LOCK"],
+      promise: [3, 'await Promise.resolve("weightless");', "0.00G LOCK"],
+      still: [3, "await arch.hover({ drift: 0.000, forever: true });", "0.00G LOCK"],
+    };
+
+    const RANDOM_LINE_POOL = [
+      "purr", "updown", "todo", "blame", "floating", "cat_walk", "heisenberg", "ship",
+      "silence", "stargaze", "poetic_cn", "jade_cn", "orbit_cn", "cloud_cn", "quiet_bugs", "no_anchor",
+      "declined", "halving", "felis", "escape_v", "golden", "light_yr", "whisper", "entropy",
+      "katakana", "origami", "diamond", "kintsugi",
+      "nap", "anchor", "promise", "still",
+    ];
+    const FULL_POOL = Object.keys(FULL_EGGS).filter(
+      (k) => !FULL_EGGS[k].preset || FULL_EGGS[k].preset === presetKey
+    );
+
+    const pickFresh = (pool) => {
+      const fresh = pool.filter((k) => !recentEggs.includes(k));
+      const src = fresh.length ? fresh : pool;
+      return src[Math.floor(Math.random() * src.length)];
+    };
+
+    const holidayKey =
+      M === 1 && D === 1 ? "newyear"
+      : SPRING_FESTIVAL.includes(ymd) ? "spring"
+      : M === 2 && D === 14 ? "valentine"
+      : M === 3 && D === 14 ? "pi"
+      : M === 4 && D === 1 ? "april1"
+      : M === 4 && D === 22 ? "earthday"
+      : M === 5 && D === 4 ? "starwars"
+      : M === 6 && D === 21 ? "solstice_s"
+      : QIXI_FESTIVAL.includes(ymd) ? "qixi"
+      : MID_AUTUMN.includes(ymd) ? "midautumn"
+      : M === 10 && D === 24 ? "devday"
+      : M === 10 && D === 31 ? "halloween"
+      : M === 12 && (D === 21 || D === 22) ? "solstice_w"
+      : M === 12 && (D === 24 || D === 25) ? "xmas"
+      : M === 12 && D === 31 ? "nye"
+      : "";
+
+    let egg = typeof opts.scriptEgg === "string" && (LINE_EGGS[opts.scriptEgg] || FULL_EGGS[opts.scriptEgg])
+      ? opts.scriptEgg
+      : "";
+    if (!egg && opts.scriptEgg !== "none") {
+      const r = Math.random();
+      if (runs > 0 && (runs === 10 || runs === 25 || runs === 50 || runs % 100 === 0)) {
+        egg = "milestone";
+      } else if (holidayKey && (holidaySeen !== ymd || r < 0.25)) {
+        egg = holidayKey;
+        try { localStorage.setItem("ghSplashHolidaySeen", ymd); } catch {}
+      } else if (r < 0.36) {
+        egg = pickFresh(FULL_POOL);
+      } else if (r < 0.72) {
+        const ctxPool = [];
+        if (H === 0) ctxPool.push("witching");
+        else if (H >= 1 && H < 5) ctxPool.push("night");
+        else if (H >= 5 && H < 7) ctxPool.push("dawn");
+        else if (H >= 18 && H < 20) ctxPool.push("twilight");
+        if (WD === 1 && H < 11) ctxPool.push("monday");
+        if (WD === 5 && H >= 18) ctxPool.push("friday");
+        if (WD === 0 || WD === 6) ctxPool.push("weekend");
+        if (mode === "fast") ctxPool.push("fast_mode");
+        if (!soundEnabled) ctxPool.push("silent_mode");
+        if (runs >= 3) ctxPool.push("tally");
+        const freshCtx = ctxPool.filter((k) => !recentEggs.includes(k));
+        if (freshCtx.length && Math.random() < 0.34) {
+          egg = freshCtx[Math.floor(Math.random() * freshCtx.length)];
+        } else {
+          egg = pickFresh(RANDOM_LINE_POOL);
+        }
+      }
+    }
+    if (egg && !opts.scriptEgg) {
+      const nextRecent = [egg, ...recentEggs.filter((k) => k !== egg)].slice(0, 8);
+      try { localStorage.setItem("ghSplashRecentEggs", nextRecent.join(",")); } catch {}
+    }
+    if (egg && FULL_EGGS[egg]) {
+      file = FULL_EGGS[egg].file;
+      lines = FULL_EGGS[egg].lines.map(([txt, stat]) => ({ txt, stat }));
+    } else {
+      if (!isPreviewOverride) {
+        try { localStorage.setItem("ghSplashLastVar", String(vi)); } catch {}
+      }
+      if (egg && LINE_EGGS[egg]) {
+        const [slot, txt, stat] = LINE_EGGS[egg];
+        lines[slot] = { txt, stat };
+      }
+    }
+    return { file, lines };
   }
 
   // ============================================================================
@@ -1492,6 +1971,29 @@
         } catch {}
       },
 
+      // LAYER 4B (wordmark decode): Feather-light ascending glass shimmer as the cipher ghosts resolve
+      wordShimmer() {
+        const ctx = initGraph();
+        if (!ctx || ctx.state !== "running" || closing || !enabled) return;
+        try {
+          const t0 = ctx.currentTime + 0.008;
+          [1318.51, 1661.22, 1975.53, 2489.02, 2959.96].forEach((f, idx) => {
+            const st = t0 + idx * 0.042;
+            const osc = ctx.createOscillator();
+            const g = ctx.createGain();
+            osc.type = "sine";
+            osc.frequency.setValueAtTime(f, st);
+            g.gain.setValueAtTime(0.0001, st);
+            g.gain.linearRampToValueAtTime(0.016 / (1 + idx * 0.28), st + 0.012);
+            g.gain.exponentialRampToValueAtTime(0.0001, st + 0.42);
+            osc.connect(g);
+            routeStereo(ctx, g, -0.6 + idx * 0.3, 0.30, 0.92, 0.52);
+            osc.start(st);
+            osc.stop(st + 0.46);
+          });
+        } catch {}
+      },
+
       fadeOutAndClose() {
         if (closing) return;
         closing = true;
@@ -1804,6 +2306,37 @@
         letter-spacing: 0.10em;
         color: rgba(${tone.lav.join(",")}, 0.76);
       }
+      #${OVERLAY_ID} .ghs-rstat.flash {
+        animation: ghsStatFlash 0.6s ease-out 1;
+      }
+      @keyframes ghsStatFlash {
+        0% { color: ${pearlCss}; text-shadow: 0 0 8px rgba(${tone.peri.join(",")}, 0.95); transform: translateX(-4px); }
+        100% { color: rgba(${tone.lav.join(",")}, 0.76); text-shadow: none; transform: translateX(0); }
+      }
+      #${OVERLAY_ID} .ghs-rstat.flash { display: inline-block; }
+      #${OVERLAY_ID} .ghs-timeline {
+        position: absolute;
+        top: 46px;
+        left: 36px;
+        right: 36px;
+        height: 1px;
+        pointer-events: none;
+        background: rgba(${tone.peri.join(",")}, 0.07);
+      }
+      #${OVERLAY_ID} .ghs-timeline > i {
+        position: absolute;
+        inset: 0;
+        transform-origin: left center;
+        transform: scaleX(0);
+        background: linear-gradient(90deg, rgba(${tone.peri.join(",")}, 0.10), rgba(${tone.lav.join(",")}, 0.34) 70%, rgba(${tone.pearl.join(",")}, 0.55));
+        will-change: transform;
+      }
+      #${OVERLAY_ID} .ghs-vignette {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background: radial-gradient(ellipse 78% 74% at 50% 46%, transparent 58%, rgba(4, 3, 12, 0.42) 100%);
+      }
       #${OVERLAY_ID} .ghs-caret {
         display: none;
         width: 5px;
@@ -1841,13 +2374,57 @@
       }
       #${OVERLAY_ID} .ghs-ch {
         display: inline-block;
-        background: linear-gradient(180deg, #ffffff 0%, ${periCss} 60%, ${sakuraCss} 100%);
+        background:
+          linear-gradient(100deg, transparent 34%, rgba(255, 255, 255, 0.55) 44%, rgba(255, 255, 255, 1) 50%, rgba(255, 255, 255, 0.55) 56%, transparent 66%) no-repeat,
+          linear-gradient(180deg, #ffffff 0%, ${periCss} 60%, ${sakuraCss} 100%);
+        background-size: 400% 100%, 100% 100%;
+        background-position: 100% 0, 0 0;
         -webkit-background-clip: text;
         background-clip: text;
         color: transparent;
         will-change: opacity, transform;
       }
+      #${OVERLAY_ID} .ghs-cw {
+        position: relative;
+        display: inline-block;
+      }
+      #${OVERLAY_ID} .ghs-gh {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: calc(100% - 0.58em);
+        text-align: center;
+        letter-spacing: 0;
+        color: ${pearlCss};
+        opacity: 0;
+        pointer-events: none;
+        text-shadow: 0 0 6px rgba(${tone.cyan.join(",")}, 0.90), 0 0 14px rgba(${tone.peri.join(",")}, 0.50);
+        will-change: opacity;
+      }
+      #${OVERLAY_ID} .ghs-hz-spark {
+        position: absolute;
+        left: 0;
+        top: -2px;
+        width: 18px;
+        height: 5px;
+        border-radius: 50%;
+        background: radial-gradient(ellipse at center, ${pearlCss} 0%, rgba(${tone.peri.join(",")}, 0.55) 40%, transparent 72%);
+        opacity: 0;
+        will-change: transform, opacity;
+      }
+      #${OVERLAY_ID} .ghs-sub-rest { color: transparent; }
+      #${OVERLAY_ID} .ghs-sub-caret {
+        display: inline-block;
+        width: 5px;
+        height: 9px;
+        margin: 0 1px;
+        vertical-align: -1px;
+        background: ${periCss};
+        box-shadow: 0 0 6px rgba(${tone.peri.join(",")}, 0.80);
+        opacity: 0;
+      }
       #${OVERLAY_ID} .ghs-horizon {
+        position: relative;
         width: min(320px, 52vw);
         height: 1px;
         margin: 8px auto 7px;
@@ -1905,13 +2482,15 @@
 
     const WORD_STR = "ANTIGRAVITY";
     const wordSpansHtml = WORD_STR.split("")
-      .map((ch) => `<span class="ghs-ch">${ch}</span>`)
+      .map((ch) => `<span class="ghs-cw"><span class="ghs-ch">${ch}</span><span class="ghs-gh"></span></span>`)
       .join("");
+    const SUB_STR = `HAKIMI STARLIGHT · ZERO-G LOCKED · v${version}`;
 
     const root = document.createElement("div");
     root.id = OVERLAY_ID;
     root.innerHTML = `
       <canvas id="gh-splash-canvas"></canvas>
+      <div class="ghs-vignette"></div>
       <div class="ghs-reticle tl"></div>
       <div class="ghs-reticle tr"></div>
       <div class="ghs-reticle bl"></div>
@@ -1924,15 +2503,16 @@
           <span id="ghs-clock">${tone.tag} · v${escapeHtml(version)}</span>
         </span>
       </div>
+      <div class="ghs-timeline"><i id="ghs-timeline-bar"></i></div>
       <div class="ghs-rail" id="ghs-rail">
-        <div class="ghs-rail-head">TECTONIC.BOOT.TS</div>
+        <div class="ghs-rail-head" id="ghs-rail-file">TECTONIC.BOOT.TS</div>
         <div id="ghs-rail-lines"></div>
         <div class="ghs-rail-prog" id="ghs-rail-prog"></div>
       </div>
       <div class="ghs-title" id="ghs-title">
         <div class="ghs-word" id="ghs-word">${wordSpansHtml}</div>
-        <div class="ghs-horizon" id="ghs-horizon"></div>
-        <div class="ghs-sub">HAKIMI STARLIGHT · ZERO-G LOCKED · v${escapeHtml(version)}</div>
+        <div class="ghs-horizon" id="ghs-horizon"><i class="ghs-hz-spark" id="ghs-hz-spark"></i></div>
+        <div class="ghs-sub"><span id="ghs-sub-typed"></span><i class="ghs-sub-caret" id="ghs-sub-caret"></i><span class="ghs-sub-rest" id="ghs-sub-rest">${escapeHtml(SUB_STR)}</span></div>
       </div>
       <div class="ghs-actions">
         <button type="button" class="ghs-btn" id="ghs-btn-snd">${escapeHtml(soundEnabled ? L.sndOn : L.sndOff)}</button>
@@ -1956,13 +2536,24 @@
     const btnSnd = root.querySelector("#ghs-btn-snd");
     const btnMute = root.querySelector("#ghs-btn-mute");
     const btnSkip = root.querySelector("#ghs-btn-skip");
+    const ghostNodes = Array.from(root.querySelectorAll("#ghs-word .ghs-gh")).map((el) => ({ el, idx: -1, shown: false }));
+    const subTypedEl = root.querySelector("#ghs-sub-typed");
+    const subRestEl = root.querySelector("#ghs-sub-rest");
+    const subCaretEl = root.querySelector("#ghs-sub-caret");
+    const hzSparkEl = root.querySelector("#ghs-hz-spark");
+    const timelineBarEl = root.querySelector("#ghs-timeline-bar");
+    let glintState = 0; // 0 = waiting, 1 = sweeping, 2 = done
 
-    const SCRIPT = [
-      { s: 0.03, e: 0.15, txt: 'import { Fault, Monolith, Starlight } from "@agy/core";', stat: "" },
-      { s: 0.15, e: 0.28, txt: 'await Fault.route({ axis: -0.02, traces: 17 });', stat: "17 TRACES" },
-      { s: 0.28, e: 0.44, txt: `const arch = Monolith.fracture("A", { bsp: 8 });`, stat: `${mono.plates.length} SLABS` },
-      { s: 0.44, e: 0.57, txt: 'await Starlight.lock(arch, { gravity: 0.00 });', stat: "0.00G LOCK" },
-    ];
+    const SLOT_TIMING = [[0.03, 0.15], [0.15, 0.28], [0.28, 0.44], [0.44, 0.57]];
+    const bootScript = composeBootScript(mono.plates.length, opts, { presetKey, mode, soundEnabled });
+    const railFileEl = root.querySelector("#ghs-rail-file");
+    if (railFileEl) railFileEl.textContent = bootScript.file;
+    const SCRIPT = bootScript.lines.map((ln, i) => ({
+      s: SLOT_TIMING[i][0],
+      e: SLOT_TIMING[i][1],
+      txt: ln.txt,
+      stat: ln.stat,
+    }));
 
     // Pre-build syntax token spans once per line -> zero innerHTML parsing or node allocation during 60-240fps playback!
     const lineNodes = SCRIPT.map((sp, idx) => {
@@ -2011,6 +2602,10 @@
     let lastClockStr = "";
     let lastGvecStr = "";
     let lastTitleOpacity = -1;
+    let lastSubChars = -1;
+    let lastCaretOn = -1;
+    let cachedHzW = 0;
+    let hzSparkShown = false;
 
     const measureRailGeometry = () => {
       try {
@@ -2020,6 +2615,7 @@
           const r = lineNodes[i].row.getBoundingClientRect();
           cachedRowCentersY[i] = r.top + r.height * 0.5;
         }
+        cachedHzW = horizonEl.offsetWidth || 0;
       } catch {}
     };
 
@@ -2065,6 +2661,7 @@
     let cueConverge = false;
     let cuePhaseLock = false;
     let cueDissolve = false;
+    let cueWordShimmer = false;
 
     const triggerSkip = () => {
       if (skipAt >= 0) return;
@@ -2129,6 +2726,100 @@
       finalizeSplashExit();
     };
     activeDestroy = destroy;
+
+    // ================================================================
+    // v11 DETAIL PASS — shared geometry for boot scan, focus-lock brackets, lift-off floor,
+    // rim comets & lock sparks (precomputed once per play -> no per-frame table building)
+    // ================================================================
+    const nBase = mono.baseA.length;
+    let bbMinX = 1e9, bbMaxX = -1e9, bbMinY = 1e9, bbMaxY = -1e9, apexIdx = 0;
+    const perimLens = new Float64Array(nBase + 1);
+    for (let k = 0; k < nBase; k++) {
+      const p = mono.baseA[k];
+      const q = mono.baseA[(k + 1) % nBase];
+      if (p.x < bbMinX) bbMinX = p.x;
+      if (p.x > bbMaxX) bbMaxX = p.x;
+      if (p.y < bbMinY) { bbMinY = p.y; apexIdx = k; }
+      if (p.y > bbMaxY) bbMaxY = p.y;
+      perimLens[k + 1] = perimLens[k] + Math.hypot(q.x - p.x, q.y - p.y);
+    }
+    const perimTotal = perimLens[nBase] || 1;
+    const apexDist = perimLens[apexIdx];
+    const perimScr = new Float64Array(nBase * 2);
+    const perimAt = (d) => {
+      let k = 0;
+      while (k < nBase - 1 && perimLens[k + 1] <= d) k++;
+      const b = (k + 1) % nBase;
+      const L0 = perimLens[k], L1 = perimLens[k + 1];
+      const f = L1 > L0 ? clamp01((d - L0) / (L1 - L0)) : 0;
+      return [
+        perimScr[k * 2] + (perimScr[b * 2] - perimScr[k * 2]) * f,
+        perimScr[k * 2 + 1] + (perimScr[b * 2 + 1] - perimScr[k * 2 + 1]) * f,
+        k,
+      ];
+    };
+    const tracePerimSpan = (d0, d1) => {
+      const s = perimAt(d0);
+      ctx.moveTo(s[0], s[1]);
+      let k = s[2];
+      while (k < nBase - 1 && perimLens[k + 1] < d1) {
+        k++;
+        ctx.lineTo(perimScr[k * 2], perimScr[k * 2 + 1]);
+      }
+      const e = perimAt(d1);
+      ctx.lineTo(e[0], e[1]);
+    };
+    const tracePerimWrapped = (dA, dB) => {
+      const a = ((dA % perimTotal) + perimTotal) % perimTotal;
+      const b = a + Math.min(perimTotal, dB - dA);
+      if (b <= perimTotal) tracePerimSpan(a, b);
+      else { tracePerimSpan(a, perimTotal); tracePerimSpan(0, b - perimTotal); }
+    };
+    const LOCK_AT_SEC = 0.575 * TOTAL_DUR;
+    const lockSparks = [];
+    {
+      let s = 0x5eed11;
+      const r = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+      for (let i = 0; i < 20; i++) {
+        lockSparks.push({
+          ang: (i / 20) * Math.PI * 2 + (r() - 0.5) * 0.30,
+          len: 0.30 + Math.pow(r(), 0.8) * 0.78,
+          w: 0.4 + r() * 0.6,
+          a: 0.32 + r() * 0.36,
+          delay: r() * 0.07,
+          life: (0.42 + r() * 0.36) / Math.sqrt(speedScale),
+          warm: r() < 0.42,
+        });
+      }
+    }
+    const GHOST_GLYPHS = "ΔΣΛΞΠΩΦΨΘΓ".split("");
+    const HUD_FONT = '500 8px "JetBrains Mono", "SF Mono", Consolas, monospace';
+    const signed3 = (v) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(3)}`;
+
+    // Deep-space parallax starfield (fixed screen-fraction positions, 3 depth bands)
+    const farStars = [];
+    {
+      let s = 0xfe11d;
+      const r = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+      for (let i = 0; i < 84; i++) {
+        farStars.push({
+          x: r(), y: r(),
+          d: i % 3,
+          r: 0.45 + Math.pow(r(), 2.4) * 1.1,
+          tw: r() * Math.PI * 2,
+          twS: 1.2 + r() * 2.6,
+          warm: r() < 0.3,
+          cross: r() < 0.035,
+        });
+      }
+    }
+    // Hakimi α-Felis star-map: a cat head constellation that charts itself after the 0.000g lock
+    const CAT_PTS = [
+      [-0.25, -0.52], [-0.62, -0.98], [-0.86, -0.22], [-0.90, 0.26], [0.00, 0.76],
+      [0.90, 0.26], [0.86, -0.22], [0.62, -0.98], [0.25, -0.52],
+    ];
+    const CAT_EYES = [[-0.36, 0.04], [0.36, 0.04]];
+    const CAT_SEGS = CAT_PTS.length; // closed loop (inner-ear forehead line closes it)
 
     function renderFrame(nowPerf, fromResize = false) {
       if (destroyed) return;
@@ -2213,6 +2904,11 @@
         root.style.opacity = masterAlpha.toFixed(3);
         root.style.transform = `scale(${masterScale.toFixed(4)})`;
       }
+      // Outro: on the natural dissolve the whole field is released upward (true antigravity exit)
+      const outP = skipAt < 0 && elapsed >= DISSOLVE_AT
+        ? clamp01((elapsed - DISSOLVE_AT) / Math.max(0.05, TOTAL_DUR - DISSOLVE_AT))
+        : 0;
+      const outE = outP * outP;
 
       // Update live 7-bar audio/gravity spectrum micro-meter (GPU transform-only inside ShadowRoot -> zero layout reflow!)
       sound.readSpectrum7(spec7);
@@ -2279,6 +2975,7 @@
             }
             if (sp.stat) {
               nd.stat.textContent = sp.stat;
+              nd.stat.classList.add("flash");
               if (skipAt < 0 && i < SCRIPT.length - 1) sound.stageLock(i);
             }
           }
@@ -2308,19 +3005,89 @@
         lastTitleOpacity = nextTitleOp;
         titleEl.style.opacity = String(nextTitleOp);
       }
+      if (outP > 0) {
+        titleEl.style.transform = `translate3d(-50%,${(-outE * 14).toFixed(1)}px,0)`;
+      }
       if (wordStage > 0) {
         const midIdx = (charEls.length - 1) * 0.5;
         for (let ci = 0; ci < charEls.length; ci++) {
           const distFromMid = Math.abs(ci - midIdx) / midIdx; // 0 at center 'R', 1 at outer 'A'/'Y'
-          const cProg = easeOutQuint(clamp01((wordStage - distFromMid * 0.34) / 0.66));
+          const raw = clamp01((wordStage - distFromMid * 0.34) / 0.66);
+          // Cipher-decode: a flickering glyph ghost resolves first, then the crystal letter lands through it
+          const cProg = easeOutQuint(clamp01((raw - 0.26) / 0.74));
           charEls[ci].style.opacity = cProg.toFixed(3);
           charEls[ci].style.transform = `translate3d(0,${((1 - cProg) * 9).toFixed(1)}px,0)`;
+          const gn = ghostNodes[ci];
+          if (!gn) continue;
+          const ga = raw > 0 && raw < 0.46
+            ? Math.min(1, raw * 16) * (1 - easeInOutCubic(clamp01((raw - 0.24) / 0.22)))
+            : 0;
+          if (ga > 0.01) {
+            const gi = (Math.floor(elapsed * 26) + ci * 7) % GHOST_GLYPHS.length;
+            if (gn.idx !== gi) {
+              gn.idx = gi;
+              gn.el.textContent = GHOST_GLYPHS[gi];
+            }
+            gn.el.style.opacity = (ga * 0.6).toFixed(3);
+            gn.shown = true;
+          } else if (gn.shown) {
+            gn.shown = false;
+            gn.idx = -1;
+            gn.el.textContent = "";
+            gn.el.style.opacity = "0";
+          }
         }
         const hzProg = easeOutQuint(clamp01((wordStage - 0.08) / 0.78));
         horizonEl.style.opacity = hzProg.toFixed(3);
         horizonEl.style.transform = `scaleX(${(0.18 + 0.82 * hzProg).toFixed(3)})`;
+
+        // Typewriter sub-line with live block caret (hidden remainder reserves width -> zero re-centering jitter)
+        const subProg = clamp01((norm - 0.72) / 0.11);
+        const subChars = Math.round(subProg * SUB_STR.length);
+        if (subChars !== lastSubChars) {
+          lastSubChars = subChars;
+          subTypedEl.textContent = SUB_STR.slice(0, subChars);
+          subRestEl.textContent = SUB_STR.slice(subChars);
+        }
+        const caretOn = subProg > 0 && (subProg < 1 || Math.floor(elapsed * 4) % 2 === 0) ? 1 : 0;
+        if (caretOn !== lastCaretOn) {
+          lastCaretOn = caretOn;
+          subCaretEl.style.opacity = String(caretOn);
+        }
+
+        // Pearl spark gliding along the optical horizon once it has fully drawn
+        const spT = clamp01((norm - 0.745) / 0.10);
+        if (spT > 0 && spT < 1 && cachedHzW > 0) {
+          hzSparkShown = true;
+          hzSparkEl.style.opacity = Math.sin(spT * Math.PI).toFixed(3);
+          hzSparkEl.style.transform = `translate3d(${(easeInOutCubic(spT) * cachedHzW - 9).toFixed(1)}px,0,0)`;
+        } else if (hzSparkShown) {
+          hzSparkShown = false;
+          hzSparkEl.style.opacity = "0";
+        }
+
+        // One slow specular glint passes through the settled letters, left to right
+        const glT = clamp01((norm - 0.762) / 0.08);
+        if (glT > 0 && glintState !== 2) {
+          glintState = glT >= 1 ? 2 : 1;
+          const nCh = charEls.length;
+          for (let ci = 0; ci < nCh; ci++) {
+            const u = clamp01((glT * (nCh + 3) - ci) / 3);
+            charEls[ci].style.backgroundPosition = `${((1 - easeInOutCubic(u)) * 100).toFixed(1)}% 0, 0 0`;
+            const gw = glintState === 2 ? 0 : Math.sin(u * Math.PI);
+            // (background-clip:text swallows text-shadow in Chromium -> use a short-lived per-letter filter instead)
+            charEls[ci].style.filter = gw > 0.03
+              ? `brightness(${(1 + gw * 0.6).toFixed(3)}) drop-shadow(0 0 ${(3 + gw * 5).toFixed(1)}px rgba(${tone.peri.join(",")}, ${(gw * 0.7).toFixed(3)}))`
+              : "none";
+          }
+        }
+      }
+      if (!cueWordShimmer && skipAt < 0 && norm >= 0.70) {
+        cueWordShimmer = true;
+        sound.wordShimmer();
       }
       const nextClock = `${tone.tag} · T+${elapsed.toFixed(1)}s`;
+      timelineBarEl.style.transform = `scaleX(${norm.toFixed(4)})`;
       if (nextClock !== lastClockStr) {
         lastClockStr = nextClock;
         clockEl.textContent = nextClock;
@@ -2333,8 +3100,16 @@
       const c = ctx;
       c.clearRect(0, 0, W, H);
 
-      const cx = W * 0.50;
-      const cy = H * 0.450;
+      // 0.000g lock micro camera shake (decays in ~0.3s; scaled down on small windows)
+      const lockAgeS = elapsed - LOCK_AT_SEC;
+      let shakeX = 0, shakeY = 0;
+      if (lockAgeS > 0 && lockAgeS < 0.42 && skipAt < 0) {
+        const sk = Math.exp(-lockAgeS * 13) * Math.min(1, W / 900);
+        shakeX = Math.sin(lockAgeS * 97) * 1.8 * sk;
+        shakeY = Math.cos(lockAgeS * 71) * 1.3 * sk;
+      }
+      const cx = W * 0.50 + shakeX;
+      const cy = H * 0.450 + shakeY;
       // Subtle cinema anamorphic camera dolly push-in (0.945 -> 1.00 -> 1.028)
       const camDolly = 0.945 + 0.055 * easeOutCubic(clamp01(norm / 0.58)) + 0.028 * clamp01((norm - 0.58) / 0.42);
       const S = Math.min(W * 0.34, H * 0.37) * camDolly;
@@ -2355,6 +3130,32 @@
         x: cx + lx * S + camParX * (lz * S * 0.44),
         y: cy + ly * S + camParY * (lz * S * 0.34),
       });
+
+      // -1. Deep-space parallax starfield (3 depth bands drift with the camera & cursor, soft twinkle)
+      {
+        const stIn = easeOutCubic(clamp01(norm / 0.16));
+        if (stIn > 0.01) {
+          c.save();
+          for (let i = 0; i < farStars.length; i++) {
+            const st = farStars[i];
+            const par = (st.d + 1) * 2.2;
+            const sx = st.x * W - camParX * par - mouseCurX * par * 0.8;
+            const sy = st.y * H - camParY * par - mouseCurY * par * 0.6 - outE * (st.d + 1) * 10;
+            const tw = 0.55 + 0.45 * Math.sin(elapsed * st.twS + st.tw);
+            const a = stIn * tw * (0.20 + st.d * 0.11) * (1 + lockPulse * 0.6);
+            if (a < 0.02) continue;
+            c.fillStyle = rgbaStr(st.warm ? tone.sakura : tone.pearl, a);
+            c.fillRect(sx - st.r * 0.5, sy - st.r * 0.5, st.r, st.r);
+            if (st.cross && tw > 0.7) {
+              const arm = 2.5 + st.r * 2.2;
+              c.fillStyle = rgbaStr(tone.pearl, a * 0.5);
+              c.fillRect(sx - arm, sy - 0.3, arm * 2, 0.6);
+              c.fillRect(sx - 0.3, sy - arm, 0.6, arm * 2);
+            }
+          }
+          c.restore();
+        }
+      }
 
       // 0. Deep-Space Zero-G Vertical Antigravity Lift Filaments
       if (norm > 0.05) {
@@ -2437,6 +3238,24 @@
         for (let sat = 0; sat < 2; sat++) {
           const ang = ((elapsed * (sat === 0 ? 0.85 : -0.62) * speedScale + sat * 3.14) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
           const inThisHalf = isBackHalf ? (ang >= Math.PI) : (ang < Math.PI);
+          // Hairline afterglow trail behind each satellite (depth-split per half like the orbit itself)
+          {
+            const dirS = sat === 0 ? 1 : -1;
+            c.lineWidth = isBackHalf ? 0.5 : 0.75;
+            for (let tsg = 0; tsg < 12; tsg++) {
+              const aA = ang - dirS * 0.62 * (1 - tsg / 12);
+              const aB = ang - dirS * 0.62 * (1 - (tsg + 1) / 12);
+              const am = ((((aA + aB) * 0.5) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+              if (isBackHalf ? am < Math.PI : am >= Math.PI) continue;
+              const exA = Math.cos(aA) * rx, eyA = Math.sin(aA) * ry;
+              const exB = Math.cos(aB) * rx, eyB = Math.sin(aB) * ry;
+              c.strokeStyle = rgbaStr(tone.pearl, Math.min(0.7, baseAlpha * 1.5 * Math.pow((tsg + 1) / 12, 2)));
+              c.beginPath();
+              c.moveTo(oxCenter + exA * cosT - eyA * sinT, oyCenter + exA * sinT + eyA * cosT);
+              c.lineTo(oxCenter + exB * cosT - eyB * sinT, oyCenter + exB * sinT + eyB * cosT);
+              c.stroke();
+            }
+          }
           if (!inThisHalf) continue;
           const ex = Math.cos(ang) * rx;
           const ey = Math.sin(ang) * ry;
@@ -2660,6 +3479,55 @@
         c.restore();
       }
 
+      // 2a. Zero-G Lift-Off Floor — light pool beneath the A shrinks & cools as gravity releases, datum ticks + ALT readout
+      if (norm > 0.08) {
+        const flIn = easeOutCubic(clamp01((norm - 0.08) / 0.22));
+        const lift = 1 - gFactor;
+        const floorY = cy + (bbMaxY + 0.13) * S + camParY * 4;
+        const floorX = cx + camParX * 3;
+        const poolRx = S * (bbMaxX - bbMinX) * 0.5 * (1.02 - 0.30 * lift);
+        const poolA = flIn * (0.24 - 0.11 * lift + lockPulse * 0.10) * (1 - outP);
+        if (poolA > 0.004 && poolRx > 2) {
+          c.save();
+          c.translate(floorX, floorY);
+          c.scale(1, 0.11);
+          const pg = c.createRadialGradient(0, 0, 0, 0, 0, poolRx);
+          pg.addColorStop(0, rgbaStr(tone.lav, poolA));
+          pg.addColorStop(0.45, rgbaStr(tone.peri, poolA * 0.45));
+          pg.addColorStop(1, rgbaStr(tone.peri, 0));
+          c.fillStyle = pg;
+          c.beginPath();
+          c.arc(0, 0, poolRx, 0, Math.PI * 2);
+          c.fill();
+          c.restore();
+        }
+        const hw = S * 1.05;
+        const hg = c.createLinearGradient(floorX - hw, 0, floorX + hw, 0);
+        hg.addColorStop(0, rgbaStr(tone.peri, 0));
+        hg.addColorStop(0.5, rgbaStr(tone.pearl, 0.30 * flIn));
+        hg.addColorStop(1, rgbaStr(tone.sakura, 0));
+        c.save();
+        c.strokeStyle = hg;
+        c.lineWidth = 0.6;
+        c.beginPath();
+        c.moveTo(floorX - hw, floorY);
+        c.lineTo(floorX + hw, floorY);
+        for (let ti = -12; ti <= 12; ti++) {
+          const tx = floorX + (ti * hw) / 12.5;
+          const tl = ti === 0 ? 6 : ti % 4 === 0 ? 4 : 2;
+          c.moveTo(tx, floorY + 1.5);
+          c.lineTo(tx, floorY + 1.5 + tl);
+        }
+        c.stroke();
+        if (W >= 760) {
+          c.font = HUD_FONT;
+          c.textAlign = "left";
+          c.fillStyle = rgbaStr(tone.peri, 0.38 * flIn);
+          c.fillText(`ALT ${signed3(lift * 0.42 + lockPulse * 0.012)} · LIFT`, floorX - hw * 0.94, floorY - 5);
+        }
+        c.restore();
+      }
+
       // 2b. Act I Holographic Laser Blueprint Silhouette (awakens before crystal slabs solidify, fades smoothly into monolith)
       if (norm > 0.03 && norm < 0.46) {
         const bpIn = easeOutCubic(clamp01((norm - 0.03) / 0.14));
@@ -2678,6 +3546,95 @@
           }
           c.closePath();
           c.stroke();
+          c.restore();
+        }
+      }
+
+      // 2c-0. Frame-Zero Ignition — a single pearl star-point flares above the apex, then hands off into the boot scan line
+      if (norm < 0.085) {
+        const igT = clamp01(norm / 0.085);
+        const igA = Math.sin(igT * Math.PI) * (igT < 0.5 ? 1 : 1 - (igT - 0.5) * 0.6);
+        if (igA > 0.01) {
+          const ip = pXY(0, bbMinY - 0.06, 0);
+          const armH = S * (0.05 + 0.62 * easeOutCubic(igT));
+          const armV = S * 0.09 * (1 - igT * 0.7);
+          const gr = Math.max(10, S * 0.07);
+          c.save();
+          c.globalCompositeOperation = "lighter";
+          const ig = c.createRadialGradient(ip.x, ip.y, 0, ip.x, ip.y, gr);
+          ig.addColorStop(0, rgbaStr(tone.pearl, 0.85 * igA));
+          ig.addColorStop(0.3, rgbaStr(tone.cyan, 0.28 * igA));
+          ig.addColorStop(1, rgbaStr(tone.peri, 0));
+          c.fillStyle = ig;
+          c.fillRect(ip.x - gr, ip.y - gr, gr * 2, gr * 2);
+          const hgI = c.createLinearGradient(ip.x - armH, 0, ip.x + armH, 0);
+          hgI.addColorStop(0, rgbaStr(tone.cyan, 0));
+          hgI.addColorStop(0.5, rgbaStr(tone.pearl, 0.9 * igA));
+          hgI.addColorStop(1, rgbaStr(tone.sakura, 0));
+          c.strokeStyle = hgI;
+          c.lineWidth = 0.9;
+          c.beginPath();
+          c.moveTo(ip.x - armH, ip.y);
+          c.lineTo(ip.x + armH, ip.y);
+          c.stroke();
+          const vgI = c.createLinearGradient(0, ip.y - armV, 0, ip.y + armV);
+          vgI.addColorStop(0, rgbaStr(tone.pearl, 0));
+          vgI.addColorStop(0.5, rgbaStr(tone.pearl, 0.75 * igA));
+          vgI.addColorStop(1, rgbaStr(tone.pearl, 0));
+          c.strokeStyle = vgI;
+          c.lineWidth = 0.7;
+          c.beginPath();
+          c.moveTo(ip.x, ip.y - armV);
+          c.lineTo(ip.x, ip.y + armV);
+          c.stroke();
+          c.restore();
+        }
+      }
+
+      // 2c. Act I Boot Scan — a laser line ignites above the A and sweeps the blueprint top -> bottom
+      if (norm > 0.015 && norm < 0.28) {
+        const ign = easeOutCubic(clamp01((norm - 0.015) / 0.05));
+        const swp = easeInOutCubic(clamp01((norm - 0.05) / 0.19));
+        const sa = ign * (1 - clamp01((norm - 0.235) / 0.045));
+        if (sa > 0.01) {
+          const yLocal = bbMinY - 0.06 + (bbMaxY - bbMinY + 0.12) * swp;
+          const sy = pXY(0, yLocal, 0).y;
+          const half = S * 0.66 * ign;
+          c.save();
+          const bandH = S * 0.12 * Math.min(1, swp * 6);
+          if (bandH > 1) {
+            const bandG = c.createLinearGradient(0, sy - bandH, 0, sy);
+            bandG.addColorStop(0, rgbaStr(tone.cyan, 0));
+            bandG.addColorStop(1, rgbaStr(tone.cyan, 0.085 * sa));
+            c.fillStyle = bandG;
+            c.fillRect(cx - half, sy - bandH, half * 2, bandH);
+          }
+          const lg = c.createLinearGradient(cx - half, 0, cx + half, 0);
+          lg.addColorStop(0, rgbaStr(tone.cyan, 0));
+          lg.addColorStop(0.2, rgbaStr(tone.cyan, 0.42 * sa));
+          lg.addColorStop(0.5, rgbaStr(tone.pearl, 0.82 * sa));
+          lg.addColorStop(0.8, rgbaStr(tone.sakura, 0.42 * sa));
+          lg.addColorStop(1, rgbaStr(tone.sakura, 0));
+          c.strokeStyle = lg;
+          c.lineWidth = 0.9;
+          c.beginPath();
+          c.moveTo(cx - half, sy);
+          c.lineTo(cx + half, sy);
+          c.stroke();
+          c.strokeStyle = rgbaStr(tone.pearl, 0.5 * sa);
+          c.lineWidth = 0.6;
+          c.beginPath();
+          c.moveTo(cx - half * 0.86, sy - 3.5);
+          c.lineTo(cx - half * 0.86, sy + 3.5);
+          c.moveTo(cx + half * 0.86, sy - 3.5);
+          c.lineTo(cx + half * 0.86, sy + 3.5);
+          c.stroke();
+          if (W >= 760) {
+            c.font = HUD_FONT;
+            c.textAlign = "left";
+            c.fillStyle = rgbaStr(tone.cyan, 0.5 * sa);
+            c.fillText(`SCAN Y ${signed3(yLocal)}`, cx + half * 0.86 + 6, sy + 3);
+          }
           c.restore();
         }
       }
@@ -2709,6 +3666,32 @@
         c.lineTo(fBot.x, fBot.y);
         c.stroke();
         c.restore();
+
+        // Post-lock upward energy: three faint light packets rise along the fault (antigravity flow, never downward)
+        const pkIn = easeOutCubic(clamp01((norm - 0.585) / 0.08));
+        if (pkIn > 0.01) {
+          c.save();
+          c.globalCompositeOperation = "lighter";
+          c.lineCap = "round";
+          c.lineWidth = Math.max(1.0, S * 0.0042);
+          for (let pi = 0; pi < 3; pi++) {
+            const ph = (elapsed * 0.42 * speedScale + pi / 3) % 1;
+            const ly = 0.54 - ph * 1.08;
+            const a = Math.sin(ph * Math.PI) * 0.5 * pkIn * seamIn;
+            if (a < 0.02) continue;
+            const pA = pXY(-0.02 + ly * 0.068, ly, 0.01);
+            const pB = pXY(-0.02 + (ly + 0.045) * 0.068, ly + 0.045, 0.01);
+            const pg = c.createLinearGradient(pA.x, pA.y, pB.x, pB.y);
+            pg.addColorStop(0, rgbaStr(tone.pearl, a));
+            pg.addColorStop(1, rgbaStr(tone.lav, 0));
+            c.strokeStyle = pg;
+            c.beginPath();
+            c.moveTo(pA.x, pA.y);
+            c.lineTo(pB.x, pB.y);
+            c.stroke();
+          }
+          c.restore();
+        }
       }
 
       // 4. Hero Antigravity A — True Inverse-Gravity 3D Ascent, Extruded Side-Walls, Birefringent Caustics & Specular Sweep
@@ -2731,8 +3714,10 @@
           const disperse = uRem * (P.isMicro ? 0.34 : 0.21) + seamBreath * 0.025;
           const zShiftX = camParX * (P.z * S * 0.46);
           const zShiftY = camParY * (P.z * S * 0.35);
-          const offX = (levX + P.fx * disperse) * S + zShiftX;
-          const offY = (levY + P.fy * disperse) * S + zShiftY;
+          const outLiftX = outE > 0 ? P.fx * outE * 0.06 : 0;
+          const outLiftY = outE > 0 ? outE * (0.10 + P.order * 0.16 + (P.isMicro ? 0.12 : 0)) : 0;
+          const offX = (levX + P.fx * disperse + outLiftX) * S + zShiftX;
+          const offY = (levY + P.fy * disperse - outLiftY) * S + zShiftY;
 
           // 3D Pitch/Yaw Foreshortening during zero-G rotation into alignment!
           const rot = P.rot0 * uRem;
@@ -2957,9 +3942,117 @@
         c.globalAlpha = 1;
       }
 
+      // 4g. Post-Lock Twin Rim Comets — two light runners race from the apex down both flanks and meet under the arch
+      if (norm > 0.585 && norm < 0.86) {
+        const cmT = clamp01((norm - 0.585) / 0.25);
+        const env = Math.sin(cmT * Math.PI);
+        if (env > 0.02) {
+          for (let k = 0; k < nBase; k++) {
+            const pt = pXY(mono.baseA[k].x * 1.012, mono.baseA[k].y * 1.012 - 0.004, 0.02);
+            perimScr[k * 2] = pt.x;
+            perimScr[k * 2 + 1] = pt.y;
+          }
+          const travel = easeInOutCubic(cmT) * perimTotal * 0.5;
+          const tail = perimTotal * 0.13;
+          c.save();
+          c.globalCompositeOperation = "lighter";
+          c.lineCap = "round";
+          c.lineJoin = "round";
+          for (let dir = -1; dir <= 1; dir += 2) {
+            const head = apexDist + dir * travel;
+            const glowCol = dir < 0 ? tone.cyan : tone.sakura;
+            for (let j = 0; j < 6; j++) {
+              const pA = head - dir * tail * (1 - j / 6);
+              const pB = head - dir * tail * (1 - (j + 1) / 6);
+              const a = env * Math.pow((j + 1) / 6, 1.6);
+              c.beginPath();
+              tracePerimWrapped(Math.min(pA, pB), Math.max(pA, pB));
+              c.strokeStyle = rgbaStr(glowCol, 0.34 * a);
+              c.lineWidth = 4.6;
+              c.stroke();
+              c.strokeStyle = rgbaStr(tone.pearl, Math.min(1, 1.05 * a));
+              c.lineWidth = 1.3;
+              c.stroke();
+            }
+            const hp = perimAt(((head % perimTotal) + perimTotal) % perimTotal);
+            const arm = Math.max(4.5, S * 0.024) * env;
+            const hR = Math.max(6, S * 0.03);
+            const hg2 = c.createRadialGradient(hp[0], hp[1], 0, hp[0], hp[1], hR);
+            hg2.addColorStop(0, rgbaStr(tone.pearl, 0.75 * env));
+            hg2.addColorStop(0.4, rgbaStr(glowCol, 0.30 * env));
+            hg2.addColorStop(1, rgbaStr(glowCol, 0));
+            c.fillStyle = hg2;
+            c.fillRect(hp[0] - hR, hp[1] - hR, hR * 2, hR * 2);
+            c.strokeStyle = rgbaStr(tone.pearl, 0.95 * env);
+            c.lineWidth = 0.7;
+            c.beginPath();
+            c.moveTo(hp[0] - arm, hp[1]);
+            c.lineTo(hp[0] + arm, hp[1]);
+            c.moveTo(hp[0], hp[1] - arm);
+            c.lineTo(hp[0], hp[1] + arm);
+            c.stroke();
+          }
+          c.restore();
+        }
+      }
+
       // 5. Front half of 3D Equatorial Antigravity Orbit Halo & Foreground Circuit Traces
       drawOrbitHalo(false);
       drawTraces(false);
+
+      // 5a. Aerospace Focus-Lock Brackets — converge from wide acquisition onto the A, overshoot-snap at 0.000g, retract
+      if (norm > 0.09 && norm < 0.84 && W >= 640) {
+        const brIn = easeOutCubic(clamp01((norm - 0.09) / 0.10));
+        const brOut = 1 - easeInOutCubic(clamp01((norm - 0.70) / 0.12));
+        const conv = easeInOutCubic(clamp01((norm - 0.09) / (0.575 - 0.09)));
+        const locked = lockAgeS > 0;
+        const snap = locked ? Math.exp(-lockAgeS * 11) * Math.sin(lockAgeS * 38) * 0.035 : 0;
+        const pad = 0.36 * (1 - conv) + 0.075 - snap;
+        const tlP = pXY(bbMinX - pad, bbMinY - pad, 0.06);
+        const brP = pXY(bbMaxX + pad, bbMaxY + pad, 0.06);
+        const topY = Math.max(58, tlP.y), botY = Math.min(H - 64, brP.y);
+        const lx = Math.max(24, tlP.x), rx = Math.min(W - 24, brP.x);
+        const arm = Math.max(10, S * 0.075);
+        const blink = 1;
+        const a = brIn * brOut * blink * (locked ? 0.62 + 0.30 * Math.exp(-lockAgeS * 6) : 0.40);
+        if (a > 0.01 && rx - lx > arm * 2.5 && botY - topY > arm * 2.5) {
+          c.save();
+          c.strokeStyle = rgbaStr(locked ? tone.pearl : tone.peri, a);
+          c.lineWidth = locked ? 1.0 : 0.8;
+          c.beginPath();
+          c.moveTo(lx, topY + arm); c.lineTo(lx, topY); c.lineTo(lx + arm, topY);
+          c.moveTo(rx - arm, topY); c.lineTo(rx, topY); c.lineTo(rx, topY + arm);
+          c.moveTo(rx, botY - arm); c.lineTo(rx, botY); c.lineTo(rx - arm, botY);
+          c.moveTo(lx + arm, botY); c.lineTo(lx, botY); c.lineTo(lx, botY - arm);
+          c.stroke();
+          const mx = (lx + rx) * 0.5, my = (topY + botY) * 0.5;
+          c.lineWidth = 0.6;
+          c.beginPath();
+          c.moveTo(mx, topY - 3); c.lineTo(mx, topY + 4);
+          c.moveTo(mx, botY + 3); c.lineTo(mx, botY - 4);
+          c.moveTo(lx - 3, my); c.lineTo(lx + 4, my);
+          c.moveTo(rx + 3, my); c.lineTo(rx - 4, my);
+          c.stroke();
+          if (W >= 760) {
+            c.font = HUD_FONT;
+            c.textAlign = "left";
+            c.fillStyle = rgbaStr(locked ? tone.pearl : tone.peri, Math.min(0.62, a * 1.05));
+            const lbl = locked
+              ? "◆ TARGET LOCKED · 0.000G"
+              : `◇ ACQUIRING · ${String(Math.round(conv * 100)).padStart(2, "0")}%`;
+            c.fillText(lbl, lx + 2, topY - 6);
+            const jit = locked ? 0 : 1 - conv;
+            c.textAlign = "right";
+            c.fillStyle = rgbaStr(tone.lav, Math.min(0.5, a * 0.85));
+            c.fillText(
+              `X ${signed3(Math.sin(elapsed * 31) * 0.08 * jit)}  Y ${signed3(Math.cos(elapsed * 27) * 0.06 * jit)}`,
+              rx - 2,
+              botY + 12
+            );
+          }
+          c.restore();
+        }
+      }
 
       // 5b. 0.000g Singularity Prismatic Shockwave Ring & Anamorphic Optical Horizon Flare (norm 0.575 -> 0.76)
       if (norm > 0.57 && norm < 0.78) {
@@ -2984,6 +4077,28 @@
         c.ellipse(cx - 0.01 * S, cy - 0.02 * S, swRx + 3.5, swRy + 1.8, -0.15, 0, Math.PI * 2);
         c.stroke();
 
+        // Precision vernier ticks riding the inner wavefront (instrument-grade, very faint)
+        {
+          const tickA = 0.30 * swFade;
+          if (tickA > 0.01) {
+            const ecx = cx - 0.01 * S, ecy = cy - 0.02 * S;
+            const cr = Math.cos(-0.15), sr = Math.sin(-0.15);
+            c.strokeStyle = rgbaStr(tone.pearl, tickA);
+            c.lineWidth = 0.5;
+            c.beginPath();
+            for (let ti = 0; ti < 48; ti++) {
+              const ta = (ti / 48) * Math.PI * 2;
+              const ex = Math.cos(ta), ey = Math.sin(ta);
+              const tl = ti % 12 === 0 ? 6 : ti % 4 === 0 ? 3.5 : 2;
+              const ax = ex * swRx, ay = ey * swRy;
+              const bx = ex * (swRx - tl), by = ey * (swRy - tl * (swRy / Math.max(1, swRx)));
+              c.moveTo(ecx + ax * cr - ay * sr, ecy + ax * sr + ay * cr);
+              c.lineTo(ecx + bx * cr - by * sr, ecy + bx * sr + by * cr);
+            }
+            c.stroke();
+          }
+        }
+
         // Crisp horizontal anamorphic lens streak across the central fault lock node
         const flareW = S * (0.35 + swEase * 1.35);
         const flG = c.createLinearGradient(cx - flareW, cy - 0.12 * S, cx + flareW, cy - 0.12 * S);
@@ -3001,6 +4116,95 @@
         c.restore();
       }
 
+      // 5c. 0.000g Lock Ignition Spark Burst — 30 prismatic streaks shear outward on the anamorphic plane
+      if (lockAgeS > 0 && lockAgeS < 1.0) {
+        const ox = cx - 0.01 * S, oy = cy - 0.02 * S;
+        c.save();
+        c.globalCompositeOperation = "lighter";
+        c.lineCap = "round";
+        for (let i = 0; i < lockSparks.length; i++) {
+          const sp = lockSparks[i];
+          const t = clamp01((lockAgeS - sp.delay) / sp.life);
+          if (t <= 0 || t >= 1) continue;
+          const e = easeOutQuint(t);
+          const r1 = S * (0.10 + sp.len * e);
+          const r0 = S * (0.10 + sp.len * Math.max(0, e - 0.16 * (1 - t)));
+          const ca = Math.cos(sp.ang), sa = Math.sin(sp.ang) * 0.58;
+          const a = (1 - t) * (1 - t) * sp.a;
+          c.strokeStyle = rgbaStr(sp.warm ? tone.sakura : tone.cyan, a * 0.55);
+          c.lineWidth = sp.w + 1.4;
+          c.beginPath();
+          c.moveTo(ox + ca * r0, oy + sa * r0);
+          c.lineTo(ox + ca * r1, oy + sa * r1);
+          c.stroke();
+          c.strokeStyle = rgbaStr(tone.pearl, a);
+          c.lineWidth = sp.w;
+          c.stroke();
+        }
+        c.restore();
+      }
+
+      // 5d. Hakimi α-Felis Constellation — a cat-head star map charts itself edge by edge, eyes twinkle, then a slow blink
+      if (norm > 0.60 && W >= 900) {
+        const R = S * 0.17;
+        const ccx = cx + S * 1.36 - camParX * 5 - mouseCurX * 4;
+        const ccy = cy - S * 0.56 - camParY * 4 - mouseCurY * 3 - outE * 18;
+        if (ccx + R * 1.4 < W - 24 && ccy - R * 1.1 > 56) {
+          const drawT = clamp01((norm - 0.60) / 0.15);
+          const cA = easeOutCubic(clamp01((norm - 0.60) / 0.05));
+          const cP = (k) => [ccx + CAT_PTS[k][0] * R, ccy + CAT_PTS[k][1] * R];
+          const edgesF = drawT * CAT_SEGS;
+          c.save();
+          c.lineCap = "round";
+          c.strokeStyle = rgbaStr(tone.peri, 0.24 * cA);
+          c.lineWidth = 0.55;
+          c.beginPath();
+          for (let e = 0; e < CAT_SEGS; e++) {
+            const f = clamp01(edgesF - e);
+            if (f <= 0) break;
+            const a = cP(e), b = cP((e + 1) % CAT_SEGS);
+            c.moveTo(a[0], a[1]);
+            c.lineTo(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f);
+          }
+          c.stroke();
+          // (whiskers intentionally omitted — restraint: the chart only hints at the cat)
+          // Vertex stars pop as the chart reaches them
+          c.globalCompositeOperation = "lighter";
+          for (let k = 0; k < CAT_SEGS; k++) {
+            const pop = clamp01((edgesF - k + 0.4) * 2.2);
+            if (pop <= 0) break;
+            const p = cP(k);
+            const tw = 0.7 + 0.3 * Math.sin(elapsed * 3.1 + k * 1.7);
+            const rr = (k === 1 || k === 7 ? 1.7 : 1.15) * (1 + (1 - pop) * 1.6);
+            c.fillStyle = rgbaStr(tone.pearl, 0.55 * pop * tw * cA);
+            c.fillRect(p[0] - rr * 0.5, p[1] - rr * 0.5, rr, rr);
+          }
+          // Eyes: two slightly brighter stars — the only hint that this chart is a cat
+          const eyeA = clamp01((drawT - 0.55) / 0.25) * cA;
+          if (eyeA > 0.01) {
+            for (let ei = 0; ei < 2; ei++) {
+              const ex = ccx + CAT_EYES[ei][0] * R, ey = ccy + CAT_EYES[ei][1] * R;
+              const gr = Math.max(4, R * 0.12);
+              const tw = 0.8 + 0.2 * Math.sin(elapsed * 2.2 + ei * 2.4);
+              const eg = c.createRadialGradient(ex, ey, 0, ex, ey, gr);
+              eg.addColorStop(0, rgbaStr(tone.pearl, 0.6 * eyeA * tw));
+              eg.addColorStop(0.35, rgbaStr(tone.cyan, 0.16 * eyeA * tw));
+              eg.addColorStop(1, rgbaStr(tone.cyan, 0));
+              c.fillStyle = eg;
+              c.fillRect(ex - gr, ey - gr, gr * 2, gr * 2);
+            }
+          }
+          c.globalCompositeOperation = "source-over";
+          if (drawT > 0.6) {
+            c.font = HUD_FONT;
+            c.textAlign = "center";
+            c.fillStyle = rgbaStr(tone.peri, 0.26 * clamp01((drawT - 0.6) / 0.3) * cA);
+            c.fillText("α FELIS", ccx, ccy + R * 1.12);
+          }
+          c.restore();
+        }
+      }
+
       // 6. Dual-DOF Upward-Drifting Antigravity Graviton Motes
       if (norm > 0.10) {
         const dustIn = easeOutCubic(clamp01((norm - 0.10) / 0.25));
@@ -3009,7 +4213,7 @@
         for (let i = 0; i < mono.dust.length; i++) {
           const m = mono.dust[i];
           const mx = m.x + m.vx * elapsed;
-          let my = m.y + m.vy * elapsed * speedScale - lockPulse * 0.015;
+          let my = m.y + m.vy * elapsed * speedScale - lockPulse * 0.015 - outE * (0.25 + m.r * 0.08);
           my = ((((my + 1.18) % 2.36) + 2.36) % 2.36) - 1.18;
           const pt = pXY(mx, my, m.z);
           const tw = 0.45 + 0.55 * Math.sin(elapsed * 2.2 + m.tw);
@@ -3032,6 +4236,24 @@
           }
         }
         c.restore();
+      }
+
+      // 7. Lock Exposure Punch — soft pearl bloom flash right on the 0.000g hit
+      if (lockAgeS > 0 && lockAgeS < 0.5) {
+        const fa = 0.11 * Math.exp(-lockAgeS * 9) * Math.min(1, lockAgeS * 60);
+        if (fa > 0.004) {
+          const fx0 = cx - 0.01 * S, fy0 = cy - 0.06 * S;
+          const fr = Math.max(W, H) * 0.75;
+          const flg = c.createRadialGradient(fx0, fy0, 0, fx0, fy0, fr);
+          flg.addColorStop(0, rgbaStr(tone.pearl, fa));
+          flg.addColorStop(0.35, rgbaStr(tone.lav, fa * 0.45));
+          flg.addColorStop(1, rgbaStr(tone.peri, 0));
+          c.save();
+          c.globalCompositeOperation = "lighter";
+          c.fillStyle = flg;
+          c.fillRect(0, 0, W, H);
+          c.restore();
+        }
       }
 
       if (!fromResize) rafId = requestAnimationFrame(renderFrame);

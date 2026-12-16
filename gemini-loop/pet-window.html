@@ -6099,10 +6099,21 @@
       targetCtx.globalAlpha = entAlpha;
       const pivotX = W * 0.5;
       const pivotY = H * pivotNormY;
-      targetCtx.translate(pivotX + extraX + bodyOffX, pivotY + entY + extraY + bodyOffY);
+      const offXDraw = extraX + bodyOffX;
+      const offYDraw = entY + extraY + bodyOffY;
       const totalRot = tiltDeg + extraRotDeg;
-      if (Math.abs(totalRot) > 0.04) targetCtx.rotate((totalRot * Math.PI) / 180);
-      targetCtx.scale(squashX * entScale * (facingLeft ? -1 : 1), squashY * entScale);
+      const scaleXDraw = squashX * entScale * (facingLeft ? -1 : 1);
+      const scaleYDraw = squashY * entScale;
+      lastRenderOffX = offXDraw;
+      lastRenderOffY = offYDraw;
+      lastRenderPivotY = pivotNormY;
+      lastRenderRotRad = (totalRot * Math.PI) / 180;
+      lastRenderScaleX = scaleXDraw;
+      lastRenderScaleY = scaleYDraw;
+      lastRenderHasTransform = true;
+      targetCtx.translate(pivotX + offXDraw, pivotY + offYDraw);
+      if (Math.abs(totalRot) > 0.04) targetCtx.rotate(lastRenderRotRad);
+      targetCtx.scale(scaleXDraw, scaleYDraw);
       targetCtx.translate(-pivotX, -pivotY);
       drawAccessoryBehind(targetCtx, W, H, now);
       drawFn(targetCtx, W, H, entAlpha);
@@ -8974,22 +8985,71 @@
     }
     connectEvents();
 
-    // --- Pixel-Exact Alpha Hit Testing via Tiny 90x60 Offscreen Canvas (keeps main #pet-canvas 100% Metal GPU!) ---
+    // --- Pixel-Exact Alpha Hit Testing via Tiny Offscreen Canvas (keeps main #pet-canvas 100% GPU!) ---
     let catHovered = false;
     let lastAlphaCheckAt = 0;
+    let lastRenderOffX = 0, lastRenderOffY = 0, lastRenderPivotY = 0.90;
+    let lastRenderRotRad = 0, lastRenderScaleX = 1, lastRenderScaleY = 1;
+    let lastRenderHasTransform = false;
 
-    function isPointOnCat(cx, cy) {
+    function sampleHitAlpha(srcImg, sx, sy, sw, sh, key, nx, ny, forgiving) {
+      if (hitCacheKey !== key) {
+        hitCtx.clearRect(0, 0, HIT_W, HIT_H);
+        hitCtx.drawImage(srcImg, sx, sy, sw, sh, 0, 0, HIT_W, HIT_H);
+        hitCacheKey = key;
+      }
+      const pad = forgiving ? 2 : 0;
+      const fx = nx * HIT_W - 0.5;
+      const fy = ny * HIT_H - 0.5;
+      const cx0 = Math.min(HIT_W - 1, Math.max(0, Math.floor(fx)));
+      const cy0 = Math.min(HIT_H - 1, Math.max(0, Math.floor(fy)));
+      const x0 = Math.max(0, cx0 - pad);
+      const y0 = Math.max(0, cy0 - pad);
+      const x1 = Math.min(HIT_W - 1, cx0 + 1 + pad);
+      const y1 = Math.min(HIT_H - 1, cy0 + 1 + pad);
+      const data = hitCtx.getImageData(x0, y0, x1 - x0 + 1, y1 - y0 + 1).data;
+      const minA = forgiving ? 16 : 36;
+      for (let i = 3; i < data.length; i += 4) {
+        if (data[i] >= minA) return true;
+      }
+      return false;
+    }
+
+    function isPointOnCat(cx, cy, forgiving = false) {
       const W = viewW || Math.round(prefs.sizePx * 1.5);
       const H = viewH || prefs.sizePx;
       if (!Number.isFinite(cx) || !Number.isFinite(cy)) return false;
-      if (cx < 0 || cx > W || cy < 0 || cy > H) return false;
-      let nx = cx / W;
-      let ny = cy / H;
-      if (facingLeft) nx = 1 - nx;
-      if (activeEggFx.kind === "zerog" && performance.now() < activeEggFx.until) {
-        nx = 1 - nx;
-        ny = 1 - ny;
+      const margin = forgiving ? 14 : 0;
+      if (cx < -margin || cx > W + margin || cy < -margin || cy > H + margin) return false;
+
+      // Invert the live render transform (Zero-G levitation, click squish/bounce, tilt, facingLeft)
+      // so pointerdown/hover always match the exact pixels drawn on screen!
+      let lx = cx, ly = cy;
+      if (lastRenderHasTransform) {
+        const pivotX = W * 0.5;
+        const pivotY = H * lastRenderPivotY;
+        const qx = cx - (pivotX + lastRenderOffX);
+        const qy = cy - (pivotY + lastRenderOffY);
+        const cosR = Math.cos(lastRenderRotRad);
+        const sinR = Math.sin(lastRenderRotRad);
+        const rx = qx * cosR + qy * sinR;
+        const ry = -qx * sinR + qy * cosR;
+        const sx = Math.abs(lastRenderScaleX) >= 0.2 ? lastRenderScaleX : (lastRenderScaleX < 0 ? -1 : 1);
+        const sy = Math.abs(lastRenderScaleY) >= 0.2 ? lastRenderScaleY : 1;
+        lx = rx / sx + pivotX;
+        ly = ry / sy + pivotY;
+      } else {
+        if (facingLeft) lx = W - lx;
+        if (activeEggFx.kind === "zerog" && performance.now() < activeEggFx.until) {
+          lx = W - lx;
+          ly = H - ly;
+        }
       }
+      const nx = lx / W;
+      const ny = ly / H;
+      if (nx < -0.05 || nx > 1.05 || ny < -0.05 || ny > 1.05) return false;
+      const cnx = Math.max(0, Math.min(1, nx));
+      const cny = Math.max(0, Math.min(1, ny));
 
       let srcImg = null, sx = 0, sy = 0, sw = 0, sh = 0, key = "rest";
       if (mode !== "rest" && manifest && activeClip) {
@@ -9010,39 +9070,29 @@
           key = `${activeClip}:${frameIdx}`;
         }
       }
-      if (!srcImg) {
-        const restSrc = restBitmap || (restImg.complete && restImg.naturalWidth ? restImg : null);
-        if (restSrc) {
-          srcImg = restSrc;
-          sx = 0;
-          sy = 0;
-          sw = restSrc.width || restSrc.naturalWidth;
-          sh = restSrc.height || restSrc.naturalHeight;
-          key = "rest";
-        }
+      const restSrc = restBitmap || (restImg.complete && restImg.naturalWidth ? restImg : null);
+      if (!srcImg && restSrc) {
+        srcImg = restSrc;
+        sx = 0;
+        sy = 0;
+        sw = restSrc.width || restSrc.naturalWidth;
+        sh = restSrc.height || restSrc.naturalHeight;
+        key = "rest";
       }
       if (!srcImg) {
-        return nx >= 0.35 && nx <= 0.65 && ny >= 0.22 && ny <= 0.96;
+        return cnx >= 0.35 && cnx <= 0.65 && cny >= 0.22 && cny <= 0.96;
       }
       try {
-        if (hitCacheKey !== key) {
-          hitCtx.clearRect(0, 0, HIT_W, HIT_H);
-          hitCtx.drawImage(srcImg, sx, sy, sw, sh, 0, 0, HIT_W, HIT_H);
-          hitCacheKey = key;
-        }
-        const fx = nx * HIT_W - 0.5;
-        const fy = ny * HIT_H - 0.5;
-        const x0 = Math.min(HIT_W - 1, Math.max(0, Math.floor(fx)));
-        const y0 = Math.min(HIT_H - 1, Math.max(0, Math.floor(fy)));
-        const rw = x0 < HIT_W - 1 ? 2 : 1;
-        const rh = y0 < HIT_H - 1 ? 2 : 1;
-        const data = hitCtx.getImageData(x0, y0, rw, rh).data;
-        for (let i = 3; i < data.length; i += 4) {
-          if (data[i] >= 36) return true;
+        if (sampleHitAlpha(srcImg, sx, sy, sw, sh, key, cnx, cny, forgiving)) return true;
+        // During click/clip crossfades or moving limbs on pointerdown, also check rest silhouette so quick click->drag never drops
+        if (forgiving && key !== "rest" && restSrc) {
+          const rw = restSrc.width || restSrc.naturalWidth;
+          const rh = restSrc.height || restSrc.naturalHeight;
+          if (sampleHitAlpha(restSrc, 0, 0, rw, rh, "rest", cnx, cny, true)) return true;
         }
         return false;
       } catch {
-        return nx >= 0.35 && nx <= 0.65 && ny >= 0.22 && ny <= 0.96;
+        return cnx >= 0.35 && cnx <= 0.65 && cny >= 0.22 && cny <= 0.96;
       }
     }
 
@@ -9311,13 +9361,82 @@
     let orbDown = false;
     let orbMoved = false;
     let orbDragActive = false;
+    let orbPointerId = null;
     let orbStartX = 0;
     let orbStartY = 0;
     let orbClientX = 26;
+    let orbClientY = 26;
     let orbGrabY = 26;
     let orbSuppressClickUntil = 0;
+    let activeDragPointerId = null;
+    let downOnPill = null;
+    let pillSuppressClickUntil = 0;
+
+    function releaseStagePointerCapture() {
+      if (activeDragPointerId !== null) {
+        try { stageEl.releasePointerCapture(activeDragPointerId); } catch {}
+        activeDragPointerId = null;
+      }
+    }
+
+    function releaseOrbPointerCapture() {
+      if (orbPointerId !== null) {
+        try { restoreOrb.releasePointerCapture(orbPointerId); } catch {}
+        orbPointerId = null;
+      }
+    }
+
+    function enterNativeDragVisuals(sendStartMsg) {
+      if (orbDown || document.body.classList.contains("orb-mode")) {
+        if (orbDragActive) return;
+        orbMoved = true;
+        orbDragActive = true;
+        orbSuppressClickUntil = Date.now() + 500;
+        restoreOrb.classList.add("orb-dragging");
+        if (sendStartMsg) {
+          postNative({ type: "dragStart", grabX: orbClientX, grabY: orbGrabY, grabTop: orbClientY });
+        }
+        return;
+      }
+      if (!dragging || nativeDragActive) return;
+      moved = true;
+      nativeDragActive = true;
+      if (downOnPill) {
+        pillSuppressClickUntil = Date.now() + 500;
+        downOnPill = null;
+      }
+      if (Date.now() < napUntil) napUntil = 0;
+      floatOffsetCur = 0;
+      tapStreak = 0;
+      if (dblPanelTimer) { clearTimeout(dblPanelTimer); dblPanelTimer = null; }
+      stopStroll(true);
+      stageEl.classList.add("cat-dragging");
+      dragFeedVx = 0;
+      dragFeedVy = 0;
+      dragFeedAt = performance.now();
+      // Juicy mochi lift-up stretch when picked up!
+      impulseJelly(-0.10, 0.13, -1.25, 1.65);
+      bodyVy -= 64;
+      if (manifest?.clips?.drag) {
+        transitionToClip("drag", "drag", {
+          xfadeMs: 95,
+          facingLeft: false,
+        });
+        showBubble(pickLine("drag"), "", 2200);
+      }
+      if (sendStartMsg) {
+        postNative({ type: "dragStart", grabX: downClientX, grabY: downGrabY, grabTop: downClientY });
+      }
+    }
+
+    // Called by native Win32/AppKit 120Hz host if cursor crossed the 5px drag threshold before WebView2 delivered pointermove
+    window.__petNativeDragPromote = function () {
+      enterNativeDragVisuals(false);
+    };
 
     window.__petDragEnd = function (releaseVx = 0, releaseVy = 0) {
+      releaseStagePointerCapture();
+      releaseOrbPointerCapture();
       if (orbDragActive || document.body.classList.contains("orb-mode")) {
         orbDown = false;
         orbDragActive = false;
@@ -9325,6 +9444,7 @@
         dragging = false;
         moved = false;
         nativeDragActive = false;
+        downOnPill = null;
         dragFeedVx = 0;
         dragFeedVy = 0;
         stageEl.classList.remove("cat-dragging");
@@ -9335,6 +9455,7 @@
       dragging = false;
       moved = false;
       nativeDragActive = false;
+      downOnPill = null;
       dragFeedVx = 0;
       dragFeedVy = 0;
       stageEl.classList.remove("cat-dragging");
@@ -9375,15 +9496,19 @@
       }
     };
 
-    stageEl.addEventListener("mousedown", (e) => {
+    stageEl.addEventListener("dragstart", (e) => e.preventDefault());
+
+    stageEl.addEventListener("pointerdown", (e) => {
       if (IS_PANEL_VIEW || e.button !== 0) return;
-      if (e.target.closest("#pet-controls") || e.target.closest("#pet-update-dialog") || e.target.closest("#btn-relaunch") || e.target.closest("#pomo-pill") || e.target.closest("#quota-pill")) return;
+      if (e.target.closest("#pet-controls") || e.target.closest("#pet-update-dialog") || e.target.closest("#btn-relaunch")) return;
+      const pillHit = e.target.closest("#quota-pill, #pomo-pill");
       const rect = canvasBox.getBoundingClientRect();
       const cx = e.clientX - rect.left;
       const cy = e.clientY - rect.top;
       const W = rect.width || Math.round(prefs.sizePx * 1.5);
       const H = rect.height || prefs.sizePx;
       if (wandMode) {
+        if (pillHit) return;
         e.preventDefault();
         updateWandCoords(cx, cy, W, H, true, true);
         const now = performance.now();
@@ -9402,8 +9527,8 @@
         }
         return;
       }
-      if (!isPointOnCat(cx, cy)) return;
-      e.preventDefault();
+      if (!pillHit && !isPointOnCat(cx, cy, true)) return;
+      if (!pillHit) e.preventDefault();
       entranceAnim.active = false;
       landAnim.active = false;
       dragLiftBlend = 0;
@@ -9412,6 +9537,7 @@
       moved = false;
       nativeDragActive = false;
       dizzyTriggeredInDrag = false;
+      downOnPill = pillHit || null;
       downSX = e.screenX;
       downSY = e.screenY;
       downClientX = e.clientX;
@@ -9419,43 +9545,37 @@
       downGrabY = (window.innerHeight || (prefs.sizePx + 104)) - e.clientY;
       downCX = cx;
       downCY = cy;
-      if (!wandMode) {
+      activeDragPointerId = e.pointerId;
+      if (!pillHit) {
+        try { stageEl.setPointerCapture(e.pointerId); } catch {}
         impulseJelly(0.08, -0.075, 0.75, -0.75);
       }
+      // Arm native 120Hz host drag detector immediately so fast drags out of WS_EX_NOACTIVATE WebView2 never stall in place
+      postNative({ type: "dragArm", grabX: downClientX, grabY: downGrabY, grabTop: downClientY });
     });
 
-    window.addEventListener("mousemove", (e) => {
+    window.addEventListener("pointermove", (e) => {
       if (!dragging || nativeDragActive) return;
+      if (activeDragPointerId !== null && e.pointerId !== activeDragPointerId) return;
+      // Self-heal if pointerup was ever missed outside an unactivated window
+      if (typeof e.buttons === "number" && (e.buttons & 1) === 0) {
+        dragging = false;
+        moved = false;
+        downOnPill = null;
+        releaseStagePointerCapture();
+        postNative({ type: "dragDisarm" });
+        return;
+      }
       const moveDist = Math.max(
         Math.hypot(e.screenX - downSX, e.screenY - downSY),
         Math.hypot(e.clientX - downClientX, e.clientY - downClientY)
       );
       if (moveDist < 5) return;
-      moved = true;
-      nativeDragActive = true;
-      if (Date.now() < napUntil) napUntil = 0;
-      floatOffsetCur = 0;
-      tapStreak = 0;
-      if (dblPanelTimer) { clearTimeout(dblPanelTimer); dblPanelTimer = null; }
-      stopStroll(true);
-      stageEl.classList.add("cat-dragging");
-      dragFeedVx = 0;
-      dragFeedVy = 0;
-      dragFeedAt = performance.now();
-      // Juicy mochi lift-up stretch when picked up!
-      impulseJelly(-0.10, 0.13, -1.25, 1.65);
-      bodyVy -= 64;
-      if (manifest?.clips?.drag) {
-        transitionToClip("drag", "drag", {
-          xfadeMs: 95,
-          facingLeft: false,
-        });
-        showBubble(pickLine("drag"), "", 2200);
-      }
-      postNative({ type: "dragStart", grabX: downClientX, grabY: downGrabY });
+      enterNativeDragVisuals(true);
     });
 
-    window.addEventListener("mouseup", (e) => {
+    function finishPointerPress(isCancel) {
+      releaseStagePointerCapture();
       if (!dragging) return;
       if (nativeDragActive) {
         const hasNativeBridge = Boolean(
@@ -9470,7 +9590,11 @@
         }
         return;
       }
+      const wasPill = Boolean(downOnPill);
       dragging = false;
+      downOnPill = null;
+      postNative({ type: "dragDisarm" });
+      if (isCancel || wasPill) return;
       const cx = downCX, cy = downCY;
       const nowTap = Date.now();
       const sameSpot = Math.hypot(cx - lastTapCX, cy - lastTapCY) <= 18;
@@ -9503,6 +9627,27 @@
           handleZonePoke(z, cx, cy);
         }
       }
+    }
+
+    window.addEventListener("pointerup", (e) => {
+      if (activeDragPointerId !== null && e.pointerId !== activeDragPointerId) return;
+      finishPointerPress(false);
+    });
+    window.addEventListener("pointercancel", (e) => {
+      if (activeDragPointerId !== null && e.pointerId !== activeDragPointerId) return;
+      finishPointerPress(true);
+    });
+    window.addEventListener("blur", () => {
+      if (dragging && !nativeDragActive) {
+        dragging = false;
+        moved = false;
+        downOnPill = null;
+        releaseStagePointerCapture();
+      }
+      if (orbDown && !orbDragActive) {
+        orbDown = false;
+        releaseOrbPointerCapture();
+      }
     });
 
     stageEl.addEventListener("contextmenu", (e) => {
@@ -9515,7 +9660,7 @@
       if (e.target.closest("#pet-update-dialog")) return;
       const rect = canvasBox.getBoundingClientRect();
       const cx = e.clientX - rect.left, cy = e.clientY - rect.top;
-      if (!isPointOnCat(cx, cy) && !e.target.closest("#pet-controls")) return;
+      if (!isPointOnCat(cx, cy, true) && !e.target.closest("#pet-controls")) return;
       setPanelOpen("toggle");
     });
 
@@ -9726,6 +9871,7 @@
     });
     quotaPill.addEventListener("click", (e) => {
       e.stopPropagation();
+      if (Date.now() < pillSuppressClickUntil) return;
       synthPlay("starChime");
       showQuotaOnPat(true, true);
     });
@@ -9752,31 +9898,44 @@
     });
     document.getElementById("btn-dock").addEventListener("click", (e) => { e.stopPropagation(); stopStroll(); postNative({ type: "dock" }); });
     document.getElementById("btn-close").addEventListener("click", (e) => { e.stopPropagation(); setPanelOpen(false); hidePet(); });
-    pomoPill.addEventListener("click", (e) => { e.stopPropagation(); startPomodoro(0); });
+    pomoPill.addEventListener("click", (e) => { e.stopPropagation(); if (Date.now() < pillSuppressClickUntil) return; startPomodoro(0); });
     relaunchBtn.addEventListener("click", (e) => { e.stopPropagation(); triggerRelaunch(); });
-    restoreOrb.addEventListener("mousedown", (e) => {
+    restoreOrb.addEventListener("dragstart", (e) => e.preventDefault());
+    restoreOrb.addEventListener("pointerdown", (e) => {
       if (e.button !== 0) return;
       e.preventDefault();
       e.stopPropagation();
       orbDown = true;
       orbMoved = false;
       orbDragActive = false;
+      orbPointerId = e.pointerId;
       orbStartX = e.screenX;
       orbStartY = e.screenY;
       orbClientX = e.clientX;
+      orbClientY = e.clientY;
       orbGrabY = window.innerHeight - e.clientY;
+      try { restoreOrb.setPointerCapture(e.pointerId); } catch {}
+      postNative({ type: "dragArm", grabX: orbClientX, grabY: orbGrabY, grabTop: orbClientY });
     });
-    window.addEventListener("mousemove", (e) => {
+    window.addEventListener("pointermove", (e) => {
       if (!orbDown || orbDragActive) return;
-      if (Math.hypot(e.screenX - orbStartX, e.screenY - orbStartY) >= 5) {
-        orbMoved = true;
-        orbDragActive = true;
-        orbSuppressClickUntil = Date.now() + 500;
-        restoreOrb.classList.add("orb-dragging");
-        postNative({ type: "dragStart", grabX: orbClientX, grabY: orbGrabY });
+      if (orbPointerId !== null && e.pointerId !== orbPointerId) return;
+      if (typeof e.buttons === "number" && (e.buttons & 1) === 0) {
+        orbDown = false;
+        releaseOrbPointerCapture();
+        postNative({ type: "dragDisarm" });
+        return;
+      }
+      const dist = Math.max(
+        Math.hypot(e.screenX - orbStartX, e.screenY - orbStartY),
+        Math.hypot(e.clientX - orbClientX, e.clientY - orbClientY)
+      );
+      if (dist >= 5) {
+        enterNativeDragVisuals(true);
       }
     });
-    window.addEventListener("mouseup", () => {
+    const finishOrbPress = () => {
+      releaseOrbPointerCapture();
       if (!orbDown) return;
       orbDown = false;
       if (orbDragActive) {
@@ -9784,7 +9943,17 @@
         orbDragActive = false;
         restoreOrb.classList.remove("orb-dragging");
         postNative({ type: "dragRelease" });
+      } else {
+        postNative({ type: "dragDisarm" });
       }
+    };
+    window.addEventListener("pointerup", (e) => {
+      if (orbPointerId !== null && e.pointerId !== orbPointerId) return;
+      finishOrbPress();
+    });
+    window.addEventListener("pointercancel", (e) => {
+      if (orbPointerId !== null && e.pointerId !== orbPointerId) return;
+      finishOrbPress();
     });
     restoreOrb.addEventListener("click", (e) => {
       e.stopPropagation();

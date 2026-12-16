@@ -270,6 +270,8 @@ namespace HakimiFloatingPetWin
         public const int MA_NOACTIVATE = 3;
 
         public const int VK_LBUTTON = 0x01;
+        public const int VK_RBUTTON = 0x02;
+        public const int SM_SWAPBUTTON = 23;
         public const uint MONITOR_DEFAULTTONEAREST = 2;
         public const uint GW_OWNER = 4;
         public const int DWMWA_NCRENDERING_POLICY = 2;
@@ -322,6 +324,9 @@ namespace HakimiFloatingPetWin
 
         [DllImport("user32.dll")]
         public static extern short GetAsyncKeyState(int vKey);
+
+        [DllImport("user32.dll")]
+        public static extern int GetSystemMetrics(int nIndex);
 
         [DllImport("user32.dll")]
         public static extern IntPtr MonitorFromPoint(POINT pt, uint dwFlags);
@@ -717,6 +722,14 @@ namespace HakimiFloatingPetWin
 
         // Drag, stroll, wand, click-through state
         private bool _nativeDragging = false;
+        private bool _dragArmed = false;
+        private int _dragArmMouseX = 0;
+        private int _dragArmMouseY = 0;
+        private double _dragArmGrabX = 0;
+        private double _dragArmGrabY = 0;
+        private double _dragArmGrabTop = 0;
+        private bool _dragArmHasGrab = false;
+        private bool _dragArmHasGrabTop = false;
         private bool _nativeStrolling = false;
         private double _nativeStrollVx = 0;
         private double _nativeStrollVy = 0;
@@ -1122,7 +1135,8 @@ namespace HakimiFloatingPetWin
 
         private static bool IsLeftButtonDown()
         {
-            return (Native.GetAsyncKeyState(Native.VK_LBUTTON) & 0x8000) != 0;
+            int vk = Native.GetSystemMetrics(Native.SM_SWAPBUTTON) != 0 ? Native.VK_RBUTTON : Native.VK_LBUTTON;
+            return (Native.GetAsyncKeyState(vk) & 0x8000) != 0;
         }
 
         private void CalcPetLogicalDims(int sizeH, out int w, out int h)
@@ -1696,7 +1710,7 @@ namespace HakimiFloatingPetWin
         {
             _probeHitPending = false;
             if (hr != 0 || string.IsNullOrEmpty(resultJson)) return;
-            if (!_isShowingOnScreen || _nativeDragging || _isOrbMode || _wandActive) return;
+            if (!_isShowingOnScreen || _nativeDragging || _dragArmed || _isOrbMode || _wandActive) return;
             if (!_wasInsideWin) return;
             if (!_lastIgnoresMouse && IsLeftButtonDown()) return;
             string trimmed = resultJson.Trim();
@@ -1756,8 +1770,53 @@ namespace HakimiFloatingPetWin
             _dragMagnetEdge = "";
         }
 
+        private void BeginNativeDrag(POINT dm, double scale, bool hasGrab, double rawGrabX, double rawGrabY, bool hasGrabTop, double rawGrabTop, bool fromArm)
+        {
+            _dragArmed = false;
+            _nativeStrolling = false;
+            _nativeStrollVx = 0;
+            _nativeStrollVy = 0;
+            RECT df;
+            Native.GetWindowRect(_petWin.Handle, out df);
+            int logW, logH;
+            GetCurrentPetLogicalDims(out logW, out logH);
+            double grabTopCss = hasGrabTop ? rawGrabTop : (logH - rawGrabY);
+
+            _nativeDragging = true;
+            _sideDockAnimActive = false;
+            _dragMagnetEdge = _sideDockEdge;
+            _landCoastActive = false;
+            _landCoastVx = 0;
+            _hasLandCoastWa = false;
+            _dragVelX = 0;
+            _dragVelY = 0;
+            _dragTiltZeroSent = true;
+            SetWinIgnoresMouse(false);
+            _dragActiveWa = Native.GetWorkAreaForPoint(dm);
+            _hasDragActiveWa = true;
+            _dragMouseStartX = dm.X;
+            _dragMouseStartY = dm.Y;
+            _dragWinStartX = (hasGrab || hasGrabTop) ? (dm.X - ScalePx(rawGrabX, scale)) : df.Left;
+            _dragWinStartY = (hasGrab || hasGrabTop) ? (dm.Y - ScalePx(grabTopCss, scale)) : df.Top;
+            _dragLastMX = dm.X;
+            _dragLastMY = dm.Y;
+            _dragLastTickMs = NowMs();
+            _dragShakeDir = 0;
+            _dragShakeFlips = 0;
+            _dragShakeAt = _dragLastTickMs;
+            _dragDizzySent = false;
+            _hasDragSnapZone = !_isOrbMode && ComputeWindowsComposerSnapZone(out _dragSnapZone);
+            _dragNearComposer = false;
+            _dragSnapLastSentPct = -1;
+            if (fromArm)
+            {
+                EvalPetJs("window.__petNativeDragPromote && window.__petNativeDragPromote();");
+            }
+        }
+
         private void FinishNativeDrag()
         {
+            _dragArmed = false;
             if (!_nativeDragging) return;
             _nativeDragging = false;
             _hasStrollSub = false;
@@ -1897,6 +1956,31 @@ namespace HakimiFloatingPetWin
                 POINT m;
                 Native.GetCursorPos(out m);
                 if (_isPanelOpen) SyncPanelHitTestAtPoint(m, scale);
+
+                // Native 120Hz drag auto-promotion: if cursor pressed on Hakimi and moved >=4.5px,
+                // start Win32 drag immediately even if unactivated WebView2 dropped DOM pointermove.
+                if (_dragArmed && !_nativeDragging)
+                {
+                    SetWinIgnoresMouse(false);
+                    if (!IsLeftButtonDown())
+                    {
+                        _dragArmed = false;
+                    }
+                    else
+                    {
+                        double armDx = m.X - _dragArmMouseX;
+                        double armDy = m.Y - _dragArmMouseY;
+                        double threshPx = Math.Max(4.0, 4.5 * scale);
+                        if (Math.Sqrt(armDx * armDx + armDy * armDy) >= threshPx)
+                        {
+                            BeginNativeDrag(m, scale, _dragArmHasGrab, _dragArmGrabX, _dragArmGrabY, _dragArmHasGrabTop, _dragArmGrabTop, true);
+                        }
+                        else
+                        {
+                            return;
+                        }
+                    }
+                }
 
                 if (!_nativeDragging && !_nativeStrolling && !_landCoastActive && !_sideDockAnimActive)
                 {
@@ -2274,10 +2358,10 @@ namespace HakimiFloatingPetWin
                 }
 
                 // Pixel-exact transparent margin click-through
+                if (_dragArmed || (!_lastIgnoresMouse && IsLeftButtonDown())) return;
                 if (_nativeStrolling)
                 {
                     if (_wandActive) { SetWinIgnoresMouse(false); return; }
-                    if (!_lastIgnoresMouse && IsLeftButtonDown()) return;
                 }
                 bool inWin = m.X >= f.Left && m.X < f.Right && m.Y >= f.Top && m.Y < f.Bottom;
                 if (!inWin)
@@ -2296,9 +2380,15 @@ namespace HakimiFloatingPetWin
                 double relTopY = (m.Y - f.Top) / scale;
                 bool syncFirstEntry = !_wasInsideWin;
                 _wasInsideWin = true;
+                bool syncHit = CheckSyncAlphaMask(relTopX, relTopY, f.Width / scale, f.Height / scale);
                 if (syncFirstEntry)
                 {
-                    SetWinIgnoresMouse(!CheckSyncAlphaMask(relTopX, relTopY, f.Width / scale, f.Height / scale));
+                    SetWinIgnoresMouse(!syncHit);
+                }
+                else if (_lastIgnoresMouse && syncHit)
+                {
+                    // Instant 0ms synchronous wake-up when cursor moves from transparent margin onto Hakimi's opaque body
+                    SetWinIgnoresMouse(false);
                 }
                 long nowProbeMs = NowMs();
                 if (_probeHitPending && nowProbeMs - _probeHitLastSent > 320)
@@ -2681,6 +2771,7 @@ namespace HakimiFloatingPetWin
             }
             else
             {
+                _dragArmed = false;
                 _nativeDragging = false;
                 _nativeStrolling = false;
                 _nativeStrollVx = 0;
@@ -3028,54 +3119,54 @@ namespace HakimiFloatingPetWin
 
                 double scale = Native.GetDpiScale(_petWin.Handle);
 
-                if (type == "dragStart")
+                if (type == "dragArm")
                 {
-                    _nativeStrolling = false;
-                    _nativeStrollVx = 0;
-                    _nativeStrollVy = 0;
+                    if (_nativeDragging) return;
+                    if (!IsLeftButtonDown())
+                    {
+                        _dragArmed = false;
+                        return;
+                    }
                     POINT dm;
                     Native.GetCursorPos(out dm);
-                    RECT df;
-                    Native.GetWindowRect(_petWin.Handle, out df);
-                    double rawGrabX = 0, rawGrabY = 0;
-                    bool hasGrab = TryGetDouble(body, "grabX", out rawGrabX) && TryGetDouble(body, "grabY", out rawGrabY);
-                    int logW, logH;
-                    GetCurrentPetLogicalDims(out logW, out logH);
-                    double grabTopCss = logH - rawGrabY; // pet-window sends grabY measured from bottom edge
-
-                    _nativeDragging = true;
-                    _sideDockAnimActive = false;
-                    _dragMagnetEdge = _sideDockEdge;
-                    _landCoastActive = false;
-                    _landCoastVx = 0;
-                    _hasLandCoastWa = false;
-                    _dragVelX = 0;
-                    _dragVelY = 0;
-                    _dragTiltZeroSent = true;
+                    double rawGrabX = 0, rawGrabY = 0, rawGrabTop = 0;
+                    bool hasGrabX = TryGetDouble(body, "grabX", out rawGrabX);
+                    bool hasGrabY = TryGetDouble(body, "grabY", out rawGrabY);
+                    bool hasGrabTop = TryGetDouble(body, "grabTop", out rawGrabTop);
+                    _dragArmed = true;
+                    _dragArmMouseX = dm.X;
+                    _dragArmMouseY = dm.Y;
+                    _dragArmGrabX = rawGrabX;
+                    _dragArmGrabY = rawGrabY;
+                    _dragArmGrabTop = rawGrabTop;
+                    _dragArmHasGrab = hasGrabX && hasGrabY;
+                    _dragArmHasGrabTop = hasGrabX && hasGrabTop;
                     SetWinIgnoresMouse(false);
-                    _dragActiveWa = Native.GetWorkAreaForPoint(dm);
-                    _hasDragActiveWa = true;
-                    _dragMouseStartX = dm.X;
-                    _dragMouseStartY = dm.Y;
-                    _dragWinStartX = hasGrab ? (dm.X - ScalePx(rawGrabX, scale)) : df.Left;
-                    _dragWinStartY = hasGrab ? (dm.Y - ScalePx(grabTopCss, scale)) : df.Top;
-                    _dragLastMX = dm.X;
-                    _dragLastMY = dm.Y;
-                    _dragLastTickMs = NowMs();
-                    _dragShakeDir = 0;
-                    _dragShakeFlips = 0;
-                    _dragShakeAt = _dragLastTickMs;
-                    _dragDizzySent = false;
-                    _hasDragSnapZone = !_isOrbMode && ComputeWindowsComposerSnapZone(out _dragSnapZone);
-                    _dragNearComposer = false;
-                    _dragSnapLastSentPct = -1;
+                }
+                else if (type == "dragDisarm")
+                {
+                    _dragArmed = false;
+                }
+                else if (type == "dragStart")
+                {
+                    _dragArmed = false;
+                    if (_nativeDragging) return;
+                    POINT dm;
+                    Native.GetCursorPos(out dm);
+                    double rawGrabX = 0, rawGrabY = 0, rawGrabTop = 0;
+                    bool hasGrabX = TryGetDouble(body, "grabX", out rawGrabX);
+                    bool hasGrabY = TryGetDouble(body, "grabY", out rawGrabY);
+                    bool hasGrabTop = TryGetDouble(body, "grabTop", out rawGrabTop);
+                    BeginNativeDrag(dm, scale, hasGrabX && hasGrabY, rawGrabX, rawGrabY, hasGrabX && hasGrabTop, rawGrabTop, false);
                 }
                 else if (type == "dragRelease")
                 {
+                    _dragArmed = false;
                     FinishNativeDrag();
                 }
                 else if (type == "dragCancel")
                 {
+                    _dragArmed = false;
                     _nativeDragging = false;
                     _dragVelX = 0;
                     _dragVelY = 0;
