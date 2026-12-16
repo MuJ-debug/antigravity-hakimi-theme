@@ -4733,7 +4733,7 @@ function buildInjectionScript(
   const willPlayBootSplash = (() => {
     try {
       if (splashMode === "off") return false;
-      if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
+      // Honor explicit splashMode ("full"/"fast") even when OS animation effects / prefers-reduced-motion are disabled
       if (window.__ghSplashPlayed) return false;
       if (window.sessionStorage && window.sessionStorage.getItem("__ghSplashDone") === "1") return false;
       return window.innerWidth >= 560 && window.innerHeight >= 360;
