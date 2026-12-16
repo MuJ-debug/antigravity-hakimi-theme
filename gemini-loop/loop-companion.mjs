@@ -40,7 +40,7 @@ const IS_WIN = process.platform === "win32";
   process.env.no_proxy = merged;
 })();
 
-const VERSION = "11.04";
+const VERSION = "11.05";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -4841,6 +4841,25 @@ function buildInjectionScript(
       --gh-modal-c: rgba(38, 20, 50, 0.92);
       --gh-modal-solid: rgba(18, 21, 46, 0.95);
       --gh-modal-card: rgba(30, 34, 68, 0.80);
+      --gh-link-ink: #92dcff;
+      --gh-link-hover-ink: #d4f2ff;
+      --gh-link-line: rgba(142, 216, 255, 0.50);
+      --gh-link-hover-line: rgba(210, 242, 255, 0.92);
+      --gh-link-glow: rgba(104, 198, 255, 0.48);
+      --gh-link-hover-glow: rgba(144, 222, 255, 0.72);
+      --gh-pill-bg: linear-gradient(135deg, rgba(14, 32, 72, 0.72) 0%, rgba(32, 26, 70, 0.66) 100%);
+      --gh-pill-hover-bg: linear-gradient(135deg, rgba(24, 52, 108, 0.82) 0%, rgba(52, 38, 102, 0.76) 100%);
+      --gh-pill-border: rgba(148, 214, 255, 0.38);
+      --gh-pill-hover-border: rgba(196, 236, 255, 0.68);
+      --gh-pill-glow: rgba(104, 196, 255, 0.22);
+      --gh-strong-ink: #fff1d4;
+      --gh-strong-glow: rgba(255, 212, 146, 0.34);
+      --gh-strong-aura: rgba(246, 172, 224, 0.16);
+      --gh-heading-glow: rgba(172, 208, 255, 0.34);
+      --gh-code-ink: #f4f7ff;
+      --gh-code-glow: rgba(164, 198, 255, 0.26);
+      --gh-inline-code-bg: linear-gradient(135deg, rgba(15, 27, 64, 0.74) 0%, rgba(38, 23, 62, 0.68) 100%);
+      --gh-inline-code-border: rgba(188, 212, 255, 0.34);
     }
     html[data-gh-preset="velvet"] {
       --gh-grain-img: url("${SILK_TILE_URL}");
@@ -4874,6 +4893,25 @@ function buildInjectionScript(
       --gh-modal-c: rgba(30, 16, 40, 0.94);
       --gh-modal-solid: rgba(15, 18, 38, 0.96);
       --gh-modal-card: rgba(26, 28, 56, 0.84);
+      --gh-link-ink: #a6deff;
+      --gh-link-hover-ink: #dff3ff;
+      --gh-link-line: rgba(164, 216, 255, 0.48);
+      --gh-link-hover-line: rgba(224, 242, 255, 0.90);
+      --gh-link-glow: rgba(132, 200, 255, 0.44);
+      --gh-link-hover-glow: rgba(172, 222, 255, 0.68);
+      --gh-pill-bg: linear-gradient(135deg, rgba(14, 26, 58, 0.78) 0%, rgba(30, 22, 56, 0.74) 100%);
+      --gh-pill-hover-bg: linear-gradient(135deg, rgba(24, 44, 92, 0.86) 0%, rgba(48, 34, 84, 0.82) 100%);
+      --gh-pill-border: rgba(174, 214, 255, 0.36);
+      --gh-pill-hover-border: rgba(232, 222, 188, 0.64);
+      --gh-pill-glow: rgba(132, 196, 255, 0.20);
+      --gh-strong-ink: #ffe7b8;
+      --gh-strong-glow: rgba(252, 212, 138, 0.38);
+      --gh-strong-aura: rgba(214, 182, 255, 0.16);
+      --gh-heading-glow: rgba(248, 220, 164, 0.30);
+      --gh-code-ink: #faf3ff;
+      --gh-code-glow: rgba(236, 214, 174, 0.24);
+      --gh-inline-code-bg: linear-gradient(135deg, rgba(14, 20, 48, 0.80) 0%, rgba(32, 20, 50, 0.76) 100%);
+      --gh-inline-code-border: rgba(232, 214, 178, 0.32);
     }
     html[data-gh-preset="aurora"] {
       --gh-grain-img: url("${GRAIN_TILE_URL}");
@@ -4907,6 +4945,25 @@ function buildInjectionScript(
       --gh-modal-c: rgba(46, 21, 58, 0.91);
       --gh-modal-solid: rgba(20, 22, 52, 0.94);
       --gh-modal-card: rgba(34, 36, 74, 0.78);
+      --gh-link-ink: #80e8ff;
+      --gh-link-hover-ink: #ccf8ff;
+      --gh-link-line: rgba(120, 228, 255, 0.54);
+      --gh-link-hover-line: rgba(204, 248, 255, 0.94);
+      --gh-link-glow: rgba(84, 220, 255, 0.54);
+      --gh-link-hover-glow: rgba(128, 236, 255, 0.78);
+      --gh-pill-bg: linear-gradient(135deg, rgba(12, 36, 78, 0.70) 0%, rgba(42, 24, 74, 0.64) 100%);
+      --gh-pill-hover-bg: linear-gradient(135deg, rgba(20, 58, 116, 0.80) 0%, rgba(66, 34, 106, 0.76) 100%);
+      --gh-pill-border: rgba(130, 226, 255, 0.44);
+      --gh-pill-hover-border: rgba(255, 182, 236, 0.72);
+      --gh-pill-glow: rgba(88, 218, 255, 0.26);
+      --gh-strong-ink: #ffecf8;
+      --gh-strong-glow: rgba(255, 164, 228, 0.42);
+      --gh-strong-aura: rgba(120, 220, 255, 0.20);
+      --gh-heading-glow: rgba(142, 224, 255, 0.40);
+      --gh-code-ink: #f2faff;
+      --gh-code-glow: rgba(132, 222, 255, 0.30);
+      --gh-inline-code-bg: linear-gradient(135deg, rgba(14, 32, 74, 0.72) 0%, rgba(48, 24, 72, 0.66) 100%);
+      --gh-inline-code-border: rgba(164, 226, 255, 0.38);
     }
     html[data-gh-texture="0"] {
       --gh-grain-img: linear-gradient(transparent, transparent);
@@ -4974,6 +5031,9 @@ function buildInjectionScript(
       --border: rgba(196, 206, 255, 0.18) !important;
       --input: rgba(22, 26, 52, 0.72) !important;
       --ring: rgba(176, 188, 255, 0.42) !important;
+      --link: var(--gh-link-ink, #92dcff) !important;
+      --color-link: var(--gh-link-ink, #92dcff) !important;
+      --color-code: var(--gh-code-ink, #f4f7ff) !important;
       --sidebar: rgba(14, 19, 40, 0.54) !important;
       --sidebar-foreground: rgba(242, 242, 255, 0.88) !important;
       --sidebar-border: rgba(190, 200, 255, 0.14) !important;
@@ -5661,10 +5721,16 @@ function buildInjectionScript(
     }
 
     html .text-foreground {
-      text-shadow: 0 1px 2px rgba(8, 10, 24, 0.36);
+      text-shadow: 0 1px 2px rgba(6, 8, 22, 0.46);
     }
     html .text-muted-foreground, html [class*="placeholder"] {
-      text-shadow: 0 1px 2px rgba(8, 10, 24, 0.44);
+      text-shadow: 0 1px 2px rgba(6, 8, 22, 0.54);
+    }
+    /* Crisp zero-blur optical backing for chat prose & user bubbles over raw 4K dark wallpapers */
+    html :is(.md-divider-spacing, .agy-user-bubble, .markdown-alert) {
+      text-shadow:
+        0 1px 2px rgba(4, 6, 20, 0.78),
+        0 0 3px rgba(5, 8, 22, 0.50);
     }
 
     /* Unified full-height frosted header bar (0..46px on Windows where [data-main-content-header] has padding-top:4px, 0..40px on macOS).
@@ -5839,19 +5905,167 @@ function buildInjectionScript(
     }
 
     html code {
-      color: #f2f4ff !important;
-      background: linear-gradient(135deg, rgba(132, 174, 255, 0.19), rgba(246, 164, 220, 0.16)) !important;
-      border: 1px solid rgba(208, 218, 255, 0.24) !important;
-      box-shadow: inset 0 1px 0 rgba(240, 246, 255, 0.16), 0 1px 3px rgba(4, 6, 20, 0.25) !important;
+      color: var(--gh-code-ink, #f4f7ff) !important;
+      background: var(--gh-inline-code-bg, linear-gradient(135deg, rgba(15, 27, 64, 0.74), rgba(38, 23, 62, 0.68))) !important;
+      border: 1px solid var(--gh-inline-code-border, rgba(188, 212, 255, 0.34)) !important;
+      box-shadow:
+        inset 0 1px 0 rgba(242, 248, 255, 0.18),
+        0 1px 4px rgba(3, 5, 18, 0.42),
+        0 0 8px var(--gh-code-glow, rgba(164, 198, 255, 0.22)) !important;
+      text-shadow:
+        0 1px 2px rgba(3, 5, 18, 0.90),
+        0 0 7px var(--gh-code-glow, rgba(164, 198, 255, 0.24)) !important;
       border-radius: 5px;
-      padding: 0 5px;
+      padding: 0.5px 5.5px;
     }
     html pre code {
       color: inherit !important;
       background: transparent !important;
       border: none !important;
       box-shadow: none !important;
+      text-shadow: none !important;
       padding: 0 !important;
+    }
+
+    /* --- v11.05 Starlight Optical Contrast & Luminescence for Hyperlinks, File Pills & Key Fields ---
+       Guarantees razor-sharp legibility over unblurred (bgBlur = 0) dark blue/indigo/violet 4K wallpapers
+       via dual-layer obsidian micro-halo + preset-harmonized starlight bloom, strictly scoped away from UI chrome. */
+    html :is(#root, .agy-dialog, [role="dialog"], .aux-drawer-popup, [data-hover-card-popup]) .text-link:not(.inline-pill):not(.agy-button),
+    html :is(#root, .agy-dialog, [role="dialog"], .aux-drawer-popup, [data-hover-card-popup]) a:is([href^="http://"], [href^="https://"], [href^="mailto:"]):not(.agy-button):not(.inline-pill):not([role="button"]):not([role="tab"]):not([role="menuitem"]):not(:has(div, img)),
+    html :is(.md-divider-spacing, .agy-user-bubble, .markdown-alert, .md-table-host, .agy-md-table, blockquote) a[href]:not(.agy-button):not(.inline-pill):not([role="button"]):not([role="tab"]):not([role="menuitem"]) {
+      color: var(--gh-link-ink, #92dcff) !important;
+      font-weight: 500;
+      text-decoration-line: underline !important;
+      text-decoration-style: solid !important;
+      text-decoration-color: var(--gh-link-line, rgba(142, 216, 255, 0.50)) !important;
+      text-decoration-thickness: 1px !important;
+      text-underline-offset: 3px !important;
+      text-shadow:
+        0 1px 2px rgba(3, 5, 18, 0.95),
+        0 0 3px rgba(4, 7, 22, 0.90),
+        0 0 11px var(--gh-link-glow, rgba(104, 198, 255, 0.48)) !important;
+      transition: color 0.16s ease, text-shadow 0.16s ease, text-decoration-color 0.16s ease, filter 0.16s ease;
+    }
+    html :is(#root, .agy-dialog, [role="dialog"], .aux-drawer-popup, [data-hover-card-popup]) .text-link:not(.inline-pill):not(.agy-button):hover,
+    html :is(#root, .agy-dialog, [role="dialog"], .aux-drawer-popup, [data-hover-card-popup]) a:is([href^="http://"], [href^="https://"], [href^="mailto:"]):not(.agy-button):not(.inline-pill):not([role="button"]):not([role="tab"]):not([role="menuitem"]):not(:has(div, img)):hover,
+    html :is(.md-divider-spacing, .agy-user-bubble, .markdown-alert, .md-table-host, .agy-md-table, blockquote) a[href]:not(.agy-button):not(.inline-pill):not([role="button"]):not([role="tab"]):not([role="menuitem"]):hover {
+      color: var(--gh-link-hover-ink, #d4f2ff) !important;
+      text-decoration-color: var(--gh-link-hover-line, rgba(210, 242, 255, 0.92)) !important;
+      text-shadow:
+        0 1px 2px rgba(3, 5, 18, 0.96),
+        0 0 3.5px rgba(4, 7, 22, 0.90),
+        0 0 14px var(--gh-link-hover-glow, rgba(144, 222, 255, 0.72)),
+        0 0 24px var(--gh-link-glow, rgba(104, 198, 255, 0.38)) !important;
+    }
+    /* Clickable code links (e.g. commit hashes [788429aabe](https://...)) inherit link luminescence */
+    html :is(.md-divider-spacing, .agy-user-bubble, .markdown-alert, .md-table-host, .agy-md-table, blockquote) a[href]:not(.agy-button) code,
+    html .text-link:not(.agy-button) code {
+      color: var(--gh-link-ink, #92dcff) !important;
+      border-color: var(--gh-pill-border, rgba(148, 214, 255, 0.40)) !important;
+      text-shadow:
+        0 1px 2px rgba(3, 5, 18, 0.94),
+        0 0 10px var(--gh-link-glow, rgba(104, 198, 255, 0.46)) !important;
+      box-shadow:
+        inset 0 1px 0 rgba(226, 246, 255, 0.22),
+        0 1px 4px rgba(3, 5, 18, 0.46),
+        0 0 10px var(--gh-pill-glow, rgba(104, 196, 255, 0.24)) !important;
+      transition: color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+    html :is(.md-divider-spacing, .agy-user-bubble, .markdown-alert, .md-table-host, .agy-md-table, blockquote) a[href]:not(.agy-button):hover code,
+    html .text-link:not(.agy-button):hover code {
+      color: var(--gh-link-hover-ink, #d4f2ff) !important;
+      border-color: var(--gh-pill-hover-border, rgba(196, 236, 255, 0.70)) !important;
+      box-shadow:
+        inset 0 1px 0 rgba(242, 252, 255, 0.32),
+        0 2px 7px rgba(3, 5, 18, 0.54),
+        0 0 14px var(--gh-link-glow, rgba(104, 198, 255, 0.42)) !important;
+    }
+
+    /* Clickable File / Mention Inline Pills (button.inline-pill.text-link, bdi.context-scope-mention .inline-pill):
+       Cut-Sapphire Micro-Capsule so file references stand out cleanly at zero background blur */
+    html :is(#root, .agy-dialog, [role="dialog"], .aux-drawer-popup, [data-hover-card-popup]) :is(button.inline-pill.text-link, a.inline-pill, bdi.context-scope-mention .inline-pill) {
+      color: var(--gh-link-ink, #92dcff) !important;
+      background: var(--gh-pill-bg, linear-gradient(135deg, rgba(14, 32, 72, 0.72), rgba(32, 26, 70, 0.66))) !important;
+      border: 1px solid var(--gh-pill-border, rgba(148, 214, 255, 0.38)) !important;
+      border-radius: 6px !important;
+      padding: 1px 6px !important;
+      box-shadow:
+        inset 0 1px 0 rgba(232, 246, 255, 0.20),
+        0 1px 4px rgba(3, 5, 18, 0.48),
+        0 0 10px var(--gh-pill-glow, rgba(104, 196, 255, 0.22)) !important;
+      text-shadow:
+        0 1px 2px rgba(3, 5, 18, 0.92),
+        0 0 9px var(--gh-link-glow, rgba(104, 198, 255, 0.42)) !important;
+      transition: color 0.16s ease, background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease !important;
+    }
+    html :is(#root, .agy-dialog, [role="dialog"], .aux-drawer-popup, [data-hover-card-popup]) :is(button.inline-pill.text-link, a.inline-pill, bdi.context-scope-mention .inline-pill) span {
+      color: inherit !important;
+      text-shadow: inherit !important;
+    }
+    html :is(#root, .agy-dialog, [role="dialog"], .aux-drawer-popup, [data-hover-card-popup]) :is(button.inline-pill.text-link, a.inline-pill, bdi.context-scope-mention .inline-pill) svg {
+      filter: drop-shadow(0 1px 1.5px rgba(3, 5, 18, 0.78)) drop-shadow(0 0 5px var(--gh-link-glow, rgba(104, 198, 255, 0.40)));
+    }
+    html :is(#root, .agy-dialog, [role="dialog"], .aux-drawer-popup, [data-hover-card-popup]) :is(button.inline-pill.text-link, a.inline-pill, bdi.context-scope-mention .inline-pill):is(:hover, [data-popup-open]) {
+      color: var(--gh-link-hover-ink, #d4f2ff) !important;
+      background: var(--gh-pill-hover-bg, linear-gradient(135deg, rgba(24, 52, 108, 0.82), rgba(52, 38, 102, 0.76))) !important;
+      border-color: var(--gh-pill-hover-border, rgba(196, 236, 255, 0.68)) !important;
+      box-shadow:
+        inset 0 1px 0 rgba(244, 252, 255, 0.34),
+        0 2px 8px rgba(3, 5, 18, 0.56),
+        0 0 14px var(--gh-link-glow, rgba(104, 198, 255, 0.44)) !important;
+    }
+
+    /* Key Emphasized Fields (<strong>, <b>, <mark>, prose headings h1-h4, table headers th):
+       Preset-harmonized Starlight Pearl-Champagne / Aurora-Rose Highlight with Optical Dark Micro-Halo */
+    html :is(.md-divider-spacing, .agy-user-bubble, .markdown-alert, .md-table-host, .agy-md-table, blockquote) :is(strong, b) {
+      color: var(--gh-strong-ink, #fff1d4) !important;
+      font-weight: 650;
+      text-shadow:
+        0 1px 2px rgba(3, 5, 18, 0.94),
+        0 0 2.5px rgba(4, 7, 22, 0.86),
+        0 0 10px var(--gh-strong-glow, rgba(255, 212, 146, 0.34)),
+        0 0 18px var(--gh-strong-aura, rgba(246, 172, 224, 0.16)) !important;
+    }
+    /* Bold text inside hyperlinks (or hyperlinks inside bold) keeps celestial cyan identity + bold weight */
+    html :is(.md-divider-spacing, .agy-user-bubble, .markdown-alert, .md-table-host, .agy-md-table, blockquote) a[href] :is(strong, b),
+    html .text-link :is(strong, b) {
+      color: inherit !important;
+      text-shadow: inherit !important;
+    }
+    html :is(.md-divider-spacing, .agy-user-bubble, .markdown-alert, .md-table-host, .agy-md-table, blockquote) :is(strong, b) a[href]:not(.agy-button),
+    html :is(strong, b) > .text-link:not(.agy-button) {
+      font-weight: 650;
+    }
+    html .md-divider-spacing :is(h1, h2, h3, h4):not(.sr-only) {
+      color: #fafcff !important;
+      letter-spacing: 0.01em;
+      text-shadow:
+        0 1px 2.5px rgba(3, 5, 18, 0.95),
+        0 0 3.5px rgba(4, 7, 22, 0.86),
+        0 0 14px var(--gh-heading-glow, rgba(172, 208, 255, 0.34)) !important;
+    }
+    html :is(.md-divider-spacing, .agy-user-bubble, .markdown-alert, blockquote) mark {
+      color: #fff9ec !important;
+      background: linear-gradient(135deg, rgba(255, 212, 134, 0.26) 0%, rgba(246, 162, 220, 0.24) 100%) !important;
+      border: 1px solid rgba(255, 224, 164, 0.42) !important;
+      border-radius: 4px;
+      padding: 0.5px 5px;
+      box-shadow: inset 0 1px 0 rgba(255, 248, 228, 0.22), 0 1px 4px rgba(3, 5, 18, 0.40) !important;
+      text-shadow:
+        0 1px 2px rgba(3, 5, 18, 0.92),
+        0 0 9px rgba(255, 212, 146, 0.38) !important;
+    }
+    html :is(.md-table-frame, .agy-md-table) {
+      background-color: rgba(12, 18, 44, 0.48) !important;
+      border-color: rgba(196, 212, 255, 0.22) !important;
+      box-shadow: inset 0 1px 0 rgba(232, 242, 255, 0.12), 0 6px 18px rgba(4, 6, 20, 0.28) !important;
+    }
+    html :is(.md-table-host, .agy-md-table) th {
+      color: var(--gh-strong-ink, #fff1d4) !important;
+      background-color: rgba(16, 26, 60, 0.62) !important;
+      text-shadow:
+        0 1px 2px rgba(3, 5, 18, 0.92),
+        0 0 9px var(--gh-strong-glow, rgba(255, 212, 146, 0.28)) !important;
     }
 
     /* Delicate starlight custom scrollbar */
