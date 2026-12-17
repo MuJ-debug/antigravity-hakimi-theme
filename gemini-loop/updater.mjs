@@ -63,7 +63,7 @@ export function isAllowedArchiveUrl(urlStr) {
   }
 }
 
-export function readLocalVersionMeta(versionJsonPath, fallbackVersion = "11.07") {
+export function readLocalVersionMeta(versionJsonPath, fallbackVersion = "11.08") {
   let meta = {
     version: fallbackVersion,
     repo: DEFAULT_REPO,
@@ -958,14 +958,17 @@ export async function installPack106FromUrl({
         const extMan = JSON.parse(fs.readFileSync(extManifestPath, "utf8"));
         const extClips = extMan?.clips || extMan;
         if (localMan?.clips && extClips && typeof extClips === "object") {
-          let added = 0;
+          let changed = 0;
           for (const [clipName, meta] of Object.entries(extClips)) {
-            if (!localMan.clips[clipName] && meta && Array.isArray(meta.files)) {
-              localMan.clips[clipName] = meta;
-              added += 1;
+            if (meta && Array.isArray(meta.files)) {
+              const prevJson = localMan.clips[clipName] ? JSON.stringify(localMan.clips[clipName]) : "";
+              if (prevJson !== JSON.stringify(meta)) {
+                localMan.clips[clipName] = meta;
+                changed += 1;
+              }
             }
           }
-          if (added > 0) {
+          if (changed > 0) {
             const tmpM = `${localManifestPath}.tmp-${process.pid}`;
             fs.writeFileSync(tmpM, JSON.stringify(localMan, null, 2), "utf8");
             try { fs.renameSync(tmpM, localManifestPath); } catch {
@@ -978,7 +981,7 @@ export async function installPack106FromUrl({
     }
 
     try {
-      fs.writeFileSync(path.join(sheetsDir, ".pack106-hd3.stamp"), "wide-3x2-hd3\n", "utf8");
+      fs.writeFileSync(path.join(sheetsDir, ".pack106-esrgan4.stamp"), "wide-3x2-esrgan4\n", "utf8");
     } catch {}
 
     emit({ stage: "done", progressPct: 100 });

@@ -4570,7 +4570,7 @@
     restImg.decoding = "sync";
     restImg.crossOrigin = "anonymous";
     restImg.onload = () => publishRestAlphaMask(restImg);
-    const STATIC_SHEET_VER = "hd3";
+    const STATIC_SHEET_VER = "esrgan4";
     restImg.src = `${BASE}/sheets/rest.png?v=${STATIC_SHEET_VER}`;
     let restBitmap = null;
 
@@ -5793,8 +5793,8 @@
         // Hide front-only Cyber Frames whenever Hakimi faces away or sprints in full 90° side profile!
         const hideFrontGlasses =
           activeClip === "move_run" ||
-          (activeClip === "act_spin" && frameIdx >= 22 && frameIdx <= 29) ||
-          (activeClip === "click_tsundere" && ((frameIdx >= 23 && frameIdx <= 30) || (frameIdx >= 58 && frameIdx <= 66))) ||
+          (activeClip === "act_spin" && frameIdx >= 10 && frameIdx <= 21) ||
+          (activeClip === "click_tsundere" && frameIdx >= 19 && frameIdx <= 61) ||
           (activeClip === "play_waltz" && frameIdx >= 29 && frameIdx <= 40) ||
           (activeClip === "act_tail_pat" && frameIdx >= 47 && frameIdx <= 58);
         if (!hideFrontGlasses) {
