@@ -63,7 +63,7 @@ export function isAllowedArchiveUrl(urlStr) {
   }
 }
 
-export function readLocalVersionMeta(versionJsonPath, fallbackVersion = "11.08") {
+export function readLocalVersionMeta(versionJsonPath, fallbackVersion = "11.09") {
   let meta = {
     version: fallbackVersion,
     repo: DEFAULT_REPO,
@@ -981,7 +981,7 @@ export async function installPack106FromUrl({
     }
 
     try {
-      fs.writeFileSync(path.join(sheetsDir, ".pack106-esrgan4.stamp"), "wide-3x2-esrgan4\n", "utf8");
+      fs.writeFileSync(path.join(sheetsDir, ".pack106-esrgan5.stamp"), "wide-3x2-esrgan5\n", "utf8");
     } catch {}
 
     emit({ stage: "done", progressPct: 100 });

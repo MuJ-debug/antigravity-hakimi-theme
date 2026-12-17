@@ -40,7 +40,7 @@ const IS_WIN = process.platform === "win32";
   process.env.no_proxy = merged;
 })();
 
-const VERSION = "11.08";
+const VERSION = "11.09";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -1256,13 +1256,13 @@ function emitPack106Status() {
   broadcastEvent("pack106-status", publicPack106Status());
 }
 
-const PACK106_HD_STAMP = path.join(SHEETS_DIR, ".pack106-esrgan4.stamp");
+const PACK106_HD_STAMP = path.join(SHEETS_DIR, ".pack106-esrgan5.stamp");
 setTimeout(() => {
   try {
     if (uninstallingPauseTick || updateRuntime.installing || pack106Runtime.installing) return;
     const dyn = buildDynamicSheetsManifest();
     if (dyn.pack106Installed && !fs.existsSync(PACK106_HD_STAMP)) {
-      console.log("[loop-companion] Refreshing installed 106-action pack to Neural HD (wide-3x2-esrgan4)...");
+      console.log("[loop-companion] Refreshing installed 106-action pack to Neural Studio HD (wide-3x2-esrgan5)...");
       installPack106Archive().catch(() => {});
     }
   } catch {}
