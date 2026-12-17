@@ -4570,19 +4570,20 @@
     restImg.decoding = "sync";
     restImg.crossOrigin = "anonymous";
     restImg.onload = () => publishRestAlphaMask(restImg);
-    restImg.src = `${BASE}/sheets/rest.png`;
+    const STATIC_SHEET_VER = "hd3";
+    restImg.src = `${BASE}/sheets/rest.png?v=${STATIC_SHEET_VER}`;
     let restBitmap = null;
 
     const drowsyImg = new Image();
     drowsyImg.decoding = "sync";
     drowsyImg.crossOrigin = "anonymous";
-    drowsyImg.src = `${BASE}/sheets/drowsy.png`;
+    drowsyImg.src = `${BASE}/sheets/drowsy.png?v=${STATIC_SHEET_VER}`;
     let drowsyBitmap = null;
 
     const sleepImg = new Image();
     sleepImg.decoding = "sync";
     sleepImg.crossOrigin = "anonymous";
-    sleepImg.src = `${BASE}/sheets/sleep.png`;
+    sleepImg.src = `${BASE}/sheets/sleep.png?v=${STATIC_SHEET_VER}`;
     let sleepBitmap = null;
 
     let restAlphaMaskSent = false;
@@ -4616,7 +4617,7 @@
         ["drowsy.png", (b) => { drowsyBitmap = b; }],
         ["sleep.png", (b) => { sleepBitmap = b; }],
       ]) {
-        fetch(`${BASE}/sheets/${fn}`)
+        fetch(`${BASE}/sheets/${fn}?v=${STATIC_SHEET_VER}`)
           .then((r) => (r.ok ? r.blob() : null))
           .then((b) => decodeBlobOffThread(b))
           .then((bmp) => { if (bmp) assign(bmp); })
@@ -4722,7 +4723,8 @@
         try {
           let blob = sheetBlobs.get(key);
           if (!blob) {
-            const res = await fetch(`${BASE}/sheets/${file}`);
+            const sheetVer = encodeURIComponent(manifest?.layoutVersion || STATIC_SHEET_VER);
+            const res = await fetch(`${BASE}/sheets/${file}?v=${sheetVer}`);
             if (!res.ok) return null;
             blob = await res.blob();
             if (sheetBlobs.size >= MAX_CACHED_BLOBS) {
@@ -4756,6 +4758,10 @@
     }
 
     function snapshotCurrentCanvas(durationMs = 110) {
+      if (durationMs <= 0) {
+        clipXfade.active = false;
+        return;
+      }
       if (!hasDrawnFrame || !canvas.width || !canvas.height) return;
       if (prevFrameCanvas.width !== canvas.width || prevFrameCanvas.height !== canvas.height) {
         prevFrameCanvas.width = canvas.width;
@@ -4766,7 +4772,7 @@
       prevFrameCtx.clearRect(0, 0, prevFrameCanvas.width, prevFrameCanvas.height);
       prevFrameCtx.drawImage(canvas, 0, 0);
       prevFrameCtx.restore();
-      clipXfade = { active: true, start: performance.now(), duration: Math.max(40, durationMs) };
+      clipXfade = { active: true, start: performance.now(), duration: Math.max(36, durationMs) };
     }
 
     function cancelPendingTransition() {
@@ -4786,8 +4792,14 @@
     }
 
     function commitClipState(nextMode, clipName, opts = {}) {
-      const xfadeMs = typeof opts.xfadeMs === "number" ? opts.xfadeMs : 115;
-      snapshotCurrentCanvas(xfadeMs);
+      const flippingDir = typeof opts.facingLeft === "boolean" && opts.facingLeft !== facingLeft;
+      const rawXfade = typeof opts.xfadeMs === "number" ? opts.xfadeMs : 90;
+      if (flippingDir) {
+        clipXfade.active = false;
+        impulseJelly(-0.07, 0.045, -0.85, 0.52);
+      } else {
+        snapshotCurrentCanvas(rawXfade);
+      }
       if (typeof opts.facingLeft === "boolean") facingLeft = opts.facingLeft;
       mode = nextMode;
       activeClip = clipName;
@@ -5781,7 +5793,8 @@
         // Hide front-only Cyber Frames whenever Hakimi faces away or sprints in full 90° side profile!
         const hideFrontGlasses =
           activeClip === "move_run" ||
-          (activeClip === "act_spin" && ((frameIdx >= 16 && frameIdx <= 24) || (frameIdx >= 30 && frameIdx <= 36))) ||
+          (activeClip === "act_spin" && frameIdx >= 22 && frameIdx <= 29) ||
+          (activeClip === "click_tsundere" && ((frameIdx >= 23 && frameIdx <= 30) || (frameIdx >= 58 && frameIdx <= 66))) ||
           (activeClip === "play_waltz" && frameIdx >= 29 && frameIdx <= 40) ||
           (activeClip === "act_tail_pat" && frameIdx >= 47 && frameIdx <= 58);
         if (!hideFrontGlasses) {
@@ -6533,9 +6546,16 @@
         return;
       }
 
+      // Only micro-blend subtle stationary breathing loops; fast turns/spins/walks render crisp discrete cel frames with zero double-image ghosting!
+      const isSubtleBreathingClip =
+        activeClip === "idle" ||
+        activeClip === "work_wait" ||
+        activeClip === "whisper_daydream" ||
+        activeClip === "act_nap";
       const blendElapsed = now - lastTick;
-      const BLEND_MS = Math.min(54, Math.max(30, Math.round(interval * 0.46)));
+      const BLEND_MS = 22;
       const canBlend =
+        isSubtleBreathingClip &&
         HAS_PLUS_LIGHTER &&
         !hasBackLayerAccessory(prefs.care?.equippedAcc || "none") &&
         prevClip === activeClip &&
