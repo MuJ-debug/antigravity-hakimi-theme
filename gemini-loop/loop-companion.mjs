@@ -40,7 +40,7 @@ const IS_WIN = process.platform === "win32";
   process.env.no_proxy = merged;
 })();
 
-const VERSION = "11.16";
+const VERSION = "11.17";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -17433,10 +17433,10 @@ setInterval(() => {
   try { pollTranscriptTaskState(); } catch {}
 }, 800);
 try { pollTranscriptTaskState(); } catch {}
-// Automatic GitHub update check 12s after startup and every 30 minutes
+// Automatic zero-API-quota GitHub update check 10s after startup and every 5 minutes
 setTimeout(() => {
   checkForUpdates({ manual: false }).catch(() => {});
-}, 12000);
+}, 10000);
 setInterval(() => {
   checkForUpdates({ manual: false }).catch(() => {});
-}, 30 * 60 * 1000);
+}, 5 * 60 * 1000);

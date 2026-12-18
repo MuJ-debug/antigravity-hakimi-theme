@@ -6592,6 +6592,7 @@
 
     // --- Quick Panel & Sync ---
     function setPanelOpen(open) {
+      if (open === "toggle" || Boolean(open)) maybeSilentRefreshUpdate();
       if (IS_PANEL_VIEW) { if (!open) postNative({ type: "panel", open: false }); return; }
       if (open === "toggle") postNative({ type: "panelToggle" });
       else postNative({ type: "panel", open: Boolean(open) });
@@ -7351,6 +7352,24 @@
         if (d.ok) { playSound("nya"); showBubble(tt("toast.opened", { label }), "success", 2200); setPanelOpen(false); }
         else if (d.needRelaunch) { playSound("alert"); showBubble(tt("toast.needRelaunch"), "error", 3400); }
       } catch { showBubble(tt("toast.companionDown"), "error", 2600); }
+    }
+
+    let lastSilentUpdateProbeAt = 0;
+    function maybeSilentRefreshUpdate() {
+      const now = Date.now();
+      if (now - lastSilentUpdateProbeAt < 15000) return;
+      if (
+        updateState.checking ||
+        updateState.installing ||
+        isUpdateRestarting(updateState) ||
+        isUpdateReadyToRestart(updateState) ||
+        updateState.hasUpdate
+      ) {
+        return;
+      }
+      if (now - (Number(updateState.checkedAt) || 0) < 15000) return;
+      lastSilentUpdateProbeAt = now;
+      triggerUpdateCheck(false);
     }
 
     async function triggerUpdateCheck(manual = true) {
@@ -8587,8 +8606,18 @@
     }
 
     document.querySelectorAll(".qp-tab").forEach((t) => {
-      t.addEventListener("click", () => { activeTab = t.dataset.tab; renderQuickPanel(); });
+      t.addEventListener("click", () => {
+        activeTab = t.dataset.tab;
+        if (activeTab === "settings") maybeSilentRefreshUpdate();
+        renderQuickPanel();
+      });
     });
+    if (IS_PANEL_VIEW) {
+      window.addEventListener("focus", () => maybeSilentRefreshUpdate());
+      document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) maybeSilentRefreshUpdate();
+      });
+    }
     document.getElementById("qp-close").addEventListener("click", () => setPanelOpen(false));
     if (IS_PANEL_VIEW) {
       document.addEventListener("pointerdown", (ev) => {

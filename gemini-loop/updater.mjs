@@ -66,7 +66,7 @@ export function isAllowedArchiveUrl(urlStr) {
   }
 }
 
-export function readLocalVersionMeta(versionJsonPath, fallbackVersion = "11.16") {
+export function readLocalVersionMeta(versionJsonPath, fallbackVersion = "11.17") {
   let meta = {
     version: fallbackVersion,
     repo: DEFAULT_REPO,
@@ -806,10 +806,12 @@ export async function requestWithRedirects(urlStr, opts = {}, redirectsLeft = 8)
     throw new Error(`Unsupported protocol: ${parsed.protocol}`);
   }
   const timeoutMs = Number(opts.timeoutMs) || 15000;
+  const extraHeaders = opts.headers && typeof opts.headers === "object" ? opts.headers : {};
   const headers = {
     "User-Agent": opts.userAgent || "antigravity-hakimi-theme-updater",
     Accept: opts.accept || "*/*",
     "Cache-Control": "no-cache",
+    ...extraHeaders,
   };
   const proxy = opts.noProxy ? null : await resolveProxyForUrl(parsed, opts.proxyOpts);
   let res;
@@ -829,6 +831,9 @@ export async function requestWithRedirects(urlStr, opts = {}, redirectsLeft = 8)
   }
   const code = res.statusCode || 0;
   if ([301, 302, 303, 307, 308].includes(code) && res.headers.location) {
+    if (opts.followRedirects === false) {
+      return res;
+    }
     res.on("error", () => {});
     res.destroy();
     if (redirectsLeft <= 0) {
@@ -847,7 +852,14 @@ export async function requestWithRedirects(urlStr, opts = {}, redirectsLeft = 8)
     if (typeof opts.validateRedirect === "function" && !opts.validateRedirect(nextUrl)) {
       throw new Error(`Blocked redirect to untrusted URL: ${nextUrl}`);
     }
-    return requestWithRedirects(nextUrl, opts, redirectsLeft - 1);
+    let nextOpts = opts;
+    if (nextParsed.hostname.toLowerCase() !== parsed.hostname.toLowerCase() && opts.headers) {
+      const stripped = { ...opts.headers };
+      delete stripped.Authorization;
+      delete stripped.authorization;
+      nextOpts = { ...opts, headers: stripped };
+    }
+    return requestWithRedirects(nextUrl, nextOpts, redirectsLeft - 1);
   }
   return res;
 }
@@ -1022,6 +1034,86 @@ function encodePosixRelPath(relPosix) {
     .join("/");
 }
 
+function getOptionalGitHubAuthHeaders() {
+  const tok = String(process.env.GITHUB_TOKEN || process.env.GH_TOKEN || "").trim();
+  return tok ? { Authorization: `Bearer ${tok}` } : {};
+}
+
+// Real-time Git Smart HTTP ref discovery (`Cache-Control: no-cache, max-age=0` & exempt from api.github.com 60/hr IP rate limit)
+export async function fetchLiveGitHubRefs({
+  repo = DEFAULT_REPO,
+  branch = DEFAULT_BRANCH,
+  timeoutMs = 8000,
+  proxyOpts,
+} = {}) {
+  const url = `https://github.com/${repo}.git/info/refs?service=git-upload-pack`;
+  const raw = await httpFetchText(url, {
+    userAgent: "git/2.43.0",
+    accept: "application/x-git-upload-pack-advertisement, */*",
+    timeoutMs,
+    maxBytes: 512 * 1024,
+    proxyOpts,
+  });
+  let branchSha = "";
+  let headSha = "";
+  let highestTagVer = "";
+  let highestTagRaw = "";
+  const wantRef = `refs/heads/${branch}`;
+  const re = /([0-9a-f]{40})\s+([^\s\0]+)/gi;
+  let m;
+  while ((m = re.exec(raw)) !== null) {
+    const sha = m[1].toLowerCase();
+    const ref = m[2];
+    if (ref === wantRef) {
+      branchSha = sha;
+    } else if (ref === "HEAD" && !headSha) {
+      headSha = sha;
+    } else if (ref.startsWith("refs/tags/")) {
+      const cleanTag = ref.slice("refs/tags/".length).replace(/\^\{\}$/, "");
+      if (/^[vV]?\d+(?:\.\d+)+$/.test(cleanTag)) {
+        const ver = cleanTag.replace(/^[vV]/, "");
+        if (!highestTagVer || compareVersions(ver, highestTagVer) > 0) {
+          highestTagVer = ver;
+          highestTagRaw = cleanTag;
+        }
+      }
+    }
+  }
+  return {
+    branchSha: branchSha || headSha || "",
+    highestTagVer,
+    highestTagRaw,
+  };
+}
+
+// Real-time GitHub Web `releases/latest` 302 Location probe (0s CDN delay & exempt from api.github.com 60/hr IP rate limit)
+export async function fetchLatestReleaseRedirectTag({
+  repo = DEFAULT_REPO,
+  userAgent,
+  timeoutMs = 8000,
+  proxyOpts,
+} = {}) {
+  const url = `https://github.com/${repo}/releases/latest`;
+  const res = await requestWithRedirects(url, {
+    userAgent: userAgent || "antigravity-hakimi-theme-updater",
+    accept: "text/html,application/xhtml+xml,*/*",
+    timeoutMs,
+    followRedirects: false,
+    proxyOpts,
+  });
+  const loc = String(res.headers?.location || "");
+  res.on("error", () => {});
+  res.resume();
+  const m = loc.match(/\/releases\/tag\/([^/?#]+)/i);
+  if (!m || !m[1]) return null;
+  const tagRaw = decodeURIComponent(m[1]).trim();
+  if (!/^[vV]?\d+(?:\.\d+)+$/.test(tagRaw)) return null;
+  return {
+    tagRaw,
+    tagVer: tagRaw.replace(/^[vV]/, ""),
+  };
+}
+
 async function tryFastDeltaSync({
   repo = DEFAULT_REPO,
   branch = DEFAULT_BRANCH,
@@ -1040,19 +1132,32 @@ async function tryFastDeltaSync({
     fs.existsSync(path.join(targetRoot, "themes", "custom", "bg.mp4"));
   if (!hasBaseline) return null;
 
-  const refJson = JSON.parse(
-    await httpFetchText(`https://api.github.com/repos/${repo}/git/ref/heads/${encodeURIComponent(branch)}`, {
-      accept: "application/vnd.github+json",
-      userAgent,
-      timeoutMs: 10000,
-    })
-  );
-  const commitSha = refJson?.object?.sha;
+  const ghHeaders = getOptionalGitHubAuthHeaders();
+  let commitSha = "";
+  try {
+    const liveRefs = await fetchLiveGitHubRefs({ repo, branch, timeoutMs: 8000 });
+    if (liveRefs?.branchSha && /^[0-9a-f]{40}$/i.test(liveRefs.branchSha)) {
+      commitSha = liveRefs.branchSha;
+    }
+  } catch {}
+
+  if (!commitSha) {
+    const refJson = JSON.parse(
+      await httpFetchText(`https://api.github.com/repos/${repo}/git/ref/heads/${encodeURIComponent(branch)}`, {
+        accept: "application/vnd.github+json",
+        headers: ghHeaders,
+        userAgent,
+        timeoutMs: 10000,
+      })
+    );
+    commitSha = refJson?.object?.sha || "";
+  }
   if (!commitSha || !/^[0-9a-f]{40}$/i.test(commitSha)) return null;
 
   const treeJson = JSON.parse(
     await httpFetchText(`https://api.github.com/repos/${repo}/git/trees/${commitSha}?recursive=1`, {
       accept: "application/vnd.github+json",
+      headers: ghHeaders,
       userAgent,
       timeoutMs: 12000,
     })
@@ -1139,6 +1244,8 @@ async function tryFastDeltaSync({
 
 export async function checkRemoteVersion({
   currentVersion,
+  repo = DEFAULT_REPO,
+  branch = DEFAULT_BRANCH,
   versionApiUrl = DEFAULT_VERSION_API_URL,
   versionJsonUrl = DEFAULT_VERSION_JSON_URL,
   companionRawUrl = DEFAULT_COMPANION_RAW_URL,
@@ -1147,71 +1254,157 @@ export async function checkRemoteVersion({
 } = {}) {
   const bust = `t=${Date.now()}`;
   const sep = (u) => (u.includes("?") ? "&" : "?");
-  let remoteVersion = "";
-  let zipUrl = defaultZipUrl;
-  let releaseZipUrl = "";
-  let codeZipUrl = "";
-  let pack106ZipUrl = "";
-  let notes = {};
-  let updatedAt = "";
+  const ghHeaders = getOptionalGitHubAuthHeaders();
+  const isOfficialGitHubSource =
+    repo === DEFAULT_REPO &&
+    versionJsonUrl === DEFAULT_VERSION_JSON_URL &&
+    versionApiUrl === DEFAULT_VERSION_API_URL;
 
-  const tryVersionJson = async (url, acceptHeader) => {
-    const raw = await httpFetchText(url, { accept: acceptHeader, userAgent });
+  let best = null;
+  const adoptCandidate = (cand) => {
+    if (!cand || !cand.remoteVersion) return;
+    if (!best) {
+      best = { ...cand };
+      return;
+    }
+    const cmp = compareVersions(cand.remoteVersion, best.remoteVersion);
+    if (cmp > 0) {
+      best = {
+        ...cand,
+        pack106ZipUrl: cand.pack106ZipUrl || best.pack106ZipUrl || "",
+      };
+    } else if (cmp === 0) {
+      if (!best.releaseZipUrl && cand.releaseZipUrl) best.releaseZipUrl = cand.releaseZipUrl;
+      if (!best.codeZipUrl && cand.codeZipUrl) best.codeZipUrl = cand.codeZipUrl;
+      if (!best.pack106ZipUrl && cand.pack106ZipUrl) best.pack106ZipUrl = cand.pack106ZipUrl;
+      if ((!best.notes || !Object.keys(best.notes).length) && cand.notes && Object.keys(cand.notes).length) {
+        best.notes = cand.notes;
+      }
+      if (!best.updatedAt && cand.updatedAt) best.updatedAt = cand.updatedAt;
+    }
+  };
+
+  const tryVersionJson = async (url, acceptHeader, extraHeaders = undefined) => {
+    const raw = await httpFetchText(url, {
+      accept: acceptHeader,
+      headers: extraHeaders,
+      userAgent,
+      timeoutMs: 10000,
+    });
     const j = JSON.parse(raw);
     if (j && typeof j.version === "string" && j.version.trim()) {
-      remoteVersion = j.version.trim().replace(/^[vV]/, "");
-      if (typeof j.zipUrl === "string" && isAllowedArchiveUrl(j.zipUrl)) {
-        zipUrl = j.zipUrl.trim();
-      }
-      if (typeof j.releaseZipUrl === "string" && isAllowedArchiveUrl(j.releaseZipUrl)) {
-        releaseZipUrl = j.releaseZipUrl.trim();
-      }
-      if (typeof j.codeZipUrl === "string" && isAllowedArchiveUrl(j.codeZipUrl)) {
-        codeZipUrl = j.codeZipUrl.trim();
-      }
-      if (typeof j.pack106ZipUrl === "string" && isAllowedArchiveUrl(j.pack106ZipUrl)) {
-        pack106ZipUrl = j.pack106ZipUrl.trim();
-      }
-      if (j.notes && typeof j.notes === "object") notes = j.notes;
-      if (typeof j.updatedAt === "string") updatedAt = j.updatedAt;
+      adoptCandidate({
+        remoteVersion: j.version.trim().replace(/^[vV]/, ""),
+        zipUrl: typeof j.zipUrl === "string" && isAllowedArchiveUrl(j.zipUrl) ? j.zipUrl.trim() : defaultZipUrl,
+        releaseZipUrl:
+          typeof j.releaseZipUrl === "string" && isAllowedArchiveUrl(j.releaseZipUrl) ? j.releaseZipUrl.trim() : "",
+        codeZipUrl: typeof j.codeZipUrl === "string" && isAllowedArchiveUrl(j.codeZipUrl) ? j.codeZipUrl.trim() : "",
+        pack106ZipUrl:
+          typeof j.pack106ZipUrl === "string" && isAllowedArchiveUrl(j.pack106ZipUrl) ? j.pack106ZipUrl.trim() : "",
+        notes: j.notes && typeof j.notes === "object" ? j.notes : {},
+        updatedAt: typeof j.updatedAt === "string" ? j.updatedAt : "",
+      });
       return true;
     }
     return false;
   };
 
-  try {
-    // Prefer GitHub Contents API first (no 5-min raw Fastly CDN staleness)
-    await tryVersionJson(versionApiUrl, "application/vnd.github.raw+json");
-  } catch {}
+  let liveBranchSha = "";
+  let latestRel = null;
 
-  if (!remoteVersion) {
-    try {
-      await tryVersionJson(`${versionJsonUrl}${sep(versionJsonUrl)}${bust}`, "application/json");
-    } catch {
-      // Fallback to parsing VERSION directly from loop-companion.mjs on branch main
+  if (isOfficialGitHubSource) {
+    // 1. Zero-CDN-staleness & zero-API-ratelimit real-time discovery:
+    //    - Git Smart HTTP `info/refs` yields exact millisecond-live `refs/heads/main` 40-char commit SHA
+    //    - GitHub Web `releases/latest` 302 Location yields exact published latest release tag
+    const [refsSettled, relSettled] = await Promise.allSettled([
+      fetchLiveGitHubRefs({ repo, branch, timeoutMs: 8000 }),
+      fetchLatestReleaseRedirectTag({ repo, userAgent, timeoutMs: 8000 }),
+    ]);
+    if (refsSettled.status === "fulfilled" && refsSettled.value?.branchSha) {
+      liveBranchSha = refsSettled.value.branchSha;
+    }
+    if (relSettled.status === "fulfilled" && relSettled.value?.tagVer) {
+      latestRel = relSettled.value;
+    }
+
+    // 2. Fetch version.json by immutable 40-char commit SHA -> 100% Fastly CDN cache miss (0s delay, 0 API quota!)
+    if (liveBranchSha) {
+      try {
+        await tryVersionJson(
+          `https://raw.githubusercontent.com/${repo}/${liveBranchSha}/gemini-loop/version.json`,
+          "application/json"
+        );
+      } catch {}
+    }
+
+    // 3. Cross-check against published `releases/latest` tag (covers the window before version.json commit lands or if info/refs was blocked)
+    if (latestRel && (!best || compareVersions(latestRel.tagVer, best.remoteVersion) > 0)) {
+      const encTag = encodeURIComponent(latestRel.tagRaw);
+      try {
+        await tryVersionJson(
+          `https://raw.githubusercontent.com/${repo}/${encTag}/gemini-loop/version.json`,
+          "application/json"
+        );
+      } catch {}
+      if (!best || compareVersions(latestRel.tagVer, best.remoteVersion) > 0) {
+        adoptCandidate({
+          remoteVersion: latestRel.tagVer,
+          zipUrl: defaultZipUrl,
+          releaseZipUrl: `https://github.com/${repo}/releases/download/${encTag}/antigravity-hakimi-theme-${encTag}.zip`,
+          codeZipUrl: `https://github.com/${repo}/releases/download/${encTag}/antigravity-hakimi-code-${encTag}.zip`,
+          pack106ZipUrl: `https://github.com/${repo}/releases/download/${encTag}/antigravity-hakimi-106-pack.zip`,
+          notes: {},
+          updatedAt: "",
+        });
+      }
     }
   }
 
-  if (!remoteVersion) {
-    const jsText = await httpFetchText(`${companionRawUrl}${sep(companionRawUrl)}${bust}`, { userAgent });
+  // 4. Fallback chain when Git Smart HTTP / web redirect are filtered by strict corporate proxies or custom URLs are used
+  if (!best) {
+    try {
+      await tryVersionJson(versionApiUrl, "application/vnd.github.raw+json", ghHeaders);
+    } catch {}
+  }
+
+  if (!best) {
+    try {
+      await tryVersionJson(`${versionJsonUrl}${sep(versionJsonUrl)}${bust}`, "application/json");
+    } catch {}
+  }
+
+  if (!best) {
+    const rawCompUrl =
+      isOfficialGitHubSource && liveBranchSha
+        ? `https://raw.githubusercontent.com/${repo}/${liveBranchSha}/gemini-loop/loop-companion.mjs`
+        : `${companionRawUrl}${sep(companionRawUrl)}${bust}`;
+    const jsText = await httpFetchText(rawCompUrl, { userAgent });
     const m = jsText.match(/const\s+VERSION\s*=\s*"([^"]+)"/);
     if (!m || !m[1]) {
       throw new Error("Could not determine remote version");
     }
-    remoteVersion = m[1].trim().replace(/^[vV]/, "");
+    adoptCandidate({
+      remoteVersion: m[1].trim().replace(/^[vV]/, ""),
+      zipUrl: defaultZipUrl,
+      releaseZipUrl: "",
+      codeZipUrl: "",
+      pack106ZipUrl: "",
+      notes: {},
+      updatedAt: "",
+    });
   }
 
-  const hasUpdate = compareVersions(remoteVersion, currentVersion) > 0;
+  const hasUpdate = compareVersions(best.remoteVersion, currentVersion) > 0;
   return {
     currentVersion: String(currentVersion || "0"),
-    remoteVersion,
+    remoteVersion: best.remoteVersion,
     hasUpdate,
-    zipUrl,
-    releaseZipUrl,
-    codeZipUrl,
-    pack106ZipUrl,
-    notes,
-    updatedAt,
+    zipUrl: best.zipUrl || defaultZipUrl,
+    releaseZipUrl: best.releaseZipUrl || "",
+    codeZipUrl: best.codeZipUrl || "",
+    pack106ZipUrl: best.pack106ZipUrl || "",
+    notes: best.notes || {},
+    updatedAt: best.updatedAt || "",
     checkedAt: Date.now(),
   };
 }
