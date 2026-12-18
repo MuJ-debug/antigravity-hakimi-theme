@@ -1,17 +1,17 @@
 {
-  "version": "11.16",
+  "version": "11.17",
   "repo": "hillarybeasley8876-dot/antigravity-hakimi-theme",
   "branch": "main",
   "zipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/archive/refs/heads/main.zip",
-  "releaseZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.16/antigravity-hakimi-theme-v11.16.zip",
-  "codeZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.16/antigravity-hakimi-code-v11.16.zip",
-  "pack106ZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.16/antigravity-hakimi-106-pack.zip",
-  "updatedAt": "2026-12-18T19:00:00+08:00",
+  "releaseZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.17/antigravity-hakimi-theme-v11.17.zip",
+  "codeZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.17/antigravity-hakimi-code-v11.17.zip",
+  "pack106ZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.17/antigravity-hakimi-106-pack.zip",
+  "updatedAt": "2026-12-18T19:14:00+08:00",
   "notes": {
-    "zh-CN": "修复关窗驻留后台时每 12 秒自动重开 Antigravity 的问题（三层防护：CDP 存活态识别、健康 PID 记忆、Windows 可见窗口句柄守卫，Win/Mac 全适配）；新增趴输入框桌宠智能避让，AI 弹出选项/审批卡片、提交按钮或浮层菜单时自动丝滑缩回并穿透点击，提交后自动弹回。",
-    "zh-TW": "修復關窗駐留後台時每 12 秒自動重開 Antigravity 的問題（三層防護：CDP 存活態識別、健康 PID 記憶、Windows 可見視窗控制代碼守衛，Win/Mac 全適配）；新增趴輸入框桌寵智慧避讓，AI 彈出選項/審批卡片、提交按鈕或浮層選單時自動絲滑縮回並穿透點擊，提交後自動彈回。",
-    "en": "Fixed 12s auto-reopen loop when Antigravity is closed to tray/Dock (3-layer guard: live CDP server awareness, healthy PID tracking, and Windows visible-window check for Win & macOS); added smart auto-dodge for the composer-perched pet so it smoothly ducks behind the composer edge with full click-through whenever AI option/approval cards, Submit buttons, or popups appear above the input box.",
-    "ja": "Antigravity のウィンドウを閉じてトレイ/Dock に常駐させた際に 12 秒ごとに自動再起動される不具合を修正（CDP 生存判定・正常 PID 記憶・Windows 表示ウィンドウ検知の 3 層保護、Win/Mac 対応）；入力欄ドック時の自動回避機能を追加し、AI の選択肢・承認カードや送信ボタン・ポップアップ表示時は自動で引っ込みクリックを透過します。",
-    "ko": "Antigravity 창을 닫고 트레이/Dock에 상주시켰을 때 12초마다 자동 재실행되던 버그를 수정했습니다(CDP 생존 감지·정상 PID 기억·Windows 가시 창 핸들 가드 3중 보호, Win/Mac 지원). 또한 입력창 도킹 펫의 스마트 회피 기능을 추가하여 AI 선택지/승인 카드나 제출 버튼·팝업이 뜰 때 부드럽게 숨고 클릭을 투과합니다."
+    "zh-CN": "彻底修复新版本发布后检测不到更新的问题（零 CDN 缓存延迟 · 零 GitHub API 限流）：1) 重构 `checkRemoteVersion()` 实时版本探测引擎，优先并发通过 Git Smart HTTP `info/refs`（`max-age=0`，不受 `api.github.com` 共享代理 IP 每小时 60 次 `403` 限流影响）获取 `main` 最新 40 位 Commit SHA，并按不可变 SHA 路径直接拉取 `version.json`，100% 绕过 `raw.githubusercontent.com/main/` 长达 5 分钟的 Fastly CDN 旧版本缓存（该缓存会忽略 `?t=` 参数导致刚发版时误报已是最新）；同时交叉比对 `github.com/.../releases/latest` 实时 302 标签取最高版本；2) 增量同步 `tryFastDeltaSync` 同样改用 `info/refs` 获取最新 SHA，节省一半 API 配额；3) 后台零配额自动巡检缩短至 5 分钟，并在打开控制面板或切换至「设置」页时自动静默刷新远端版本。",
+    "zh-TW": "徹底修復新版本發布後偵測不到更新的問題（零 CDN 快取延遲 · 零 GitHub API 限流）：1) 重構 `checkRemoteVersion()` 即時版本偵測引擎，優先透過 Git Smart HTTP `info/refs`（`max-age=0`，不受 `api.github.com` 共享代理 IP 每小時 60 次 `403` 限流影響）取得 `main` 最新 40 位元 Commit SHA，並以不可變 SHA 路徑直接拉取 `version.json`，100% 繞過 `raw.githubusercontent.com/main/` 長達 5 分鐘的 Fastly CDN 舊快取，同時交叉比對 `releases/latest` 即時 302 標籤取最高版本；2) 增量同步改用 `info/refs` 取得最新 SHA；3) 背景自動巡檢縮短至 5 分鐘，並在開啟面板或切換至「設定」頁時自動靜默重新整理版本。",
+    "en": "Fixed Missing/Delayed Update Detection After New Releases (Zero CDN Staleness & Zero GitHub API Rate-Limit): 1) Rebuilt `checkRemoteVersion()` to query Git Smart HTTP `info/refs` (`max-age=0`, exempt from `api.github.com`'s 60 req/hr shared-proxy-IP `HTTP 403` rate limit) in parallel with `github.com/.../releases/latest` 302 tag discovery, then fetch `version.json` by immutable 40-char commit SHA (`raw.githubusercontent.com/<repo>/<sha>/...`) to 100% bypass Fastly CDN's 5-minute `/main/` cache (which ignores `?t=` query params) and always select the highest version across sources; 2) Upgraded `tryFastDeltaSync` to resolve `main` SHA via `info/refs`; 3) Shortened zero-quota background polling to 5 minutes and added automatic silent version probes when opening the Quick Panel or switching to Settings.",
+    "ja": "新バージョン公開直後にアップデートが検出されない問題を根本修正（CDN キャッシュ遅延ゼロ・GitHub API レート制限ゼロ）：1) `checkRemoteVersion()` を刷新し、`api.github.com` の 60回/時 IP 制限（403 エラー）を受けない Git Smart HTTP `info/refs` と `releases/latest` 302 リダイレクトを並列照会し、不変の 40 桁コミット SHA パスで `version.json` を取得することで `raw.githubusercontent.com/main/` の 5 分間 Fastly CDN キャッシュを 100% 回避；2) バックグラウンド自動確認を 5 分間隔に短縮し、パネル展開・設定タブ切替時にも自動で最新確認を行うよう改善しました。",
+    "ko": "새 버전 배포 직후 업데이트를 찾지 못하던 문제를 근본 수정(CDN 캐시 지연 제로 · GitHub API 레이트 리밋 제로): 1) `checkRemoteVersion()`을 개편하여 `api.github.com`의 시간당 60회 공유 프록시 IP `403` 제한을 받지 않는 Git Smart HTTP `info/refs` 및 `releases/latest` 302 태그를 병렬 조회하고, 불변 40자 커밋 SHA 경로로 `version.json`을 가져와 `raw.githubusercontent.com/main/`의 5분 Fastly CDN 캐시를 100% 우회하며 항상 최고 버전을 선택합니다; 2) 백그라운드 자동 확인 주기를 5분으로 단축하고 패널 열기 및 설정 탭 전환 시 자동 무음 버전 확인을 추가했습니다."
   }
 }
