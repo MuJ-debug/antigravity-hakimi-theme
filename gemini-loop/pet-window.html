@@ -4570,7 +4570,7 @@
     restImg.decoding = "sync";
     restImg.crossOrigin = "anonymous";
     restImg.onload = () => publishRestAlphaMask(restImg);
-    const STATIC_SHEET_VER = "esrgan5";
+    const STATIC_SHEET_VER = "esrgan6";
     restImg.src = `${BASE}/sheets/rest.png?v=${STATIC_SHEET_VER}`;
     let restBitmap = null;
 
@@ -6137,7 +6137,7 @@
         ctx.clearRect(0, 0, W, H);
         ctx.save();
         ctx.setTransform(1, 0, 0, 1, 0, 0);
-        ctx.globalAlpha = 1 - xfadeAlpha;
+        ctx.globalAlpha = HAS_PLUS_LIGHTER ? 1 - xfadeAlpha : Math.min(1, (1 - xfadeAlpha) * 1.45);
         ctx.drawImage(prevFrameCanvas, 0, 0);
         if (HAS_PLUS_LIGHTER) ctx.globalCompositeOperation = "plus-lighter";
         ctx.globalAlpha = xfadeAlpha;
@@ -6226,8 +6226,9 @@
               const eased = poseP * poseP * (3 - 2 * poseP);
               const dCol = dLocal % dCols;
               const dRow = Math.floor(dLocal / dCols);
+              const usePlus = HAS_PLUS_LIGHTER && !hasBackLayerAccessory(prefs.care?.equippedAcc || "none");
               targetCtx.save();
-              targetCtx.globalAlpha = baseAlpha * (1 - eased);
+              targetCtx.globalAlpha = baseAlpha * (usePlus ? 1 - eased : Math.min(1, (1 - eased) * 1.45));
               targetCtx.drawImage(
                 dragBmp,
                 dCol * dFw,
@@ -6239,7 +6240,7 @@
                 W,
                 H
               );
-              if (HAS_PLUS_LIGHTER && !hasBackLayerAccessory(prefs.care?.equippedAcc || "none")) {
+              if (usePlus) {
                 targetCtx.globalCompositeOperation = "plus-lighter";
               }
               targetCtx.globalAlpha = baseAlpha * eased;

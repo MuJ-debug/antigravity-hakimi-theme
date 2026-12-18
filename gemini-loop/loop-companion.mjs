@@ -40,7 +40,7 @@ const IS_WIN = process.platform === "win32";
   process.env.no_proxy = merged;
 })();
 
-const VERSION = "11.14";
+const VERSION = "11.15";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -11432,7 +11432,7 @@ function buildInjectionScript(
       im.__failed = true;
       if (onErr) onErr();
     }, { once: true });
-    im.src = PEEK_SHEETS_BASE + fileName;
+    im.src = PEEK_SHEETS_BASE + fileName + "?v=esrgan6-${VERSION}";
     peekImgCache.set(fileName, im);
     return im;
   }
