@@ -40,7 +40,7 @@ const IS_WIN = process.platform === "win32";
   process.env.no_proxy = merged;
 })();
 
-const VERSION = "11.13";
+const VERSION = "11.14";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -13663,10 +13663,59 @@ function buildInjectionScript(
     );
   }
 
+  let ctxCompactInFlight = false;
+
+  function readEditorPlainText(ed) {
+    if (!ed) return "";
+    const raw = ed.tagName === "TEXTAREA" || ed.tagName === "INPUT"
+      ? (ed.value || "")
+      : (ed.innerText || ed.textContent || "");
+    return String(raw).replace(/\\u200B/g, "").replace(/\\u00A0/g, " ").trim();
+  }
+
+  function placeCaretAtEndOfEditor(ed) {
+    if (!ed) return false;
+    try {
+      ed.focus({ preventScroll: true });
+    } catch {
+      try { ed.focus(); } catch {}
+    }
+    try {
+      if (ed.tagName === "TEXTAREA" || ed.tagName === "INPUT") {
+        const len = String(ed.value || "").length;
+        ed.setSelectionRange(len, len);
+        return true;
+      }
+      const sel = window.getSelection();
+      if (!sel) return false;
+      const range = document.createRange();
+      const walker = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT, null);
+      let lastText = null;
+      let node = walker.nextNode();
+      while (node) {
+        if (node.nodeValue && node.nodeValue.length > 0) lastText = node;
+        node = walker.nextNode();
+      }
+      if (lastText) {
+        range.setStart(lastText, lastText.nodeValue.length);
+        range.collapse(true);
+      } else {
+        const lastBlock = ed.querySelector("p:last-of-type") || ed.lastElementChild || ed;
+        range.selectNodeContents(lastBlock);
+        range.collapse(false);
+      }
+      sel.removeAllRanges();
+      sel.addRange(range);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   function writeTextToComposerEditor(ed, nextText) {
     if (!ed) return false;
     try {
-      ed.focus();
+      try { ed.focus({ preventScroll: true }); } catch { ed.focus(); }
       if (ed.tagName === "TEXTAREA" || ed.tagName === "INPUT") {
         const proto = ed.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
         const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
@@ -13684,17 +13733,264 @@ function buildInjectionScript(
         sel.addRange(range);
       }
       document.execCommand("insertText", false, nextText);
-      if (sel) {
-        const endRange = document.createRange();
-        endRange.selectNodeContents(ed);
-        endRange.collapse(false);
-        sel.removeAllRanges();
-        sel.addRange(endRange);
+      // Keep Lexical's caret inside a TextNode (never collapse onto the root contenteditable container)
+      const curSel = window.getSelection();
+      if (!curSel || !curSel.isCollapsed || !curSel.anchorNode || curSel.anchorNode.nodeType !== Node.TEXT_NODE || !ed.contains(curSel.anchorNode)) {
+        placeCaretAtEndOfEditor(ed);
       }
       return true;
     } catch {
       return false;
     }
+  }
+
+  function isElementVisibleForSlashMenu(el) {
+    if (!el || !el.isConnected) return false;
+    try {
+      const rect = el.getBoundingClientRect();
+      if (!rect || rect.width < 24 || rect.height < 14) return false;
+      const cs = window.getComputedStyle(el);
+      if (!cs || cs.display === "none" || cs.visibility === "hidden" || parseFloat(cs.opacity || "1") <= 0.05) {
+        return false;
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function isExcludedFromSlashMenu(el, ed) {
+    if (!el || !el.closest) return true;
+    if (ed && (el === ed || ed.contains(el))) return true;
+    return Boolean(
+      el.closest(
+        "#" + CTX_DOCK_ID +
+        ", #" + CTX_POPOVER_ID +
+        ", #gh-hover-tip, #gemini-hakimi-pet-host, #gemini-hakimi-panel-host, #gemini-hakimi-sidebar-ctrl, #gemini-hakimi-composer-peek, #" + CODEX_SLIDER_ID +
+        ", .agy-user-bubble, .md-divider-spacing, [role='navigation']"
+      )
+    );
+  }
+
+  function hasActiveCompactSlashChip(composer, ed) {
+    try {
+      if (ed) {
+        const chipNodes = ed.querySelectorAll(
+          '[data-lexical-decorator="true"], [contenteditable="false"], .inline-pill, .context-scope-mention, [data-slash-command], [data-command], [data-workflow], [data-lexical-mention], button'
+        );
+        for (const n of chipNodes) {
+          const t = String(
+            n.innerText || n.textContent || n.getAttribute("data-command") || n.getAttribute("data-label") || n.getAttribute("aria-label") || n.getAttribute("title") || ""
+          ).replace(/\\u200B/g, "").trim();
+          if (t && t.length <= 36 && /^\\/?compact\\b/i.test(t)) return true;
+        }
+        const styledSpans = ed.querySelectorAll("span, bdi, a, code");
+        for (const sp of styledSpans) {
+          if (sp.hasAttribute("data-lexical-text") && !sp.className) continue;
+          const cls = String(sp.className || "");
+          const isStyled =
+            sp.hasAttribute("data-slash-command") ||
+            sp.hasAttribute("data-command") ||
+            sp.hasAttribute("data-workflow") ||
+            /(?:pill|chip|badge|slash|command|workflow|mention|accent|primary|bg-)/i.test(cls);
+          if (!isStyled) continue;
+          const t = String(sp.innerText || sp.textContent || "").replace(/\\u200B/g, "").trim();
+          if (t && t.length <= 24 && /^\\/?compact$/i.test(t)) return true;
+        }
+      }
+      if (composer) {
+        const extChips = composer.querySelectorAll(
+          '[data-slash-command], [data-command], [data-workflow], .inline-pill, [class*="chip"], [class*="pill"], [class*="badge"], [class*="command"]'
+        );
+        for (const n of extChips) {
+          if (isExcludedFromSlashMenu(n, ed)) continue;
+          if (!isElementVisibleForSlashMenu(n)) continue;
+          const t = String(n.innerText || n.textContent || "").replace(/\\u200B/g, "").trim();
+          if (t && t.length <= 32 && /^\\/?compact(?:\\s*[×✕x])?$/i.test(t)) return true;
+        }
+      }
+    } catch {}
+    return false;
+  }
+
+  function findSlashCompactMenuItem(composer, ed) {
+    const scoreItem = (el, inKnownMenu) => {
+      if (!isElementVisibleForSlashMenu(el) || isExcludedFromSlashMenu(el, ed)) return null;
+      const rect = el.getBoundingClientRect();
+      if (rect.height > 120 || rect.width < 48) return null;
+      const raw = String(el.innerText || el.textContent || "").replace(/\\u200B/g, "").trim();
+      const norm = raw.replace(/\\s+/g, " ").trim();
+      if (!norm || norm.length > 260) return null;
+      // Reject parent containers holding multiple sibling slash commands at once
+      if (/(?:^|\\s)\\/(?:plan|goal|schedule|browser|teamwork|learn|boost|grill-me|automation|plugin)\\b/i.test(norm)) {
+        return null;
+      }
+      const lines = raw.split(/\\r?\\n/).map((s) => s.trim()).filter(Boolean);
+      const firstLine = lines[0] || norm;
+      let score = 0;
+      if (/^\\/compact$/i.test(firstLine)) score += 120;
+      else if (/^\\/compact(?:\\s|$)/i.test(firstLine)) score += 105;
+      else if (/^compact$/i.test(firstLine)) score += 85;
+      else if (/^compact(?:\\s|$)/i.test(firstLine)) score += 65;
+      else if (/(?:^|\\s)\\/compact(?:\\s|$)/i.test(norm)) score += 55;
+      else return null;
+
+      // Lift leaf span/div inside a semantic option/button row up to its clickable row
+      let target = el;
+      const rowAncestor = el.closest('[role="option"], [role="menuitem"], [cmdk-item], li[id^="typeahead-item"], button, li');
+      if (rowAncestor && rowAncestor !== el && !isExcludedFromSlashMenu(rowAncestor, ed) && isElementVisibleForSlashMenu(rowAncestor)) {
+        const rr = rowAncestor.getBoundingClientRect();
+        const rt = String(rowAncestor.innerText || rowAncestor.textContent || "").replace(/\\s+/g, " ").trim();
+        if (
+          rr.height <= 120 &&
+          rt.length <= 260 &&
+          !/(?:^|\\s)\\/(?:plan|goal|schedule|browser|teamwork|learn|boost|grill-me|automation|plugin)\\b/i.test(rt)
+        ) {
+          target = rowAncestor;
+        }
+      }
+
+      if (target.matches('[role="option"], [role="menuitem"], [cmdk-item], li[id^="typeahead-item"]')) score += 45;
+      else if (target.matches('button, li, [tabindex], [aria-selected], [data-selected], [data-highlighted], [data-active]')) score += 25;
+
+      if (
+        target.getAttribute("aria-selected") === "true" ||
+        target.getAttribute("data-selected") === "true" ||
+        target.hasAttribute("data-highlighted") ||
+        target.getAttribute("data-active") === "true"
+      ) {
+        score += 30;
+      }
+      if (inKnownMenu) score += 25;
+
+      // Penalize wrapper elements that contain a nested semantic option matching compact
+      const innerOpt = target.querySelector('[role="option"], [role="menuitem"], [cmdk-item], button, li');
+      if (innerOpt && innerOpt !== target && /compact/i.test(innerOpt.textContent || "")) {
+        score -= 65;
+      }
+      return score >= 75 ? { el: target, score } : null;
+    };
+
+    try {
+      // Priority 1: Direct Lexical / ARIA aria-activedescendant pointer
+      const activeId =
+        ed?.getAttribute("aria-activedescendant") ||
+        composer?.querySelector("[aria-activedescendant]")?.getAttribute("aria-activedescendant") ||
+        "";
+      if (activeId) {
+        const activeEl = document.getElementById(activeId);
+        const hit = scoreItem(activeEl, true);
+        if (hit) return hit.el;
+      }
+
+      let best = null;
+      const consider = (el, inKnown) => {
+        const hit = scoreItem(el, inKnown);
+        if (hit && (!best || hit.score > best.score)) best = hit;
+      };
+
+      // Priority 2: Direct aria-controls / aria-owns listbox
+      const ctrlIds = [ed?.getAttribute("aria-controls"), ed?.getAttribute("aria-owns")]
+        .filter(Boolean)
+        .join(" ")
+        .split(/\\s+/)
+        .filter(Boolean);
+      for (const cid of ctrlIds) {
+        const box = document.getElementById(cid);
+        if (!box || !isElementVisibleForSlashMenu(box)) continue;
+        const rows = box.querySelectorAll('[role="option"], [role="menuitem"], [cmdk-item], li, button, [data-selected], [aria-selected], [data-highlighted], div');
+        for (const r of rows) consider(r, true);
+      }
+      if (best) return best.el;
+
+      // Priority 3: Known popup / listbox / portal / typeahead containers
+      const containers = document.querySelectorAll(
+        '[role="listbox"], [role="menu"], [cmdk-list], [data-base-ui-portal], [data-floating-ui-portal], [data-radix-popper-content-wrapper], [data-popper-placement], .bg-popover, .agy-overlay, .typeahead-popover, [id*="typeahead"], [class*="typeahead"], [class*="slash"]'
+      );
+      for (const box of containers) {
+        if (!isElementVisibleForSlashMenu(box) || isExcludedFromSlashMenu(box, ed)) continue;
+        const rows = box.querySelectorAll('[role="option"], [role="menuitem"], [cmdk-item], li, button, [tabindex], [aria-selected], [data-selected], [data-highlighted], [data-active]');
+        for (const r of rows) consider(r, true);
+        if (!best) {
+          const divs = box.querySelectorAll("div");
+          for (const d of divs) {
+            if (d.children.length <= 5) consider(d, true);
+          }
+        }
+      }
+      if (best) return best.el;
+
+      // Priority 4: Geometric fallback for plain Tailwind fixed/absolute overlays anchored near the composer
+      const compRect = composer?.getBoundingClientRect?.();
+      if (compRect && compRect.width > 0) {
+        const overlayRoots = [];
+        for (const ch of document.body.children) {
+          if (!ch || ch.id === "root" || isExcludedFromSlashMenu(ch, ed)) continue;
+          if (isElementVisibleForSlashMenu(ch)) overlayRoots.push(ch);
+        }
+        const localPopups = (composer.parentElement || composer).querySelectorAll("div, ul");
+        for (const el of localPopups) {
+          if (isExcludedFromSlashMenu(el, ed) || !isElementVisibleForSlashMenu(el)) continue;
+          const cs = window.getComputedStyle(el);
+          if (cs.position !== "fixed" && cs.position !== "absolute") continue;
+          const rr = el.getBoundingClientRect();
+          if (rr.width < 90 || rr.width > 820 || rr.height < 22 || rr.height > 560) continue;
+          if (Math.abs(rr.bottom - compRect.top) > 520 && Math.abs(rr.top - compRect.bottom) > 520) continue;
+          overlayRoots.push(el);
+        }
+        for (const rootEl of overlayRoots) {
+          const items = rootEl.querySelectorAll('[role="option"], [role="menuitem"], [cmdk-item], li, button, [tabindex], [aria-selected], [data-selected], div');
+          for (const it of items) {
+            if (it.tagName === "DIV" && it.children.length > 5) continue;
+            consider(it, false);
+          }
+        }
+      }
+      return best ? best.el : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function findComposerSendButton(compNow) {
+    if (!compNow) return null;
+    return (
+      compNow.querySelector('[data-testid="input-send-button"]') ||
+      compNow.querySelector('[data-testid="send-button"]') ||
+      compNow.querySelector("button.agy-send-button") ||
+      compNow.querySelector('button[type="submit"]') ||
+      Array.from(compNow.querySelectorAll("button")).find((b) => {
+        if (b.closest("#" + CTX_DOCK_ID) || b.closest("#" + CODEX_SLIDER_ID)) return false;
+        const aria = String(b.getAttribute("aria-label") || "").trim();
+        return /^(?:Send|Submit|发送|傳送|送信|メッセージを送信|보내기|메시지 보내기)\\b/i.test(aria);
+      }) ||
+      null
+    );
+  }
+
+  function submitComposerNow(composer, ed) {
+    const compNow = findActiveComposer() || composer;
+    const edNow = compNow?.querySelector('[data-lexical-editor], [contenteditable="true"], textarea') || ed;
+    const sendBtn = findComposerSendButton(compNow);
+    if (sendBtn && !sendBtn.disabled && sendBtn.getAttribute("aria-disabled") !== "true") {
+      sendBtn.click();
+      return true;
+    }
+    if (edNow) {
+      try { edNow.focus({ preventScroll: true }); } catch { try { edNow.focus(); } catch {} }
+      edNow.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Enter",
+          code: "Enter",
+          keyCode: 13,
+          which: 13,
+          bubbles: true,
+          cancelable: true,
+        })
+      );
+      return true;
+    }
+    return false;
   }
 
   function flashCompactBtnLabel(text) {
@@ -13717,15 +14013,14 @@ function buildInjectionScript(
     }, 1500);
   }
 
-  function triggerComposerCompact(mode = "auto") {
+  async function triggerComposerCompact(mode = "auto") {
+    if (ctxCompactInFlight) return;
     const L = SIDEBAR_I18N[sidebarLang] || SIDEBAR_I18N["zh-CN"] || {};
     const composer = findActiveComposer();
     if (!composer) return;
     const ed = composer.querySelector('[data-lexical-editor], [contenteditable="true"], textarea');
     if (!ed) return;
-    const rawCur = (ed.tagName === "TEXTAREA" ? ed.value : (ed.innerText || ed.textContent || ""))
-      .replace(/\\u200B/g, "")
-      .trim();
+    const rawCur = readEditorPlainText(ed);
     const running = isComposerTurnRunning(composer);
 
     if (mode !== "guide" && !running && !rawCur && (!ctxLastData || !ctxLastData.hasData)) {
@@ -13734,63 +14029,242 @@ function buildInjectionScript(
       return;
     }
 
-    if (mode === "guide" || running) {
-      const next = rawCur
-        ? (/^\\/compact\\b/i.test(rawCur) ? rawCur : "/compact " + rawCur)
-        : "/compact ";
-      writeTextToComposerEditor(ed, next);
+    const waitMs = (ms) => new Promise((r) => setTimeout(r, ms));
+    const startedAt = Date.now();
+    const trace = { mode, running, hadChip: false, menuFound: false, menuTag: "", menuRole: "", menuClosed: false, hasChipAfter: false, htmlChanged: false, outcome: "" };
+    ctxCompactInFlight = true;
+    try {
+      // Close our popover first so it never covers Antigravity's native '/' slash-command menu
       closeContextPopover(true);
-      flashCompactBtnLabel(running ? (L.ctxCompactBusy || "已填入") : (L.ctxCompactFilled || "已填入"));
-      return;
-    }
 
-    if (mode === "auto" && rawCur && !/^\\/compact\\b/i.test(rawCur)) {
-      writeTextToComposerEditor(ed, "/compact " + rawCur);
-      closeContextPopover(true);
-      flashCompactBtnLabel(L.ctxCompactFilled || "已填入");
-      return;
-    }
-
-    const cmdText = rawCur && /^\\/compact\\b/i.test(rawCur)
-      ? rawCur
-      : (rawCur ? "/compact " + rawCur : "/compact");
-    writeTextToComposerEditor(ed, cmdText);
-    closeContextPopover(true);
-    flashCompactBtnLabel(L.ctxCompactSent || "已发送");
-
-    setTimeout(() => {
-      try {
-        const compNow = findActiveComposer() || composer;
-        const edNow = compNow.querySelector('[data-lexical-editor], [contenteditable="true"], textarea') || ed;
-        const sendBtn =
-          compNow.querySelector('[data-testid="input-send-button"]') ||
-          compNow.querySelector('[data-testid="send-button"]') ||
-          compNow.querySelector('button[type="submit"]') ||
-          Array.from(compNow.querySelectorAll("button")).find((b) => {
-            if (b.closest("#" + CTX_DOCK_ID) || b.closest("#" + CODEX_SLIDER_ID)) return false;
-            const aria = String(b.getAttribute("aria-label") || "");
-            return /^(?:Send|Submit|发送|傳送|送信|보내기)\\b/i.test(aria.trim());
-          });
-        if (sendBtn && !sendBtn.disabled && sendBtn.getAttribute("aria-disabled") !== "true") {
-          sendBtn.click();
-        } else if (edNow) {
-          edNow.focus();
-          edNow.dispatchEvent(
-            new KeyboardEvent("keydown", {
-              key: "Enter",
-              code: "Enter",
-              keyCode: 13,
-              which: 13,
-              bubbles: true,
-              cancelable: true,
-            })
-          );
+      // If the editor already has an active native /compact slash-command chip, reuse it directly
+      if (hasActiveCompactSlashChip(composer, ed)) {
+        trace.hadChip = true;
+        if (mode === "guide" || running) {
+          placeCaretAtEndOfEditor(ed);
+          flashCompactBtnLabel(running ? (L.ctxCompactBusy || "已填入") : (L.ctxCompactFilled || "已填入"));
+          trace.outcome = "reused-chip-guide";
+          return;
         }
+        submitComposerNow(composer, ed);
+        flashCompactBtnLabel(L.ctxCompactSent || "已触发 /compact");
+        trace.outcome = "reused-chip-sent";
+        setTimeout(() => syncContextMeterDock(true), 1600);
+        setTimeout(() => syncContextMeterDock(true), 4500);
+        setTimeout(() => syncContextMeterDock(true), 9500);
+        return;
+      }
+
+      const savedDraft = rawCur.replace(/^\\/compact\\b\\s*/i, "").trim();
+      const shouldOnlyFill = mode === "guide" || running || (mode === "auto" && Boolean(savedDraft));
+
+      // Focus the composer editor and let Lexical register active focus before typing '/'
+      try { ed.focus({ preventScroll: true }); } catch { try { ed.focus(); } catch {} }
+      await waitMs(20);
+
+      if (ed.tagName === "TEXTAREA" || ed.tagName === "INPUT") {
+        writeTextToComposerEditor(ed, "/compact");
+      } else {
+        // Clear existing draft cleanly without leaving selection on the root container
+        if (rawCur || (ed.textContent || "").trim()) {
+          const sel = window.getSelection();
+          if (sel) {
+            const r = document.createRange();
+            r.selectNodeContents(ed);
+            sel.removeAllRanges();
+            sel.addRange(r);
+          }
+          document.execCommand("delete", false, null);
+          await waitMs(24);
+        }
+        placeCaretAtEndOfEditor(ed);
+        ed.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "/",
+            code: "Slash",
+            keyCode: 191,
+            which: 191,
+            bubbles: true,
+            cancelable: true,
+          })
+        );
+        document.execCommand("insertText", false, "/");
+        ed.dispatchEvent(
+          new KeyboardEvent("keyup", {
+            key: "/",
+            code: "Slash",
+            keyCode: 191,
+            which: 191,
+            bubbles: true,
+          })
+        );
+        await waitMs(36);
+        document.execCommand("insertText", false, "compact");
+        await waitMs(18);
+
+        if (!/\\/compact/i.test(readEditorPlainText(ed))) {
+          writeTextToComposerEditor(ed, "/compact");
+          await waitMs(24);
+        } else {
+          const curSel = window.getSelection();
+          if (!curSel || !curSel.isCollapsed || !curSel.anchorNode || curSel.anchorNode.nodeType !== Node.TEXT_NODE || !ed.contains(curSel.anchorNode)) {
+            placeCaretAtEndOfEditor(ed);
+          }
+        }
+      }
+
+      // Wait for Antigravity's native '/' slash-command popup menu to surface the /compact item
+      let compactOpt = null;
+      for (let i = 0; i < 24; i++) {
+        compactOpt = findSlashCompactMenuItem(composer, ed);
+        if (compactOpt) break;
+        await waitMs(25);
+      }
+
+      if (!compactOpt) {
+        // Never blindly click Send on unconverted plain text "/compact" (would send literal text to the model)
+        if (savedDraft) {
+          writeTextToComposerEditor(ed, "/compact " + savedDraft);
+        } else {
+          placeCaretAtEndOfEditor(ed);
+        }
+        flashCompactBtnLabel(L.ctxCompactPickHint || "请在菜单确认");
+        trace.outcome = "menu-not-found";
+        return;
+      }
+
+      trace.menuFound = true;
+      trace.menuTag = compactOpt.tagName || "";
+      trace.menuRole = compactOpt.getAttribute("role") || "";
+      const beforeHtml = ed.innerHTML;
+
+      // Activate the /compact slash-command menu item in non-duplicating stages
+      try {
+        compactOpt.dispatchEvent(new PointerEvent("pointerenter", { bubbles: true }));
+        compactOpt.dispatchEvent(new MouseEvent("mouseenter", { bubbles: true }));
+        compactOpt.dispatchEvent(new MouseEvent("mousemove", { bubbles: true }));
       } catch {}
-      setTimeout(() => syncContextMeterDock(true), 1600);
-      setTimeout(() => syncContextMeterDock(true), 4500);
-      setTimeout(() => syncContextMeterDock(true), 9500);
-    }, 80);
+      await waitMs(16);
+
+      try {
+        compactOpt.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, buttons: 1 }));
+        compactOpt.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0, buttons: 1 }));
+      } catch {}
+      await waitMs(30);
+
+      if (isElementVisibleForSlashMenu(compactOpt) && ed.innerHTML === beforeHtml && !isComposerTurnRunning(composer)) {
+        try {
+          compactOpt.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, cancelable: true, button: 0, buttons: 0 }));
+          compactOpt.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, cancelable: true, button: 0, buttons: 0 }));
+          compactOpt.click();
+        } catch {}
+        await waitMs(48);
+      }
+
+      // Fallback for keyboard-driven Lexical Typeahead menus: Tab selects without ever submitting plain text
+      if (isElementVisibleForSlashMenu(compactOpt) && ed.innerHTML === beforeHtml && !isComposerTurnRunning(composer)) {
+        try { ed.focus({ preventScroll: true }); } catch {}
+        ed.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "Tab",
+            code: "Tab",
+            keyCode: 9,
+            which: 9,
+            bubbles: true,
+            cancelable: true,
+          })
+        );
+        await waitMs(55);
+      }
+
+      // Final keyboard fallback ONLY while the slash menu item is still visibly open to intercept Enter
+      if (isElementVisibleForSlashMenu(compactOpt) && ed.innerHTML === beforeHtml && !isComposerTurnRunning(composer)) {
+        try { ed.focus({ preventScroll: true }); } catch {}
+        ed.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "Enter",
+            code: "Enter",
+            keyCode: 13,
+            which: 13,
+            bubbles: true,
+            cancelable: true,
+          })
+        );
+        await waitMs(60);
+      }
+
+      // Poll briefly for the slash command selection to settle into either immediate execution or a command chip
+      let menuClosed = !isElementVisibleForSlashMenu(compactOpt);
+      let hasChipAfter = hasActiveCompactSlashChip(composer, ed);
+      let htmlChanged = ed.innerHTML !== beforeHtml;
+      let runningNow = isComposerTurnRunning(composer);
+      for (let i = 0; i < 8; i++) {
+        if (runningNow || hasChipAfter || (menuClosed && (htmlChanged || !readEditorPlainText(ed)))) break;
+        await waitMs(30);
+        menuClosed = !isElementVisibleForSlashMenu(compactOpt);
+        hasChipAfter = hasActiveCompactSlashChip(composer, ed);
+        htmlChanged = ed.innerHTML !== beforeHtml;
+        runningNow = isComposerTurnRunning(composer);
+      }
+
+      trace.menuClosed = menuClosed;
+      trace.hasChipAfter = hasChipAfter;
+      trace.htmlChanged = htmlChanged;
+
+      const curTextAfter = readEditorPlainText(ed);
+      // Outcome A: Selecting /compact from the menu already executed compaction directly
+      if (runningNow || (menuClosed && !curTextAfter && !hasChipAfter)) {
+        flashCompactBtnLabel(L.ctxCompactSent || "已触发 /compact");
+        trace.outcome = "menu-executed";
+        setTimeout(() => syncContextMeterDock(true), 1600);
+        setTimeout(() => syncContextMeterDock(true), 4500);
+        setTimeout(() => syncContextMeterDock(true), 9500);
+        return;
+      }
+
+      // Outcome B: Selecting /compact converted it into a native slash-command chip/node
+      if (hasChipAfter || (menuClosed && htmlChanged)) {
+        if (savedDraft) {
+          await waitMs(24);
+          placeCaretAtEndOfEditor(ed);
+          const rawNow = ed.tagName === "TEXTAREA" || ed.tagName === "INPUT"
+            ? String(ed.value || "")
+            : String(ed.innerText || ed.textContent || "").replace(/\\u200B/g, "");
+          const needsSpace = rawNow.length > 0 && !/\\s$/.test(rawNow);
+          document.execCommand("insertText", false, (needsSpace ? " " : "") + savedDraft);
+          await waitMs(24);
+        }
+
+        if (shouldOnlyFill) {
+          placeCaretAtEndOfEditor(ed);
+          flashCompactBtnLabel(running ? (L.ctxCompactBusy || "已填入") : (L.ctxCompactFilled || "已填入"));
+          trace.outcome = "chip-filled";
+          return;
+        }
+
+        await waitMs(savedDraft ? 55 : 40);
+        submitComposerNow(composer, ed);
+        flashCompactBtnLabel(L.ctxCompactSent || "已触发 /compact");
+        trace.outcome = "chip-sent";
+        setTimeout(() => syncContextMeterDock(true), 1600);
+        setTimeout(() => syncContextMeterDock(true), 4500);
+        setTimeout(() => syncContextMeterDock(true), 9500);
+        return;
+      }
+
+      // Outcome C: Selection did not convert /compact — refuse to send plain text
+      if (savedDraft) {
+        writeTextToComposerEditor(ed, "/compact " + savedDraft);
+      } else {
+        placeCaretAtEndOfEditor(ed);
+      }
+      flashCompactBtnLabel(L.ctxCompactPickHint || "请在菜单确认");
+      trace.outcome = "unconverted-guarded";
+    } finally {
+      trace.elapsedMs = Date.now() - startedAt;
+      try { window.__ghLastCompactTrace = trace; } catch {}
+      ctxCompactInFlight = false;
+    }
   }
 
   function positionContextPopover() {
