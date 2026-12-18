@@ -40,7 +40,7 @@ const IS_WIN = process.platform === "win32";
   process.env.no_proxy = merged;
 })();
 
-const VERSION = "11.15";
+const VERSION = "11.16";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -6996,7 +6996,7 @@ function buildInjectionScript(
       user-select: none !important;
       filter: drop-shadow(0 0 5px rgba(154, 198, 255, 0.34)) drop-shadow(0 3px 8px rgba(10, 8, 28, 0.46)) !important;
       animation: ghPeekBreathe 3.8s ease-in-out infinite !important;
-      transition: bottom 0.24s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.22s ease !important;
+      transition: bottom 0.24s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.18s ease, filter 0.22s ease !important;
     }
     #gemini-hakimi-composer-peek.gh-peek-open .gh-peek-canvas,
     #gemini-hakimi-composer-peek:focus-within .gh-peek-canvas {
@@ -8433,6 +8433,30 @@ function buildInjectionScript(
       border-radius: 999px !important;
       background: linear-gradient(90deg, #93c5fd, #f9a8d4, #fde68a) !important;
       transition: width 0.25s ease !important;
+    }
+    /* Smart auto-dodge: smoothly duck behind composer edge & pass clicks through whenever AI option/approval cards or popups sit above the composer */
+    #gemini-hakimi-composer-peek.gh-peek-dodge,
+    #gemini-hakimi-composer-peek.gh-peek-dodge *,
+    #gemini-hakimi-composer-peek.gh-peek-dodge .gh-peek-cat,
+    #gemini-hakimi-composer-peek.gh-peek-dodge .gh-peek-bridge {
+      pointer-events: none !important;
+    }
+    #gemini-hakimi-composer-peek.gh-peek-dodge .gh-peek-canvas {
+      bottom: calc(var(--gh-peek-h, 108px) * -1.15) !important;
+      opacity: 0 !important;
+      animation: none !important;
+      transition: bottom 0.20s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.15s ease, filter 0.18s ease !important;
+    }
+    #gemini-hakimi-composer-peek.gh-peek-dodge .gh-peek-glow {
+      opacity: 0.20 !important;
+      width: calc(var(--gh-peek-w, 120px) * 0.65) !important;
+    }
+    #gemini-hakimi-composer-peek.gh-peek-dodge .gh-peek-orb,
+    #gemini-hakimi-composer-peek.gh-peek-dodge .gh-peek-bubble,
+    #gemini-hakimi-composer-peek.gh-peek-dodge .gh-peek-upd,
+    #gemini-hakimi-composer-peek.gh-peek-dodge .gh-peek-upd-dialog {
+      opacity: 0 !important;
+      pointer-events: none !important;
     }
   \`;
   document.head.appendChild(peekStyle);
@@ -11821,6 +11845,303 @@ function buildInjectionScript(
     if (pill) pill.textContent = L.snapHint || "✦ 松手吸附聊天框";
   }
 
+  let peekDodgeActive = false;
+  let peekDodgeClearTimer = null;
+  let peekDodgeCheckTimer = null;
+  let peekDodgeLastCheckAt = 0;
+  const PEEK_AI_ACTION_BTN_RE =
+    /^(?:(?:Submit|Skip|Proceed|Approve|Allow|Allow Once|Always Allow|Allow All|Accept|Accept All|Reject|Reject All|Deny|Decline|Confirm|Continue|Next|Back|Previous|Done|Run|Run Command|Other|Cancel|Yes|No)(?:$|\\s+(?:once|all|always|command|answer|answers|question|step|now|anyway)$|\\s*[（([#\\d].{0,12}$|[·:：\\/→>].{0,12}$)|(?:提交|跳过|跳過|继续|繼續|允许|允許|单次允许|單次允許|始终允许|始終允許|全部允许|全部允許|批准|接受|全部接受|拒绝|拒絕|全部拒绝|全部拒絕|确认|確認|下一步|上一步|完成|运行|運行|执行|執行|其他|取消|确定|確定|送信|スキップ|続行|許可|承認|拒否|確認|次へ|戻る|その他|제출|건너뛰기|계속|허용|승인|거부|확인|다음|이전|기타)(?:.{0,8}$))/i;
+
+  function isPeekDodgeVisible(el) {
+    if (!el || !el.isConnected) return false;
+    try {
+      const r = el.getBoundingClientRect();
+      if (!r || r.width < 10 || r.height < 10) return false;
+      const cs = window.getComputedStyle(el);
+      if (!cs || cs.display === "none" || cs.visibility === "hidden" || parseFloat(cs.opacity || "1") <= 0.05) {
+        return false;
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function isPeekOwnThemeEl(el) {
+    if (!el || !el.closest) return false;
+    return Boolean(
+      el.closest(
+        "#" + COMPOSER_PEEK_ID +
+        ", #" + COMPOSER_SNAP_ID +
+        ", #" + SIDEBAR_CTRL_ID +
+        ", #" + CTX_DOCK_ID +
+        ", #" + CODEX_SLIDER_ID +
+        ", #gh-hover-tip, #gemini-hakimi-pet-host, #gemini-hakimi-panel-host, #" + FILE_CTX_MENU_ID
+      )
+    );
+  }
+
+  function isPeekControlDisabled(el) {
+    if (!el) return true;
+    return Boolean(el.disabled || el.getAttribute("aria-disabled") === "true" || el.hasAttribute("disabled"));
+  }
+
+  function readPeekControlLabel(el) {
+    if (!el) return "";
+    return String(el.innerText || el.textContent || el.getAttribute("aria-label") || el.getAttribute("title") || "")
+      .replace(/\\u200B/g, "")
+      .replace(/\\s+/g, " ")
+      .trim();
+  }
+
+  function isPeekIgnoredInteractiveEl(el) {
+    if (!el || !el.closest) return true;
+    if (isPeekOwnThemeEl(el) || isPeekControlDisabled(el)) return true;
+    if (
+      el.closest(
+        '[data-testid="thinking-collapsible-trigger"], [data-testid="tool-group-collapsible"], [data-testid="pane-title-bar"], [data-testid="pane-titlebar-toolbar"], [data-main-content-header], pre'
+      )
+    ) {
+      return true;
+    }
+    const label = readPeekControlLabel(el);
+    if (/^(?:Copy|Copied|Copy code|Retry|Regenerate|Good response|Bad response|Thumbs up|Thumbs down|Scroll to bottom|复制|已复制|复制代码|重试|重新生成|赞|踩)$/i.test(label)) {
+      return true;
+    }
+    return false;
+  }
+
+  function shouldComposerPeekDodge(wrap, composer) {
+    if (!wrap || !wrap.isConnected || !composer || !composer.isConnected) return false;
+    if (peekIsSliding || wrap.classList.contains("gh-peek-dragging") || wrap.classList.contains("gh-peek-pulling")) {
+      return false;
+    }
+    const compRect = composer.getBoundingClientRect();
+    const peekRect = wrap.getBoundingClientRect();
+    if (compRect.width < 120 || compRect.height < 20 || peekRect.width < 20 || peekRect.height < 20) {
+      return false;
+    }
+    const rectsHit = (a, b, padX = 6, padY = 6) =>
+      a.right > b.left - padX && a.left < b.right + padX && a.bottom > b.top - padY && a.top < b.bottom + padY;
+
+    const bandTop = Math.max(0, compRect.top - Math.max(peekRect.height, 96) - 24);
+    const bandBottom = compRect.top + 18;
+    const bandLeft = compRect.left - 8;
+    const bandRight = compRect.right + 8;
+    const inBand = (r) => r.right > bandLeft && r.left < bandRight && r.bottom > bandTop && r.top < bandBottom;
+
+    // 1. Our own context popover or Antigravity floating popups/menus/dialogs overlapping the pet
+    const ctxPop = document.getElementById(CTX_POPOVER_ID);
+    if (ctxPop && ctxPop.classList.contains("gh-ctx-pop-open") && isPeekDodgeVisible(ctxPop)) {
+      if (rectsHit(ctxPop.getBoundingClientRect(), peekRect, 8, 8)) return true;
+    }
+    const popups = document.querySelectorAll(
+      '[role="listbox"], [role="menu"], [cmdk-list], .bg-popover, [data-radix-popper-content-wrapper], [data-floating-ui-portal], [data-base-ui-portal], [role="dialog"]:not([data-hover-card-popup]), [role="alertdialog"]'
+    );
+    for (const pop of popups) {
+      if (isPeekOwnThemeEl(pop) || !isPeekDodgeVisible(pop)) continue;
+      const pr = pop.getBoundingClientRect();
+      if (composer.contains(pop) && pr.top >= compRect.top - 8) continue;
+      try {
+        if (window.getComputedStyle(pop).pointerEvents === "none") continue;
+      } catch {}
+      if (rectsHit(pr, peekRect, 8, 8)) return true;
+    }
+
+    // 2. Composer-docked interactive cards (e.g. ask_question multi-choice card / approval banner docked directly above .surface-composer)
+    let cur = composer;
+    for (let depth = 0; depth < 3 && cur && cur.parentElement && cur.parentElement !== document.body; depth++) {
+      const parent = cur.parentElement;
+      for (const sib of parent.children) {
+        if (sib === cur || sib.contains(composer) || composer.contains(sib) || isPeekOwnThemeEl(sib)) continue;
+        if (sib.querySelector('[data-turn-content]')) continue;
+        if (!isPeekDodgeVisible(sib)) continue;
+        const sr = sib.getBoundingClientRect();
+        if (
+          sr.width < 150 ||
+          sr.height < 36 ||
+          sr.height > window.innerHeight * 0.72 ||
+          sr.bottom < compRect.top - 140 ||
+          sr.bottom > compRect.top + 28 ||
+          sr.top >= compRect.top - 8 ||
+          sr.right <= compRect.left + 40 ||
+          sr.left >= compRect.right - 40
+        ) {
+          continue;
+        }
+        const formCtrls = sib.querySelectorAll(
+          'input:not([type="hidden"]), textarea, select, [role="radio"], [role="checkbox"], [role="radiogroup"], [role="option"], [aria-checked]'
+        );
+        for (const fc of formCtrls) {
+          if (!isPeekIgnoredInteractiveEl(fc) && isPeekDodgeVisible(fc)) return true;
+        }
+        let stackedChoiceCount = 0;
+        const sibBtns = sib.querySelectorAll('button, [role="button"], label, [tabindex="0"]');
+        for (const b of sibBtns) {
+          if (isPeekIgnoredInteractiveEl(b) || !isPeekDodgeVisible(b)) continue;
+          const lbl = readPeekControlLabel(b);
+          if (lbl && lbl.length <= 48 && PEEK_AI_ACTION_BTN_RE.test(lbl)) return true;
+          const br = b.getBoundingClientRect();
+          if (br.width >= 100 && br.height >= 26 && br.height <= 96 && lbl.length >= 2) {
+            stackedChoiceCount++;
+            if (stackedChoiceCount >= 2) return true;
+          }
+        }
+      }
+      cur = parent;
+    }
+
+    // 3. Interactive AI option / question / approval controls inside the latest conversation turn near the composer band
+    const latestTurn = document.querySelector('[data-turn-content="latest"]');
+    if (latestTurn) {
+      const formCtrls = latestTurn.querySelectorAll(
+        'input:not([type="hidden"]), textarea, select, [role="radio"], [role="checkbox"], [role="radiogroup"], [role="option"], [aria-checked]'
+      );
+      for (const fc of formCtrls) {
+        if (isPeekIgnoredInteractiveEl(fc) || !isPeekDodgeVisible(fc)) continue;
+        const cr = fc.getBoundingClientRect();
+        if (inBand(cr)) return true;
+        const card = fc.closest('form, [role="radiogroup"], .bg-card');
+        if (card && isPeekDodgeVisible(card)) {
+          const cardR = card.getBoundingClientRect();
+          if (cardR.height <= 520 && (inBand(cardR) || rectsHit(cardR, peekRect, 8, 8))) return true;
+        }
+      }
+      const turnBtns = latestTurn.querySelectorAll('button, [role="button"]');
+      for (const b of turnBtns) {
+        if (isPeekIgnoredInteractiveEl(b) || !isPeekDodgeVisible(b)) continue;
+        const br = b.getBoundingClientRect();
+        if (br.width < 32 || br.height < 20) continue;
+        const lbl = readPeekControlLabel(b);
+        if (lbl && lbl.length <= 48 && PEEK_AI_ACTION_BTN_RE.test(lbl)) {
+          if (inBand(br)) return true;
+          const card = b.closest('form, [role="radiogroup"], .bg-card');
+          if (card && isPeekDodgeVisible(card)) {
+            const cardR = card.getBoundingClientRect();
+            if (cardR.height <= 460 && cardR.width >= 160 && (inBand(cardR) || rectsHit(cardR, peekRect, 8, 8))) {
+              return true;
+            }
+          }
+        }
+        // Multi-choice option row directly overlapped by the pet
+        if (br.width >= 140 && br.height >= 28 && lbl.length >= 2 && rectsHit(br, peekRect, 6, 6)) {
+          const listHost = b.parentElement?.parentElement || b.parentElement;
+          if (listHost && listHost !== latestTurn) {
+            let siblingChoices = 0;
+            for (const sb of listHost.querySelectorAll('button, [role="button"]')) {
+              if (isPeekIgnoredInteractiveEl(sb) || !isPeekDodgeVisible(sb)) continue;
+              const sbr = sb.getBoundingClientRect();
+              if (sbr.width >= 120 && sbr.height >= 24) siblingChoices++;
+              if (siblingChoices >= 2) return true;
+            }
+          }
+        }
+      }
+    }
+
+    // 4. Pixel-exact fallback via elementsFromPoint directly beneath the pet (future-proof against DOM layout changes)
+    if (typeof document.elementsFromPoint === "function") {
+      const pts = [
+        [peekRect.left + peekRect.width * 0.25, peekRect.bottom - 16],
+        [peekRect.left + peekRect.width * 0.50, peekRect.bottom - 22],
+        [peekRect.left + peekRect.width * 0.75, peekRect.bottom - 16],
+        [peekRect.left + peekRect.width * 0.50, peekRect.bottom - Math.min(54, peekRect.height * 0.52)],
+      ];
+      for (const [px, py] of pts) {
+        if (px < 0 || py < 0 || px >= window.innerWidth || py >= window.innerHeight) continue;
+        let stack = [];
+        try { stack = document.elementsFromPoint(px, py) || []; } catch { stack = []; }
+        for (const el of stack) {
+          if (!el || isPeekOwnThemeEl(el)) continue;
+          const hitCtrl = el.closest
+            ? el.closest('button, [role="button"], input:not([type="hidden"]), textarea, select, [role="radio"], [role="checkbox"], [role="radiogroup"], [role="option"], [aria-checked], form, [tabindex="0"]')
+            : null;
+          if (!hitCtrl || isPeekIgnoredInteractiveEl(hitCtrl) || !isPeekDodgeVisible(hitCtrl)) {
+            continue;
+          }
+          const hr = hitCtrl.getBoundingClientRect();
+          if (composer.contains(hitCtrl) && hr.top >= compRect.top - 8) continue;
+          if (hitCtrl.tagName === "FORM") {
+            if (hr.height <= 560 && hr.width >= 140) return true;
+            continue;
+          }
+          if (hitCtrl.matches('input, textarea, select, [role="radio"], [role="checkbox"], [role="radiogroup"], [role="option"], [aria-checked]')) {
+            return true;
+          }
+          const hlbl = readPeekControlLabel(hitCtrl);
+          if (hlbl && hlbl.length <= 48 && PEEK_AI_ACTION_BTN_RE.test(hlbl)) return true;
+          if (hr.width >= 120 && hr.height >= 26 && hr.height <= 96 && hlbl.length >= 2) {
+            const pHost = hitCtrl.parentElement?.parentElement || hitCtrl.parentElement;
+            if (pHost && pHost.querySelectorAll('button, [role="button"], input, [role="radio"], [role="checkbox"], [tabindex="0"]').length >= 2) {
+              return true;
+            }
+          }
+        }
+      }
+    }
+    return false;
+  }
+
+  function syncComposerPeekDodge(forceNow = false) {
+    const wrap = document.getElementById(COMPOSER_PEEK_ID);
+    if (!wrap) {
+      peekDodgeActive = false;
+      if (peekDodgeClearTimer) { clearTimeout(peekDodgeClearTimer); peekDodgeClearTimer = null; }
+      return;
+    }
+    const now = Date.now();
+    if (!forceNow && now - peekDodgeLastCheckAt < 70) return;
+    peekDodgeLastCheckAt = now;
+    const composer = findActiveComposer();
+    const needDodge = shouldComposerPeekDodge(wrap, composer);
+    if (needDodge) {
+      if (peekDodgeClearTimer) { clearTimeout(peekDodgeClearTimer); peekDodgeClearTimer = null; }
+      if (!peekDodgeActive) {
+        peekDodgeActive = true;
+        if (peekCloseTimer) { clearTimeout(peekCloseTimer); peekCloseTimer = null; }
+        wrap.classList.remove("gh-peek-open");
+        wrap.classList.add("gh-peek-dodge");
+      }
+    } else if (peekDodgeActive) {
+      if (!peekDodgeClearTimer) {
+        peekDodgeClearTimer = setTimeout(() => {
+          peekDodgeClearTimer = null;
+          const w2 = document.getElementById(COMPOSER_PEEK_ID);
+          const c2 = findActiveComposer();
+          if (!w2) {
+            peekDodgeActive = false;
+            return;
+          }
+          if (!shouldComposerPeekDodge(w2, c2)) {
+            peekDodgeActive = false;
+            w2.classList.remove("gh-peek-dodge");
+          }
+        }, 180);
+      }
+    }
+  }
+
+  function scheduleComposerPeekDodgeCheck(delayMs = 80) {
+    if (instanceDisposed || petDockMode !== "composer") return;
+    if (delayMs <= 0) {
+      if (peekDodgeCheckTimer) { clearTimeout(peekDodgeCheckTimer); peekDodgeCheckTimer = null; }
+      syncComposerPeekDodge(true);
+      return;
+    }
+    if (peekDodgeCheckTimer) return;
+    peekDodgeCheckTimer = setTimeout(() => {
+      peekDodgeCheckTimer = null;
+      if (!instanceDisposed) syncComposerPeekDodge(true);
+    }, delayMs);
+  }
+
+  const onPeekDodgeViewportChange = () => scheduleComposerPeekDodgeCheck(90);
+  const onPeekDodgeInteract = () => scheduleComposerPeekDodgeCheck(120);
+  window.addEventListener("scroll", onPeekDodgeViewportChange, true);
+  window.addEventListener("resize", onPeekDodgeViewportChange);
+  document.addEventListener("pointerup", onPeekDodgeInteract, true);
+  document.addEventListener("keydown", onPeekDodgeInteract, true);
+
   function cleanupComposerPeek() {
     renderComposerSnapPreview(false);
     if (typeof peekDragWinCleanup === "function") {
@@ -11831,6 +12152,9 @@ function buildInjectionScript(
     if (peekHopTimer) { clearTimeout(peekHopTimer); peekHopTimer = null; }
     if (peekBubTimer) { clearTimeout(peekBubTimer); peekBubTimer = null; }
     if (peekBlinkTimer) { clearTimeout(peekBlinkTimer); peekBlinkTimer = null; }
+    if (peekDodgeClearTimer) { clearTimeout(peekDodgeClearTimer); peekDodgeClearTimer = null; }
+    if (peekDodgeCheckTimer) { clearTimeout(peekDodgeCheckTimer); peekDodgeCheckTimer = null; }
+    peekDodgeActive = false;
     stopPeekClip(false);
     peekCanvas = null;
     peekCtx = null;
@@ -11859,6 +12183,7 @@ function buildInjectionScript(
     applyPeekMetricsToEl(wrap, false);
 
     const openHalo = () => {
+      if (wrap.classList.contains("gh-peek-dodge")) return;
       if (peekCloseTimer) { clearTimeout(peekCloseTimer); peekCloseTimer = null; }
       wrap.classList.add("gh-peek-open");
     };
@@ -12317,6 +12642,7 @@ function buildInjectionScript(
     wrap.appendChild(updDialog);
     composer.appendChild(wrap);
     applyComposerPeekI18n();
+    syncComposerPeekDodge(true);
   }
 
   let sidebarEs = null;
@@ -14455,6 +14781,7 @@ function buildInjectionScript(
     pop.classList.add("gh-ctx-pop-open");
     positionContextPopover();
     syncContextMeterDock(true);
+    scheduleComposerPeekDodgeCheck(0);
   }
 
   function closeContextPopover(force = false) {
@@ -14466,6 +14793,7 @@ function buildInjectionScript(
     const dock = document.getElementById(CTX_DOCK_ID);
     if (pop) pop.classList.remove("gh-ctx-pop-open");
     if (dock) delete dock.dataset.open;
+    scheduleComposerPeekDodgeCheck(0);
   }
 
   function scheduleCloseContextPopover(delayMs = 200) {
@@ -14898,6 +15226,7 @@ function buildInjectionScript(
     ensureComposerObserver();
     ensureSidebarControl();
     ensureComposerPeek();
+    syncComposerPeekDodge(false);
     syncCodexEffortSlider();
     syncContextMeterDock(false);
     reportComposerRect();
@@ -15827,6 +16156,10 @@ ${getSplashScriptSource()}
     window.removeEventListener("resize", scheduleBgFraming);
     document.getElementById(SIDEBAR_ART_ID)?.remove();
     document.getElementById(SIDEBAR_CTRL_ID)?.remove();
+    window.removeEventListener("scroll", onPeekDodgeViewportChange, true);
+    window.removeEventListener("resize", onPeekDodgeViewportChange);
+    document.removeEventListener("pointerup", onPeekDodgeInteract, true);
+    document.removeEventListener("keydown", onPeekDodgeInteract, true);
     cleanupComposerPeek();
     document.getElementById(BG_LAYER_ID)?.remove();
     document.getElementById(SPARKLES_ID)?.remove();
@@ -15912,10 +16245,10 @@ async function getCandidatePorts() {
     } catch {}
   }
 
-  // Only spawn ps/lsof/powershell fallback when DevToolsActivePort wasn't found or CDP is currently disconnected
+  // Only spawn ps/lsof/powershell fallback when DevToolsActivePort wasn't found or CDP isn't already responding
   const now = Date.now();
   const procScanThrottleMs = !cdpConnected ? 2500 : 6000;
-  if ((ports.size === 0 || !cdpConnected) && now - lastProcScanAt > procScanThrottleMs) {
+  if ((ports.size === 0 || (!cdpConnected && !lastTickCdpServerAlive)) && now - lastProcScanAt > procScanThrottleMs) {
     lastProcScanAt = now;
     if (IS_MAC) {
       const pids = [];
@@ -16406,6 +16739,7 @@ async function tick() {
   tickInFlight = true;
   pendingFastNudge = false;
   let sawBootingTarget = false;
+  let cdpServerAlive = false;
   try {
     const ports = await getCandidatePorts();
     const assetVersion = getAssetVersion();
@@ -16416,8 +16750,23 @@ async function tick() {
     for (const port of ports) {
       const targets = await listTargets(port);
       if (Array.isArray(targets)) {
-        // CDP server is alive on this port! If workbench page isn't ready yet, retry fast (120ms)!
-        if (!cdpConnected) sawBootingTarget = true;
+        // CDP HTTP server responded! Distinguish active workbench boot from windowless tray/Dock residency (0 open windows).
+        const allRejected =
+          targets.length > 0 &&
+          targets.every((t) => t?.webSocketDebuggerUrl && rejectedTargetMap.has(t.webSocketDebuggerUrl));
+        if (!allRejected) {
+          cdpServerAlive = true;
+          if (!cdpServerAliveSince) cdpServerAliveSince = now;
+          const hasLoadingTarget = targets.some(
+            (t) =>
+              t &&
+              t.type === "page" &&
+              (isCandidateWorkbenchTarget(t) || (typeof t.url === "string" && /agy-loading/i.test(t.url)))
+          );
+          if (!cdpConnected && (hasLoadingTarget || now < relaunchInFlightUntil || now - cdpServerAliveSince < 8000)) {
+            sawBootingTarget = true;
+          }
+        }
       }
       const appTargets = findAppTargets(targets);
       if (appTargets.length === 0) continue;
@@ -16573,6 +16922,8 @@ async function tick() {
         }
       }
       if (anySuccess) {
+        const wasCdpConnected = cdpConnected;
+        lastTickCdpServerAlive = true;
         setCdpConnected(true);
         // CDP is live & theme mounted -> previous relaunch succeeded! Clear cooldowns so immediate user restarts attach fast.
         relaunchInFlightUntil = 0;
@@ -16586,19 +16937,30 @@ async function tick() {
         if (!cdpStableSince) cdpStableSince = now;
         autoExitSawAgyRunning = true;
         autoExitAgyGoneSince = 0;
+        if (!wasCdpConnected) {
+          detectVanillaAntigravityMainPid()
+            .then((s) => {
+              if (s?.hasCdpFlag && s.pid) rememberHealthyCdpPid(s.pid);
+            })
+            .catch(() => {});
+        }
         if (!latestComposerRect) {
           probeComposerRectViaCdp().catch(() => {});
         }
         return;
       }
     }
+    lastTickCdpServerAlive = cdpServerAlive;
     setCdpConnected(false);
     splashHoldTargets.clear();
-    browserSessionCache.clear();
+    if (!cdpServerAlive) {
+      cdpServerAliveSince = 0;
+      browserSessionCache.clear();
+    }
     if (process.platform === "darwin" && currentPrefs.boundToAgy) {
       probeMacAgyWindowSubprocess().catch(() => {});
     }
-    const sharedScan = await maybeAutoAttachVanillaAntigravity();
+    const sharedScan = await maybeAutoAttachVanillaAntigravity({ cdpServerAlive });
     await maybeAutoExitWithAntigravity(sharedScan);
   } finally {
     tickInFlight = false;
@@ -16611,7 +16973,9 @@ async function tick() {
             ? 3000
             : sawBootingTarget
               ? 120
-              : 380;
+              : cdpServerAlive
+                ? 900
+                : 380;
       scheduleNextTick(nextDelay);
     }
   }
@@ -16625,6 +16989,18 @@ let cdpFlagUnreachableSince = 0;
 let lastAutoAttachScanAt = 0;
 let lastAutoAttachRelaunchAt = 0;
 let cdpStableSince = 0;
+let cdpServerAliveSince = 0;
+let lastTickCdpServerAlive = false;
+const knownHealthyCdpPids = new Set(); // PIDs that already had a working CDP server/session (never force-relaunch on window close / tray residency)
+function rememberHealthyCdpPid(pid) {
+  const p = String(pid || "").trim();
+  if (!p) return;
+  knownHealthyCdpPids.add(p);
+  if (knownHealthyCdpPids.size > 32) {
+    const oldest = knownHealthyCdpPids.values().next().value;
+    knownHealthyCdpPids.delete(oldest);
+  }
+}
 const autoAttachAttemptsByPid = new Map(); // pid -> { count, lastAt }
 const autoAttachTimestamps = [];
 // Antigravity 2.41.1+ spawns Node sidecars using `Antigravity.exe --import=...sidecar_sdk/register_loader.js`
@@ -16675,7 +17051,11 @@ async function detectVanillaAntigravityMainPid() {
             "foreach ($p in $all) { " +
             "  if ($p.Name -eq 'language_server.exe' -or ($p.Name -eq 'cmd.exe' -and [string]$p.CommandLine -match 'agy-node|sidecar_sdk')) { $sidecarParents[[string]$p.ProcessId] = $true } " +
             "}; " +
-            "$res = @($all | Where-Object { $_.Name -eq 'Update.exe' -or $_.Name -like 'Antigravity*Setup*.exe' -or $_.Name -eq 'Antigravity-x64.exe' -or $_.Name -eq 'Antigravity-arm64.exe' -or ($_.Name -eq 'Antigravity.exe' -and -not $sidecarParents[[string]$_.ParentProcessId]) } | Select-Object Name,ProcessId,CommandLine); " +
+            "$winPids = @{}; " +
+            "foreach ($gp in @(Get-Process -Name 'Antigravity' -ErrorAction SilentlyContinue)) { " +
+            "  if ($gp.MainWindowHandle -ne [IntPtr]::Zero) { $winPids[[string]$gp.Id] = $true } " +
+            "}; " +
+            "$res = @($all | Where-Object { $_.Name -eq 'Update.exe' -or $_.Name -like 'Antigravity*Setup*.exe' -or $_.Name -eq 'Antigravity-x64.exe' -or $_.Name -eq 'Antigravity-arm64.exe' -or ($_.Name -eq 'Antigravity.exe' -and -not $sidecarParents[[string]$_.ParentProcessId]) } | Select-Object Name,ProcessId,CommandLine,@{Name='HasWindow';Expression={[bool]$winPids[[string]$_.ProcessId]}}); " +
             "if ($res.Count -gt 0) { $res | ConvertTo-Json -Compress }",
         ],
         { windowsHide: true, timeout: 4000 }
@@ -16686,6 +17066,7 @@ async function detectVanillaAntigravityMainPid() {
       const arr = Array.isArray(parsed) ? parsed : [parsed];
       let vanillaPid = "";
       let cdpPid = "";
+      let anyVisibleWindow = false;
       for (const item of arr) {
         const name = String(item?.Name || "").toLowerCase();
         const cmd = String(item?.CommandLine || "");
@@ -16701,14 +17082,15 @@ async function detectVanillaAntigravityMainPid() {
         }
         if (/antigravity:\/\//i.test(cmd)) return { oauthInFlight: true, pid: "" };
         if (/--type=|relaunch-antigravity|--squirrel|--crashpad/i.test(cmd) || AGY_NODE_SIDECAR_RE.test(cmd)) continue;
+        if (item?.HasWindow) anyVisibleWindow = true;
         if (/--remote-debugging-port=/.test(cmd)) {
           if (!cdpPid && item?.ProcessId) cdpPid = String(item.ProcessId);
           continue;
         }
         if (!vanillaPid && item?.ProcessId) vanillaPid = String(item.ProcessId);
       }
-      if (cdpPid) return { hasCdpFlag: true, pid: cdpPid };
-      return { pid: vanillaPid };
+      if (cdpPid) return { hasCdpFlag: true, pid: cdpPid, hasWindow: anyVisibleWindow };
+      return { pid: vanillaPid, hasWindow: anyVisibleWindow };
     } catch {
       return null;
     }
@@ -16750,7 +17132,7 @@ function recordAutoAttachAttempt(pid, now) {
   }
 }
 
-async function maybeAutoAttachVanillaAntigravity() {
+async function maybeAutoAttachVanillaAntigravity({ cdpServerAlive = false } = {}) {
   if (cdpConnected) {
     autoAttachNoCdpPid = "";
     autoAttachNoCdpSince = 0;
@@ -16760,6 +17142,15 @@ async function maybeAutoAttachVanillaAntigravity() {
     return undefined;
   }
   cdpStableSince = 0;
+  // When Antigravity's CDP HTTP server is alive & responding with 0 open workbench windows
+  // (user closed the window to Windows tray or macOS Dock), CDP is healthy — NEVER force-relaunch!
+  if (cdpServerAlive) {
+    autoAttachNoCdpPid = "";
+    autoAttachNoCdpSince = 0;
+    cdpFlagUnreachablePid = "";
+    cdpFlagUnreachableSince = 0;
+    return { hasCdpFlag: true, pid: "cdp-alive", cdpServerAlive: true };
+  }
   if (!currentPrefs.autoAttachTheme) {
     autoAttachNoCdpPid = "";
     autoAttachNoCdpSince = 0;
@@ -16792,9 +17183,15 @@ async function maybeAutoAttachVanillaAntigravity() {
   }
 
   // Case 1: Antigravity main process has --remote-debugging-port= flag, yet CDP stays unreachable >= 12s -> recover once!
+  // Guard: NEVER relaunch if this PID already had a healthy CDP session earlier OR currently has no visible GUI window (tray/background/exiting).
   if (scan.hasCdpFlag) {
     autoAttachNoCdpPid = "";
     autoAttachNoCdpSince = 0;
+    if (knownHealthyCdpPids.has(scan.pid) || scan.hasWindow === false) {
+      cdpFlagUnreachablePid = "";
+      cdpFlagUnreachableSince = 0;
+      return scan;
+    }
     if (cdpFlagUnreachablePid !== scan.pid) {
       cdpFlagUnreachablePid = scan.pid;
       cdpFlagUnreachableSince = now;
@@ -16813,9 +17210,14 @@ async function maybeAutoAttachVanillaAntigravity() {
     return scan;
   }
 
-  // Case 2: Vanilla Antigravity (no CDP flag) -> confirm across consecutive scans (>= 1500ms) & relaunch cleanly
+  // Case 2: Vanilla Antigravity (no CDP flag) -> confirm visible GUI window across consecutive scans (>= 1500ms) & relaunch cleanly
   cdpFlagUnreachablePid = "";
   cdpFlagUnreachableSince = 0;
+  if (scan.hasWindow === false) {
+    autoAttachNoCdpPid = "";
+    autoAttachNoCdpSince = 0;
+    return scan;
+  }
   const prevAttempt = autoAttachAttemptsByPid.get(scan.pid);
   if (prevAttempt && (prevAttempt.count >= 2 || now - prevAttempt.lastAt < 14000)) {
     return scan;
