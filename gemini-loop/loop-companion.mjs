@@ -40,7 +40,7 @@ const IS_WIN = process.platform === "win32";
   process.env.no_proxy = merged;
 })();
 
-const VERSION = "11.09";
+const VERSION = "11.10";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -5787,33 +5787,32 @@ function buildInjectionScript(
         0 0 3px rgba(5, 8, 22, 0.50);
     }
 
-    /* Unified full-height frosted header bar (0..46px on Windows where [data-main-content-header] has padding-top:4px, 0..40px on macOS).
-       Uses inset bottom rim instead of 1px border-bottom so inner 28px controls align at exact centerY=25.0px matching Sidebar & Window Controls! */
+    /* Unified full-height cosmic header bar (0..46px on Windows where [data-main-content-header] has padding-top:4px, 0..40px on macOS).
+       CRITICAL: Never apply backdrop-filter onto -webkit-app-region:drag titlebar roots, and never match generic [class*="titlebar"]
+       (which hits Tailwind @min-[600px]/titlebar:* utilities)! Promoting a -webkit-app-region:drag bar to a BackdropFilter composited
+       layer in Electron/Chromium swallows clicks on child <div role="button"> update pills into OS window-drag hit regions! */
     html body [data-main-content-header],
-    html [class*="titlebar"],
-    html [class*="title-bar"],
-    html [role="toolbar"]:first-of-type {
+    html body .agy-titlebar,
+    html body [data-testid="pane-title-bar"],
+    html .monaco-workbench .part.titlebar {
       --shell-canvas: transparent !important;
       background-color: transparent !important;
       background-image:
-        linear-gradient(90deg, rgba(14, 20, 46, 0.40) 0%, rgba(24, 18, 46, 0.22) 60%, rgba(38, 20, 46, 0.12) 100%) !important;
+        linear-gradient(90deg, rgba(14, 20, 46, 0.48) 0%, rgba(24, 18, 46, 0.28) 60%, rgba(38, 20, 46, 0.16) 100%) !important;
       box-shadow:
         inset 0 1px 0 rgba(232, 240, 255, 0.16),
         inset 0 -1px 0 rgba(202, 212, 255, 0.20),
         inset 0 -2px 0 rgba(246, 168, 218, 0.08) !important;
       border-top: none !important;
       border-bottom: none !important;
-      -webkit-backdrop-filter: blur(18px) saturate(150%);
-      backdrop-filter: blur(18px) saturate(150%);
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
     }
     /* Keep nested @container/titlebar & inner toolbars inside [data-main-content-header] strictly transparent
        so Windows padding-top:4px never draws a stepped horizontal border at y=4px */
-    html body [data-main-content-header] [class*="titlebar"],
-    html body [data-main-content-header] [class*="title-bar"],
-    html body [data-main-content-header] [role="toolbar"],
-    html [class*="titlebar"] [class*="titlebar"],
-    html [class*="titlebar"] [role="toolbar"],
-    html [class*="title-bar"] [role="toolbar"] {
+    html body [data-main-content-header] :is(.agy-titlebar, [data-testid="pane-title-bar"], [data-testid="pane-titlebar-toolbar"], [class*="@container/titlebar"], [role="toolbar"]),
+    html body .agy-titlebar :is([data-testid="pane-titlebar-toolbar"], [role="toolbar"]),
+    html body [data-testid="pane-title-bar"] :is([data-testid="pane-titlebar-toolbar"], [role="toolbar"]) {
       background: transparent !important;
       background-color: transparent !important;
       background-image: none !important;
@@ -6172,6 +6171,40 @@ function buildInjectionScript(
     }
     .surface-composer.gh-composer-snap-target {
       box-shadow: 0 -2px 22px rgba(154, 206, 255, 0.44), 0 0 0 1.5px rgba(246, 178, 228, 0.64) !important;
+    }
+    /* Always keep Antigravity's native Version Update pills & confirm modal strictly no-drag and clickable above header overlays */
+    html body [data-testid="pane-titlebar-toolbar"]:has([data-testid="app-update-button"], [data-testid="manual-update-button"], .update-nudge) {
+      opacity: 1 !important;
+      pointer-events: auto !important;
+      position: relative !important;
+      z-index: 60 !important;
+      -webkit-app-region: no-drag !important;
+      app-region: no-drag !important;
+    }
+    html body :is(
+      [data-testid="pane-titlebar-toolbar"] > div,
+      [data-main-content-header] :is(button, a, [role="button"], input, select),
+      [data-testid="pane-title-bar"] :is(button, a, [role="button"], input, select),
+      [data-main-content-header] .animate-nudge-bounce
+    ) {
+      -webkit-app-region: no-drag !important;
+      app-region: no-drag !important;
+    }
+    html body :is([data-testid="app-update-button"], [data-testid="manual-update-button"], .update-nudge, .update-nudge-pill):not([aria-disabled="true"]) {
+      position: relative !important;
+      z-index: 62 !important;
+      pointer-events: auto !important;
+      -webkit-app-region: no-drag !important;
+      app-region: no-drag !important;
+    }
+    html body :is([data-testid="app-update-button"], [data-testid="manual-update-button"], .update-nudge, .update-nudge-pill) * {
+      -webkit-app-region: no-drag !important;
+      app-region: no-drag !important;
+    }
+    html body :is([data-testid="update-confirm-modal"], [data-testid="update-confirm-modal-confirm"], [data-testid="update-confirm-modal-cancel"]) {
+      pointer-events: auto !important;
+      -webkit-app-region: no-drag !important;
+      app-region: no-drag !important;
     }
     #gemini-hakimi-snap-zone {
       position: absolute !important;
@@ -11696,6 +11729,9 @@ function buildInjectionScript(
   }
 
   function hasVisibleBlockingOverlay() {
+    if (document.querySelector('[data-modal-shell]:not([data-closed]), [data-testid="update-confirm-modal"]')) {
+      return true;
+    }
     const els = document.querySelectorAll('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]');
     for (const el of els) {
       if (el.closest("#gemini-hakimi-pet-host, #gemini-hakimi-panel-host, #gh-file-ctx-menu")) continue;
@@ -11739,7 +11775,7 @@ function buildInjectionScript(
     const hideStyle = document.createElement("style");
     hideStyle.id = "gh-silent-quota-sync";
     hideStyle.textContent =
-      '[role="menu"], [role="dialog"], [data-base-ui-portal], [data-floating-ui-portal], [data-radix-popper-content-wrapper], [data-base-ui-backdrop] { opacity: 0 !important; pointer-events: none !important; transition: none !important; animation: none !important; }';
+      '[role="menu"]:not([data-modal-shell] *), [data-floating-ui-portal]:not(:has([role="dialog"], [role="alertdialog"], [data-modal-shell])), [data-radix-popper-content-wrapper]:not(:has([role="dialog"], [role="alertdialog"], [data-modal-shell])) { opacity: 0 !important; pointer-events: none !important; transition: none !important; animation: none !important; }';
     document.head.appendChild(hideStyle);
     try {
       // Force RTK Query to fetch fresh Weekly + 5h data from backend instead of serving stale cached results
@@ -14183,7 +14219,7 @@ async function detectVanillaAntigravityMainPid() {
         if (!m) continue;
         const pid = m[1];
         const cmd = m[2];
-        if (/Antigravity.*(?:ShipIt|Squirrel)/i.test(cmd)) return { updating: true, pid: "" };
+        if (/(?:Antigravity.*(?:ShipIt|Squirrel)|(?:ShipIt|Squirrel).*antigravity)/i.test(cmd)) return { updating: true, pid: "" };
         if (!/\/Antigravity\.app\/Contents\/MacOS\/Antigravity(?:\s|$)/.test(cmd)) continue;
         if (/--type=|relaunch-antigravity|--crashpad/i.test(cmd) || AGY_NODE_SIDECAR_RE.test(cmd)) continue;
         if (/antigravity:\/\//i.test(cmd)) return { oauthInFlight: true, pid: "" };
@@ -14207,12 +14243,12 @@ async function detectVanillaAntigravityMainPid() {
           "-NoProfile",
           "-NonInteractive",
           "-Command",
-          "$all = @(Get-CimInstance Win32_Process -Filter \"Name='Antigravity.exe' OR Name='Update.exe' OR Name='language_server.exe' OR Name='cmd.exe'\" -ErrorAction SilentlyContinue | Select-Object Name,ProcessId,ParentProcessId,CommandLine); " +
+          "$all = @(Get-CimInstance Win32_Process -Filter \"Name='Antigravity.exe' OR Name='Update.exe' OR Name LIKE 'Antigravity%Setup%.exe' OR Name='language_server.exe' OR Name='cmd.exe'\" -ErrorAction SilentlyContinue | Select-Object Name,ProcessId,ParentProcessId,CommandLine); " +
             "$sidecarParents = @{}; " +
             "foreach ($p in $all) { " +
             "  if ($p.Name -eq 'language_server.exe' -or ($p.Name -eq 'cmd.exe' -and [string]$p.CommandLine -match 'agy-node|sidecar_sdk')) { $sidecarParents[[string]$p.ProcessId] = $true } " +
             "}; " +
-            "$res = @($all | Where-Object { $_.Name -eq 'Update.exe' -or ($_.Name -eq 'Antigravity.exe' -and -not $sidecarParents[[string]$_.ParentProcessId]) } | Select-Object Name,ProcessId,CommandLine); " +
+            "$res = @($all | Where-Object { $_.Name -eq 'Update.exe' -or $_.Name -like 'Antigravity*Setup*.exe' -or ($_.Name -eq 'Antigravity.exe' -and -not $sidecarParents[[string]$_.ParentProcessId]) } | Select-Object Name,ProcessId,CommandLine); " +
             "if ($res.Count -gt 0) { $res | ConvertTo-Json -Compress }",
         ],
         { windowsHide: true, timeout: 4000 }
@@ -14226,8 +14262,8 @@ async function detectVanillaAntigravityMainPid() {
       for (const item of arr) {
         const name = String(item?.Name || "").toLowerCase();
         const cmd = String(item?.CommandLine || "");
-        if (name === "update.exe") {
-          if (/antigravity/i.test(cmd)) return { updating: true, pid: "" };
+        if (name === "update.exe" || /^antigravity.*setup.*\.exe$/i.test(name) || /antigravity-updater/i.test(cmd)) {
+          if (/antigravity/i.test(name) || /antigravity/i.test(cmd)) return { updating: true, pid: "" };
           continue;
         }
         if (/antigravity:\/\//i.test(cmd)) return { oauthInFlight: true, pid: "" };
