@@ -1,17 +1,17 @@
 {
-  "version": "11.15",
+  "version": "11.16",
   "repo": "hillarybeasley8876-dot/antigravity-hakimi-theme",
   "branch": "main",
   "zipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/archive/refs/heads/main.zip",
-  "releaseZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.15/antigravity-hakimi-theme-v11.15.zip",
-  "codeZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.15/antigravity-hakimi-code-v11.15.zip",
-  "pack106ZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.15/antigravity-hakimi-106-pack.zip",
-  "updatedAt": "2026-12-18T16:28:00+08:00",
+  "releaseZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.16/antigravity-hakimi-theme-v11.16.zip",
+  "codeZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.16/antigravity-hakimi-code-v11.16.zip",
+  "pack106ZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.16/antigravity-hakimi-106-pack.zip",
+  "updatedAt": "2026-12-18T19:00:00+08:00",
   "notes": {
-    "zh-CN": "修复待机（Idle）眨眼瞬间全身色调变暗一帧的问题：基于 `rest.png` 原图 1:1 像素级色调与轮廓重制 `drowsy.png`（半闭眼异色瞳微露过渡帧）与 `sleep.png`（安静闭眼帧），眼眶外发色、服饰、剪影实现 0.000 色差与零位移；同步刷新桌面悬浮宠与输入框探头宠静态贴图缓存版本号，彻底消除待机眨眼明暗跳变。",
-    "zh-TW": "修復待機（Idle）眨眼瞬間全身色調變暗一幀的問題：基於 `rest.png` 原圖 1:1 像素級色調與輪廓重製 `drowsy.png`（半閉眼異色瞳微露過渡幀）與 `sleep.png`（安靜閉眼幀），眼眶外髮色、服飾、剪影實現 0.000 色差與零位移；同步重新整理桌面懸浮寵與輸入框探頭寵靜態貼圖快取版本號，徹底消除待機眨眼明暗跳變。",
-    "en": "Fixed 1-Frame Brightness/Palette Drop During Idle Blinking: rebuilt `drowsy.png` (30%-open heterochromia mid-blink/drowsy frame) and `sleep.png` (peaceful closed-eye frame) 1:1 locked onto `rest.png`'s exact hair, outfit, and silhouette pixels (`0.000` color/luminance delta outside eye sockets, eliminating the ~11% full-body darkening flash every 3–6s), and bumped static asset cache busters across both desktop floating pet and composer-docked peek modes.",
-    "ja": "待機（Idle）まばたき時に一瞬全身のトーンが暗くなる問題を修正：`rest.png` と 1:1 ピクセル完全一致の髪色・衣装・シルエットを保持したまま `drowsy.png`（半目オッドアイ中間フレーム）と `sleep.png`（閉眼フレーム）を再制作し、目元以外の色差・輝度差 0.000 を実現。デスクトップ版と入力欄ドック版のキャッシュバスターも同期更新しました。",
-    "ko": "대기(Idle) 상태에서 눈을 깜빡일 때 순간적으로 전신 색조가 어두워지던 현상 수정: `rest.png` 원본과 1:1 픽셀 단위로 동일한 머리색·의상·실루엣을 유지한 채 `drowsy.png`(반쯤 감은 오드아이 중간 프레임)와 `sleep.png`(눈 감은 프레임)를 재제작하여 눈 주변 외 색차·밝기 변화 0.000을 달성하고, 데스크톱 및 입력창 도킹 모드의 캐시 버전을 동기화했습니다."
+    "zh-CN": "修复关窗驻留后台时每 12 秒自动重开 Antigravity 的问题（三层防护：CDP 存活态识别、健康 PID 记忆、Windows 可见窗口句柄守卫，Win/Mac 全适配）；新增趴输入框桌宠智能避让，AI 弹出选项/审批卡片、提交按钮或浮层菜单时自动丝滑缩回并穿透点击，提交后自动弹回。",
+    "zh-TW": "修復關窗駐留後台時每 12 秒自動重開 Antigravity 的問題（三層防護：CDP 存活態識別、健康 PID 記憶、Windows 可見視窗控制代碼守衛，Win/Mac 全適配）；新增趴輸入框桌寵智慧避讓，AI 彈出選項/審批卡片、提交按鈕或浮層選單時自動絲滑縮回並穿透點擊，提交後自動彈回。",
+    "en": "Fixed 12s auto-reopen loop when Antigravity is closed to tray/Dock (3-layer guard: live CDP server awareness, healthy PID tracking, and Windows visible-window check for Win & macOS); added smart auto-dodge for the composer-perched pet so it smoothly ducks behind the composer edge with full click-through whenever AI option/approval cards, Submit buttons, or popups appear above the input box.",
+    "ja": "Antigravity のウィンドウを閉じてトレイ/Dock に常駐させた際に 12 秒ごとに自動再起動される不具合を修正（CDP 生存判定・正常 PID 記憶・Windows 表示ウィンドウ検知の 3 層保護、Win/Mac 対応）；入力欄ドック時の自動回避機能を追加し、AI の選択肢・承認カードや送信ボタン・ポップアップ表示時は自動で引っ込みクリックを透過します。",
+    "ko": "Antigravity 창을 닫고 트레이/Dock에 상주시켰을 때 12초마다 자동 재실행되던 버그를 수정했습니다(CDP 생존 감지·정상 PID 기억·Windows 가시 창 핸들 가드 3중 보호, Win/Mac 지원). 또한 입력창 도킹 펫의 스마트 회피 기능을 추가하여 AI 선택지/승인 카드나 제출 버튼·팝업이 뜰 때 부드럽게 숨고 클릭을 투과합니다."
   }
 }
