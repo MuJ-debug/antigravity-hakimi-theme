@@ -40,7 +40,7 @@ const IS_WIN = process.platform === "win32";
   process.env.no_proxy = merged;
 })();
 
-const VERSION = "11.10";
+const VERSION = "11.11";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -520,6 +520,7 @@ function loadPrefs() {
     lastFortuneText: "",
     care: defaultPetCare(),
     quotaConfig: defaultQuotaConfig(),
+    contextLimitOverrides: {},
   };
   try {
     let j = null;
@@ -596,6 +597,17 @@ function loadPrefs() {
       if (typeof j?.lastFortuneText === "string") defaults.lastFortuneText = j.lastFortuneText.slice(0, 120);
       defaults.care = sanitizePetCare(j?.care, defaults.affinity);
       defaults.quotaConfig = sanitizeQuotaConfig(j?.quotaConfig);
+      if (j?.contextLimitOverrides && typeof j.contextLimitOverrides === "object" && !Array.isArray(j.contextLimitOverrides)) {
+        const cleanOv = {};
+        for (const [k, v] of Object.entries(j.contextLimitOverrides)) {
+          const mk = String(k || "").trim().slice(0, 48);
+          const num = Math.round(Number(v));
+          if ((mk === "*" || /^[a-z0-9._-]+$/i.test(mk)) && Number.isFinite(num) && num >= 32000 && num <= 2000000) {
+            cleanOv[mk] = num;
+          }
+        }
+        defaults.contextLimitOverrides = cleanOv;
+      }
       if (j?.savedQuota && typeof j.savedQuota === "object") {
         defaults.savedQuota = {
           planName: typeof j.savedQuota.planName === "string" ? j.savedQuota.planName.slice(0, 48) : "",
@@ -1657,6 +1669,582 @@ function computeTodaySessionStats() {
   } catch {}
   quotaRuntime.todayStats = { dateKey: todayKey, conversations, turns, updatedAt: now };
   return quotaRuntime.todayStats;
+}
+
+// --- Antigravity Context Occupancy & Prompt-Cache Telemetry Engine ---
+// Maps every Antigravity default model (Consumer / Pro / Ultra / Enterprise / Legacy) to its
+// active Antigravity auto-compaction ceiling (agyLimit) and underlying native context window.
+const ANTIGRAVITY_DEFAULT_MODEL_RULES = [
+  {
+    key: "gemini-4-neon",
+    label: "Gemini 4 Neon",
+    family: "gemini",
+    agyLimit: 512000,
+    nativeLimit: 1048576,
+    autoCompactAt: 512000,
+    ruleNote: "AGY 512K",
+    match: /gemini[\s_-]*4[\s_-]*neon/i,
+  },
+  {
+    key: "gemini-4-carbon",
+    label: "Gemini 4 Carbon",
+    family: "gemini",
+    agyLimit: 512000,
+    nativeLimit: 1048576,
+    autoCompactAt: 512000,
+    ruleNote: "AGY 512K",
+    match: /gemini[\s_-]*4[\s_-]*carbon/i,
+  },
+  {
+    key: "gemini-4-hydrogen",
+    label: "Gemini 4 Hydrogen",
+    family: "gemini",
+    agyLimit: 512000,
+    nativeLimit: 1048576,
+    autoCompactAt: 512000,
+    ruleNote: "AGY 512K",
+    match: /gemini[\s_-]*4[\s_-]*hydrogen/i,
+  },
+  {
+    key: "orchestrator-claude",
+    label: "Orchestrator (Claude)",
+    family: "claude",
+    agyLimit: 512000,
+    nativeLimit: 1000000,
+    autoCompactAt: 512000,
+    ruleNote: "AGY 512K",
+    match: /orchestrator.*(?:claude|opus|sonnet)/i,
+  },
+  {
+    key: "orchestrator-neon",
+    label: "Orchestrator (Neon)",
+    family: "gemini",
+    agyLimit: 512000,
+    nativeLimit: 1048576,
+    autoCompactAt: 512000,
+    ruleNote: "AGY 512K",
+    match: /orchestrator.*neon/i,
+  },
+  {
+    key: "orchestrator-carbon",
+    label: "Orchestrator (Carbon)",
+    family: "gemini",
+    agyLimit: 512000,
+    nativeLimit: 1048576,
+    autoCompactAt: 512000,
+    ruleNote: "AGY 512K",
+    match: /orchestrator/i,
+  },
+  {
+    key: "claude-opus-5-5",
+    label: "Claude Opus 5.5",
+    family: "claude",
+    agyLimit: 512000,
+    nativeLimit: 1000000,
+    autoCompactAt: 512000,
+    ruleNote: "AGY 512K",
+    match: /claude[\s_-]*opus[\s_-]*5(?:[._-]5)?/i,
+  },
+  {
+    key: "claude-sonnet-5-5",
+    label: "Claude Sonnet 5.5",
+    family: "claude",
+    agyLimit: 512000,
+    nativeLimit: 1000000,
+    autoCompactAt: 512000,
+    ruleNote: "AGY 512K",
+    match: /claude[\s_-]*sonnet[\s_-]*5(?:[._-]5)?/i,
+  },
+  {
+    key: "gemini-4-argon",
+    label: "Gemini 4 Argon",
+    family: "gemini",
+    agyLimit: 256000,
+    nativeLimit: 1048576,
+    autoCompactAt: 256000,
+    ruleNote: "AGY 256K",
+    match: /gemini[\s_-]*4[\s_-]*argon/i,
+  },
+  {
+    key: "gemini-3-8-flash",
+    label: "Gemini 3.8 Flash",
+    family: "gemini",
+    agyLimit: 256000,
+    nativeLimit: 1048576,
+    autoCompactAt: 256000,
+    ruleNote: "AGY 256K",
+    match: /gemini[\s_-]*3[._-]8[\s_-]*flash/i,
+  },
+  {
+    key: "gemini-3-7-flash",
+    label: "Gemini 3.7 Flash",
+    family: "gemini",
+    agyLimit: 256000,
+    nativeLimit: 1048576,
+    autoCompactAt: 256000,
+    ruleNote: "AGY 256K",
+    match: /gemini[\s_-]*3[._-]7[\s_-]*flash/i,
+  },
+  {
+    key: "gemini-3-6-flash",
+    label: "Gemini 3.6 Flash",
+    family: "gemini",
+    agyLimit: 256000,
+    nativeLimit: 1048576,
+    autoCompactAt: 256000,
+    ruleNote: "AGY 256K",
+    match: /gemini[\s_-]*3[._-]6[\s_-]*flash/i,
+  },
+  {
+    key: "gemini-3-1-pro",
+    label: "Gemini 3.1 Pro",
+    family: "gemini",
+    agyLimit: 256000,
+    nativeLimit: 1048576,
+    autoCompactAt: 256000,
+    ruleNote: "AGY 256K",
+    match: /gemini[\s_-]*3[._-][01][\s_-]*pro|gemini[\s_-]*2[._-]5/i,
+  },
+  {
+    key: "claude-4-legacy",
+    label: "Claude 4.x",
+    family: "claude",
+    agyLimit: 200000,
+    nativeLimit: 200000,
+    autoCompactAt: 160000,
+    ruleNote: "AGY 200K",
+    match: /claude[\s_-]*(?:opus|sonnet|haiku)?[\s_-]*[34](?:[._-]\d)?/i,
+  },
+  {
+    key: "gpt-5-series",
+    label: "GPT-5 / o-Series",
+    family: "gpt",
+    agyLimit: 256000,
+    nativeLimit: 400000,
+    autoCompactAt: 256000,
+    ruleNote: "AGY 256K",
+    match: /\b(?:gpt[\s_-]*5|o3|o4|codex)\b/i,
+  },
+  {
+    key: "gpt-oss",
+    label: "GPT-OSS",
+    family: "gpt",
+    agyLimit: 128000,
+    nativeLimit: 128000,
+    autoCompactAt: 128000,
+    ruleNote: "AGY 128K",
+    match: /gpt[\s_-]*oss|gpt[\s_-]*4/i,
+  },
+];
+
+let agyCliSettingsCache = { mtimeMs: 0, contextWindowTokens: 0, checkedAt: 0 };
+function readAgyCliContextOverride() {
+  const now = Date.now();
+  if (now - agyCliSettingsCache.checkedAt < 8000) return agyCliSettingsCache.contextWindowTokens;
+  agyCliSettingsCache.checkedAt = now;
+  const p = path.join(os.homedir(), ".gemini", "antigravity-cli", "settings.json");
+  try {
+    if (!fs.existsSync(p)) {
+      agyCliSettingsCache.contextWindowTokens = 0;
+      return 0;
+    }
+    const st = fs.statSync(p);
+    if (st.mtimeMs === agyCliSettingsCache.mtimeMs) return agyCliSettingsCache.contextWindowTokens;
+    agyCliSettingsCache.mtimeMs = st.mtimeMs;
+    const j = JSON.parse(fs.readFileSync(p, "utf8"));
+    const raw = String(j?.contextWindow || j?.model?.contextWindow || "").trim().toUpperCase();
+    let tokens = 0;
+    const mK = raw.match(/^(\d+(?:\.\d+)?)\s*K$/);
+    const mM = raw.match(/^(\d+(?:\.\d+)?)\s*M$/);
+    if (mK) tokens = Math.round(Number(mK[1]) * 1000);
+    else if (mM) tokens = Math.round(Number(mM[1]) * 1000000);
+    else if (/^\d{5,7}$/.test(raw)) tokens = Number(raw);
+    agyCliSettingsCache.contextWindowTokens = Number.isFinite(tokens) && tokens >= 64000 ? tokens : 0;
+  } catch {
+    agyCliSettingsCache.contextWindowTokens = 0;
+  }
+  return agyCliSettingsCache.contextWindowTokens;
+}
+
+function resolveAntigravityContextRule(modelStr, observedTokens = 0) {
+  const raw = String(modelStr || "").trim();
+  let matched = null;
+  for (const r of ANTIGRAVITY_DEFAULT_MODEL_RULES) {
+    if (r.match.test(raw)) {
+      matched = r;
+      break;
+    }
+  }
+  if (!matched) {
+    if (/gemini/i.test(raw)) {
+      matched = {
+        key: "gemini-generic",
+        label: raw.replace(/\s*\([^)]*\)\s*$/, "").trim() || "Gemini",
+        family: "gemini",
+        agyLimit: 512000,
+        nativeLimit: 1048576,
+        autoCompactAt: 512000,
+        ruleNote: "AGY 512K",
+      };
+    } else if (/claude/i.test(raw)) {
+      matched = {
+        key: "claude-generic",
+        label: raw.replace(/\s*\([^)]*\)\s*$/, "").trim() || "Claude",
+        family: "claude",
+        agyLimit: 200000,
+        nativeLimit: 200000,
+        autoCompactAt: 160000,
+        ruleNote: "AGY 200K",
+      };
+    } else {
+      matched = {
+        key: "default-generic",
+        label: raw.replace(/\s*\([^)]*\)\s*$/, "").trim() || "Default Model",
+        family: "other",
+        agyLimit: 256000,
+        nativeLimit: 256000,
+        autoCompactAt: 256000,
+        ruleNote: "AGY 256K",
+      };
+    }
+  }
+
+  let agyLimit = matched.agyLimit;
+  let ruleNote = matched.ruleNote;
+  const cliOverride = readAgyCliContextOverride();
+  if (cliOverride > 0 && matched.key === "gemini-4-argon" && cliOverride <= matched.nativeLimit) {
+    agyLimit = cliOverride;
+    ruleNote = `AGY ${Math.round(cliOverride / 1000)}K`;
+  }
+  // Self-calibrating guard: if a live session exceeds the static rule ceiling (e.g. upgraded window option),
+  // promote smoothly to the next Antigravity tier so occupancy never clips artificially above 100%.
+  if (observedTokens > agyLimit * 1.03 && matched.nativeLimit > agyLimit) {
+    const tiers = [256000, 512000, 900000, matched.nativeLimit];
+    for (const t of tiers) {
+      if (t >= observedTokens && t <= matched.nativeLimit) {
+        agyLimit = t;
+        ruleNote = t >= 1000000 ? "AGY 1M" : `AGY ${Math.round(t / 1000)}K`;
+        break;
+      }
+    }
+  }
+  return {
+    key: matched.key,
+    label: matched.label,
+    family: matched.family,
+    agyLimit,
+    nativeLimit: matched.nativeLimit,
+    autoCompactAt: Math.min(agyLimit, matched.autoCompactAt || agyLimit),
+    ruleNote,
+  };
+}
+
+const contextTranscriptCache = new Map();
+function createEmptyContextTranscriptState() {
+  return {
+    hasData: false,
+    turns: 0,
+    segTurns: 0,
+    checkpointCount: 0,
+    lastStepType: "",
+    justCompacted: false,
+    preCompactTokens: 0,
+    lastCheckpointOutput: 0,
+    baselineSystemTokens: 24000,
+    baselineSamples: 0,
+    lastModel: "",
+    lastInputTokens: 0,
+    lastCacheReadTokens: 0,
+    lastCacheCreateTokens: 0,
+    lastOutputTokens: 0,
+    segInputTokens: 0,
+    segCacheReadTokens: 0,
+    segCacheCreateTokens: 0,
+    segOutputTokens: 0,
+    segCacheMisses: 0,
+    totalInputTokens: 0,
+    totalCacheReadTokens: 0,
+    totalCacheCreateTokens: 0,
+    totalOutputTokens: 0,
+  };
+}
+
+function applyTranscriptLineToContextState(st, rawLine) {
+  if (!rawLine) return;
+  // Fast pre-filter before JSON.parse so huge tool-output lines cost near-zero CPU
+  if (
+    !rawLine.includes('"PLANNER_RESPONSE"') &&
+    !rawLine.includes('"CHECKPOINT"') &&
+    !rawLine.includes('"input_tokens"')
+  ) {
+    return;
+  }
+  let obj;
+  try {
+    obj = JSON.parse(rawLine);
+  } catch {
+    return;
+  }
+  if (!obj || typeof obj !== "object") return;
+  const typ = String(obj.type || "");
+  if (typ === "CHECKPOINT") {
+    const cpIn = Number(obj.input_tokens) || 0;
+    const cpCr = Number(obj.cache_read_tokens) || 0;
+    const cpOut = Number(obj.output_tokens) || 0;
+    st.checkpointCount += 1;
+    st.lastStepType = "CHECKPOINT";
+    st.justCompacted = true;
+    st.preCompactTokens = cpIn + cpCr || (st.lastInputTokens + st.lastCacheReadTokens);
+    st.lastCheckpointOutput = cpOut;
+    st.segTurns = 0;
+    st.segInputTokens = 0;
+    st.segCacheReadTokens = 0;
+    st.segCacheCreateTokens = 0;
+    st.segOutputTokens = 0;
+    st.segCacheMisses = 0;
+    st.hasData = true;
+    return;
+  }
+  if (typ === "PLANNER_RESPONSE" || obj.model) {
+    const inp = Number(obj.input_tokens) || 0;
+    const cr = Number(obj.cache_read_tokens) || 0;
+    const cc = Number(obj.cache_creation_tokens || obj.cache_creation_input_tokens) || 0;
+    const out = Number(obj.output_tokens) || 0;
+    const promptTot = inp + cr + cc;
+    if (obj.model) st.lastModel = String(obj.model);
+    if (promptTot <= 0) return;
+    // Calibrate baseline system/tool overhead from first turn or first turn right after compaction
+    if ((st.turns === 0 || st.justCompacted) && promptTot >= 8000 && promptTot <= 95000) {
+      const estBase = st.justCompacted ? Math.max(10000, promptTot - (st.lastCheckpointOutput || 0)) : promptTot;
+      if (estBase >= 10000 && estBase <= 65000) {
+        st.baselineSystemTokens =
+          st.baselineSamples === 0
+            ? Math.round(estBase)
+            : Math.round(st.baselineSystemTokens * 0.65 + estBase * 0.35);
+        st.baselineSamples += 1;
+      }
+    }
+    if (st.segTurns > 0 && promptTot >= 8000 && cr === 0) {
+      st.segCacheMisses += 1;
+    }
+    st.hasData = true;
+    st.turns += 1;
+    st.segTurns += 1;
+    st.lastStepType = "PLANNER_RESPONSE";
+    st.justCompacted = false;
+    st.lastInputTokens = inp;
+    st.lastCacheReadTokens = cr;
+    st.lastCacheCreateTokens = cc;
+    st.lastOutputTokens = out;
+    st.segInputTokens += inp;
+    st.segCacheReadTokens += cr;
+    st.segCacheCreateTokens += cc;
+    st.segOutputTokens += out;
+    st.totalInputTokens += inp;
+    st.totalCacheReadTokens += cr;
+    st.totalCacheCreateTokens += cc;
+    st.totalOutputTokens += out;
+  }
+}
+
+function readConversationContextStats(cid) {
+  const safeCid = String(cid || "").trim();
+  if (!/^[a-zA-Z0-9_-]{8,80}$/.test(safeCid)) return null;
+  const tp = path.join(BRAIN_DIR, safeCid, ".system_generated", "logs", "transcript.jsonl");
+  try {
+    if (!fs.existsSync(tp)) return { state: createEmptyContextTranscriptState(), updatedAt: 0, fileExists: false };
+    const stat = fs.statSync(tp);
+    const cached = contextTranscriptCache.get(safeCid);
+    if (cached && cached.size === stat.size && cached.mtimeMs === stat.mtimeMs) {
+      return { state: cached.state, updatedAt: stat.mtimeMs, fileExists: true };
+    }
+    let state;
+    let startOffset = 0;
+    let remainder = "";
+    if (cached && stat.size > cached.size && cached.parsedByteOffset <= stat.size) {
+      state = cached.state;
+      startOffset = cached.parsedByteOffset;
+      remainder = cached.remainder || "";
+    } else {
+      state = createEmptyContextTranscriptState();
+      startOffset = 0;
+      remainder = "";
+    }
+    const bytesToRead = stat.size - startOffset;
+    if (bytesToRead > 0) {
+      const fd = fs.openSync(tp, "r");
+      try {
+        const CHUNK = 512 * 1024;
+        const buf = Buffer.allocUnsafe(Math.min(CHUNK, bytesToRead));
+        let pos = startOffset;
+        while (pos < stat.size) {
+          const want = Math.min(buf.length, stat.size - pos);
+          const n = fs.readSync(fd, buf, 0, want, pos);
+          if (n <= 0) break;
+          pos += n;
+          const text = remainder + buf.toString("utf8", 0, n);
+          const parts = text.split(/\r?\n/);
+          remainder = parts.pop() || "";
+          for (let i = 0; i < parts.length; i++) {
+            applyTranscriptLineToContextState(state, parts[i]);
+          }
+        }
+        startOffset = pos;
+      } finally {
+        try { fs.closeSync(fd); } catch {}
+      }
+      // If file ends without trailing newline and remainder is a complete JSON line, parse a copy without advancing remainder?
+      // Better: Antigravity always writes trailing \n per JSONL line; handle non-empty complete remainder safely:
+      if (remainder.trim().startsWith("{") && remainder.trim().endsWith("}")) {
+        applyTranscriptLineToContextState(state, remainder.trim());
+        remainder = "";
+      }
+    }
+    if (contextTranscriptCache.size >= 24 && !contextTranscriptCache.has(safeCid)) {
+      const oldestKey = contextTranscriptCache.keys().next().value;
+      if (oldestKey) contextTranscriptCache.delete(oldestKey);
+    }
+    contextTranscriptCache.set(safeCid, {
+      mtimeMs: stat.mtimeMs,
+      size: stat.size,
+      parsedByteOffset: startOffset,
+      remainder,
+      state,
+    });
+    return { state, updatedAt: stat.mtimeMs, fileExists: true };
+  } catch {
+    return null;
+  }
+}
+
+function buildContextLimitOptionsForRule(rule) {
+  const nat = Number(rule?.nativeLimit) || 512000;
+  const presets =
+    nat >= 900000
+      ? [200000, 256000, 512000, nat >= 1000000 ? 1000000 : nat]
+      : nat >= 350000
+        ? [128000, 256000, nat]
+        : nat >= 180000
+          ? [128000, 160000, nat]
+          : [64000, nat];
+  const opts = [{ value: 0, label: "auto" }];
+  const seen = new Set();
+  for (const v of presets) {
+    if (v <= 0 || seen.has(v)) continue;
+    seen.add(v);
+    opts.push({
+      value: v,
+      label: v >= 1000000 ? `${Math.round(v / 100000) / 10}M`.replace(".0M", "M") : `${Math.round(v / 1000)}K`,
+    });
+  }
+  return opts;
+}
+
+function buildContextUsagePayload(cid, requestedModel = "") {
+  const rec = readConversationContextStats(cid);
+  const st = rec?.state || createEmptyContextTranscriptState();
+  const activeModelStr = String(requestedModel || "").trim() || st.lastModel || quotaRuntime.activeModel || "Gemini 4 Neon";
+  const lastPromptTokens = st.lastInputTokens + st.lastCacheReadTokens + st.lastCacheCreateTokens;
+  const rawContextTokens = st.justCompacted
+    ? Math.max(1000, Math.round((st.lastCheckpointOutput || 4500) + (st.baselineSystemTokens || 24000)))
+    : (st.hasData ? lastPromptTokens + st.lastOutputTokens : 0);
+
+  const activeRule = resolveAntigravityContextRule(activeModelStr, rawContextTokens);
+  const ovMap = currentPrefs?.contextLimitOverrides || {};
+  const rawOverride = Number(
+    Object.prototype.hasOwnProperty.call(ovMap, activeRule.key) ? ovMap[activeRule.key] : (ovMap["*"] || 0)
+  );
+  const maxSelectable = Math.max(activeRule.nativeLimit, activeRule.agyLimit);
+  const customLimit =
+    Number.isFinite(rawOverride) && rawOverride >= 32000
+      ? Math.min(Math.round(rawOverride), maxSelectable)
+      : 0;
+  const effectiveLimit = customLimit > 0 ? customLimit : activeRule.agyLimit;
+  const limitOptions = buildContextLimitOptionsForRule(activeRule);
+
+  const transcriptRule = st.lastModel ? resolveAntigravityContextRule(st.lastModel, rawContextTokens) : null;
+  const modelMismatch = Boolean(
+    st.hasData &&
+    !st.justCompacted &&
+    transcriptRule &&
+    activeRule.key !== transcriptRule.key &&
+    !(activeRule.key.startsWith("orchestrator") && transcriptRule.family === "gemini")
+  );
+
+  const usedPct = effectiveLimit > 0 ? Math.min(100, Math.round((rawContextTokens / effectiveLimit) * 1000) / 10) : 0;
+  const nativeUsedPct = activeRule.nativeLimit > 0 ? Math.min(100, Math.round((rawContextTokens / activeRule.nativeLimit) * 1000) / 10) : 0;
+  const remainingTokens = Math.max(0, effectiveLimit - rawContextTokens);
+  const level = usedPct >= 90 ? "crit" : usedPct >= 75 ? "warn" : "normal";
+
+  const latestCachePct =
+    st.hasData && !st.justCompacted && lastPromptTokens > 0
+      ? Math.round((st.lastCacheReadTokens / lastPromptTokens) * 1000) / 10
+      : null;
+  const segDenom = st.segInputTokens + st.segCacheReadTokens + st.segCacheCreateTokens;
+  const segmentCachePct = segDenom > 0 ? Math.round((st.segCacheReadTokens / segDenom) * 1000) / 10 : null;
+  const totDenom = st.totalInputTokens + st.totalCacheReadTokens + st.totalCacheCreateTokens;
+  const sessionCachePct = totDenom > 0 ? Math.round((st.totalCacheReadTokens / totDenom) * 1000) / 10 : null;
+  const primaryCachePct = latestCachePct !== null ? latestCachePct : segmentCachePct;
+  const warmState =
+    primaryCachePct === null
+      ? "idle"
+      : primaryCachePct >= 80
+        ? "hot"
+        : primaryCachePct >= 40
+          ? "warm"
+          : "cold";
+
+  const effectiveRuleNote =
+    customLimit > 0
+      ? (customLimit >= 1000000 ? `${Math.round(customLimit / 100000) / 10}M`.replace(".0M", "M") : `${Math.round(customLimit / 1000)}K`)
+      : activeRule.ruleNote;
+
+  return {
+    ok: true,
+    cid: String(cid || ""),
+    hasData: st.hasData,
+    activeModel: activeModelStr,
+    lastTranscriptModel: st.lastModel || "",
+    modelMismatch,
+    updatedAt: rec?.updatedAt || 0,
+    rule: {
+      ...activeRule,
+      customLimit,
+      effectiveLimit,
+      effectiveRuleNote,
+      limitOptions,
+    },
+    usage: {
+      contextTokens: rawContextTokens,
+      lastPromptTokens,
+      lastInputTokens: st.lastInputTokens,
+      lastCacheReadTokens: st.lastCacheReadTokens,
+      lastOutputTokens: st.lastOutputTokens,
+      remainingTokens,
+      usedPct,
+      nativeUsedPct,
+      level,
+      estimated: st.justCompacted,
+      justCompacted: st.justCompacted,
+      preCompactTokens: st.preCompactTokens,
+      checkpointCount: st.checkpointCount,
+      turns: st.turns,
+      segTurns: st.segTurns,
+    },
+    cache: {
+      latestPct: latestCachePct,
+      segmentPct: segmentCachePct,
+      sessionPct: sessionCachePct,
+      primaryPct: primaryCachePct,
+      segCacheRead: st.segCacheReadTokens,
+      segInput: st.segInputTokens,
+      totalCacheRead: st.totalCacheReadTokens,
+      totalInput: st.totalInputTokens,
+      totalOutput: st.totalOutputTokens,
+      segCacheMisses: st.segCacheMisses,
+      warmState,
+    },
+  };
 }
 
 function parseGenericQuotaJson(json, fallbackUnit = "tokens") {
@@ -3578,6 +4166,39 @@ function createHttpServer() {
       return;
     }
 
+    if (reqUrl.pathname === "/api/context-usage") {
+      const cid = (reqUrl.searchParams.get("cid") || "").trim();
+      const model = (reqUrl.searchParams.get("model") || "").trim();
+      const payload = buildContextUsagePayload(cid, model);
+      res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+      res.end(JSON.stringify(payload));
+      return;
+    }
+
+    if (reqUrl.pathname === "/api/context-limit" && req.method === "POST") {
+      const body = await readJsonBody(req);
+      const modelKey = String(body?.modelKey || "").trim().slice(0, 48);
+      const limitVal = Math.round(Number(body?.limit) || 0);
+      const cid = String(body?.cid || "").trim();
+      const model = String(body?.model || "").trim();
+      if (!currentPrefs.contextLimitOverrides || typeof currentPrefs.contextLimitOverrides !== "object") {
+        currentPrefs.contextLimitOverrides = {};
+      }
+      if (limitVal <= 0) {
+        delete currentPrefs.contextLimitOverrides["*"];
+        if (modelKey) delete currentPrefs.contextLimitOverrides[modelKey];
+      } else if (limitVal >= 32000 && limitVal <= 2000000) {
+        // Persist globally across model switches (clamped per model's nativeLimit) and clear stale per-model override
+        currentPrefs.contextLimitOverrides["*"] = limitVal;
+        if (modelKey && modelKey !== "*") delete currentPrefs.contextLimitOverrides[modelKey];
+      }
+      savePrefs(currentPrefs);
+      const payload = buildContextUsagePayload(cid, model);
+      res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+      res.end(JSON.stringify(payload));
+      return;
+    }
+
     if (reqUrl.pathname === "/api/quota") {
       const force = reqUrl.searchParams.get("refresh") === "1";
       await refreshCustomQuotaIfNeeded(force);
@@ -4183,7 +4804,7 @@ async function runAntigravityShortcut(action) {
           if (direct) return direct;
         }
         return Array.from(root.querySelectorAll("button, a, [role='button'], [role='menuitem']")).find((el) => {
-          if (el.closest("#gemini-hakimi-sidebar-ctrl, #gemini-hakimi-composer-peek, #gh-codex-effort")) return false;
+          if (el.closest("#gemini-hakimi-sidebar-ctrl, #gemini-hakimi-composer-peek, #gh-codex-effort, #gh-ctx-dock, #gh-ctx-popover")) return false;
           const t1 = (el.innerText || el.textContent || "").trim();
           const t2 = (el.getAttribute("aria-label") || "").trim();
           const t3 = (el.getAttribute("title") || "").trim();
@@ -4757,6 +5378,9 @@ function buildInjectionScript(
   const CUSTOM_WALLPAPER = ${currentPrefs.customWallpaper ? "true" : "false"};
   const HOST_PLATFORM = ${JSON.stringify(process.platform)};
   const CODEX_SLIDER_ID = "gh-codex-effort";
+  const CTX_DOCK_ID = "gh-ctx-dock";
+  const CTX_POPOVER_ID = "gh-ctx-popover";
+  const CTX_SUBROW_ID = "gh-ctx-subrow";
   const FILE_CTX_MENU_ID = "gh-file-ctx-menu";
   const HOVER_TIP_ID = "gh-hover-tip";
   let splashMode = ${JSON.stringify(VALID_SPLASH_MODES.includes(currentPrefs.splashMode) ? currentPrefs.splashMode : (currentPrefs.splashEnabled === false ? "off" : "full"))};
@@ -6851,6 +7475,592 @@ function buildInjectionScript(
       filter: saturate(0.4);
     }
 
+    /* --- Antigravity Context Occupancy · Prompt Cache · /compact Dock (#gh-ctx-dock & #gh-ctx-popover) --- */
+    #\${CTX_SUBROW_ID} {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      padding: 3px 6px 2px;
+      margin-top: 2px;
+      border-top: 1px solid rgba(196, 204, 255, 0.09);
+    }
+    html[data-gh-bg="0"] #\${CTX_SUBROW_ID} {
+      border-top-color: rgba(255, 255, 255, 0.08);
+    }
+    html[data-gh-bg="0"][data-gh-native-theme="light"] #\${CTX_SUBROW_ID} {
+      border-top-color: rgba(0, 0, 0, 0.07);
+    }
+    #\${CTX_DOCK_ID} {
+      display: inline-flex;
+      align-items: center;
+      height: 24px;
+      margin-right: 4px;
+      padding: 0 3px 0 6px;
+      gap: 0;
+      border-radius: 999px;
+      border: 1px solid rgba(196, 204, 255, 0.17);
+      background:
+        linear-gradient(180deg, rgba(238, 242, 255, 0.045) 0%, transparent 60%),
+        linear-gradient(135deg, rgba(16, 17, 40, 0.56), rgba(30, 19, 52, 0.48));
+      box-shadow:
+        inset 0 1px 0 rgba(244, 246, 255, 0.10),
+        inset 0 -1px 0 rgba(242, 168, 220, 0.08),
+        0 2px 10px rgba(4, 5, 18, 0.24);
+      -webkit-backdrop-filter: blur(14px) saturate(165%);
+      backdrop-filter: blur(14px) saturate(165%);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC", sans-serif;
+      font-variant-numeric: tabular-nums;
+      user-select: none;
+      -webkit-user-select: none;
+      flex: none;
+      transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+    }
+    #\${CTX_DOCK_ID}:hover,
+    #\${CTX_DOCK_ID}[data-open="1"] {
+      border-color: rgba(226, 194, 252, 0.42);
+      background:
+        linear-gradient(180deg, rgba(244, 246, 255, 0.07) 0%, transparent 65%),
+        linear-gradient(135deg, rgba(22, 24, 54, 0.74), rgba(40, 24, 66, 0.66));
+      box-shadow:
+        inset 0 1px 0 rgba(250, 252, 255, 0.18),
+        0 0 14px rgba(164, 186, 255, 0.18),
+        0 3px 12px rgba(4, 5, 18, 0.34);
+    }
+    #\${CTX_DOCK_ID} .gh-ctx-metrics {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 100%;
+      padding: 0 5px 0 1px;
+      cursor: pointer;
+      border-radius: 999px;
+      transition: opacity 0.15s ease;
+    }
+    #\${CTX_DOCK_ID} .gh-ctx-gauge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4.5px;
+    }
+    #\${CTX_DOCK_ID} .gh-ctx-ring {
+      width: 13px;
+      height: 13px;
+      flex: none;
+      transform: rotate(-90deg);
+    }
+    #\${CTX_DOCK_ID} .gh-ctx-ring-bg {
+      fill: none;
+      stroke: rgba(206, 214, 255, 0.18);
+      stroke-width: 2.1;
+    }
+    #\${CTX_DOCK_ID} .gh-ctx-ring-fg {
+      fill: none;
+      stroke: #9ec4ff;
+      stroke-width: 2.1;
+      stroke-linecap: round;
+      transition: stroke-dashoffset 0.35s cubic-bezier(0.22, 1, 0.36, 1), stroke 0.22s ease;
+    }
+    #\${CTX_DOCK_ID}[data-level="warn"] .gh-ctx-ring-fg { stroke: #f4c97a; }
+    #\${CTX_DOCK_ID}[data-level="crit"] .gh-ctx-ring-fg { stroke: #ff859d; }
+    #\${CTX_DOCK_ID} .gh-ctx-pct {
+      font-size: 11px;
+      font-weight: 560;
+      letter-spacing: 0.01em;
+      color: rgba(232, 236, 255, 0.92);
+      line-height: 1;
+    }
+    #\${CTX_DOCK_ID}[data-level="warn"] .gh-ctx-pct { color: #ffe0a3; }
+    #\${CTX_DOCK_ID}[data-level="crit"] .gh-ctx-pct { color: #ffa6b8; }
+    #\${CTX_DOCK_ID} .gh-ctx-toks {
+      font-size: 10px;
+      font-weight: 450;
+      color: rgba(196, 206, 245, 0.66);
+      letter-spacing: 0.01em;
+      line-height: 1;
+    }
+    #\${CTX_DOCK_ID}[data-density="med"] .gh-ctx-toks,
+    #\${CTX_DOCK_ID}[data-density="tight"] .gh-ctx-toks {
+      display: none;
+    }
+    #\${CTX_DOCK_ID} .gh-ctx-sep {
+      width: 1px;
+      height: 11px;
+      background: rgba(198, 208, 252, 0.18);
+      flex: none;
+    }
+    #\${CTX_DOCK_ID} .gh-ctx-cache {
+      display: inline-flex;
+      align-items: center;
+      gap: 2.5px;
+      font-size: 10.5px;
+      font-weight: 520;
+      color: rgba(196, 212, 248, 0.78);
+      line-height: 1;
+    }
+    #\${CTX_DOCK_ID} .gh-ctx-cache-ico {
+      width: 10px;
+      height: 10px;
+      flex: none;
+      opacity: 0.88;
+    }
+    #\${CTX_DOCK_ID}[data-cache="hot"] .gh-ctx-cache { color: #95ebd0; }
+    #\${CTX_DOCK_ID}[data-cache="warm"] .gh-ctx-cache { color: #b4ceff; }
+    #\${CTX_DOCK_ID}[data-cache="cold"] .gh-ctx-cache { color: #f0c58a; }
+    #\${CTX_DOCK_ID} .gh-ctx-compact-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      height: 18px;
+      padding: 0 7px 0 6px;
+      margin-left: 2px;
+      border-radius: 999px;
+      border: 1px solid rgba(196, 208, 255, 0.16);
+      background: rgba(182, 198, 255, 0.10);
+      color: rgba(232, 238, 255, 0.88);
+      font-size: 10.5px;
+      font-weight: 520;
+      line-height: 1;
+      cursor: pointer;
+      outline: none;
+      transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.14s ease;
+    }
+    #\${CTX_DOCK_ID} .gh-ctx-compact-btn:hover {
+      background: rgba(182, 198, 255, 0.22);
+      border-color: rgba(232, 206, 255, 0.44);
+      color: #ffffff;
+    }
+    #\${CTX_DOCK_ID} .gh-ctx-compact-btn:active {
+      transform: scale(0.95);
+    }
+    #\${CTX_DOCK_ID}[data-level="crit"] .gh-ctx-compact-btn {
+      border-color: rgba(255, 146, 174, 0.45);
+      background: rgba(255, 130, 162, 0.18);
+      color: #ffd5df;
+    }
+    #\${CTX_DOCK_ID}[data-density="tight"] .gh-ctx-compact-btn {
+      padding: 0 5px;
+    }
+    #\${CTX_DOCK_ID}[data-density="tight"] .gh-ctx-compact-lbl {
+      display: none;
+    }
+    #\${CTX_DOCK_ID} .gh-ctx-compact-btn[data-flash="1"] {
+      background: rgba(142, 232, 198, 0.24);
+      border-color: rgba(142, 232, 198, 0.56);
+      color: #d6fff0;
+    }
+
+    /* Native Monochrome Dark Adaptation (#gh-ctx-dock) */
+    html[data-gh-bg="0"] #\${CTX_DOCK_ID} {
+      border-color: rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.05);
+      box-shadow: none;
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+    html[data-gh-bg="0"] #\${CTX_DOCK_ID}:hover,
+    html[data-gh-bg="0"] #\${CTX_DOCK_ID}[data-open="1"] {
+      border-color: rgba(255, 255, 255, 0.24);
+      background: rgba(255, 255, 255, 0.09);
+      box-shadow: none;
+    }
+    html[data-gh-bg="0"] #\${CTX_DOCK_ID} .gh-ctx-ring-bg { stroke: rgba(255, 255, 255, 0.16); }
+    html[data-gh-bg="0"] #\${CTX_DOCK_ID} .gh-ctx-ring-fg { stroke: rgba(255, 255, 255, 0.84); }
+    html[data-gh-bg="0"] #\${CTX_DOCK_ID}[data-level="warn"] .gh-ctx-ring-fg { stroke: #f0be6a; }
+    html[data-gh-bg="0"] #\${CTX_DOCK_ID}[data-level="crit"] .gh-ctx-ring-fg { stroke: #f47285; }
+    html[data-gh-bg="0"] #\${CTX_DOCK_ID} .gh-ctx-pct { color: rgba(255, 255, 255, 0.88); }
+    html[data-gh-bg="0"] #\${CTX_DOCK_ID} .gh-ctx-toks { color: rgba(255, 255, 255, 0.54); }
+    html[data-gh-bg="0"] #\${CTX_DOCK_ID} .gh-ctx-sep { background: rgba(255, 255, 255, 0.14); }
+    html[data-gh-bg="0"] #\${CTX_DOCK_ID} .gh-ctx-cache { color: rgba(255, 255, 255, 0.70); }
+    html[data-gh-bg="0"] #\${CTX_DOCK_ID}[data-cache="hot"] .gh-ctx-cache { color: #7ee2be; }
+    html[data-gh-bg="0"] #\${CTX_DOCK_ID}[data-cache="cold"] .gh-ctx-cache { color: #eab676; }
+    html[data-gh-bg="0"] #\${CTX_DOCK_ID} .gh-ctx-compact-btn {
+      border-color: rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.07);
+      color: rgba(255, 255, 255, 0.84);
+    }
+    html[data-gh-bg="0"] #\${CTX_DOCK_ID} .gh-ctx-compact-btn:hover {
+      background: rgba(255, 255, 255, 0.15);
+      border-color: rgba(255, 255, 255, 0.28);
+      color: #ffffff;
+    }
+
+    /* Native Monochrome Light Adaptation (#gh-ctx-dock) */
+    html[data-gh-bg="0"][data-gh-native-theme="light"] #\${CTX_DOCK_ID} {
+      border-color: rgba(0, 0, 0, 0.12);
+      background: rgba(0, 0, 0, 0.035);
+    }
+    html[data-gh-bg="0"][data-gh-native-theme="light"] #\${CTX_DOCK_ID}:hover,
+    html[data-gh-bg="0"][data-gh-native-theme="light"] #\${CTX_DOCK_ID}[data-open="1"] {
+      border-color: rgba(0, 0, 0, 0.24);
+      background: rgba(0, 0, 0, 0.065);
+    }
+    html[data-gh-bg="0"][data-gh-native-theme="light"] #\${CTX_DOCK_ID} .gh-ctx-ring-bg { stroke: rgba(0, 0, 0, 0.14); }
+    html[data-gh-bg="0"][data-gh-native-theme="light"] #\${CTX_DOCK_ID} .gh-ctx-ring-fg { stroke: #18181b; }
+    html[data-gh-bg="0"][data-gh-native-theme="light"] #\${CTX_DOCK_ID}[data-level="warn"] .gh-ctx-ring-fg { stroke: #b45309; }
+    html[data-gh-bg="0"][data-gh-native-theme="light"] #\${CTX_DOCK_ID}[data-level="crit"] .gh-ctx-ring-fg { stroke: #be123c; }
+    html[data-gh-bg="0"][data-gh-native-theme="light"] #\${CTX_DOCK_ID} .gh-ctx-pct { color: #18181b; }
+    html[data-gh-bg="0"][data-gh-native-theme="light"] #\${CTX_DOCK_ID} .gh-ctx-toks { color: rgba(24, 24, 27, 0.56); }
+    html[data-gh-bg="0"][data-gh-native-theme="light"] #\${CTX_DOCK_ID} .gh-ctx-sep { background: rgba(0, 0, 0, 0.12); }
+    html[data-gh-bg="0"][data-gh-native-theme="light"] #\${CTX_DOCK_ID} .gh-ctx-cache { color: rgba(24, 24, 27, 0.72); }
+    html[data-gh-bg="0"][data-gh-native-theme="light"] #\${CTX_DOCK_ID}[data-cache="hot"] .gh-ctx-cache { color: #047857; }
+    html[data-gh-bg="0"][data-gh-native-theme="light"] #\${CTX_DOCK_ID}[data-cache="cold"] .gh-ctx-cache { color: #b45309; }
+    html[data-gh-bg="0"][data-gh-native-theme="light"] #\${CTX_DOCK_ID} .gh-ctx-compact-btn {
+      border-color: rgba(0, 0, 0, 0.13);
+      background: rgba(0, 0, 0, 0.05);
+      color: #18181b;
+    }
+    html[data-gh-bg="0"][data-gh-native-theme="light"] #\${CTX_DOCK_ID} .gh-ctx-compact-btn:hover {
+      background: rgba(0, 0, 0, 0.10);
+      border-color: rgba(0, 0, 0, 0.26);
+    }
+
+    /* --- Restrained Starlight Glass Detail Popover (#gh-ctx-popover) --- */
+    #\${CTX_POPOVER_ID} {
+      position: fixed;
+      left: 0;
+      top: 0;
+      z-index: 2147483640;
+      width: 326px;
+      max-width: calc(100vw - 16px);
+      padding: 12px 13px 11px;
+      border-radius: 14px;
+      border: 1px solid rgba(208, 216, 255, 0.30);
+      background:
+        linear-gradient(180deg, rgba(240, 244, 255, 0.06) 0%, transparent 45%),
+        linear-gradient(155deg, rgba(13, 15, 36, 0.96), rgba(26, 17, 48, 0.95));
+      box-shadow:
+        0 14px 36px rgba(3, 4, 16, 0.68),
+        0 0 20px rgba(152, 180, 255, 0.14),
+        inset 0 1px 0 rgba(246, 248, 255, 0.18);
+      -webkit-backdrop-filter: blur(22px) saturate(165%);
+      backdrop-filter: blur(22px) saturate(165%);
+      color: #eef1ff;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC", sans-serif;
+      font-variant-numeric: tabular-nums;
+      font-size: 11.5px;
+      line-height: 1.4;
+      opacity: 0;
+      transform: translate3d(0, 6px, 0) scale(0.975);
+      pointer-events: none;
+      transition: opacity 0.14s ease, transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    #\${CTX_POPOVER_ID}.gh-ctx-pop-open {
+      opacity: 1;
+      transform: translate3d(0, 0, 0) scale(1);
+      pointer-events: auto;
+    }
+    #\${CTX_POPOVER_ID} .gh-cp-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    #\${CTX_POPOVER_ID} .gh-cp-model {
+      font-size: 12px;
+      font-weight: 600;
+      color: #f4f6ff;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    #\${CTX_POPOVER_ID} .gh-cp-tags {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex: none;
+    }
+    #\${CTX_POPOVER_ID} .gh-cp-badge {
+      padding: 1.5px 6px;
+      border-radius: 999px;
+      border: 1px solid rgba(186, 202, 255, 0.24);
+      background: rgba(164, 186, 255, 0.12);
+      color: #cfe0ff;
+      font-size: 10px;
+      font-weight: 550;
+      letter-spacing: 0.02em;
+    }
+    #\${CTX_POPOVER_ID} .gh-cp-badge.cp {
+      border-color: rgba(242, 182, 228, 0.28);
+      background: rgba(242, 168, 224, 0.12);
+      color: #f6c9eb;
+    }
+    #\${CTX_POPOVER_ID} .gh-cp-bar-wrap {
+      position: relative;
+      height: 6px;
+      border-radius: 99px;
+      background: rgba(204, 214, 255, 0.13);
+      overflow: hidden;
+      margin: 4px 0 6px;
+    }
+    #\${CTX_POPOVER_ID} .gh-cp-bar-fill {
+      height: 100%;
+      border-radius: 99px;
+      background: linear-gradient(90deg, #7fb4ff 0%, #bda8ff 65%, #f4a6da 100%);
+      transition: width 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    #\${CTX_POPOVER_ID}[data-level="warn"] .gh-cp-bar-fill {
+      background: linear-gradient(90deg, #d8b56a 0%, #f6c878 100%);
+    }
+    #\${CTX_POPOVER_ID}[data-level="crit"] .gh-cp-bar-fill {
+      background: linear-gradient(90deg, #f296a8 0%, #ff6b8b 100%);
+    }
+    #\${CTX_POPOVER_ID} .gh-cp-bar-tick {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 75%;
+      width: 1px;
+      background: rgba(255, 255, 255, 0.34);
+    }
+    #\${CTX_POPOVER_ID} .gh-cp-nums {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+      color: rgba(226, 232, 255, 0.90);
+    }
+    #\${CTX_POPOVER_ID} .gh-cp-sub {
+      margin-top: 3px;
+      font-size: 10px;
+      color: rgba(186, 198, 238, 0.66);
+      display: flex;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    #\${CTX_POPOVER_ID} .gh-cp-note {
+      margin-top: 6px;
+      padding: 4px 7px;
+      border-radius: 7px;
+      background: rgba(244, 201, 122, 0.11);
+      border: 1px solid rgba(244, 201, 122, 0.24);
+      color: #f8dca0;
+      font-size: 10px;
+    }
+    #\${CTX_POPOVER_ID} .gh-cp-cache-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+      margin-top: 9px;
+      padding-top: 9px;
+      border-top: 1px solid rgba(196, 206, 252, 0.11);
+    }
+    #\${CTX_POPOVER_ID} .gh-cp-tile {
+      padding: 6px 8px;
+      border-radius: 9px;
+      border: 1px solid rgba(196, 206, 252, 0.12);
+      background: rgba(255, 255, 255, 0.035);
+    }
+    #\${CTX_POPOVER_ID} .gh-cp-tile-k {
+      font-size: 10px;
+      color: rgba(186, 198, 238, 0.70);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+    }
+    #\${CTX_POPOVER_ID} .gh-cp-tile-v {
+      font-size: 15px;
+      font-weight: 640;
+      margin-top: 1px;
+      color: #f4f6ff;
+      letter-spacing: -0.01em;
+    }
+    #\${CTX_POPOVER_ID} .gh-cp-tile-v.hot { color: #95ebd0; }
+    #\${CTX_POPOVER_ID} .gh-cp-tile-v.warm { color: #b4ceff; }
+    #\${CTX_POPOVER_ID} .gh-cp-tile-v.cold { color: #f0c58a; }
+    #\${CTX_POPOVER_ID} .gh-cp-tile-d {
+      font-size: 9.8px;
+      color: rgba(182, 194, 234, 0.62);
+      margin-top: 1px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    #\${CTX_POPOVER_ID} .gh-cp-limit-sec {
+      margin-top: 9px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(196, 206, 252, 0.11);
+    }
+    #\${CTX_POPOVER_ID} .gh-cp-sec-title {
+      font-size: 10px;
+      font-weight: 560;
+      letter-spacing: 0.03em;
+      color: rgba(186, 198, 238, 0.68);
+      margin-bottom: 5px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    #\${CTX_POPOVER_ID} .gh-cp-seg {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2.5px;
+      border-radius: 9px;
+      border: 1px solid rgba(196, 206, 252, 0.13);
+      background: rgba(255, 255, 255, 0.03);
+    }
+    #\${CTX_POPOVER_ID} .gh-cp-seg-btn {
+      flex: 1;
+      height: 22px;
+      padding: 0 4px;
+      border: 1px solid transparent;
+      border-radius: 6.5px;
+      background: transparent;
+      color: rgba(206, 214, 246, 0.72);
+      font-size: 10.2px;
+      font-weight: 520;
+      line-height: 1;
+      cursor: pointer;
+      outline: none;
+      white-space: nowrap;
+      transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+    }
+    #\${CTX_POPOVER_ID} .gh-cp-seg-btn:hover {
+      background: rgba(186, 202, 255, 0.10);
+      color: #eef2ff;
+    }
+    #\${CTX_POPOVER_ID} .gh-cp-seg-btn.active {
+      background: rgba(164, 188, 255, 0.22);
+      border-color: rgba(212, 218, 255, 0.36);
+      color: #ffffff;
+      font-weight: 600;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    }
+    #\${CTX_POPOVER_ID} .gh-cp-limit-hint {
+      margin-top: 5px;
+      font-size: 9.8px;
+      color: rgba(182, 194, 234, 0.62);
+      line-height: 1.35;
+    }
+    #\${CTX_POPOVER_ID} .gh-cp-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-top: 9px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(196, 206, 252, 0.11);
+    }
+    #\${CTX_POPOVER_ID} .gh-cp-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      height: 26px;
+      padding: 0 8px;
+      border-radius: 8px;
+      border: 1px solid rgba(196, 208, 255, 0.22);
+      background: rgba(176, 194, 255, 0.12);
+      color: #eef2ff;
+      font-size: 10.8px;
+      font-weight: 540;
+      cursor: pointer;
+      outline: none;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+    }
+    #\${CTX_POPOVER_ID} .gh-cp-btn:hover {
+      background: rgba(186, 204, 255, 0.24);
+      border-color: rgba(232, 206, 255, 0.48);
+    }
+    #\${CTX_POPOVER_ID} .gh-cp-btn:active { transform: scale(0.97); }
+    #\${CTX_POPOVER_ID} .gh-cp-btn.ghost {
+      background: rgba(255, 255, 255, 0.04);
+      border-color: rgba(196, 208, 255, 0.14);
+      color: rgba(214, 222, 252, 0.86);
+    }
+    #\${CTX_POPOVER_ID} .gh-cp-btn.ghost:hover {
+      background: rgba(255, 255, 255, 0.10);
+      color: #ffffff;
+    }
+
+    /* Native Dark & Light Popover Adaptation */
+    html[data-gh-bg="0"] #\${CTX_POPOVER_ID} {
+      border-color: rgba(255, 255, 255, 0.14);
+      background: #1c1c20;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.56);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+      color: #f4f4f5;
+    }
+    html[data-gh-bg="0"] #\${CTX_POPOVER_ID} .gh-cp-tile {
+      border-color: rgba(255, 255, 255, 0.10);
+      background: rgba(255, 255, 255, 0.03);
+    }
+    html[data-gh-bg="0"] #\${CTX_POPOVER_ID} .gh-cp-bar-fill {
+      background: #e4e4e7;
+    }
+    html[data-gh-bg="0"] #\${CTX_POPOVER_ID} .gh-cp-seg {
+      border-color: rgba(255, 255, 255, 0.10);
+      background: rgba(255, 255, 255, 0.03);
+    }
+    html[data-gh-bg="0"] #\${CTX_POPOVER_ID} .gh-cp-seg-btn.active {
+      background: rgba(255, 255, 255, 0.16);
+      border-color: rgba(255, 255, 255, 0.24);
+      color: #ffffff;
+      box-shadow: none;
+    }
+    html[data-gh-bg="0"][data-gh-native-theme="light"] #\${CTX_POPOVER_ID} {
+      border-color: rgba(0, 0, 0, 0.12);
+      background: #ffffff;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14);
+      color: #18181b;
+    }
+    html[data-gh-bg="0"][data-gh-native-theme="light"] #\${CTX_POPOVER_ID} .gh-cp-model,
+    html[data-gh-bg="0"][data-gh-native-theme="light"] #\${CTX_POPOVER_ID} .gh-cp-nums,
+    html[data-gh-bg="0"][data-gh-native-theme="light"] #\${CTX_POPOVER_ID} .gh-cp-tile-v {
+      color: #18181b;
+    }
+    html[data-gh-bg="0"][data-gh-native-theme="light"] #\${CTX_POPOVER_ID} .gh-cp-tile-v.hot { color: #047857; }
+    html[data-gh-bg="0"][data-gh-native-theme="light"] #\${CTX_POPOVER_ID} .gh-cp-tile-v.cold { color: #b45309; }
+    html[data-gh-bg="0"][data-gh-native-theme="light"] #\${CTX_POPOVER_ID} .gh-cp-sub,
+    html[data-gh-bg="0"][data-gh-native-theme="light"] #\${CTX_POPOVER_ID} .gh-cp-tile-k,
+    html[data-gh-bg="0"][data-gh-native-theme="light"] #\${CTX_POPOVER_ID} .gh-cp-tile-d,
+    html[data-gh-bg="0"][data-gh-native-theme="light"] #\${CTX_POPOVER_ID} .gh-cp-sec-title,
+    html[data-gh-bg="0"][data-gh-native-theme="light"] #\${CTX_POPOVER_ID} .gh-cp-limit-hint {
+      color: rgba(24, 24, 27, 0.60);
+    }
+    html[data-gh-bg="0"][data-gh-native-theme="light"] #\${CTX_POPOVER_ID} .gh-cp-tile,
+    html[data-gh-bg="0"][data-gh-native-theme="light"] #\${CTX_POPOVER_ID} .gh-cp-seg {
+      border-color: rgba(0, 0, 0, 0.08);
+      background: rgba(0, 0, 0, 0.025);
+    }
+    html[data-gh-bg="0"][data-gh-native-theme="light"] #\${CTX_POPOVER_ID} .gh-cp-seg-btn { color: rgba(24, 24, 27, 0.68); }
+    html[data-gh-bg="0"][data-gh-native-theme="light"] #\${CTX_POPOVER_ID} .gh-cp-seg-btn:hover { background: rgba(0, 0, 0, 0.05); color: #18181b; }
+    html[data-gh-bg="0"][data-gh-native-theme="light"] #\${CTX_POPOVER_ID} .gh-cp-seg-btn.active {
+      background: #18181b;
+      border-color: #18181b;
+      color: #ffffff;
+      box-shadow: none;
+    }
+    html[data-gh-bg="0"][data-gh-native-theme="light"] #\${CTX_POPOVER_ID} .gh-cp-badge {
+      border-color: rgba(0, 0, 0, 0.12);
+      background: rgba(0, 0, 0, 0.05);
+      color: #27272a;
+    }
+    html[data-gh-bg="0"][data-gh-native-theme="light"] #\${CTX_POPOVER_ID} .gh-cp-bar-wrap {
+      background: rgba(0, 0, 0, 0.10);
+    }
+    html[data-gh-bg="0"][data-gh-native-theme="light"] #\${CTX_POPOVER_ID} .gh-cp-bar-fill {
+      background: #18181b;
+    }
+    html[data-gh-bg="0"][data-gh-native-theme="light"] #\${CTX_POPOVER_ID} .gh-cp-btn {
+      border-color: rgba(0, 0, 0, 0.16);
+      background: rgba(0, 0, 0, 0.06);
+      color: #18181b;
+    }
+    html[data-gh-bg="0"][data-gh-native-theme="light"] #\${CTX_POPOVER_ID} .gh-cp-btn:hover {
+      background: rgba(0, 0, 0, 0.12);
+    }
+    html[data-gh-bg="0"][data-gh-native-theme="light"] #\${CTX_POPOVER_ID} .gh-cp-cache-grid,
+    html[data-gh-bg="0"][data-gh-native-theme="light"] #\${CTX_POPOVER_ID} .gh-cp-limit-sec,
+    html[data-gh-bg="0"][data-gh-native-theme="light"] #\${CTX_POPOVER_ID} .gh-cp-actions {
+      border-top-color: rgba(0, 0, 0, 0.08);
+    }
+
     /* --- Instant Starlight Glass Function-Icon Hover Tooltip (#gh-hover-tip) --- */
     #\${HOVER_TIP_ID} {
       position: fixed;
@@ -8297,6 +9507,9 @@ function buildInjectionScript(
     }
     if (codexEffortSliderEnabled && !document.getElementById(CODEX_SLIDER_ID)) {
       if (typeof syncCodexEffortSlider === "function") syncCodexEffortSlider();
+    }
+    if (!document.getElementById(CTX_DOCK_ID)) {
+      if (typeof syncContextMeterDock === "function") syncContextMeterDock(false);
     }
     for (let i = 0; i < mutations.length; i++) {
       if (mutations[i].type === "attributes" && mutations[i].attributeName === "data-agy-theme") {
@@ -11192,6 +12405,7 @@ function buildInjectionScript(
             renderSidebarState(document.getElementById(SIDEBAR_CTRL_ID));
             applyComposerPeekI18n();
             if (typeof syncCodexEffortSlider === "function") syncCodexEffortSlider();
+            if (typeof applyContextDataToDom === "function" && ctxLastData) applyContextDataToDom(ctxLastData);
           }
           if (typeof p?.splashMode === "string") {
             splashMode = p.splashMode;
@@ -11200,6 +12414,7 @@ function buildInjectionScript(
           if (typeof p?.codexEffortSlider === "boolean") {
             codexEffortSliderEnabled = p.codexEffortSlider;
             if (typeof syncCodexEffortSlider === "function") syncCodexEffortSlider();
+            if (typeof applyContextDataToDom === "function" && ctxLastData) applyContextDataToDom(ctxLastData);
           }
           if (typeof p?.petShadow === "boolean") {
             document.documentElement.dataset.ghPetShadow = p.petShadow ? "1" : "0";
@@ -11421,8 +12636,8 @@ function buildInjectionScript(
     }
     if (effortCheckTimer1) clearTimeout(effortCheckTimer1);
     if (effortCheckTimer2) clearTimeout(effortCheckTimer2);
-    effortCheckTimer1 = setTimeout(() => { checkModelSelectorFast(); syncCodexEffortSlider(); }, 40);
-    effortCheckTimer2 = setTimeout(() => { checkModelSelectorFast(); syncCodexEffortSlider(); }, 160);
+    effortCheckTimer1 = setTimeout(() => { checkModelSelectorFast(); syncCodexEffortSlider(); syncContextMeterDock(true); }, 40);
+    effortCheckTimer2 = setTimeout(() => { checkModelSelectorFast(); syncCodexEffortSlider(); syncContextMeterDock(true); }, 160);
   };
   document.addEventListener("click", onModelEffortInteract, true);
   document.addEventListener("keydown", onModelEffortInteract, true);
@@ -11732,9 +12947,12 @@ function buildInjectionScript(
     if (document.querySelector('[data-modal-shell]:not([data-closed]), [data-testid="update-confirm-modal"]')) {
       return true;
     }
+    if (document.getElementById(CTX_POPOVER_ID)?.classList.contains("gh-ctx-pop-open")) {
+      return true;
+    }
     const els = document.querySelectorAll('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]');
     for (const el of els) {
-      if (el.closest("#gemini-hakimi-pet-host, #gemini-hakimi-panel-host, #gh-file-ctx-menu")) continue;
+      if (el.closest("#gemini-hakimi-pet-host, #gemini-hakimi-panel-host, #gh-file-ctx-menu, #" + CTX_DOCK_ID + ", #" + CTX_POPOVER_ID)) continue;
       try {
         const cs = getComputedStyle(el);
         if (cs.display === "none" || cs.visibility === "hidden" || Number(cs.opacity) <= 0.02) continue;
@@ -12318,6 +13536,690 @@ function buildInjectionScript(
     }
   }
 
+  // --- Antigravity Context Occupancy · Prompt Cache Hit Rate · /compact Dock (#gh-ctx-dock) ---
+  let ctxLastData = null;
+  let ctxLastFetchAt = 0;
+  let ctxLastQuerySig = "";
+  let ctxFetchInFlight = false;
+  let ctxPopoverPinned = false;
+  let ctxPopoverOpenTimer = null;
+  let ctxPopoverCloseTimer = null;
+  let ctxCompactFlashTimer = null;
+  let ctxPrevRunning = false;
+
+  function formatTokShort(n) {
+    const v = Number(n) || 0;
+    if (v >= 1000000) return (v / 1000000).toFixed(v >= 10000000 ? 1 : 2) + "M";
+    if (v >= 100000) return Math.round(v / 1000) + "K";
+    if (v >= 1000) return (v / 1000).toFixed(1) + "K";
+    return String(Math.round(v));
+  }
+
+  function escapeCtxHtml(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function getActiveComposerConversationId(composer) {
+    try {
+      if (composer) {
+        const fk = Object.keys(composer).find((k) => k.startsWith("__reactFiber$") || k.startsWith("__reactInternalInstance$"));
+        if (fk) {
+          let cur = composer[fk];
+          for (let i = 0; i < 24 && cur; i++) {
+            const mp = cur.memoizedProps;
+            if (mp && typeof mp === "object") {
+              const cand = mp.cascadeId || mp.conversationId || mp.effectiveCascadeId;
+              if (typeof cand === "string" && cand.length >= 8) return cand;
+            }
+            cur = cur.return;
+          }
+        }
+      }
+    } catch {}
+    const m = String(location.pathname || "").match(/\\/c\\/([a-zA-Z0-9_-]{8,80})/);
+    return m ? m[1] : "";
+  }
+
+  function readClientDefaultModelsInfo(composer) {
+    let activeModel = "";
+    const modelList = [];
+    try {
+      const domInfo = readActiveModelAndEffortDom();
+      if (domInfo && domInfo.activeModel) activeModel = domInfo.activeModel;
+    } catch {}
+    try {
+      const store = getAntigravityReduxStore();
+      const st = store ? store.getState() : null;
+      const cfgs = st?.userStatus?.cascadeModelConfigData?.clientModelConfigs;
+      if (Array.isArray(cfgs)) {
+        for (let i = 0; i < cfgs.length; i++) {
+          const c = cfgs[i];
+          if (!c || c.disabled) continue;
+          const lbl = String(c.label || c.modelId || "").trim();
+          if (lbl) modelList.push(lbl);
+        }
+      }
+      if (!activeModel && composer) {
+        const cid = getActiveComposerConversationId(composer);
+        const sel = (cid && st?.modelSelection?.byConversation?.[cid]) || st?.modelSelection?.default;
+        const enumVal = sel?.model;
+        if (enumVal !== undefined && Array.isArray(cfgs)) {
+          const hit = cfgs.find((c) => c?.modelOrAlias?.choice?.value === enumVal);
+          if (hit?.label) activeModel = String(hit.label);
+        }
+      }
+    } catch {}
+    return { activeModel, modelList };
+  }
+
+  function isComposerTurnRunning(composer) {
+    const scope = composer || document;
+    return Boolean(
+      scope.querySelector('[data-testid="input-cancel-button"]') ||
+      scope.querySelector("button.agy-stop-button") ||
+      scope.querySelector('button[aria-label*="Cancel ("], button[aria-label*="取消 ("]')
+    );
+  }
+
+  function writeTextToComposerEditor(ed, nextText) {
+    if (!ed) return false;
+    try {
+      ed.focus();
+      if (ed.tagName === "TEXTAREA" || ed.tagName === "INPUT") {
+        const proto = ed.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+        const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+        if (setter) setter.call(ed, nextText);
+        else ed.value = nextText;
+        ed.dispatchEvent(new Event("input", { bubbles: true }));
+        ed.setSelectionRange(nextText.length, nextText.length);
+        return true;
+      }
+      const sel = window.getSelection();
+      if (sel) {
+        const range = document.createRange();
+        range.selectNodeContents(ed);
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
+      document.execCommand("insertText", false, nextText);
+      if (sel) {
+        const endRange = document.createRange();
+        endRange.selectNodeContents(ed);
+        endRange.collapse(false);
+        sel.removeAllRanges();
+        sel.addRange(endRange);
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function flashCompactBtnLabel(text) {
+    const dock = document.getElementById(CTX_DOCK_ID);
+    const btn = dock?.querySelector(".gh-ctx-compact-btn");
+    const lbl = btn?.querySelector(".gh-ctx-compact-lbl");
+    if (!btn) return;
+    btn.dataset.flash = "1";
+    if (lbl && text) lbl.textContent = text;
+    if (ctxCompactFlashTimer) clearTimeout(ctxCompactFlashTimer);
+    ctxCompactFlashTimer = setTimeout(() => {
+      ctxCompactFlashTimer = null;
+      const b2 = document.getElementById(CTX_DOCK_ID)?.querySelector(".gh-ctx-compact-btn");
+      if (b2) {
+        delete b2.dataset.flash;
+        const l2 = b2.querySelector(".gh-ctx-compact-lbl");
+        const L = SIDEBAR_I18N[sidebarLang] || SIDEBAR_I18N["zh-CN"] || {};
+        if (l2) l2.textContent = L.ctxCompactShort || "压缩";
+      }
+    }, 1500);
+  }
+
+  function triggerComposerCompact(mode = "auto") {
+    const L = SIDEBAR_I18N[sidebarLang] || SIDEBAR_I18N["zh-CN"] || {};
+    const composer = findActiveComposer();
+    if (!composer) return;
+    const ed = composer.querySelector('[data-lexical-editor], [contenteditable="true"], textarea');
+    if (!ed) return;
+    const rawCur = (ed.tagName === "TEXTAREA" ? ed.value : (ed.innerText || ed.textContent || ""))
+      .replace(/\\u200B/g, "")
+      .trim();
+    const running = isComposerTurnRunning(composer);
+
+    if (mode !== "guide" && !running && !rawCur && (!ctxLastData || !ctxLastData.hasData)) {
+      closeContextPopover(true);
+      flashCompactBtnLabel(L.ctxNoDataShort || "暂无记录");
+      return;
+    }
+
+    if (mode === "guide" || running) {
+      const next = rawCur
+        ? (/^\\/compact\\b/i.test(rawCur) ? rawCur : "/compact " + rawCur)
+        : "/compact ";
+      writeTextToComposerEditor(ed, next);
+      closeContextPopover(true);
+      flashCompactBtnLabel(running ? (L.ctxCompactBusy || "已填入") : (L.ctxCompactFilled || "已填入"));
+      return;
+    }
+
+    if (mode === "auto" && rawCur && !/^\\/compact\\b/i.test(rawCur)) {
+      writeTextToComposerEditor(ed, "/compact " + rawCur);
+      closeContextPopover(true);
+      flashCompactBtnLabel(L.ctxCompactFilled || "已填入");
+      return;
+    }
+
+    const cmdText = rawCur && /^\\/compact\\b/i.test(rawCur)
+      ? rawCur
+      : (rawCur ? "/compact " + rawCur : "/compact");
+    writeTextToComposerEditor(ed, cmdText);
+    closeContextPopover(true);
+    flashCompactBtnLabel(L.ctxCompactSent || "已发送");
+
+    setTimeout(() => {
+      try {
+        const compNow = findActiveComposer() || composer;
+        const edNow = compNow.querySelector('[data-lexical-editor], [contenteditable="true"], textarea') || ed;
+        const sendBtn =
+          compNow.querySelector('[data-testid="input-send-button"]') ||
+          compNow.querySelector('[data-testid="send-button"]') ||
+          compNow.querySelector('button[type="submit"]') ||
+          Array.from(compNow.querySelectorAll("button")).find((b) => {
+            if (b.closest("#" + CTX_DOCK_ID) || b.closest("#" + CODEX_SLIDER_ID)) return false;
+            const aria = String(b.getAttribute("aria-label") || "");
+            return /^(?:Send|Submit|发送|傳送|送信|보내기)\\b/i.test(aria.trim());
+          });
+        if (sendBtn && !sendBtn.disabled && sendBtn.getAttribute("aria-disabled") !== "true") {
+          sendBtn.click();
+        } else if (edNow) {
+          edNow.focus();
+          edNow.dispatchEvent(
+            new KeyboardEvent("keydown", {
+              key: "Enter",
+              code: "Enter",
+              keyCode: 13,
+              which: 13,
+              bubbles: true,
+              cancelable: true,
+            })
+          );
+        }
+      } catch {}
+      setTimeout(() => syncContextMeterDock(true), 1600);
+      setTimeout(() => syncContextMeterDock(true), 4500);
+      setTimeout(() => syncContextMeterDock(true), 9500);
+    }, 80);
+  }
+
+  function positionContextPopover() {
+    const pop = document.getElementById(CTX_POPOVER_ID);
+    const dock = document.getElementById(CTX_DOCK_ID);
+    if (!pop || !dock) return;
+    const dr = dock.getBoundingClientRect();
+    const pw = pop.offsetWidth || 326;
+    const ph = pop.offsetHeight || 300;
+    let left = dr.right - pw;
+    if (left < 8) left = 8;
+    if (left + pw > window.innerWidth - 8) left = Math.max(8, window.innerWidth - pw - 8);
+    let top = dr.top - ph - 8;
+    if (top < 8) top = Math.min(window.innerHeight - ph - 8, dr.bottom + 8);
+    pop.style.left = Math.round(left) + "px";
+    pop.style.top = Math.round(top) + "px";
+  }
+
+  function renderContextPopoverHtml(data) {
+    const L = SIDEBAR_I18N[sidebarLang] || SIDEBAR_I18N["zh-CN"] || {};
+    const rule = data?.rule || { key: "gemini-4-neon", label: "Gemini 4 Neon", agyLimit: 512000, effectiveLimit: 512000, customLimit: 0, nativeLimit: 1048576, ruleNote: "AGY 512K", effectiveRuleNote: "AGY 512K", limitOptions: [{ value: 0, label: "auto" }, { value: 200000, label: "200K" }, { value: 256000, label: "256K" }, { value: 512000, label: "512K" }, { value: 1000000, label: "1M" }] };
+    const u = data?.usage || { contextTokens: 0, remainingTokens: rule.effectiveLimit || rule.agyLimit, usedPct: 0, level: "normal", checkpointCount: 0, lastInputTokens: 0, lastCacheReadTokens: 0, lastOutputTokens: 0 };
+    const c = data?.cache || { latestPct: null, segmentPct: null, sessionPct: null, warmState: "idle", segCacheRead: 0, segInput: 0, totalOutput: 0 };
+    const activeTitle = data?.activeModel || rule.label || "Model";
+    const effLimit = rule.effectiveLimit || rule.agyLimit || 512000;
+    const customLim = Number(rule.customLimit) || 0;
+
+    const pctText = (Number(u.usedPct) || 0).toFixed(1) + "%";
+    const usedText = (u.estimated ? "~" : "") + formatTokShort(u.contextTokens || 0);
+    const capText = formatTokShort(effLimit);
+    const agyCapText = formatTokShort(rule.agyLimit || 512000);
+    const natText = formatTokShort(rule.nativeLimit || 1048576);
+    const remText = formatTokShort(u.remainingTokens || 0);
+
+    const cpChip = u.checkpointCount > 0
+      ? '<span class="gh-cp-badge cp">' + escapeCtxHtml((L.ctxCheckpoints || "已压缩 {n} 次").replace("{n}", String(u.checkpointCount))) + "</span>"
+      : "";
+
+    const latestVal = c.latestPct !== null && c.latestPct !== undefined ? Number(c.latestPct).toFixed(1) + "%" : "—";
+    const segVal = c.segmentPct !== null && c.segmentPct !== undefined ? Number(c.segmentPct).toFixed(1) + "%" : "—";
+    const sessVal = c.sessionPct !== null && c.sessionPct !== undefined ? Number(c.sessionPct).toFixed(1) + "%" : "—";
+    const warmBadge =
+      c.warmState === "hot"
+        ? (L.ctxCacheHot || "热命中")
+        : c.warmState === "warm"
+          ? (L.ctxCacheWarm || "预热中")
+          : c.warmState === "cold"
+            ? (L.ctxCacheCold || "冷启动")
+            : "";
+
+    const latestDetail = data?.hasData && !u.justCompacted
+      ? formatTokShort(u.lastCacheReadTokens || 0) + " " + (L.ctxCacheHit || "命中") + " / " + formatTokShort(u.lastInputTokens || 0) + " " + (L.ctxCacheFresh || "新增")
+      : (L.ctxNoData || "新对话 · 尚无轮次记录");
+    const segDetail = data?.hasData
+      ? (L.ctxCacheSession || "全会话") + " " + sessVal + " · Out " + formatTokShort(c.totalOutput || 0)
+      : "—";
+
+    let noteHtml = "";
+    if (u.justCompacted && u.preCompactTokens > 0) {
+      const msg = (L.ctxJustCompacted || "刚完成压缩：{from} → ~{to}（估算）")
+        .replace("{from}", formatTokShort(u.preCompactTokens))
+        .replace("{to}", formatTokShort(u.contextTokens));
+      noteHtml += '<div class="gh-cp-note">' + escapeCtxHtml(msg) + "</div>";
+    }
+    if (data?.modelMismatch) {
+      noteHtml += '<div class="gh-cp-note">' + escapeCtxHtml(L.ctxModelSwitched || "已切换模型，下轮将按新模型分词并重建缓存") + "</div>";
+    }
+
+    const opts = Array.isArray(rule.limitOptions) ? rule.limitOptions : [];
+    const segBtnsHtml = opts
+      .map((o) => {
+        const val = Number(o.value) || 0;
+        const isAct = customLim === val;
+        const lbl = val === 0 ? (L.ctxLimitAuto || "自动") : String(o.label || formatTokShort(val));
+        return (
+          '<button type="button" class="gh-cp-seg-btn' + (isAct ? " active" : "") + '" data-gh-cp-limit="' + val + '" data-gh-cp-mkey="' + escapeCtxHtml(rule.key || "") + '">' +
+          escapeCtxHtml(lbl) +
+          "</button>"
+        );
+      })
+      .join("");
+
+    const limitHintText =
+      customLim === 0
+        ? (L.ctxLimitHintAuto || "遵循反重力规则上限 {cap}（原生窗口 {nat}）").replace("{cap}", agyCapText).replace("{nat}", natText)
+        : customLim <= (rule.agyLimit || 512000)
+          ? (L.ctxLimitHintBelow || "自定义警戒目标 {sel}（反重力自动压缩 {cap}）").replace("{sel}", capText).replace("{cap}", agyCapText)
+          : (L.ctxLimitHintAbove || "按 {sel} 比例显示（反重力后端压缩仍为 {cap}）").replace("{sel}", capText).replace("{cap}", agyCapText);
+
+    return (
+      '<div class="gh-cp-head">' +
+        '<span class="gh-cp-model">' + escapeCtxHtml(activeTitle) + "</span>" +
+        '<span class="gh-cp-tags">' +
+          '<span class="gh-cp-badge">' + escapeCtxHtml(rule.effectiveRuleNote || rule.ruleNote || (L.ctxRuleTag || "反重力规则")) + "</span>" +
+          cpChip +
+        "</span>" +
+      "</div>" +
+      '<div class="gh-cp-nums">' +
+        '<span><b>' + escapeCtxHtml(usedText) + "</b> / " + escapeCtxHtml(capText) + " (" + escapeCtxHtml(pctText) + ")</span>" +
+        '<span>' + escapeCtxHtml((L.ctxRemaining || "剩余") + " " + remText) + "</span>" +
+      "</div>" +
+      '<div class="gh-cp-bar-wrap">' +
+        '<div class="gh-cp-bar-fill" style="width:' + Math.max(0, Math.min(100, Number(u.usedPct) || 0)).toFixed(1) + '%"></div>' +
+        '<div class="gh-cp-bar-tick"></div>' +
+      "</div>" +
+      '<div class="gh-cp-sub">' +
+        '<span>' + escapeCtxHtml((L.ctxAutoCap || "自动压缩上限") + " " + agyCapText) + "</span>" +
+        '<span>' + escapeCtxHtml((L.ctxNativeWin || "原生窗口") + " " + natText) + "</span>" +
+      "</div>" +
+      noteHtml +
+      '<div class="gh-cp-cache-grid">' +
+        '<div class="gh-cp-tile">' +
+          '<div class="gh-cp-tile-k"><span>' + escapeCtxHtml(L.ctxCacheLatest || "本轮缓存命中") + "</span><span>" + escapeCtxHtml(warmBadge) + "</span></div>" +
+          '<div class="gh-cp-tile-v ' + escapeCtxHtml(c.warmState || "idle") + '">' + escapeCtxHtml(latestVal) + "</div>" +
+          '<div class="gh-cp-tile-d">' + escapeCtxHtml(latestDetail) + "</div>" +
+        "</div>" +
+        '<div class="gh-cp-tile">' +
+          '<div class="gh-cp-tile-k"><span>' + escapeCtxHtml(L.ctxCacheSeg || "本段累计命中") + "</span></div>" +
+          '<div class="gh-cp-tile-v">' + escapeCtxHtml(segVal) + "</div>" +
+          '<div class="gh-cp-tile-d">' + escapeCtxHtml(segDetail) + "</div>" +
+        "</div>" +
+      "</div>" +
+      (segBtnsHtml
+        ? '<div class="gh-cp-limit-sec">' +
+            '<div class="gh-cp-sec-title"><span>' + escapeCtxHtml(L.ctxLimitTitle || "上下文上限档位") + "</span></div>" +
+            '<div class="gh-cp-seg">' + segBtnsHtml + "</div>" +
+            '<div class="gh-cp-limit-hint">' + escapeCtxHtml(limitHintText) + "</div>" +
+          "</div>"
+        : "") +
+      '<div class="gh-cp-actions">' +
+        '<button type="button" class="gh-cp-btn" data-gh-cp-act="now">⚡ ' + escapeCtxHtml(L.ctxCompactNowBtn || "立即压缩 /compact") + "</button>" +
+        '<button type="button" class="gh-cp-btn ghost" data-gh-cp-act="guide">✎ ' + escapeCtxHtml(L.ctxCompactGuideBtn || "附带保留指令…") + "</button>" +
+      "</div>"
+    );
+  }
+
+  function ensureContextPopover() {
+    let pop = document.getElementById(CTX_POPOVER_ID);
+    if (pop) return pop;
+    pop = document.createElement("div");
+    pop.id = CTX_POPOVER_ID;
+    pop.className = "no-focus-agent-input";
+    pop.addEventListener("pointerenter", () => {
+      if (ctxPopoverCloseTimer) { clearTimeout(ctxPopoverCloseTimer); ctxPopoverCloseTimer = null; }
+    });
+    pop.addEventListener("pointerleave", () => {
+      if (!ctxPopoverPinned) scheduleCloseContextPopover(180);
+    });
+    pop.addEventListener("mousedown", (e) => {
+      if (e.button === 0) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    });
+    pop.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const limBtn = e.target && e.target.closest ? e.target.closest("[data-gh-cp-limit]") : null;
+      if (limBtn) {
+        const limitVal = Number(limBtn.getAttribute("data-gh-cp-limit")) || 0;
+        const mKey = limBtn.getAttribute("data-gh-cp-mkey") || ctxLastData?.rule?.key || "";
+        const comp = findActiveComposer();
+        const cid = getActiveComposerConversationId(comp);
+        const { activeModel } = readClientDefaultModelsInfo(comp);
+        fetch("http://127.0.0.1:${PORT}/api/context-limit", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ modelKey: mKey, limit: limitVal, cid, model: activeModel }),
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((json) => {
+            if (!instanceDisposed && json && json.ok) {
+              ctxLastData = json;
+              applyContextDataToDom(json);
+            }
+          })
+          .catch(() => {});
+        return;
+      }
+      const actBtn = e.target && e.target.closest ? e.target.closest("[data-gh-cp-act]") : null;
+      if (actBtn) {
+        const act = actBtn.getAttribute("data-gh-cp-act");
+        triggerComposerCompact(act === "guide" ? "guide" : "now");
+      }
+    });
+    document.body.appendChild(pop);
+    return pop;
+  }
+
+  function openContextPopover(pinned = false) {
+    if (ctxPopoverOpenTimer) { clearTimeout(ctxPopoverOpenTimer); ctxPopoverOpenTimer = null; }
+    if (ctxPopoverCloseTimer) { clearTimeout(ctxPopoverCloseTimer); ctxPopoverCloseTimer = null; }
+    if (pinned) ctxPopoverPinned = true;
+    hideHoverTip();
+    const pop = ensureContextPopover();
+    const dock = document.getElementById(CTX_DOCK_ID);
+    if (ctxLastData) {
+      pop.dataset.level = ctxLastData?.usage?.level || "normal";
+      pop.innerHTML = renderContextPopoverHtml(ctxLastData);
+    } else {
+      pop.innerHTML = renderContextPopoverHtml(null);
+    }
+    if (dock) dock.dataset.open = "1";
+    pop.classList.add("gh-ctx-pop-open");
+    positionContextPopover();
+    syncContextMeterDock(true);
+  }
+
+  function closeContextPopover(force = false) {
+    if (ctxPopoverOpenTimer) { clearTimeout(ctxPopoverOpenTimer); ctxPopoverOpenTimer = null; }
+    if (ctxPopoverCloseTimer) { clearTimeout(ctxPopoverCloseTimer); ctxPopoverCloseTimer = null; }
+    if (force) ctxPopoverPinned = false;
+    const pop = document.getElementById(CTX_POPOVER_ID);
+    const dock = document.getElementById(CTX_DOCK_ID);
+    if (pop) pop.classList.remove("gh-ctx-pop-open");
+    if (dock) delete dock.dataset.open;
+  }
+
+  function scheduleCloseContextPopover(delayMs = 200) {
+    if (ctxPopoverCloseTimer) clearTimeout(ctxPopoverCloseTimer);
+    ctxPopoverCloseTimer = setTimeout(() => {
+      ctxPopoverCloseTimer = null;
+      if (!ctxPopoverPinned) closeContextPopover(false);
+    }, delayMs);
+  }
+
+  const onCtxDocDismiss = (ev) => {
+    const pop = document.getElementById(CTX_POPOVER_ID);
+    if (!pop || !pop.classList.contains("gh-ctx-pop-open")) return;
+    if (ev.type === "keydown") {
+      if (ev.key === "Escape") closeContextPopover(true);
+      return;
+    }
+    const dock = document.getElementById(CTX_DOCK_ID);
+    if (ev.target && (pop.contains(ev.target) || (dock && dock.contains(ev.target)))) return;
+    closeContextPopover(true);
+  };
+  const onCtxWinResize = () => {
+    const pop = document.getElementById(CTX_POPOVER_ID);
+    if (pop && pop.classList.contains("gh-ctx-pop-open")) positionContextPopover();
+    syncContextMeterDock(false);
+  };
+  document.addEventListener("pointerdown", onCtxDocDismiss, true);
+  document.addEventListener("keydown", onCtxDocDismiss, true);
+  window.addEventListener("resize", onCtxWinResize);
+
+  function applyContextDataToDom(data) {
+    const dock = document.getElementById(CTX_DOCK_ID);
+    if (!dock) return;
+    const L = SIDEBAR_I18N[sidebarLang] || SIDEBAR_I18N["zh-CN"] || {};
+    const rule = data?.rule || { agyLimit: 512000 };
+    const u = data?.usage || { contextTokens: 0, usedPct: 0, level: "normal" };
+    const c = data?.cache || { primaryPct: null, warmState: "idle" };
+
+    const pctNum = Math.max(0, Math.min(100, Number(u.usedPct) || 0));
+    const circ = 31.4159; // 2 * PI * 5
+    const offset = circ * (1 - pctNum / 100);
+
+    dock.dataset.level = u.level || "normal";
+    dock.dataset.cache = c.warmState || "idle";
+
+    const fg = dock.querySelector(".gh-ctx-ring-fg");
+    if (fg) fg.style.strokeDashoffset = offset.toFixed(2);
+    const pctEl = dock.querySelector(".gh-ctx-pct");
+    if (pctEl) pctEl.textContent = pctNum >= 10 || pctNum === 0 ? Math.round(pctNum) + "%" : pctNum.toFixed(1) + "%";
+    const toksEl = dock.querySelector(".gh-ctx-toks");
+    if (toksEl) {
+      const capLim = rule.effectiveLimit || rule.agyLimit || 512000;
+      toksEl.textContent = data?.hasData
+        ? (u.estimated ? "~" : "") + formatTokShort(u.contextTokens || 0) + "/" + formatTokShort(capLim)
+        : "0/" + formatTokShort(capLim);
+    }
+    const cacheValEl = dock.querySelector(".gh-ctx-cache-val");
+    if (cacheValEl) {
+      cacheValEl.textContent = c.primaryPct !== null && c.primaryPct !== undefined ? Math.round(Number(c.primaryPct)) + "%" : "—";
+    }
+    const compBtn = dock.querySelector(".gh-ctx-compact-btn");
+    if (compBtn && !compBtn.dataset.flash) {
+      const compLbl = compBtn.querySelector(".gh-ctx-compact-lbl");
+      if (compLbl) compLbl.textContent = L.ctxCompactShort || "压缩";
+      setGhTip(compBtn, L.ctxCompactTip || "点击执行 /compact 压缩上下文 · 右键/Shift+点击填入指令前缀");
+    }
+
+    const pop = document.getElementById(CTX_POPOVER_ID);
+    if (pop && pop.classList.contains("gh-ctx-pop-open")) {
+      pop.dataset.level = u.level || "normal";
+      pop.innerHTML = renderContextPopoverHtml(data);
+      positionContextPopover();
+    }
+  }
+
+  function cleanupContextMeterDock() {
+    if (ctxPopoverOpenTimer) { clearTimeout(ctxPopoverOpenTimer); ctxPopoverOpenTimer = null; }
+    if (ctxPopoverCloseTimer) { clearTimeout(ctxPopoverCloseTimer); ctxPopoverCloseTimer = null; }
+    if (ctxCompactFlashTimer) { clearTimeout(ctxCompactFlashTimer); ctxCompactFlashTimer = null; }
+    ctxPopoverPinned = false;
+    document.getElementById(CTX_DOCK_ID)?.remove();
+    document.getElementById(CTX_SUBROW_ID)?.remove();
+    document.getElementById(CTX_POPOVER_ID)?.remove();
+  }
+
+  function syncContextMeterDock(forceFetch = false) {
+    if (instanceDisposed || window.__ghSplashActive) return;
+    const composer = findActiveComposer();
+    if (!composer) {
+      closeContextPopover(true);
+      return;
+    }
+    const footer =
+      composer.querySelector(".agy-composer-footer") ||
+      composer.querySelector('[data-testid="add-context-button"]')?.parentElement?.parentElement;
+    if (!footer || footer.children.length < 2) return;
+    const rightGroup = footer.children[footer.children.length - 1];
+    const card = composer.querySelector(".surface-composer-card") || composer;
+    const compWidth = Math.round(composer.getBoundingClientRect().width || 0);
+    const rightW = Math.round(rightGroup.getBoundingClientRect().width || 168);
+    const modelBtnEl = footer.querySelector('[data-testid="model-selector-trigger"]');
+    const sliderEl = document.getElementById(CODEX_SLIDER_ID);
+    const sliderVisible = Boolean(sliderEl && sliderEl.style.display !== "none" && sliderEl.offsetWidth > 0);
+    const leftNeedW =
+      34 +
+      Math.max(150, Math.round(modelBtnEl ? modelBtnEl.getBoundingClientRect().width : 196)) +
+      (sliderVisible ? Math.round(sliderEl.getBoundingClientRect().width || 128) + 8 : 0);
+    const freeGap = compWidth > 0 ? compWidth - rightW - leftNeedW - 14 : 240;
+    const useSubrow = compWidth > 0 && freeGap < 112;
+    const density = useSubrow ? "med" : freeGap >= 218 ? "wide" : freeGap >= 148 ? "med" : "tight";
+
+    let dock = document.getElementById(CTX_DOCK_ID);
+    if (!dock) {
+      dock = document.createElement("div");
+      dock.id = CTX_DOCK_ID;
+      dock.className = "no-focus-agent-input";
+      dock.innerHTML =
+        '<div class="gh-ctx-metrics">' +
+          '<span class="gh-ctx-gauge">' +
+            '<svg class="gh-ctx-ring" viewBox="0 0 14 14"><circle class="gh-ctx-ring-bg" cx="7" cy="7" r="5"></circle><circle class="gh-ctx-ring-fg" cx="7" cy="7" r="5" stroke-dasharray="31.42" stroke-dashoffset="31.42"></circle></svg>' +
+            '<span class="gh-ctx-pct">0%</span>' +
+            '<span class="gh-ctx-toks">0/512K</span>' +
+          "</span>" +
+          '<span class="gh-ctx-sep"></span>' +
+          '<span class="gh-ctx-cache">' +
+            '<svg class="gh-ctx-cache-ico" viewBox="0 0 16 16" fill="currentColor"><path d="M9.4 1.5L3.2 9.1h4.2L6.6 14.5l6.2-7.6H8.6l.8-5.4z"/></svg>' +
+            '<span class="gh-ctx-cache-val">—</span>' +
+          "</span>" +
+        "</div>" +
+        '<button type="button" class="gh-ctx-compact-btn">' +
+          '<svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.5h8M4 13.5h8M8 4.8v2.7m0 0L6.2 5.8M8 7.5l1.8-1.7M8 11.2V8.5m0 0l-1.8 1.7M8 8.5l1.8 1.7"/></svg>' +
+          '<span class="gh-ctx-compact-lbl">压缩</span>' +
+        "</button>";
+
+      dock.addEventListener("mousedown", (e) => {
+        if (e.button === 0) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      });
+      dock.addEventListener("click", (e) => e.stopPropagation());
+
+      const metricsEl = dock.querySelector(".gh-ctx-metrics");
+      metricsEl.addEventListener("pointerenter", () => {
+        if (ctxPopoverCloseTimer) { clearTimeout(ctxPopoverCloseTimer); ctxPopoverCloseTimer = null; }
+        if (ctxPopoverOpenTimer) clearTimeout(ctxPopoverOpenTimer);
+        ctxPopoverOpenTimer = setTimeout(() => {
+          ctxPopoverOpenTimer = null;
+          openContextPopover(false);
+        }, 160);
+      });
+      metricsEl.addEventListener("pointerleave", () => {
+        if (ctxPopoverOpenTimer) { clearTimeout(ctxPopoverOpenTimer); ctxPopoverOpenTimer = null; }
+        if (!ctxPopoverPinned) scheduleCloseContextPopover(220);
+      });
+      metricsEl.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const pop = document.getElementById(CTX_POPOVER_ID);
+        if (ctxPopoverPinned && pop && pop.classList.contains("gh-ctx-pop-open")) {
+          closeContextPopover(true);
+        } else {
+          openContextPopover(true);
+        }
+      });
+
+      const compactBtn = dock.querySelector(".gh-ctx-compact-btn");
+      compactBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        hideHoverTip();
+        const isGuideMod = Boolean(e.shiftKey || e.metaKey || (HOST_PLATFORM === "darwin" && e.ctrlKey));
+        triggerComposerCompact(isGuideMod ? "guide" : "auto");
+      });
+      compactBtn.addEventListener("contextmenu", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        hideHoverTip();
+        triggerComposerCompact("guide");
+      });
+    }
+
+    let subrowToggled = false;
+    if (useSubrow) {
+      let sub = document.getElementById(CTX_SUBROW_ID);
+      if (!sub || sub.parentElement !== card) {
+        if (sub) sub.remove();
+        sub = document.createElement("div");
+        sub.id = CTX_SUBROW_ID;
+        sub.className = "no-focus-agent-input";
+        card.appendChild(sub);
+        subrowToggled = true;
+      }
+      if (dock.parentElement !== sub) sub.appendChild(dock);
+    } else {
+      const oldSub = document.getElementById(CTX_SUBROW_ID);
+      if (dock.parentElement !== footer || dock.nextElementSibling !== rightGroup) {
+        rightGroup.insertAdjacentElement("beforebegin", dock);
+      }
+      if (oldSub) {
+        oldSub.remove();
+        subrowToggled = true;
+      }
+    }
+    dock.dataset.density = density;
+    if (subrowToggled && typeof reportComposerRect === "function") {
+      lastComposerRectSig = "";
+      reportComposerRect(true);
+    }
+
+    const cid = getActiveComposerConversationId(composer);
+    const { activeModel } = readClientDefaultModelsInfo(composer);
+    const now = Date.now();
+    const running = isComposerTurnRunning(composer);
+    const justFinished = ctxPrevRunning && !running;
+    ctxPrevRunning = running;
+
+    const querySig = cid + "|" + activeModel;
+    const minInterval = running ? 2400 : 6000;
+    const shouldFetch =
+      forceFetch ||
+      justFinished ||
+      querySig !== ctxLastQuerySig ||
+      !ctxLastData ||
+      now - ctxLastFetchAt >= minInterval;
+
+    if (ctxLastData && querySig === ctxLastQuerySig) {
+      applyContextDataToDom(ctxLastData);
+    }
+    if (!shouldFetch || ctxFetchInFlight) return;
+
+    ctxFetchInFlight = true;
+    ctxLastFetchAt = now;
+    ctxLastQuerySig = querySig;
+    const q = new URLSearchParams();
+    if (cid) q.set("cid", cid);
+    if (activeModel) q.set("model", activeModel);
+
+    fetch("http://127.0.0.1:${PORT}/api/context-usage?" + q.toString())
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => {
+        if (!instanceDisposed && json && json.ok) {
+          ctxLastData = json;
+          applyContextDataToDom(json);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        ctxFetchInFlight = false;
+      });
+  }
+
   // --- Right-Click Conversation Outputs -> Reveal in File Explorer / Finder (#gh-file-ctx-menu) ---
   function looksLikeLocalPathCandidate(raw) {
     if (typeof raw !== "string") return false;
@@ -12340,7 +14242,11 @@ function buildInjectionScript(
           ", #" +
           SIDEBAR_CTRL_ID +
           ", #" +
-          COMPOSER_PEEK_ID
+          COMPOSER_PEEK_ID +
+          ", #" +
+          CTX_DOCK_ID +
+          ", #" +
+          CTX_POPOVER_ID
       )
     ) {
       return "";
@@ -12493,6 +14399,7 @@ function buildInjectionScript(
     ensureSidebarControl();
     ensureComposerPeek();
     syncCodexEffortSlider();
+    syncContextMeterDock(false);
     reportComposerRect();
     ensureSidebarArtMounted();
     checkModelSelectorFast();
@@ -13346,6 +15253,10 @@ ${getSplashScriptSource()}
     document.removeEventListener("contextmenu", onConversationOutputContextMenu, true);
     document.removeEventListener("pointerdown", onFileCtxDismiss, true);
     document.removeEventListener("keydown", onFileCtxDismiss, true);
+    document.removeEventListener("pointerdown", onCtxDocDismiss, true);
+    document.removeEventListener("keydown", onCtxDocDismiss, true);
+    window.removeEventListener("resize", onCtxWinResize);
+    cleanupContextMeterDock();
     window.removeEventListener("scroll", closeFileCtxMenu, true);
     window.removeEventListener("blur", closeFileCtxMenu);
     closeFileCtxMenu();
@@ -13777,8 +15688,8 @@ async function fetchCdpBrowserSession(port) {
   return sessionId;
 }
 
-async function isAgyLoadingCoverVisible(targets) {
-  if (!Array.isArray(targets)) return false;
+async function probeAgyLoadingCoverState(targets) {
+  if (!Array.isArray(targets)) return "none";
   const covers = targets.filter(
     (t) =>
       t &&
@@ -13787,22 +15698,27 @@ async function isAgyLoadingCoverVisible(targets) {
       /agy-loading/i.test(t.url) &&
       typeof t.webSocketDebuggerUrl === "string"
   );
-  if (covers.length === 0) return false;
+  if (covers.length === 0) return "none";
+  let sawError = false;
   for (const cov of covers) {
     try {
       const resp = await cdpSend(cov.webSocketDebuggerUrl, [
         {
           method: "Runtime.evaluate",
           params: {
-            expression: "Boolean(!document.hidden && document.visibilityState === 'visible' && window.innerWidth > 0 && window.innerHeight > 0)",
+            expression: "Boolean(!document.hidden && document.visibilityState === 'visible')",
             returnByValue: true,
           },
         },
       ]);
-      if (resp?.[0]?.result?.result?.value === true) return true;
-    } catch {}
+      const val = resp?.[0]?.result?.result?.value;
+      if (val === true) return "visible";
+      if (val !== false) sawError = true;
+    } catch {
+      sawError = true;
+    }
   }
-  return false;
+  return sawError ? "unknown" : "hidden";
 }
 
 const WORKBENCH_PROBE_EXPR = `(() => ({
@@ -14027,20 +15943,30 @@ async function tick() {
       const sessionSplashDone = completedSplashSessions.has(browserSessionId);
 
       // Only probe Antigravity's native agy-loading cover when a splash is held or this session hasn't splashed yet
-      let coverVisible = false;
+      let coverState = "none";
       let coverChecked = false;
-      const ensureCoverChecked = async () => {
-        if (coverChecked) return coverVisible;
+      const ensureCoverState = async () => {
+        if (coverChecked) return coverState;
         coverChecked = true;
-        coverVisible = await isAgyLoadingCoverVisible(targets);
-        return coverVisible;
+        coverState = await probeAgyLoadingCoverState(targets);
+        return coverState;
       };
 
       if (splashHoldTargets.size > 0) {
-        const stillCovered = await ensureCoverChecked();
+        const curCover = await ensureCoverState();
         for (const [heldWs, entry] of [...splashHoldTargets.entries()]) {
-          if (!stillCovered || now - entry.startedAt >= 8500) {
+          if (curCover === "hidden") {
+            entry.hiddenStreak = (entry.hiddenStreak || 0) + 1;
+          } else if (curCover === "visible") {
+            entry.hiddenStreak = 0;
+          }
+          const timedOut = now - entry.startedAt >= 8500;
+          const confirmedClear = curCover === "none" || (curCover === "hidden" && entry.hiddenStreak >= 2);
+          if (confirmedClear || timedOut) {
             splashHoldTargets.delete(heldWs);
+            console.log(
+              `[loop-companion] Releasing held splash (reason=${timedOut ? "timeout" : curCover}, waited=${now - entry.startedAt}ms)`
+            );
             cdpSend(heldWs, [
               {
                 method: "Runtime.evaluate",
@@ -14066,11 +15992,10 @@ async function tick() {
         try {
           let chosenTargetKey = "";
           let willHoldSplashForTarget = false;
-          // If this session has not played its boot splash yet and this target isn't verified-mounted,
-          // check whether Antigravity's agy-loading overlay is currently covering the workbench!
-          const preloadCover = !sessionSplashDone && !registeredVersions.has(wsUrl)
-            ? await ensureCoverChecked()
-            : coverVisible;
+          // Always check agy-loading cover when this session hasn't visibly played its splash yet
+          // (even if wsUrl was seen pre-AuthBootstrap reload!)
+          const preloadCoverState = !sessionSplashDone ? await ensureCoverState() : coverState;
+          const preloadCover = preloadCoverState === "visible" || preloadCoverState === "unknown";
 
           const outcome = await cdpProbeAndMount(wsUrl, (info) => {
             if (!info || typeof info !== "object") {
@@ -14133,10 +16058,12 @@ async function tick() {
             registeredVersions.set(wsUrl, chosenTargetKey);
             anySuccess = true;
             if (willHoldSplashForTarget) {
-              splashHoldTargets.set(wsUrl, { startedAt: now, port, browserSessionId });
+              splashHoldTargets.set(wsUrl, { startedAt: now, port, browserSessionId, hiddenStreak: 0 });
             }
             if (outcome.val && outcome.val !== "already-mounted") {
-              console.log(`[loop-companion] Injected into Antigravity CDP (${port}, target #${idx}): ${outcome.val}`);
+              console.log(
+                `[loop-companion] Injected into Antigravity CDP (${port}, target #${idx}, holdCover=${willHoldSplashForTarget}): ${outcome.val}`
+              );
             }
           }
         } catch {
@@ -14243,12 +16170,12 @@ async function detectVanillaAntigravityMainPid() {
           "-NoProfile",
           "-NonInteractive",
           "-Command",
-          "$all = @(Get-CimInstance Win32_Process -Filter \"Name='Antigravity.exe' OR Name='Update.exe' OR Name LIKE 'Antigravity%Setup%.exe' OR Name='language_server.exe' OR Name='cmd.exe'\" -ErrorAction SilentlyContinue | Select-Object Name,ProcessId,ParentProcessId,CommandLine); " +
+          "$all = @(Get-CimInstance Win32_Process -Filter \"Name='Antigravity.exe' OR Name='Update.exe' OR Name LIKE 'Antigravity%Setup%.exe' OR Name='Antigravity-x64.exe' OR Name='Antigravity-arm64.exe' OR Name='language_server.exe' OR Name='cmd.exe'\" -ErrorAction SilentlyContinue | Select-Object Name,ProcessId,ParentProcessId,CommandLine); " +
             "$sidecarParents = @{}; " +
             "foreach ($p in $all) { " +
             "  if ($p.Name -eq 'language_server.exe' -or ($p.Name -eq 'cmd.exe' -and [string]$p.CommandLine -match 'agy-node|sidecar_sdk')) { $sidecarParents[[string]$p.ProcessId] = $true } " +
             "}; " +
-            "$res = @($all | Where-Object { $_.Name -eq 'Update.exe' -or $_.Name -like 'Antigravity*Setup*.exe' -or ($_.Name -eq 'Antigravity.exe' -and -not $sidecarParents[[string]$_.ParentProcessId]) } | Select-Object Name,ProcessId,CommandLine); " +
+            "$res = @($all | Where-Object { $_.Name -eq 'Update.exe' -or $_.Name -like 'Antigravity*Setup*.exe' -or $_.Name -eq 'Antigravity-x64.exe' -or $_.Name -eq 'Antigravity-arm64.exe' -or ($_.Name -eq 'Antigravity.exe' -and -not $sidecarParents[[string]$_.ParentProcessId]) } | Select-Object Name,ProcessId,CommandLine); " +
             "if ($res.Count -gt 0) { $res | ConvertTo-Json -Compress }",
         ],
         { windowsHide: true, timeout: 4000 }
@@ -14262,7 +16189,13 @@ async function detectVanillaAntigravityMainPid() {
       for (const item of arr) {
         const name = String(item?.Name || "").toLowerCase();
         const cmd = String(item?.CommandLine || "");
-        if (name === "update.exe" || /^antigravity.*setup.*\.exe$/i.test(name) || /antigravity-updater/i.test(cmd)) {
+        if (
+          name === "update.exe" ||
+          name === "antigravity-x64.exe" ||
+          name === "antigravity-arm64.exe" ||
+          /^antigravity.*setup.*\.exe$/i.test(name) ||
+          /antigravity-updater/i.test(cmd)
+        ) {
           if (/antigravity/i.test(name) || /antigravity/i.test(cmd)) return { updating: true, pid: "" };
           continue;
         }

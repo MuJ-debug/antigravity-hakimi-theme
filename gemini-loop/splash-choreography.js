@@ -2661,6 +2661,9 @@
     let settleBasePerf = bootMountPerf;
     let hiddenSincePerf = 0;
     let smallWinSincePerf = 0;
+    let unfocusedSincePerf = 0;
+    let deferredForFocus = false;
+    let deferredExpireTimer = 0;
     let lastBootProbePerf = 0;
     let cleanVsyncStreak = 0;
     let prevAnimPerf = -1;
@@ -2682,15 +2685,46 @@
       waitingForCover = false;
       window.__ghHoldSplash = false;
       settleBasePerf = performance.now();
+      unfocusedSincePerf = 0;
       cleanVsyncStreak = 0;
       lastBootProbePerf = 0;
       if (!destroyed) syncSize();
     };
     window.__ghReleaseSplash = releaseFromCover;
 
+    const resumeFromDeferredFocus = () => {
+      if (destroyed || !deferredForFocus) return;
+      deferredForFocus = false;
+      if (deferredExpireTimer) {
+        clearTimeout(deferredExpireTimer);
+        deferredExpireTimer = 0;
+      }
+      window.__ghSplashActive = true;
+      try {
+        const bgVid = document.getElementById("gemini-hakimi-bg-video");
+        if (bgVid && typeof bgVid.pause === "function") {
+          pausedBgVideo = true;
+          bgWokenForDissolve = false;
+          if (!bgVid.paused) bgVid.pause();
+        }
+      } catch {}
+      root.style.display = "";
+      root.style.pointerEvents = "auto";
+      unfocusedSincePerf = 0;
+      settleBasePerf = performance.now();
+      cleanVsyncStreak = 0;
+      lastBootProbePerf = 0;
+      syncSize();
+      if (!rafId) rafId = requestAnimationFrame(renderFrame);
+    };
+
     const onVisChange = () => {
       if (!destroyed && !document.hidden) {
         hiddenSincePerf = 0;
+        if (deferredForFocus && document.hasFocus && document.hasFocus()) {
+          resumeFromDeferredFocus();
+          return;
+        }
         if (!bootSettled) {
           settleBasePerf = performance.now();
           cleanVsyncStreak = 0;
@@ -2699,10 +2733,22 @@
         syncSize();
       }
     };
+    const onWinFocus = () => {
+      if (deferredForFocus) {
+        resumeFromDeferredFocus();
+      } else if (!destroyed && !bootSettled) {
+        unfocusedSincePerf = 0;
+      }
+    };
     document.addEventListener("visibilitychange", onVisChange);
+    window.addEventListener("focus", onWinFocus);
 
     const triggerSkip = () => {
       if (skipAt >= 0) return;
+      if (deferredForFocus) {
+        destroy();
+        return;
+      }
       waitingForCover = false;
       window.__ghHoldSplash = false;
       bootSettled = true;
@@ -2740,10 +2786,14 @@
     });
     const onRootDown = (ev) => {
       if (ev.target && ev.target.closest && ev.target.closest(".ghs-actions")) return;
+      // Prevent the user's focus-click on a freshly-launched window from accidentally skipping Frame 0
+      if (!bootSettled || simElapsed < 0.70) return;
       triggerSkip();
     };
     const onKeyDown = (ev) => {
+      if (deferredForFocus) return;
       if (ev.key === "Escape" || ev.key === " ") {
+        if (ev.key === " " && (!bootSettled || simElapsed < 0.50)) return;
         ev.preventDefault();
         ev.stopPropagation();
         triggerSkip();
@@ -2756,9 +2806,12 @@
       if (destroyed) return;
       destroyed = true;
       if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+      if (deferredExpireTimer) { clearTimeout(deferredExpireTimer); deferredExpireTimer = 0; }
+      deferredForFocus = false;
       window.removeEventListener("resize", syncSize);
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("focus", onWinFocus);
       document.removeEventListener("visibilitychange", onVisChange);
       root.removeEventListener("pointerdown", onRootDown);
       if (window.__ghReleaseSplash === releaseFromCover) {
@@ -2919,6 +2972,31 @@
         if (curW !== viewW || curH !== viewH) {
           syncSize();
         }
+
+        // Antigravity runs with --disable-features=CalculateNativeWinOcclusion, so document.hidden stays false
+        // even when relaunched behind another app (e.g. after auto-update!). Wait briefly (1.2s) for foreground focus;
+        // if still unfocused, release the dark veil so dual-monitor isn't blocked and ignite cleanly when user focuses!
+        if (typeof document.hasFocus === "function" && !document.hasFocus()) {
+          if (!unfocusedSincePerf) unfocusedSincePerf = nowPerf;
+          if (nowPerf - unfocusedSincePerf < 1200) {
+            settleBasePerf = nowPerf;
+            cleanVsyncStreak = 0;
+            lastBootProbePerf = 0;
+            rafId = requestAnimationFrame(renderFrame);
+            return;
+          }
+          deferredForFocus = true;
+          rafId = 0;
+          root.style.display = "none";
+          root.style.pointerEvents = "none";
+          finalizeSplashExit();
+          deferredExpireTimer = setTimeout(() => {
+            deferredExpireTimer = 0;
+            if (deferredForFocus && !destroyed) destroy();
+          }, 90000);
+          return;
+        }
+        unfocusedSincePerf = 0;
 
         const waitedMs = nowPerf - settleBasePerf;
         const dtPre = lastBootProbePerf > 0 ? nowPerf - lastBootProbePerf : 999;

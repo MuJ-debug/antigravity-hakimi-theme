@@ -63,7 +63,7 @@ export function isAllowedArchiveUrl(urlStr) {
   }
 }
 
-export function readLocalVersionMeta(versionJsonPath, fallbackVersion = "11.10") {
+export function readLocalVersionMeta(versionJsonPath, fallbackVersion = "11.11") {
   let meta = {
     version: fallbackVersion,
     repo: DEFAULT_REPO,
@@ -271,10 +271,22 @@ function localFileMatchesGitSha(filePath, targetSha) {
   try {
     const buf = fs.readFileSync(filePath);
     if (computeGitBlobShaFromBuffer(buf) === targetSha) return true;
-    // On Windows with core.autocrlf=true, text files may differ only by CRLF vs LF
-    if (buf.length < 4 * 1024 * 1024 && buf.includes(0x0d) && !buf.includes(0x00)) {
-      const lfBuf = Buffer.from(buf.toString("utf8").replace(/\r\n/g, "\n"), "utf8");
-      if (computeGitBlobShaFromBuffer(lfBuf) === targetSha) return true;
+    // On Windows with core.autocrlf=true or UTF-8 BOM normalized .ps1 files, compare CRLF/LF and optional BOM variants
+    if (buf.length < 4 * 1024 * 1024 && !buf.includes(0x00)) {
+      const hasBom = buf.length >= 3 && buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf;
+      const rawTxt = buf.toString("utf8");
+      const noBomTxt = hasBom ? rawTxt.slice(1) : rawTxt;
+      const candidates = new Set();
+      if (buf.includes(0x0d)) {
+        candidates.add(rawTxt.replace(/\r\n/g, "\n"));
+        candidates.add(noBomTxt.replace(/\r\n/g, "\n"));
+      }
+      if (hasBom) {
+        candidates.add(noBomTxt);
+      }
+      for (const cand of candidates) {
+        if (computeGitBlobShaFromBuffer(Buffer.from(cand, "utf8")) === targetSha) return true;
+      }
     }
     return false;
   } catch {
@@ -546,7 +558,7 @@ export function shouldPreserveRelPath(relPosix, destPath, preserveCustomWallpape
   const base = path.posix.basename(relPosix);
   if (base === ".DS_Store" || base === "Thumbs.db" || base === "desktop.ini" || base.startsWith("._")) return true;
   if (base.endsWith(".bleve")) return true;
-  if (base === "prefs.json" || base === "prefs.json.bak" || relPosix === "gemini-loop/prefs.json") return true;
+  if (base === "prefs.json" || base === "prefs.json.bak" || base === "last-agy-bin.txt" || relPosix === "gemini-loop/prefs.json") return true;
   if (
     base === "floating-pet-win.exe" ||
     relPosix === "gemini-loop/floating-pet-win.exe" ||
@@ -591,11 +603,18 @@ function isPosixExecutableRelPath(relPosix) {
 
 function writeFileAtomicallyRobust(srcPath, destPath, relPosix) {
   const isPosixShell = /\.(?:sh|command)$/i.test(relPosix);
+  const isPowerShell = /\.ps1$/i.test(relPosix);
   const tmpDest = `${destPath}.tmp-${process.pid}-${Math.random().toString(36).slice(2, 6)}`;
   const copyInto = (target) => {
     if (isPosixShell) {
       const txt = fs.readFileSync(srcPath, "utf8").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
       fs.writeFileSync(target, txt, "utf8");
+    } else if (isPowerShell) {
+      // PowerShell 5.1 on Chinese/CJK Windows (GBK/CP936) requires UTF-8 BOM + CRLF to parse non-ASCII strings cleanly
+      let txt = fs.readFileSync(srcPath, "utf8");
+      if (txt.charCodeAt(0) === 0xfeff) txt = txt.slice(1);
+      txt = txt.replace(/\r\n/g, "\n").replace(/\r/g, "\n").replace(/\n/g, "\r\n");
+      fs.writeFileSync(target, "\uFEFF" + txt, "utf8");
     } else {
       fs.copyFileSync(srcPath, target);
     }

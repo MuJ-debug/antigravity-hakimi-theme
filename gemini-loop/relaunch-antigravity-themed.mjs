@@ -457,9 +457,9 @@ async function quitAntigravity(agyBin) {
         log(`taskkill graceful note: ${e?.message || e}`);
       }
       if (numericPids.length > 0) {
-        await waitPidsGone(numericPids, 4500);
+        await waitPidsGone(numericPids, 2400);
       } else {
-        for (let i = 0; i < 10; i++) {
+        for (let i = 0; i < 8; i++) {
           if (!(await isAgyRunning(agyBin))) break;
           await sleep(250);
         }
@@ -562,7 +562,7 @@ async function isCdpPortAlive(port) {
   }
 }
 
-async function focusAntigravity(agyBin) {
+async function focusAntigravity(agyBin, waitWindowMs = 0) {
   if (IS_MAC) {
     const appBundleMatch = agyBin.match(/^(.*\.app)(?:\/Contents\/MacOS\/[^/]+)?$/);
     const appBundle = appBundleMatch ? appBundleMatch[1] : "/Applications/Antigravity.app";
@@ -573,17 +573,27 @@ async function focusAntigravity(agyBin) {
   }
   if (IS_WIN) {
     try {
+      const tries = Math.max(1, Math.min(20, Math.ceil((Number(waitWindowMs) || 0) / 200) || 1));
       const psFocus =
         "Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; " +
         "public static class GhWinFocus { " +
         "[DllImport(\"user32.dll\")] public static extern bool ShowWindowAsync(IntPtr hWnd, int nCmdShow); " +
         "[DllImport(\"user32.dll\")] public static extern bool SetForegroundWindow(IntPtr hWnd); " +
+        "[DllImport(\"user32.dll\")] public static extern bool BringWindowToTop(IntPtr hWnd); " +
         "[DllImport(\"user32.dll\")] public static extern bool IsIconic(IntPtr hWnd); }'; " +
-        "$p = Get-Process -Name 'Antigravity' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1; " +
-        "if ($p) { if ([GhWinFocus]::IsIconic($p.MainWindowHandle)) { [void][GhWinFocus]::ShowWindowAsync($p.MainWindowHandle, 9) }; [void][GhWinFocus]::SetForegroundWindow($p.MainWindowHandle) }";
+        `for ($i = 0; $i -lt ${tries}; $i++) { ` +
+        "  $p = Get-Process -Name 'Antigravity' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1; " +
+        "  if ($p) { " +
+        "    if ([GhWinFocus]::IsIconic($p.MainWindowHandle)) { [void][GhWinFocus]::ShowWindowAsync($p.MainWindowHandle, 9) }; " +
+        "    [void][GhWinFocus]::BringWindowToTop($p.MainWindowHandle); " +
+        "    [void][GhWinFocus]::SetForegroundWindow($p.MainWindowHandle); " +
+        "    exit 0 " +
+        "  }; " +
+        "  Start-Sleep -Milliseconds 200 " +
+        "}";
       await execFileAsync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", psFocus], {
         windowsHide: true,
-        timeout: 4500,
+        timeout: Math.max(4500, tries * 250 + 2500),
       });
     } catch {}
   }
@@ -1105,6 +1115,8 @@ async function main() {
       log(`Preserving user CLI flags: ${preservedArgs.join(" ")}`);
     }
     const rescuedMacEnv = IS_MAC ? await captureMacRunningProcessNetEnv(mainHit?.pid || "") : {};
+    // Build launch environment in parallel with quitting so Windows proxy/registry lookup adds 0ms to relaunch blackout
+    const launchEnvPromise = buildLaunchEnvironment(preservedArgs, rescuedMacEnv);
 
     // 1 & 2. Gracefully quit Antigravity before relaunching with CDP flags (skip if not running!)
     if (wasRunning) {
@@ -1120,7 +1132,7 @@ async function main() {
 
     removeStaleDevToolsPortFiles();
 
-    const launchEnv = await buildLaunchEnvironment(preservedArgs, rescuedMacEnv);
+    const launchEnv = await launchEnvPromise;
 
     // 4. Launch Antigravity with preserved user flags + exact CDP flags (zero shell globbing!)
     const args = [...preservedArgs, "--remote-debugging-port=0", "--remote-allow-origins=*"];
@@ -1137,6 +1149,11 @@ async function main() {
           try {
             await fetch(`http://127.0.0.1:${companionPort}/api/nudge-tick`, { method: "POST" });
           } catch {}
+        }
+        // On Windows, spawning detached from a hidden background watcher leaves Antigravity behind other windows;
+        // bring it to foreground so the boot splash is visible (macOS launchAgyWithCdp already activates via `open -n -a`).
+        if (IS_WIN) {
+          await focusAntigravity(agyBin, 2400);
         }
         return;
       }
