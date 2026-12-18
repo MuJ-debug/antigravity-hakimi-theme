@@ -1,9 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
+import net from "node:net";
+import tls from "node:tls";
 import http from "node:http";
 import https from "node:https";
 import crypto from "node:crypto";
+import { pathToFileURL } from "node:url";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
@@ -63,7 +66,7 @@ export function isAllowedArchiveUrl(urlStr) {
   }
 }
 
-export function readLocalVersionMeta(versionJsonPath, fallbackVersion = "11.11") {
+export function readLocalVersionMeta(versionJsonPath, fallbackVersion = "11.12") {
   let meta = {
     version: fallbackVersion,
     repo: DEFAULT_REPO,
@@ -85,50 +88,768 @@ export function readLocalVersionMeta(versionJsonPath, fallbackVersion = "11.11")
   return meta;
 }
 
-function requestWithRedirects(urlStr, opts = {}, redirectsLeft = 8) {
-  return new Promise((resolve, reject) => {
-    let parsed;
-    try {
-      parsed = new URL(urlStr);
-    } catch (err) {
-      reject(err);
-      return;
+// --- Cross-Platform Proxy Resolution & HTTP/HTTPS/SOCKS5 Tunneling (Windows & macOS) ---
+const PROXY_CACHE_TTL_MS = 15000;
+let proxyCacheEpoch = 0;
+let cachedSystemProxy = { checkedAt: 0, spec: "", bypass: "" };
+let inFlightSystemProxyPromise = null;
+const proxyReachabilityCache = new Map();
+
+export function invalidateProxyCache() {
+  proxyCacheEpoch += 1;
+  cachedSystemProxy = { checkedAt: 0, spec: "", bypass: "" };
+  inFlightSystemProxyPromise = null;
+  proxyReachabilityCache.clear();
+}
+
+function stripBrackets(hostname) {
+  return String(hostname || "").trim().replace(/^\[|\]$/g, "");
+}
+
+function safeDecodeUriComponent(val) {
+  const s = String(val || "");
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s.replace(/(?:%[0-9a-fA-F]{2})+/g, (seq) => {
+      try { return decodeURIComponent(seq); } catch { return seq; }
+    });
+  }
+}
+
+export function isLoopbackHost(hostname) {
+  const h = stripBrackets(hostname).toLowerCase().replace(/\.$/, "");
+  return h === "localhost" || h === "::1" || /^127(?:\.\d{1,3}){3}$/.test(h);
+}
+
+function formatHostPort(host, port) {
+  const clean = stripBrackets(host);
+  return clean.includes(":") ? `[${clean}]:${port}` : `${clean}:${port}`;
+}
+
+function normalizeBypassRule(rawRule) {
+  let r = String(rawRule || "").trim().toLowerCase();
+  if (!r) return "";
+  if (r === "<local>") return "<local>";
+  if (r === "*") return "*";
+  const v6Bracketed = r.match(/^\[([^\]]+)\](?::\d+)?$/);
+  if (v6Bracketed) return v6Bracketed[1];
+  const firstColon = r.indexOf(":");
+  if (firstColon !== -1 && r.indexOf(":", firstColon + 1) === -1) {
+    r = r.slice(0, firstColon);
+  }
+  return r.replace(/\.$/, "");
+}
+
+export function shouldBypassProxy(hostname, noProxyEnv = process.env.NO_PROXY || process.env.no_proxy || "") {
+  const h = stripBrackets(hostname).toLowerCase().replace(/\.$/, "");
+  if (!h || isLoopbackHost(h)) return true;
+  const raw = String(noProxyEnv || "").trim();
+  if (!raw) return false;
+  for (const part of raw.split(/[,;]/)) {
+    const rule = normalizeBypassRule(part);
+    if (!rule) continue;
+    if (rule === "*") return true;
+    if (rule === "<local>") {
+      if (!h.includes(".") && !h.includes(":")) return true;
+      continue;
     }
-    const lib = parsed.protocol === "http:" ? http : https;
-    const timeoutMs = Number(opts.timeoutMs) || 15000;
-    const req = lib.get(
-      parsed,
-      {
-        headers: {
-          "User-Agent": opts.userAgent || "antigravity-hakimi-theme-updater",
-          Accept: opts.accept || "*/*",
-          "Cache-Control": "no-cache",
-        },
-      },
-      (res) => {
-        const code = res.statusCode || 0;
-        if ([301, 302, 303, 307, 308].includes(code) && res.headers.location) {
-          res.resume();
-          if (redirectsLeft <= 0) {
-            reject(new Error("Too many redirects while contacting update server"));
-            return;
-          }
-          const nextUrl = new URL(res.headers.location, urlStr).toString();
-          if (typeof opts.validateRedirect === "function" && !opts.validateRedirect(nextUrl)) {
-            reject(new Error(`Blocked redirect to untrusted URL: ${nextUrl}`));
-            return;
-          }
-          requestWithRedirects(nextUrl, opts, redirectsLeft - 1).then(resolve, reject);
+    if (rule.includes("*") && rule !== "*") {
+      const reStr = "^" + rule.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*") + "$";
+      if (new RegExp(reStr, "i").test(h)) return true;
+      continue;
+    }
+    const clean = rule.startsWith(".") ? rule.slice(1) : rule;
+    if (!clean) continue;
+    if (h === clean || h.endsWith(`.${clean}`)) return true;
+  }
+  return false;
+}
+
+function parseSingleProxyEndpoint(rawEp, defaultScheme = "http") {
+  const clean = String(rawEp || "").trim();
+  if (!clean || /^direct$/i.test(clean)) return null;
+  let normalized = clean;
+  if (/^socks5h?:\/\//i.test(clean)) {
+    normalized = clean.replace(/^socks5h?:\/\//i, "socks5://");
+  } else if (/^socks:\/\//i.test(clean)) {
+    normalized = clean.replace(/^socks:\/\//i, "socks5://");
+  } else if (/^https?:\/\//i.test(clean)) {
+    normalized = clean;
+  } else if (/^[a-z][a-z0-9+.-]*:\/\//i.test(clean)) {
+    return null;
+  } else {
+    normalized = `${defaultScheme}://${clean}`;
+  }
+  try {
+    const u = new URL(normalized);
+    const proto = u.protocol.toLowerCase();
+    if (proto !== "http:" && proto !== "https:" && proto !== "socks5:") return null;
+    const defaultPort = proto === "https:" ? 443 : proto === "socks5:" ? 1080 : 80;
+    const port = Number(u.port) || defaultPort;
+    const hostname = stripBrackets(u.hostname);
+    if (!hostname || !Number.isInteger(port) || port <= 0 || port > 65535) return null;
+    const username = safeDecodeUriComponent(u.username || "");
+    const password = safeDecodeUriComponent(u.password || "");
+    const auth =
+      u.username || u.password
+        ? `Basic ${Buffer.from(`${username}:${password}`).toString("base64")}`
+        : "";
+    const safeHost = hostname.includes(":") ? `[${hostname}]` : hostname;
+    return {
+      protocol: proto,
+      type: proto === "socks5:" ? "socks5" : "http",
+      hostname,
+      port,
+      username,
+      password,
+      auth,
+      safeHref: `${proto}//${safeHost}:${port}`,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function parseProxyCandidates(rawSpec, targetProtocol = "https:") {
+  const s = String(rawSpec || "").trim().replace(/^["']|["']$/g, "");
+  if (!s || /^direct$/i.test(s)) return [];
+  const out = [];
+  const pushUnique = (p) => {
+    if (!p) return;
+    if (!out.some((x) => x.protocol === p.protocol && x.hostname === p.hostname && x.port === p.port)) {
+      out.push(p);
+    }
+  };
+  if (s.includes("=") && (s.includes(";") || /^(?:http|https|socks5?)\s*=/i.test(s))) {
+    const byProto = {};
+    for (const part of s.split(";")) {
+      const eq = part.indexOf("=");
+      if (eq <= 0) continue;
+      const k = part.slice(0, eq).trim().toLowerCase();
+      const v = part.slice(eq + 1).trim();
+      if (v) byProto[k] = v;
+    }
+    if (targetProtocol === "https:") {
+      pushUnique(parseSingleProxyEndpoint(byProto.https, "http"));
+      pushUnique(parseSingleProxyEndpoint(byProto.http, "http"));
+    } else {
+      pushUnique(parseSingleProxyEndpoint(byProto.http, "http"));
+      pushUnique(parseSingleProxyEndpoint(byProto.https, "http"));
+    }
+    pushUnique(parseSingleProxyEndpoint(byProto.socks5 || byProto.socks, "socks5"));
+    return out;
+  }
+  pushUnique(parseSingleProxyEndpoint(s, "http"));
+  return out;
+}
+
+export function parseWindowsRegProxyOutput(stdout) {
+  const txt = String(stdout || "");
+  const enMatch = txt.match(/ProxyEnable\s+REG_DWORD\s+0x([0-9a-f]+)/i);
+  const srvMatch = txt.match(/ProxyServer\s+REG_(?:EXPAND_)?SZ\s+(.+)/i);
+  const ovMatch = txt.match(/ProxyOverride\s+REG_(?:EXPAND_)?SZ\s+(.+)/i);
+  if (enMatch && parseInt(enMatch[1], 16) === 1 && srvMatch && srvMatch[1]) {
+    return {
+      spec: srvMatch[1].trim(),
+      bypass: ovMatch && ovMatch[1] ? ovMatch[1].trim() : "",
+    };
+  }
+  return { spec: "", bypass: "" };
+}
+
+export function parseMacScutilProxyOutput(stdout) {
+  const txt = String(stdout || "");
+  const getVal = (k) => {
+    const m = txt.match(new RegExp(`^\\s*${k}\\s*:\\s*(.+)$`, "m"));
+    return m ? m[1].trim() : "";
+  };
+  const parts = [];
+  if (getVal("HTTPSEnable") === "1" && getVal("HTTPSProxy") && getVal("HTTPSPort")) {
+    parts.push(`https=${formatHostPort(getVal("HTTPSProxy"), getVal("HTTPSPort"))}`);
+  }
+  if (getVal("HTTPEnable") === "1" && getVal("HTTPProxy") && getVal("HTTPPort")) {
+    parts.push(`http=${formatHostPort(getVal("HTTPProxy"), getVal("HTTPPort"))}`);
+  }
+  if (getVal("SOCKSEnable") === "1" && getVal("SOCKSProxy") && getVal("SOCKSPort")) {
+    parts.push(`socks5=${formatHostPort(getVal("SOCKSProxy"), getVal("SOCKSPort"))}`);
+  }
+  let bypass = "";
+  const excBlock = txt.match(/ExceptionsList\s*:\s*<array>\s*\{([\s\S]*?)\}/);
+  if (excBlock) {
+    const items = [];
+    for (const line of excBlock[1].split(/\r?\n/)) {
+      const m = line.match(/^\s*\d+\s*:\s*(.+)$/);
+      if (m && m[1]) items.push(m[1].trim());
+    }
+    bypass = items.join(",");
+  }
+  return { spec: parts.join(";"), bypass };
+}
+
+function probeTcpReachable(host, port, timeoutMs = 280) {
+  const key = `${host}:${port}`;
+  const now = Date.now();
+  const epoch = proxyCacheEpoch;
+  const prev = proxyReachabilityCache.get(key);
+  if (prev && now - prev.checkedAt < PROXY_CACHE_TTL_MS) {
+    return Promise.resolve(prev.ok);
+  }
+  return new Promise((resolve) => {
+    let settled = false;
+    const sock = new net.Socket();
+    const finish = (ok) => {
+      if (settled) return;
+      settled = true;
+      try { sock.destroy(); } catch {}
+      if (epoch === proxyCacheEpoch) {
+        proxyReachabilityCache.set(key, { ok, checkedAt: Date.now() });
+      }
+      resolve(ok);
+    };
+    sock.setTimeout(timeoutMs);
+    sock.once("connect", () => finish(true));
+    sock.once("timeout", () => finish(false));
+    sock.on("error", () => finish(false));
+    try {
+      sock.connect(port, host);
+    } catch {
+      finish(false);
+    }
+  });
+}
+
+async function detectOsSystemProxyInfo() {
+  const now = Date.now();
+  if (now - cachedSystemProxy.checkedAt < PROXY_CACHE_TTL_MS) {
+    return cachedSystemProxy;
+  }
+  if (inFlightSystemProxyPromise) {
+    return inFlightSystemProxyPromise;
+  }
+  const epoch = proxyCacheEpoch;
+  const promise = (async () => {
+    let info = { spec: "", bypass: "" };
+    if (process.platform === "win32") {
+      try {
+        const regBin = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "reg.exe");
+        const { stdout } = await execFileAsync(
+          fs.existsSync(regBin) ? regBin : "reg.exe",
+          ["query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings"],
+          { windowsHide: true, timeout: 2500 }
+        );
+        info = parseWindowsRegProxyOutput(stdout);
+      } catch {}
+    } else if (process.platform === "darwin") {
+      try {
+        const { stdout } = await execFileAsync("/usr/sbin/scutil", ["--proxy"], { timeout: 2000 });
+        info = parseMacScutilProxyOutput(stdout);
+      } catch {}
+    }
+    const result = { checkedAt: Date.now(), spec: info.spec || "", bypass: info.bypass || "" };
+    if (epoch === proxyCacheEpoch) {
+      cachedSystemProxy = result;
+    }
+    return result;
+  })();
+  inFlightSystemProxyPromise = promise;
+  try {
+    return await promise;
+  } finally {
+    if (inFlightSystemProxyPromise === promise) {
+      inFlightSystemProxyPromise = null;
+    }
+  }
+}
+
+export async function resolveProxyForUrl(targetUrl, opts = {}) {
+  let parsed;
+  try {
+    parsed = targetUrl instanceof URL ? targetUrl : new URL(String(targetUrl || ""));
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+  const envObj = opts.env || process.env;
+  const envNoProxy = envObj.NO_PROXY || envObj.no_proxy || "";
+  if (shouldBypassProxy(parsed.hostname, envNoProxy)) return null;
+
+  const envKeys =
+    parsed.protocol === "https:"
+      ? ["HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy", "HTTP_PROXY", "http_proxy", "AGY_PROXY_URL"]
+      : ["HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy", "AGY_PROXY_URL"];
+
+  const rawEntries = [];
+  for (const k of envKeys) {
+    const v = String(envObj[k] || "").trim();
+    if (v && !rawEntries.some((c) => c.spec === v)) rawEntries.push({ spec: v, bypass: "" });
+  }
+  if (!opts.skipOsProxy) {
+    const sysInfo = await detectOsSystemProxyInfo();
+    if (sysInfo.spec && !rawEntries.some((c) => c.spec === sysInfo.spec)) {
+      rawEntries.push({ spec: sysInfo.spec, bypass: sysInfo.bypass || "" });
+    }
+  }
+
+  for (const entry of rawEntries) {
+    if (entry.bypass && shouldBypassProxy(parsed.hostname, entry.bypass)) continue;
+    const candidates = parseProxyCandidates(entry.spec, parsed.protocol);
+    for (const p of candidates) {
+      const probeMs = isLoopbackHost(p.hostname) ? 280 : 1200;
+      if (opts.skipReachabilityCheck || (await probeTcpReachable(p.hostname, p.port, probeMs))) {
+        return p;
+      }
+    }
+  }
+  return null;
+}
+
+function ipv6ToBuffer16(ip) {
+  let clean = stripBrackets(ip).split("%")[0];
+  if (clean.includes(".")) {
+    const lastColon = clean.lastIndexOf(":");
+    const v4Parts = clean.slice(lastColon + 1).split(".").map((n) => Number(n) & 0xff);
+    if (v4Parts.length !== 4) return null;
+    const hi = ((v4Parts[0] << 8) | v4Parts[1]).toString(16);
+    const lo = ((v4Parts[2] << 8) | v4Parts[3]).toString(16);
+    clean = `${clean.slice(0, lastColon)}:${hi}:${lo}`;
+  }
+  const halves = clean.split("::");
+  if (halves.length > 2) return null;
+  const left = halves[0] ? halves[0].split(":").filter(Boolean) : [];
+  const right = halves.length === 2 && halves[1] ? halves[1].split(":").filter(Boolean) : [];
+  const missing = 8 - (left.length + right.length);
+  if (missing < 0 || (halves.length === 1 && missing !== 0)) return null;
+  const groups = [...left, ...Array(missing).fill("0"), ...right];
+  if (groups.length !== 8) return null;
+  const out = Buffer.alloc(16);
+  for (let i = 0; i < 8; i++) {
+    const v = parseInt(groups[i], 16);
+    if (!Number.isFinite(v) || v < 0 || v > 0xffff) return null;
+    out.writeUInt16BE(v, i * 2);
+  }
+  return out;
+}
+
+function buildProxyTlsOptions(proxy) {
+  if (proxy.protocol !== "https:") return {};
+  const cleanProxyHost = stripBrackets(proxy.hostname);
+  return {
+    servername: net.isIP(cleanProxyHost) ? "" : cleanProxyHost,
+    checkServerIdentity: (_host, cert) => tls.checkServerIdentity(cleanProxyHost, cert),
+  };
+}
+
+function isOriginTlsError(err) {
+  const code = String(err?.code || "");
+  return (
+    code === "ERR_TLS_CERT_ALTNAME_INVALID" ||
+    code === "CERT_HAS_EXPIRED" ||
+    code === "CERT_NOT_YET_VALID" ||
+    code === "DEPTH_ZERO_SELF_SIGNED_CERT" ||
+    code === "SELF_SIGNED_CERT_IN_CHAIN" ||
+    code === "UNABLE_TO_VERIFY_LEAF_SIGNATURE" ||
+    code === "UNABLE_TO_GET_ISSUER_CERT_LOCALLY"
+  );
+}
+
+function openHttpConnectTunnel(proxy, targetHost, targetPort, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const done = (err, sock) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (err) reject(err);
+      else resolve(sock);
+    };
+    const proxyLib = proxy.protocol === "https:" ? https : http;
+    const authority = formatHostPort(targetHost, targetPort);
+    const headers = { Host: authority };
+    if (proxy.auth) headers["Proxy-Authorization"] = proxy.auth;
+
+    const req = proxyLib.request({
+      host: proxy.hostname,
+      port: proxy.port,
+      method: "CONNECT",
+      path: authority,
+      headers,
+      agent: false,
+      ...buildProxyTlsOptions(proxy),
+    });
+    const timer = setTimeout(() => {
+      req.destroy(new Error(`Proxy CONNECT timeout (${timeoutMs}ms)`));
+    }, timeoutMs);
+
+    req.once("connect", (proxyRes, socket, head) => {
+      const code = proxyRes.statusCode || 0;
+      if (code < 200 || code >= 300) {
+        try { socket.on("error", () => {}); socket.destroy(); } catch {}
+        done(new Error(`Proxy CONNECT failed with HTTP ${code}`));
+        return;
+      }
+      const handoffErr = () => {};
+      socket.on("error", handoffErr);
+      socket._hakimiHandoffErr = handoffErr;
+      try { socket.setTimeout(0); } catch {}
+      if (head && head.length > 0) {
+        try { socket.unshift(head); } catch {}
+      }
+      done(null, socket);
+    });
+    req.on("error", (err) => done(err));
+    req.once("close", () => {
+      if (!settled) done(new Error("Proxy CONNECT closed before tunnel established"));
+    });
+    req.end();
+  });
+}
+
+function openSocks5Tunnel(proxy, targetHost, targetPort, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const sock = net.connect(proxy.port, proxy.hostname);
+    let stage = "greeting";
+    let buf = Buffer.alloc(0);
+
+    const fail = (err) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try { sock.removeListener("data", onData); } catch {}
+      try { sock.destroy(); } catch {}
+      reject(err);
+    };
+    const timer = setTimeout(() => {
+      fail(new Error(`SOCKS5 tunnel timeout (${timeoutMs}ms)`));
+    }, timeoutMs);
+
+    const sendConnectRequest = () => {
+      const cleanHost = stripBrackets(targetHost);
+      let atyp = 0x03;
+      let addrBuf;
+      if (net.isIPv4(cleanHost)) {
+        atyp = 0x01;
+        addrBuf = Buffer.from(cleanHost.split(".").map((n) => Number(n) & 0xff));
+      } else if (net.isIPv6(cleanHost)) {
+        atyp = 0x04;
+        addrBuf = ipv6ToBuffer16(cleanHost);
+        if (!addrBuf) {
+          fail(new Error(`Invalid IPv6 target for SOCKS5: ${cleanHost}`));
           return;
         }
-        resolve(res);
+      } else {
+        const hostBytes = Buffer.from(cleanHost, "utf8");
+        if (hostBytes.length === 0 || hostBytes.length > 255) {
+          fail(new Error(`Invalid domain length for SOCKS5: ${cleanHost}`));
+          return;
+        }
+        atyp = 0x03;
+        addrBuf = Buffer.concat([Buffer.from([hostBytes.length]), hostBytes]);
       }
-    );
+      const portBuf = Buffer.alloc(2);
+      portBuf.writeUInt16BE(targetPort & 0xffff, 0);
+      stage = "connect";
+      sock.write(Buffer.concat([Buffer.from([0x05, 0x01, 0x00, atyp]), addrBuf, portBuf]));
+    };
+
+    const onData = (chunk) => {
+      buf = buf.length ? Buffer.concat([buf, chunk]) : chunk;
+      while (!settled) {
+        if (stage === "greeting") {
+          if (buf.length < 2) return;
+          const ver = buf[0];
+          const method = buf[1];
+          buf = buf.subarray(2);
+          if (ver !== 0x05) {
+            fail(new Error(`Invalid SOCKS5 greeting version: ${ver}`));
+            return;
+          }
+          if (method === 0x00) {
+            sendConnectRequest();
+            continue;
+          }
+          if (method === 0x02 && Boolean(proxy.username || proxy.password)) {
+            const uBuf = Buffer.from(proxy.username || "", "utf8");
+            const pBuf = Buffer.from(proxy.password || "", "utf8");
+            if (uBuf.length > 255 || pBuf.length > 255) {
+              fail(new Error("SOCKS5 credentials exceed 255 bytes"));
+              return;
+            }
+            stage = "auth";
+            sock.write(Buffer.concat([Buffer.from([0x01, uBuf.length]), uBuf, Buffer.from([pBuf.length]), pBuf]));
+            continue;
+          }
+          fail(new Error(`SOCKS5 proxy rejected authentication (method=0x${method.toString(16)})`));
+          return;
+        }
+        if (stage === "auth") {
+          if (buf.length < 2) return;
+          const authVer = buf[0];
+          const status = buf[1];
+          buf = buf.subarray(2);
+          if (authVer !== 0x01 || status !== 0x00) {
+            fail(new Error(`SOCKS5 authentication failed (status=0x${status.toString(16)})`));
+            return;
+          }
+          sendConnectRequest();
+          continue;
+        }
+        if (stage === "connect") {
+          if (buf.length < 4) return;
+          const ver = buf[0];
+          const rep = buf[1];
+          const atyp = buf[3];
+          if (ver !== 0x05) {
+            fail(new Error(`Invalid SOCKS5 reply version: ${ver}`));
+            return;
+          }
+          if (rep !== 0x00) {
+            fail(new Error(`SOCKS5 CONNECT failed (reply=0x${rep.toString(16)})`));
+            return;
+          }
+          let totalLen = 0;
+          if (atyp === 0x01) totalLen = 4 + 4 + 2;
+          else if (atyp === 0x04) totalLen = 4 + 16 + 2;
+          else if (atyp === 0x03) {
+            if (buf.length < 5) return;
+            totalLen = 4 + 1 + buf[4] + 2;
+          } else {
+            fail(new Error(`Invalid SOCKS5 reply ATYP: 0x${atyp.toString(16)}`));
+            return;
+          }
+          if (buf.length < totalLen) return;
+          const rem = buf.subarray(totalLen);
+          settled = true;
+          clearTimeout(timer);
+          sock.removeListener("data", onData);
+          const handoffErr = () => {};
+          sock.on("error", handoffErr);
+          sock.removeListener("error", fail);
+          sock._hakimiHandoffErr = handoffErr;
+          try { sock.setTimeout(0); } catch {}
+          if (rem.length > 0) {
+            try { sock.unshift(rem); } catch {}
+          }
+          resolve(sock);
+          return;
+        }
+      }
+    };
+
+    sock.once("connect", () => {
+      const hasAuth = Boolean(proxy.username || proxy.password);
+      sock.write(hasAuth ? Buffer.from([0x05, 0x02, 0x00, 0x02]) : Buffer.from([0x05, 0x01, 0x00]));
+    });
+    sock.on("data", onData);
+    sock.on("error", fail);
+    sock.once("close", () => {
+      if (!settled) fail(new Error("SOCKS5 connection closed before tunnel established"));
+    });
+  });
+}
+
+async function sendSingleGet(parsed, headers, timeoutMs, proxy, opts = {}) {
+  const cleanTargetHost = stripBrackets(parsed.hostname);
+  const manageBodyTimeout = Boolean(opts.stallTimeoutMs || opts.idleTimeoutMs || opts.manageBodyTimeout);
+
+  // Tunneled HTTPS via HTTP CONNECT or SOCKS5, or tunneled HTTP via SOCKS5
+  if (proxy && (parsed.protocol === "https:" || proxy.type === "socks5")) {
+    const targetPort = Number(parsed.port) || (parsed.protocol === "https:" ? 443 : 80);
+    const tunnelSocket =
+      proxy.type === "socks5"
+        ? await openSocks5Tunnel(proxy, cleanTargetHost, targetPort, Math.min(timeoutMs, 15000))
+        : await openHttpConnectTunnel(proxy, cleanTargetHost, targetPort, Math.min(timeoutMs, 15000));
+
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const isHttps = parsed.protocol === "https:";
+      let connSocket = tunnelSocket;
+      if (isHttps) {
+        const tlsOpts = { socket: tunnelSocket, host: cleanTargetHost };
+        if (!net.isIP(cleanTargetHost)) {
+          tlsOpts.servername = cleanTargetHost;
+        }
+        connSocket = tls.connect(tlsOpts);
+      }
+
+      const fail = (err) => {
+        if (settled) return;
+        settled = true;
+        try { connSocket.destroy(); } catch {}
+        if (connSocket !== tunnelSocket) {
+          try { tunnelSocket.destroy(); } catch {}
+        }
+        reject(err);
+      };
+      connSocket.on("error", fail);
+      if (connSocket !== tunnelSocket) {
+        tunnelSocket.on("error", fail);
+      }
+      if (tunnelSocket._hakimiHandoffErr) {
+        tunnelSocket.removeListener("error", tunnelSocket._hakimiHandoffErr);
+        delete tunnelSocket._hakimiHandoffErr;
+      }
+
+      const lib = isHttps ? https : http;
+      const tunnelAgent = isHttps ? new https.Agent({ keepAlive: false }) : new http.Agent({ keepAlive: false });
+      tunnelAgent.createConnection = () => connSocket;
+
+      const req = lib.request(
+        {
+          hostname: cleanTargetHost,
+          port: targetPort,
+          path: `${parsed.pathname}${parsed.search}`,
+          method: "GET",
+          headers,
+          agent: tunnelAgent,
+        },
+        (res) => {
+          if (settled) {
+            res.on("error", () => {});
+            res.destroy();
+            return;
+          }
+          settled = true;
+          if (manageBodyTimeout) {
+            try { req.setTimeout(0); } catch {}
+          }
+          resolve(res);
+        }
+      );
+      req.setTimeout(timeoutMs, () => {
+        const err = new Error(`Request timeout (${timeoutMs}ms)`);
+        req.destroy(err);
+        fail(err);
+      });
+      req.on("error", fail);
+      req.end();
+    });
+  }
+
+  // Plain HTTP via HTTP/HTTPS forward proxy
+  if (proxy && parsed.protocol === "http:") {
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const proxyLib = proxy.protocol === "https:" ? https : http;
+      const reqHeaders = { ...headers, Host: parsed.host };
+      if (proxy.auth) reqHeaders["Proxy-Authorization"] = proxy.auth;
+      const req = proxyLib.request(
+        {
+          host: proxy.hostname,
+          port: proxy.port,
+          method: "GET",
+          path: parsed.href,
+          headers: reqHeaders,
+          agent: false,
+          ...buildProxyTlsOptions(proxy),
+        },
+        (res) => {
+          if (settled) {
+            res.on("error", () => {});
+            res.destroy();
+            return;
+          }
+          settled = true;
+          if (manageBodyTimeout) {
+            try { req.setTimeout(0); } catch {}
+          }
+          resolve(res);
+        }
+      );
+      req.setTimeout(timeoutMs, () => {
+        req.destroy(new Error(`Request timeout (${timeoutMs}ms)`));
+      });
+      req.on("error", (err) => {
+        if (settled) return;
+        settled = true;
+        reject(err);
+      });
+      req.end();
+    });
+  }
+
+  // Direct request
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const lib = parsed.protocol === "http:" ? http : https;
+    const reqOpts = { headers };
+    if (parsed.protocol === "https:" && net.isIP(cleanTargetHost)) {
+      reqOpts.servername = "";
+    }
+    const req = lib.get(parsed, reqOpts, (res) => {
+      if (settled) {
+        res.on("error", () => {});
+        res.destroy();
+        return;
+      }
+      settled = true;
+      if (manageBodyTimeout) {
+        try { req.setTimeout(0); } catch {}
+      }
+      resolve(res);
+    });
     req.setTimeout(timeoutMs, () => {
       req.destroy(new Error(`Request timeout (${timeoutMs}ms)`));
     });
-    req.on("error", reject);
+    req.on("error", (err) => {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    });
   });
+}
+
+export async function requestWithRedirects(urlStr, opts = {}, redirectsLeft = 8) {
+  const parsed = new URL(urlStr);
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error(`Unsupported protocol: ${parsed.protocol}`);
+  }
+  const timeoutMs = Number(opts.timeoutMs) || 15000;
+  const headers = {
+    "User-Agent": opts.userAgent || "antigravity-hakimi-theme-updater",
+    Accept: opts.accept || "*/*",
+    "Cache-Control": "no-cache",
+  };
+  const proxy = opts.noProxy ? null : await resolveProxyForUrl(parsed, opts.proxyOpts);
+  let res;
+  try {
+    res = await sendSingleGet(parsed, headers, timeoutMs, proxy, opts);
+  } catch (err) {
+    if (proxy && !isOriginTlsError(err)) {
+      invalidateProxyCache();
+      try {
+        res = await sendSingleGet(parsed, headers, timeoutMs, null, opts);
+      } catch (directErr) {
+        throw new Error(`Proxy (${err?.message || err}); direct (${directErr?.message || directErr})`);
+      }
+    } else {
+      throw err;
+    }
+  }
+  const code = res.statusCode || 0;
+  if ([301, 302, 303, 307, 308].includes(code) && res.headers.location) {
+    res.on("error", () => {});
+    res.destroy();
+    if (redirectsLeft <= 0) {
+      throw new Error("Too many redirects while contacting update server");
+    }
+    const nextUrl = new URL(res.headers.location, urlStr).toString();
+    const nextParsed = new URL(nextUrl);
+    if (
+      parsed.protocol === "https:" &&
+      nextParsed.protocol === "http:" &&
+      !opts.allowDowngrade &&
+      !isLoopbackHost(nextParsed.hostname)
+    ) {
+      throw new Error(`Blocked insecure HTTPS->HTTP redirect: ${nextUrl}`);
+    }
+    if (typeof opts.validateRedirect === "function" && !opts.validateRedirect(nextUrl)) {
+      throw new Error(`Blocked redirect to untrusted URL: ${nextUrl}`);
+    }
+    return requestWithRedirects(nextUrl, opts, redirectsLeft - 1);
+  }
+  return res;
 }
 
 export async function httpFetchText(urlStr, opts = {}) {
@@ -307,6 +1028,8 @@ async function tryFastDeltaSync({
   targetRoot,
   workDir,
   preserveCustomWallpaper = false,
+  maxFiles = 48,
+  maxTotalBytes = 0,
   onProgress,
   userAgent,
 }) {
@@ -347,12 +1070,15 @@ async function tryFastDeltaSync({
     }
   }
 
-  // If too many files changed (e.g. major asset overhaul), let zip archive handle it
-  if (changed.length > 48) return null;
+  const totalBytes = changed.reduce((acc, f) => acc + Math.max(1, f.size), 0);
+
+  // If too many files or bytes changed (e.g. major asset overhaul), let compressed zip archive handle it
+  if (changed.length > maxFiles) return null;
+  if (maxTotalBytes > 0 && totalBytes > maxTotalBytes) return null;
 
   const deltaRoot = path.join(workDir, "delta");
+  try { fs.rmSync(deltaRoot, { recursive: true, force: true }); } catch {}
   fs.mkdirSync(deltaRoot, { recursive: true });
-  const totalBytes = changed.reduce((acc, f) => acc + Math.max(1, f.size), 0);
 
   if (changed.length === 0) {
     if (typeof onProgress === "function") {
@@ -382,7 +1108,7 @@ async function tryFastDeltaSync({
   emitDeltaProgress(true);
 
   let cursor = 0;
-  const concurrency = Math.min(3, changed.length);
+  const concurrency = Math.min(4, changed.length);
   const worker = async () => {
     while (cursor < changed.length) {
       const idx = cursor++;
@@ -558,7 +1284,16 @@ export function shouldPreserveRelPath(relPosix, destPath, preserveCustomWallpape
   const base = path.posix.basename(relPosix);
   if (base === ".DS_Store" || base === "Thumbs.db" || base === "desktop.ini" || base.startsWith("._")) return true;
   if (base.endsWith(".bleve")) return true;
-  if (base === "prefs.json" || base === "prefs.json.bak" || base === "last-agy-bin.txt" || relPosix === "gemini-loop/prefs.json") return true;
+  if (
+    base === "prefs.json" ||
+    base === "prefs.json.bak" ||
+    base === "last-agy-bin.txt" ||
+    base === "local-updater-patch.mjs" ||
+    base === "local-updater-merge-report.json" ||
+    relPosix === "gemini-loop/prefs.json"
+  ) {
+    return true;
+  }
   if (
     base === "floating-pet-win.exe" ||
     relPosix === "gemini-loop/floating-pet-win.exe" ||
@@ -684,6 +1419,90 @@ export function copyTreeSafe(srcRoot, destRoot, { preserveCustomWallpaper = fals
   return stats;
 }
 
+export async function validateStagedUpdateTree({ copySrc, copyDest, targetRoot } = {}) {
+  const errors = [];
+  if (!copySrc || !fs.existsSync(copySrc)) {
+    return { ok: false, errors: ["Missing staged update directory"] };
+  }
+  const files = [];
+  const walk = (dir, rel) => {
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const relPosix = rel ? `${rel}/${ent.name}` : ent.name;
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) {
+        if (ent.name === ".git" || ent.name === "node_modules" || ent.name === "__MACOSX") continue;
+        walk(full, relPosix);
+      } else if (ent.isFile()) {
+        if (shouldPreserveRelPath(relPosix, "", false)) continue;
+        files.push({ full, relPosix });
+      }
+    }
+  };
+  walk(copySrc, "");
+
+  for (const f of files) {
+    const lower = f.relPosix.toLowerCase();
+    const base = path.posix.basename(lower);
+    if (lower.endsWith(".mjs")) {
+      try {
+        await execFileAsync(process.execPath, ["--check", f.full], { windowsHide: true, timeout: 15000 });
+      } catch (err) {
+        errors.push(`${f.relPosix}: ${String(err?.stderr || err?.message || err).trim().slice(0, 400)}`);
+      }
+    } else if (
+      lower.endsWith(".json") &&
+      (base === "version.json" || base === "manifest.json" || base === "expansion-manifest.json" || lower.startsWith("gemini-loop/"))
+    ) {
+      try {
+        JSON.parse(fs.readFileSync(f.full, "utf8").replace(/^\uFEFF/, ""));
+      } catch (err) {
+        errors.push(`${f.relPosix}: invalid JSON (${err?.message || err})`);
+      }
+    }
+  }
+
+  // Verify staged updater.mjs export contract in an isolated temp probe directory if included
+  const isFlat =
+    Boolean(copyDest && targetRoot) &&
+    path.resolve(copyDest).toLowerCase() === path.resolve(path.join(targetRoot, "gemini-loop")).toLowerCase();
+  const stagedUpdater = isFlat ? path.join(copySrc, "updater.mjs") : path.join(copySrc, "gemini-loop", "updater.mjs");
+  if (errors.length === 0 && fs.existsSync(stagedUpdater)) {
+    const probeDir = fs.mkdtempSync(path.join(os.tmpdir(), "hakimi-updater-probe-"));
+    try {
+      const overlay = (dir) => {
+        if (!dir || !fs.existsSync(dir)) return;
+        for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+          if (!ent.isFile() || ent.name.startsWith("._") || ent.name.includes(".tmp-")) continue;
+          const lo = ent.name.toLowerCase();
+          if (!lo.endsWith(".mjs") && !lo.endsWith(".js") && !lo.endsWith(".json")) continue;
+          if (lo === "prefs.json" || lo === "prefs.json.bak") continue;
+          try { fs.copyFileSync(path.join(dir, ent.name), path.join(probeDir, ent.name)); } catch {}
+        }
+      };
+      if (targetRoot) overlay(path.join(targetRoot, "gemini-loop"));
+      overlay(path.dirname(stagedUpdater));
+      const probeUrl = pathToFileURL(path.join(probeDir, "updater.mjs")).href;
+      const probeCode = `
+        const m = await import(${JSON.stringify(probeUrl)});
+        for (const k of ["readLocalVersionMeta", "checkRemoteVersion", "applyUpdateFromUrl", "installPack106FromUrl"]) {
+          if (typeof m[k] !== "function") { console.error("Missing export: " + k); process.exit(2); }
+        }
+        process.exit(0);
+      `;
+      await execFileAsync(process.execPath, ["--input-type=module", "-e", probeCode], {
+        windowsHide: true,
+        timeout: 15000,
+      });
+    } catch (err) {
+      errors.push(`updater.mjs contract: ${String(err?.stderr || err?.message || err).trim().slice(0, 400)}`);
+    } finally {
+      try { fs.rmSync(probeDir, { recursive: true, force: true }); } catch {}
+    }
+  }
+
+  return { ok: errors.length === 0, errors };
+}
+
 export async function applyUpdateFromUrl({
   zipUrl,
   codeZipUrl = "",
@@ -769,10 +1588,47 @@ export async function applyUpdateFromUrl({
     let method = "";
     let deltaResult = null;
     let extractedZip = false;
+    let deltaApiFailed = false;
     let lastErr = null;
 
-    // Strategy 1: ~900KB code-only release zip (<1s, exact Content-Length) when heavy media already exists locally
-    if (validCodeZip) {
+    // Strategy 1: Ultra-fast GitHub Tree delta sync first for small code-only updates (<=24 files & <=12MB)
+    // Avoids downloading a ~50MB code+sheets archive when only JS/HTML/JSON files changed.
+    if (hasLocalHeavyAssets) {
+      try {
+        deltaResult = await tryFastDeltaSync({
+          repo,
+          branch,
+          targetRoot,
+          workDir,
+          preserveCustomWallpaper,
+          maxFiles: 24,
+          maxTotalBytes: 12 * 1024 * 1024,
+          userAgent,
+          onProgress: ({ pct, received, total, changedCount }) => {
+            emit({
+              stage: "downloading",
+              progressPct: pct,
+              downloadedBytes: received,
+              totalBytes: total,
+              changedFiles: changedCount,
+              updateMethod: "delta",
+            });
+          },
+        });
+        if (deltaResult) {
+          copySrc = deltaResult.srcRoot;
+          copyDest = targetRoot;
+          method = "delta";
+        }
+      } catch (err) {
+        lastErr = err;
+        deltaApiFailed = true;
+        deltaResult = null;
+      }
+    }
+
+    // Strategy 2: Code+core-sheets release zip (single compressed stream, exact Content-Length) when heavy wallpaper exists locally
+    if (!deltaResult && validCodeZip) {
       try {
         await downloadZipWithRetries(validCodeZip, "code-zip", 2);
         emit({ stage: "extracting", progressPct: 72, updateMethod: "code-zip" });
@@ -789,8 +1645,8 @@ export async function applyUpdateFromUrl({
       }
     }
 
-    // Strategy 2: Fast SHA-compared GitHub Tree delta sync (when codeZipUrl is missing/404)
-    if (!extractedZip && hasLocalHeavyAssets) {
+    // Strategy 3: Larger delta sync fallback (up to 96 files) if codeZipUrl is missing/404 and GitHub API is healthy
+    if (!extractedZip && !deltaResult && !deltaApiFailed && hasLocalHeavyAssets) {
       try {
         deltaResult = await tryFastDeltaSync({
           repo,
@@ -798,6 +1654,8 @@ export async function applyUpdateFromUrl({
           targetRoot,
           workDir,
           preserveCustomWallpaper,
+          maxFiles: 96,
+          maxTotalBytes: 0,
           userAgent,
           onProgress: ({ pct, received, total, changedCount }) => {
             emit({
@@ -846,7 +1704,13 @@ export async function applyUpdateFromUrl({
       }
     }
 
-    emit({ stage: "overwriting", progressPct: 86, updateMethod: method });
+    emit({ stage: "extracting", progressPct: 83, updateMethod: method });
+    const stageValidation = await validateStagedUpdateTree({ copySrc, copyDest, targetRoot });
+    if (!stageValidation.ok) {
+      throw new Error(`Staged update validation failed: ${stageValidation.errors.join(" | ")}`);
+    }
+
+    emit({ stage: "overwriting", progressPct: 88, updateMethod: method });
     const copyStats = copyTreeSafe(copySrc, copyDest, { preserveCustomWallpaper });
     const newMeta = readLocalVersionMeta(versionJsonPath || path.join(targetRoot, "gemini-loop", "version.json"), "");
 

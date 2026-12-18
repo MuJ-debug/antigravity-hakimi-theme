@@ -40,7 +40,7 @@ const IS_WIN = process.platform === "win32";
   process.env.no_proxy = merged;
 })();
 
-const VERSION = "11.11";
+const VERSION = "11.12";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -1173,11 +1173,19 @@ async function checkForUpdates({ manual = false } = {}) {
     emitUpdateStatus();
   }
   try {
+    const wasPendingRestart = Boolean(updateRuntime.pendingRestart);
     const res = await checkRemoteVersion({
-      currentVersion: updateRuntime.pendingRestart ? (updateRuntime.installedVersion || VERSION) : VERSION,
+      currentVersion: wasPendingRestart ? (updateRuntime.installedVersion || VERSION) : VERSION,
       defaultZipUrl: localVersionMeta.zipUrl || undefined,
       userAgent: `antigravity-hakimi-theme/${VERSION}`,
     });
+    if (
+      updateRuntime.installing ||
+      updateRuntime.restarting ||
+      (updateRuntime.pendingRestart && (!manual || !wasPendingRestart))
+    ) {
+      return publicUpdateStatus();
+    }
     updateRuntime.remoteVersion = res.remoteVersion;
     updateRuntime.zipUrl = res.zipUrl || updateRuntime.zipUrl;
     updateRuntime.releaseZipUrl = res.releaseZipUrl || "";
@@ -1195,9 +1203,11 @@ async function checkForUpdates({ manual = false } = {}) {
     }
     updateRuntime.error = "";
   } catch (err) {
-    updateRuntime.error = String(err?.message || err);
-    if (!updateRuntime.pendingRestart) updateRuntime.stage = "error";
-    updateRuntime.checkedAt = Date.now();
+    if (!updateRuntime.installing && !updateRuntime.restarting) {
+      updateRuntime.error = String(err?.message || err);
+      if (!updateRuntime.pendingRestart) updateRuntime.stage = "error";
+      updateRuntime.checkedAt = Date.now();
+    }
   } finally {
     updateRuntime.checking = false;
     emitUpdateStatus();
@@ -1530,6 +1540,9 @@ async function applyGitHubUpdate() {
   if (updateRuntime.installing || updateRuntime.restarting) {
     return { ok: true, alreadyInstalling: true, status: publicUpdateStatus() };
   }
+  const hadCheckedUpdate = Boolean(updateRuntime.checkedAt && updateRuntime.hasUpdate);
+  const prevPendingRestart = Boolean(updateRuntime.pendingRestart);
+  const effectiveCurrentVersion = prevPendingRestart ? (updateRuntime.installedVersion || VERSION) : VERSION;
   updateRuntime.installing = true;
   updateRuntime.pendingRestart = false;
   updateRuntime.restarting = false;
@@ -1543,9 +1556,10 @@ async function applyGitHubUpdate() {
   emitUpdateStatus();
 
   try {
-    if (!updateRuntime.zipUrl || !updateRuntime.hasUpdate) {
+    // Always re-check remote version before downloading so stale cached metadata never downloads an outdated release
+    try {
       const checkRes = await checkRemoteVersion({
-        currentVersion: VERSION,
+        currentVersion: effectiveCurrentVersion,
         defaultZipUrl: localVersionMeta.zipUrl || undefined,
         userAgent: `antigravity-hakimi-theme/${VERSION}`,
       });
@@ -1553,8 +1567,30 @@ async function applyGitHubUpdate() {
       updateRuntime.zipUrl = checkRes.zipUrl || updateRuntime.zipUrl;
       updateRuntime.releaseZipUrl = checkRes.releaseZipUrl || "";
       updateRuntime.codeZipUrl = checkRes.codeZipUrl || "";
-      updateRuntime.notes = checkRes.notes || updateRuntime.notes;
+      if (checkRes.pack106ZipUrl) updateRuntime.pack106ZipUrl = checkRes.pack106ZipUrl;
+      updateRuntime.notes = checkRes.notes && Object.keys(checkRes.notes).length ? checkRes.notes : updateRuntime.notes;
       updateRuntime.checkedAt = checkRes.checkedAt;
+      updateRuntime.hasUpdate = checkRes.hasUpdate;
+      if (!checkRes.hasUpdate) {
+        updateRuntime.installing = false;
+        updateRuntime.pendingRestart = prevPendingRestart;
+        updateRuntime.stage = prevPendingRestart ? "ready_to_restart" : "up_to_date";
+        updateRuntime.progressPct = 100;
+        updateRuntime.error = "";
+        emitUpdateStatus();
+        return {
+          ok: true,
+          upToDate: !prevPendingRestart,
+          pendingRestart: prevPendingRestart,
+          status: publicUpdateStatus(),
+        };
+      }
+      emitUpdateStatus();
+    } catch (refreshErr) {
+      const hasCachedUrl = Boolean(updateRuntime.releaseZipUrl || updateRuntime.codeZipUrl || updateRuntime.zipUrl);
+      if (!hadCheckedUpdate || !hasCachedUrl) {
+        throw refreshErr;
+      }
     }
     const branchZip = updateRuntime.zipUrl || "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/archive/refs/heads/main.zip";
     const targetZip = updateRuntime.releaseZipUrl || branchZip;
@@ -1576,18 +1612,30 @@ async function applyGitHubUpdate() {
     updateRuntime.installing = false;
     updateRuntime.installedVersion = result.installedVersion || updateRuntime.remoteVersion || VERSION;
     updateRuntime.hasUpdate = false;
-    updateRuntime.pendingRestart = true;
+    const noOpInstall = (result.changedCount || 0) === 0 && updateRuntime.installedVersion === VERSION && !prevPendingRestart;
+    updateRuntime.pendingRestart = !noOpInstall;
     updateRuntime.restarting = false;
-    updateRuntime.stage = "ready_to_restart";
+    updateRuntime.stage = noOpInstall ? "up_to_date" : "ready_to_restart";
     updateRuntime.progressPct = 100;
     updateRuntime.error = "";
     emitUpdateStatus();
-    console.log(`[updater] Installed v${updateRuntime.installedVersion} via ${result.method || "zip"} (${result.changedCount || 0} files); awaiting user restart click.`);
-    return { ok: true, pendingRestart: true, installedVersion: updateRuntime.installedVersion, status: publicUpdateStatus() };
+    console.log(`[updater] ${noOpInstall ? "Already up to date" : "Installed"} v${updateRuntime.installedVersion} via ${result.method || "zip"} (${result.changedCount || 0} files).`);
+    return {
+      ok: true,
+      pendingRestart: !noOpInstall,
+      upToDate: noOpInstall,
+      installedVersion: updateRuntime.installedVersion,
+      status: publicUpdateStatus(),
+    };
   } catch (err) {
     updateRuntime.installing = false;
-    updateRuntime.pendingRestart = false;
-    updateRuntime.stage = "error";
+    updateRuntime.pendingRestart = prevPendingRestart;
+    updateRuntime.progressPct = prevPendingRestart ? 100 : 0;
+    updateRuntime.downloadedBytes = 0;
+    updateRuntime.totalBytes = 0;
+    updateRuntime.changedFiles = 0;
+    updateRuntime.updateMethod = "";
+    updateRuntime.stage = prevPendingRestart ? "ready_to_restart" : "error";
     updateRuntime.error = String(err?.message || err);
     emitUpdateStatus();
     throw err;
@@ -1901,10 +1949,10 @@ function resolveAntigravityContextRule(modelStr, observedTokens = 0) {
         key: "default-generic",
         label: raw.replace(/\s*\([^)]*\)\s*$/, "").trim() || "Default Model",
         family: "other",
-        agyLimit: 256000,
-        nativeLimit: 256000,
-        autoCompactAt: 256000,
-        ruleNote: "AGY 256K",
+        agyLimit: 512000,
+        nativeLimit: 1048576,
+        autoCompactAt: 512000,
+        ruleNote: "AGY 512K",
       };
     }
   }
@@ -2150,17 +2198,10 @@ function buildContextUsagePayload(cid, requestedModel = "") {
     : (st.hasData ? lastPromptTokens + st.lastOutputTokens : 0);
 
   const activeRule = resolveAntigravityContextRule(activeModelStr, rawContextTokens);
-  const ovMap = currentPrefs?.contextLimitOverrides || {};
-  const rawOverride = Number(
-    Object.prototype.hasOwnProperty.call(ovMap, activeRule.key) ? ovMap[activeRule.key] : (ovMap["*"] || 0)
-  );
-  const maxSelectable = Math.max(activeRule.nativeLimit, activeRule.agyLimit);
-  const customLimit =
-    Number.isFinite(rawOverride) && rawOverride >= 32000
-      ? Math.min(Math.round(rawOverride), maxSelectable)
-      : 0;
-  const effectiveLimit = customLimit > 0 ? customLimit : activeRule.agyLimit;
-  const limitOptions = buildContextLimitOptionsForRule(activeRule);
+  // Follow Antigravity's actual backend auto-compaction ceiling (default 512K) without fake client-side overrides
+  const customLimit = 0;
+  const effectiveLimit = activeRule.agyLimit || 512000;
+  const limitOptions = [];
 
   const transcriptRule = st.lastModel ? resolveAntigravityContextRule(st.lastModel, rawContextTokens) : null;
   const modelMismatch = Boolean(
@@ -3346,6 +3387,11 @@ function createHttpServer() {
 
     if (reqUrl.pathname === "/api/update/restart") {
       if (req.method === "POST") {
+        if (updateRuntime.installing) {
+          res.writeHead(409, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ ok: false, installing: true, error: "Update installation in progress", status: publicUpdateStatus() }));
+          return;
+        }
         if (updateRuntime.restarting) {
           res.writeHead(200, { "Content-Type": "application/json" });
           res.end(JSON.stringify({ ok: true, alreadyRestarting: true, status: publicUpdateStatus() }));
@@ -4177,21 +4223,9 @@ function createHttpServer() {
 
     if (reqUrl.pathname === "/api/context-limit" && req.method === "POST") {
       const body = await readJsonBody(req);
-      const modelKey = String(body?.modelKey || "").trim().slice(0, 48);
-      const limitVal = Math.round(Number(body?.limit) || 0);
       const cid = String(body?.cid || "").trim();
       const model = String(body?.model || "").trim();
-      if (!currentPrefs.contextLimitOverrides || typeof currentPrefs.contextLimitOverrides !== "object") {
-        currentPrefs.contextLimitOverrides = {};
-      }
-      if (limitVal <= 0) {
-        delete currentPrefs.contextLimitOverrides["*"];
-        if (modelKey) delete currentPrefs.contextLimitOverrides[modelKey];
-      } else if (limitVal >= 32000 && limitVal <= 2000000) {
-        // Persist globally across model switches (clamped per model's nativeLimit) and clear stale per-model override
-        currentPrefs.contextLimitOverrides["*"] = limitVal;
-        if (modelKey && modelKey !== "*") delete currentPrefs.contextLimitOverrides[modelKey];
-      }
+      currentPrefs.contextLimitOverrides = {};
       savePrefs(currentPrefs);
       const payload = buildContextUsagePayload(cid, model);
       res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
@@ -8068,11 +8102,10 @@ function buildInjectionScript(
       top: 0;
       z-index: 2147483646;
       pointer-events: none;
-      max-width: 320px;
-      white-space: nowrap;
+      max-width: min(320px, calc(100vw - 16px));
+      white-space: normal;
       overflow: hidden;
-      text-overflow: ellipsis;
-      padding: 4.5px 10px;
+      padding: 5px 10px;
       border-radius: 7.5px;
       border: 1px solid rgba(208, 216, 255, 0.36);
       background: linear-gradient(145deg, rgba(15, 17, 40, 0.96), rgba(32, 20, 56, 0.94));
@@ -8083,7 +8116,7 @@ function buildInjectionScript(
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC", sans-serif;
       font-size: 11.5px;
       font-weight: 450;
-      line-height: 1.32;
+      line-height: 1.45;
       letter-spacing: 0.01em;
       opacity: 0;
       transform: translate3d(0, 4px, 0) scale(0.96);
@@ -10738,6 +10771,8 @@ function buildInjectionScript(
     }
     const vw = Math.max(200, window.innerWidth || 1280);
     const vh = Math.max(200, window.innerHeight || 800);
+    hoverTipEl.style.left = "0px";
+    hoverTipEl.style.top = "0px";
     const tw = hoverTipEl.offsetWidth || 120;
     const th = hoverTipEl.offsetHeight || 26;
     let x = Math.round(r.left + r.width * 0.5 - tw * 0.5);
@@ -10783,7 +10818,10 @@ function buildInjectionScript(
         " .gh-peek-orb, #" +
         COMPOSER_PEEK_ID +
         " .gh-peek-upd, #" +
-        CODEX_SLIDER_ID
+        CODEX_SLIDER_ID +
+        ", #" +
+        CTX_POPOVER_ID +
+        " .gh-cp-btn"
     );
     if (!hit) return null;
     if (!hit.dataset.ghTip && hit.getAttribute("title")) {
@@ -13771,14 +13809,13 @@ function buildInjectionScript(
     pop.style.top = Math.round(top) + "px";
   }
 
-  function renderContextPopoverHtml(data) {
+  function renderContextPopoverBodyHtml(data) {
     const L = SIDEBAR_I18N[sidebarLang] || SIDEBAR_I18N["zh-CN"] || {};
-    const rule = data?.rule || { key: "gemini-4-neon", label: "Gemini 4 Neon", agyLimit: 512000, effectiveLimit: 512000, customLimit: 0, nativeLimit: 1048576, ruleNote: "AGY 512K", effectiveRuleNote: "AGY 512K", limitOptions: [{ value: 0, label: "auto" }, { value: 200000, label: "200K" }, { value: 256000, label: "256K" }, { value: 512000, label: "512K" }, { value: 1000000, label: "1M" }] };
+    const rule = data?.rule || { key: "gemini-4-neon", label: "Gemini 4 Neon", agyLimit: 512000, effectiveLimit: 512000, customLimit: 0, nativeLimit: 1048576, ruleNote: "AGY 512K", effectiveRuleNote: "AGY 512K", limitOptions: [] };
     const u = data?.usage || { contextTokens: 0, remainingTokens: rule.effectiveLimit || rule.agyLimit, usedPct: 0, level: "normal", checkpointCount: 0, lastInputTokens: 0, lastCacheReadTokens: 0, lastOutputTokens: 0 };
     const c = data?.cache || { latestPct: null, segmentPct: null, sessionPct: null, warmState: "idle", segCacheRead: 0, segInput: 0, totalOutput: 0 };
     const activeTitle = data?.activeModel || rule.label || "Model";
     const effLimit = rule.effectiveLimit || rule.agyLimit || 512000;
-    const customLim = Number(rule.customLimit) || 0;
 
     const pctText = (Number(u.usedPct) || 0).toFixed(1) + "%";
     const usedText = (u.estimated ? "~" : "") + formatTokShort(u.contextTokens || 0);
@@ -13821,27 +13858,6 @@ function buildInjectionScript(
       noteHtml += '<div class="gh-cp-note">' + escapeCtxHtml(L.ctxModelSwitched || "已切换模型，下轮将按新模型分词并重建缓存") + "</div>";
     }
 
-    const opts = Array.isArray(rule.limitOptions) ? rule.limitOptions : [];
-    const segBtnsHtml = opts
-      .map((o) => {
-        const val = Number(o.value) || 0;
-        const isAct = customLim === val;
-        const lbl = val === 0 ? (L.ctxLimitAuto || "自动") : String(o.label || formatTokShort(val));
-        return (
-          '<button type="button" class="gh-cp-seg-btn' + (isAct ? " active" : "") + '" data-gh-cp-limit="' + val + '" data-gh-cp-mkey="' + escapeCtxHtml(rule.key || "") + '">' +
-          escapeCtxHtml(lbl) +
-          "</button>"
-        );
-      })
-      .join("");
-
-    const limitHintText =
-      customLim === 0
-        ? (L.ctxLimitHintAuto || "遵循反重力规则上限 {cap}（原生窗口 {nat}）").replace("{cap}", agyCapText).replace("{nat}", natText)
-        : customLim <= (rule.agyLimit || 512000)
-          ? (L.ctxLimitHintBelow || "自定义警戒目标 {sel}（反重力自动压缩 {cap}）").replace("{sel}", capText).replace("{cap}", agyCapText)
-          : (L.ctxLimitHintAbove || "按 {sel} 比例显示（反重力后端压缩仍为 {cap}）").replace("{sel}", capText).replace("{cap}", agyCapText);
-
     return (
       '<div class="gh-cp-head">' +
         '<span class="gh-cp-model">' + escapeCtxHtml(activeTitle) + "</span>" +
@@ -13874,19 +13890,43 @@ function buildInjectionScript(
           '<div class="gh-cp-tile-v">' + escapeCtxHtml(segVal) + "</div>" +
           '<div class="gh-cp-tile-d">' + escapeCtxHtml(segDetail) + "</div>" +
         "</div>" +
-      "</div>" +
-      (segBtnsHtml
-        ? '<div class="gh-cp-limit-sec">' +
-            '<div class="gh-cp-sec-title"><span>' + escapeCtxHtml(L.ctxLimitTitle || "上下文上限档位") + "</span></div>" +
-            '<div class="gh-cp-seg">' + segBtnsHtml + "</div>" +
-            '<div class="gh-cp-limit-hint">' + escapeCtxHtml(limitHintText) + "</div>" +
-          "</div>"
-        : "") +
-      '<div class="gh-cp-actions">' +
-        '<button type="button" class="gh-cp-btn" data-gh-cp-act="now">⚡ ' + escapeCtxHtml(L.ctxCompactNowBtn || "立即压缩 /compact") + "</button>" +
-        '<button type="button" class="gh-cp-btn ghost" data-gh-cp-act="guide">✎ ' + escapeCtxHtml(L.ctxCompactGuideBtn || "附带保留指令…") + "</button>" +
       "</div>"
     );
+  }
+
+  function syncContextPopoverActionButtons(pop) {
+    if (!pop || pop._ghActLang === sidebarLang) return;
+    const L = SIDEBAR_I18N[sidebarLang] || SIDEBAR_I18N["zh-CN"] || {};
+    const nowBtn = pop.querySelector('.gh-cp-btn[data-gh-cp-act="now"]');
+    const guideBtn = pop.querySelector('.gh-cp-btn[data-gh-cp-act="guide"]');
+    if (nowBtn) {
+      nowBtn.textContent = "⚡ " + (L.ctxCompactNowBtn || "立即压缩 /compact");
+      setGhTip(nowBtn, L.ctxCompactNowTip || "立即发送 /compact，将前面对话压缩为精简检查点后暂停");
+    }
+    if (guideBtn) {
+      guideBtn.textContent = "✎ " + (L.ctxCompactGuideBtn || "附带保留指令…");
+      setGhTip(guideBtn, L.ctxCompactGuideTip || "仅在输入框填入 /compact 前缀（不立即发送），方便补充压缩时要保留的重点或后续指令后再发送");
+    }
+    pop._ghActLang = sidebarLang;
+  }
+
+  function updateContextPopoverContent(pop, data, forceReposition = false) {
+    if (!pop) return;
+    const bodyEl = pop.querySelector(".gh-cp-body");
+    const nextHtml = renderContextPopoverBodyHtml(data);
+    let bodyChanged = false;
+    if (bodyEl && bodyEl._ghLastHtml !== nextHtml) {
+      bodyEl.innerHTML = nextHtml;
+      bodyEl._ghLastHtml = nextHtml;
+      bodyChanged = true;
+    }
+    syncContextPopoverActionButtons(pop);
+    if (forceReposition || bodyChanged) {
+      positionContextPopover();
+      if (bodyChanged && activeTipTarget && pop.contains(activeTipTarget)) {
+        positionHoverTip(activeTipTarget);
+      }
+    }
   }
 
   function ensureContextPopover() {
@@ -13895,6 +13935,12 @@ function buildInjectionScript(
     pop = document.createElement("div");
     pop.id = CTX_POPOVER_ID;
     pop.className = "no-focus-agent-input";
+    pop.innerHTML =
+      '<div class="gh-cp-body"></div>' +
+      '<div class="gh-cp-actions">' +
+        '<button type="button" class="gh-cp-btn" data-gh-cp-act="now"></button>' +
+        '<button type="button" class="gh-cp-btn ghost" data-gh-cp-act="guide"></button>' +
+      "</div>";
     pop.addEventListener("pointerenter", () => {
       if (ctxPopoverCloseTimer) { clearTimeout(ctxPopoverCloseTimer); ctxPopoverCloseTimer = null; }
     });
@@ -13909,28 +13955,6 @@ function buildInjectionScript(
     });
     pop.addEventListener("click", (e) => {
       e.stopPropagation();
-      const limBtn = e.target && e.target.closest ? e.target.closest("[data-gh-cp-limit]") : null;
-      if (limBtn) {
-        const limitVal = Number(limBtn.getAttribute("data-gh-cp-limit")) || 0;
-        const mKey = limBtn.getAttribute("data-gh-cp-mkey") || ctxLastData?.rule?.key || "";
-        const comp = findActiveComposer();
-        const cid = getActiveComposerConversationId(comp);
-        const { activeModel } = readClientDefaultModelsInfo(comp);
-        fetch("http://127.0.0.1:${PORT}/api/context-limit", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ modelKey: mKey, limit: limitVal, cid, model: activeModel }),
-        })
-          .then((r) => (r.ok ? r.json() : null))
-          .then((json) => {
-            if (!instanceDisposed && json && json.ok) {
-              ctxLastData = json;
-              applyContextDataToDom(json);
-            }
-          })
-          .catch(() => {});
-        return;
-      }
       const actBtn = e.target && e.target.closest ? e.target.closest("[data-gh-cp-act]") : null;
       if (actBtn) {
         const act = actBtn.getAttribute("data-gh-cp-act");
@@ -13938,6 +13962,7 @@ function buildInjectionScript(
       }
     });
     document.body.appendChild(pop);
+    syncContextPopoverActionButtons(pop);
     return pop;
   }
 
@@ -13950,9 +13975,9 @@ function buildInjectionScript(
     const dock = document.getElementById(CTX_DOCK_ID);
     if (ctxLastData) {
       pop.dataset.level = ctxLastData?.usage?.level || "normal";
-      pop.innerHTML = renderContextPopoverHtml(ctxLastData);
+      updateContextPopoverContent(pop, ctxLastData, false);
     } else {
-      pop.innerHTML = renderContextPopoverHtml(null);
+      updateContextPopoverContent(pop, null, false);
     }
     if (dock) dock.dataset.open = "1";
     pop.classList.add("gh-ctx-pop-open");
@@ -13964,6 +13989,7 @@ function buildInjectionScript(
     if (ctxPopoverOpenTimer) { clearTimeout(ctxPopoverOpenTimer); ctxPopoverOpenTimer = null; }
     if (ctxPopoverCloseTimer) { clearTimeout(ctxPopoverCloseTimer); ctxPopoverCloseTimer = null; }
     if (force) ctxPopoverPinned = false;
+    hideHoverTip();
     const pop = document.getElementById(CTX_POPOVER_ID);
     const dock = document.getElementById(CTX_DOCK_ID);
     if (pop) pop.classList.remove("gh-ctx-pop-open");
@@ -14038,8 +14064,7 @@ function buildInjectionScript(
     const pop = document.getElementById(CTX_POPOVER_ID);
     if (pop && pop.classList.contains("gh-ctx-pop-open")) {
       pop.dataset.level = u.level || "normal";
-      pop.innerHTML = renderContextPopoverHtml(data);
-      positionContextPopover();
+      updateContextPopoverContent(pop, data, false);
     }
   }
 
@@ -14048,6 +14073,9 @@ function buildInjectionScript(
     if (ctxPopoverCloseTimer) { clearTimeout(ctxPopoverCloseTimer); ctxPopoverCloseTimer = null; }
     if (ctxCompactFlashTimer) { clearTimeout(ctxCompactFlashTimer); ctxCompactFlashTimer = null; }
     ctxPopoverPinned = false;
+    if (activeTipTarget && (document.getElementById(CTX_POPOVER_ID)?.contains(activeTipTarget) || document.getElementById(CTX_DOCK_ID)?.contains(activeTipTarget))) {
+      hideHoverTip();
+    }
     document.getElementById(CTX_DOCK_ID)?.remove();
     document.getElementById(CTX_SUBROW_ID)?.remove();
     document.getElementById(CTX_POPOVER_ID)?.remove();
@@ -16531,10 +16559,10 @@ setInterval(() => {
   try { pollTranscriptTaskState(); } catch {}
 }, 800);
 try { pollTranscriptTaskState(); } catch {}
-// Automatic GitHub update check 12s after startup and every 4 hours
+// Automatic GitHub update check 12s after startup and every 30 minutes
 setTimeout(() => {
   checkForUpdates({ manual: false }).catch(() => {});
 }, 12000);
 setInterval(() => {
   checkForUpdates({ manual: false }).catch(() => {});
-}, 4 * 60 * 60 * 1000);
+}, 30 * 60 * 1000);
