@@ -1,17 +1,17 @@
 {
-  "version": "11.12",
+  "version": "11.13",
   "repo": "hillarybeasley8876-dot/antigravity-hakimi-theme",
   "branch": "main",
   "zipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/archive/refs/heads/main.zip",
-  "releaseZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.12/antigravity-hakimi-theme-v11.12.zip",
-  "codeZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.12/antigravity-hakimi-code-v11.12.zip",
-  "pack106ZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.12/antigravity-hakimi-106-pack.zip",
-  "updatedAt": "2026-12-18T13:15:00+08:00",
+  "releaseZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.13/antigravity-hakimi-theme-v11.13.zip",
+  "codeZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.13/antigravity-hakimi-code-v11.13.zip",
+  "pack106ZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.13/antigravity-hakimi-106-pack.zip",
+  "updatedAt": "2026-12-18T13:32:00+08:00",
   "notes": {
-    "zh-CN": "全平台代理极速更新引擎（HTTP/HTTPS/SOCKS5 · Win/Mac 全适配）· 版本刷新与并发竞态修复 · 上下文固定默认 512K 与零闪烁悬浮提示：1) 彻底解决更新缓慢与检测超时：`updater.mjs` 原生集成零依赖代理自动探测（支持环境变量、Windows 注册表 SystemProxy/ProxyOverride、macOS `scutil --proxy` 含 HTTP/HTTPS/SOCKS5 与 ExceptionsList），实现 HTTP/HTTPS `CONNECT` 隧道与纯 JS SOCKS5（RFC 1928/1929）隧道，代理不可达自动回退直连并防 HTTPS→HTTP 降级；升级策略优化为小版本优先增量同步（≤24 文件且 ≤12 MB 毫秒级拉取），落盘前自动执行 `.mjs` 语法、去 BOM 核心 JSON 与导出契约门禁校验；2) 彻底修复检测不到最新版本与状态机竞态：点击更新前强制拉取最新远端版本，已是最新直接结算 `up_to_date` 不再误下旧包或误弹重启；自动检查间隔由 4 小时缩短至 30 分钟；修复检查与安装/待重启并发覆盖，`/api/update/restart` 在覆盖写入期间返回 409 保护；3) 上下文浮层体验打磨：移除仅改前端分母的档位选择器，统一默认遵循 Antigravity 真实后端 512K 上限；为「立即压缩 /compact」与「附带保留指令…」按钮新增 5 语言玻璃悬浮提示，并将浮层拆分为增量 diff 数据区 + 常驻按钮区，彻底根除轮询重绘导致的悬浮提示闪烁。",
-    "zh-TW": "全平台代理極速更新引擎（HTTP/HTTPS/SOCKS5 · Win/Mac 全適配）· 版本刷新與並發競態修復 · 上下文固定預設 512K 與零閃爍懸浮提示：1) 徹底解決更新緩慢與偵測逾時：`updater.mjs` 原生整合零依賴代理自動偵測（支援環境變數、Windows 登錄檔 SystemProxy/ProxyOverride、macOS `scutil --proxy` 含 HTTP/HTTPS/SOCKS5 與 ExceptionsList），實作 HTTP/HTTPS `CONNECT` 隧道與純 JS SOCKS5 隧道；升級策略改為小版本優先增量同步，落盤前自動執行 `.mjs` 語法、去 BOM 核心 JSON 與匯出契約校驗；2) 徹底修復偵測不到最新版本與狀態機競態：點擊更新前強制重新拉取最新遠端版本，已是最新直接結算 `up_to_date`；自動檢查間隔縮短至 30 分鐘；修復檢查與安裝／待重啟並發覆蓋；3) 上下文浮層打磨：移除前端檔位選擇器，統一預設遵循 Antigravity 後端 512K 上限；為「立即壓縮 /compact」與「附帶保留指令…」新增 5 語言玻璃懸浮提示，並採用增量 diff 資料區＋常駐按鈕區徹底根除輪詢閃爍。",
-    "en": "Cross-Platform Proxy-Accelerated Auto-Updater (HTTP/HTTPS/SOCKS5 for Windows & macOS) · Fresh Version Check & Concurrency Fixes · Fixed 512K Context Ceiling & Flicker-Free Compact Tooltips: 1) Fast Proxy-Aware Updates: `updater.mjs` natively detects env proxies, Windows Registry (`ProxyServer`/`ProxyOverride`), and macOS `scutil --proxy` (HTTP/HTTPS/SOCKS5 + `ExceptionsList`), tunneling via zero-dependency HTTP/HTTPS `CONNECT` and pure-JS SOCKS5 (RFC 1928/1929) with IPv6/RFC 6066 compliance, HTTPS→HTTP downgrade blocking, small-update delta-first downloads (<=24 files & <=12MB), and pre-commit `.mjs`/BOM-JSON/export-contract validation; 2) Always-Fresh Version Checks & Race Safety: `applyGitHubUpdate()` always refreshes remote metadata before downloading and settles cleanly to `up_to_date` when already current; auto-check interval shortened from 4h to 30m; guarded `checkForUpdates()` and `/api/update/restart` (HTTP 409 during overwrite) against concurrent state clobbering; 3) Composer Context Popover Polish: removed the client-only ceiling selector to follow Antigravity's real 512K backend limit by default; added 5-language glass hover tooltips to both `/compact` action buttons and decoupled the dynamic telemetry body (HTML-diffed) from persistent action buttons to completely eliminate polling-induced tooltip flicker.",
-    "ja": "クロスプラットフォーム高速プロキシ更新エンジン（HTTP/HTTPS/SOCKS5 · Win/Mac 両対応）・最新バージョン検知＆競合修正・512K 上限固定＆チラつきゼロの圧縮ツールチップ：1) `updater.mjs` に環境変数・Windows レジストリ・macOS `scutil --proxy`（HTTP/HTTPS/SOCKS5・ExceptionsList 対応）の自動検出とゼロ依存 CONNECT/SOCKS5 トンネル、小規模アップデート優先の差分同期、反映前構文・契約検証ゲートを統合；2) 更新開始前に必ず最新メタデータを再取得し、最新時は `up_to_date` へ即収束、自動チェック間隔を 30 分へ短縮、チェック／インストール／再起動の競合を解消；3) コンテキスト上限切替 UI を廃止し Antigravity 実バックエンドの 512K に統一。圧縮ボタン 2 種に 5 言語ツールチップを追加し、常駐ボタン領域＋差分更新ボディ構造でポーリング時の点滅を完全解消しました。",
-    "ko": "크로스 플랫폼 고속 프록시 업데이트 엔진(HTTP/HTTPS/SOCKS5 · Win/Mac 완전 지원) · 최신 버전 감지 및 동시성 수정 · 512K 기본 상한 고정 및 깜빡임 없는 압축 툴팁: 1) `updater.mjs`에 환경 변수·Windows 레지스트리·macOS `scutil --proxy`(HTTP/HTTPS/SOCKS5 및 ExceptionsList 포함) 자동 감지와 무의존성 CONNECT/SOCKS5 터널, 소규모 릴리스 델타 우선 동기화, 반영 전 구문/계약 검증 게이트를 내장했습니다; 2) 업데이트 실행 전 항상 원격 최신 버전을 재확인하며 최신 상태면 `up_to_date`로 즉시 종료하고, 자동 확인 주기를 30분으로 단축 및 동시성 경합을 차단했습니다; 3) 컨텍스트 상한 선택 UI를 제거해 Antigravity 실제 백엔드 512K 기준으로 통일하고, 두 `/compact` 버튼에 5개 언어 툴팁과 상주 버튼 영역(HTML diff 분리)을 적용해 폴링 깜빡임을 완전히 제거했습니다."
+    "zh-CN": "精简上下文浮层信息：移除冗余且易引起误解的「原生窗口 1.05M」展示，进度条下方仅保留清晰准确的 Antigravity 真实「自动压缩上限 512K」。",
+    "zh-TW": "精簡上下文浮層資訊：移除冗餘且易引起誤解的「原生視窗 1.05M」顯示，進度條下方僅保留清晰準確的 Antigravity 真實「自動壓縮上限 512K」。",
+    "en": "Cleaner Context Popover: removed the redundant and misleading 'Native Window 1.05M' label from the composer context popover, keeping only Antigravity's actual 'Auto-Compact Limit 512K' beneath the progress bar.",
+    "ja": "コンテキスト浮層をすっきり整理：誤解を招きやすい冗長な「ネイティブ上限 1.05M」表記を削除し、プログレスバー下には実際の Antigravity「自動圧縮上限 512K」のみを表示するよう改善しました。",
+    "ko": "컨텍스트 팝오버 정리: 혼동을 줄 수 있는 불필요한 '네이티브 윈도우 1.05M' 표기를 제거하고 진행 막대 아래에 Antigravity 실제 '자동 압축 상한 512K'만 깔끔하게 표시합니다."
   }
 }
