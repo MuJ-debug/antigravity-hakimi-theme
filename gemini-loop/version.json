@@ -1,17 +1,17 @@
 {
-  "version": "11.13",
+  "version": "11.14",
   "repo": "hillarybeasley8876-dot/antigravity-hakimi-theme",
   "branch": "main",
   "zipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/archive/refs/heads/main.zip",
-  "releaseZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.13/antigravity-hakimi-theme-v11.13.zip",
-  "codeZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.13/antigravity-hakimi-code-v11.13.zip",
-  "pack106ZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.13/antigravity-hakimi-106-pack.zip",
-  "updatedAt": "2026-12-18T13:32:00+08:00",
+  "releaseZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.14/antigravity-hakimi-theme-v11.14.zip",
+  "codeZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.14/antigravity-hakimi-code-v11.14.zip",
+  "pack106ZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.14/antigravity-hakimi-106-pack.zip",
+  "updatedAt": "2026-12-18T13:56:00+08:00",
   "notes": {
-    "zh-CN": "精简上下文浮层信息：移除冗余且易引起误解的「原生窗口 1.05M」展示，进度条下方仅保留清晰准确的 Antigravity 真实「自动压缩上限 512K」。",
-    "zh-TW": "精簡上下文浮層資訊：移除冗餘且易引起誤解的「原生視窗 1.05M」顯示，進度條下方僅保留清晰準確的 Antigravity 真實「自動壓縮上限 512K」。",
-    "en": "Cleaner Context Popover: removed the redundant and misleading 'Native Window 1.05M' label from the composer context popover, keeping only Antigravity's actual 'Auto-Compact Limit 512K' beneath the progress bar.",
-    "ja": "コンテキスト浮層をすっきり整理：誤解を招きやすい冗長な「ネイティブ上限 1.05M」表記を削除し、プログレスバー下には実際の Antigravity「自動圧縮上限 512K」のみを表示するよう改善しました。",
-    "ko": "컨텍스트 팝오버 정리: 혼동을 줄 수 있는 불필요한 '네이티브 윈도우 1.05M' 표기를 제거하고 진행 막대 아래에 Antigravity 실제 '자동 압축 상한 512K'만 깔끔하게 표시합니다."
+    "zh-CN": "修复一键压缩触发原生 /compact 命令：重写输入框光标与斜杠菜单选择流程（支持自动选中 Antigravity 原生 / 菜单中的 /compact、保留用户草稿并在未转为命令时安全拦截，不再误发普通纯文本 /compact）。",
+    "zh-TW": "修復一鍵壓縮觸發原生 /compact 命令：重寫輸入框游標與斜線選單選擇流程（支援自動選取 Antigravity 原生 / 選單中的 /compact、保留使用者草稿並在未轉為命令時安全攔截，不再誤發普通純文字 /compact）。",
+    "en": "Fixed One-Click Native /compact Trigger: rewrote composer caret placement and slash-command menu selection so clicking Compact reliably selects /compact from Antigravity's native / menu, preserves user drafts, and guards against accidentally sending plain text '/compact'.",
+    "ja": "ワンクリック /compact のネイティブ起動を修正：入力欄のカーソル制御とスラッシュメニュー選択を刷新し、Antigravity 標準の / メニューから /compact を確実に選択・ユーザーの下書きを保持し、通常のテキストとして誤送信されないよう保護しました。",
+    "ko": "원클릭 네이티브 /compact 트리거 수정: 입력창 커서 제어 및 슬래시 메뉴 선택 로직을 전면 개선하여 Antigravity 기본 / 메뉴에서 /compact를 정확히 선택하고 사용자 초안을 보존하며 일반 텍스트로 오발송되지 않도록 안전 가드를 추가했습니다."
   }
 }
