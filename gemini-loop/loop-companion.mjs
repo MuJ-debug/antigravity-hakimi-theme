@@ -40,7 +40,7 @@ const IS_WIN = process.platform === "win32";
   process.env.no_proxy = merged;
 })();
 
-const VERSION = "11.12";
+const VERSION = "11.13";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -13821,7 +13821,6 @@ function buildInjectionScript(
     const usedText = (u.estimated ? "~" : "") + formatTokShort(u.contextTokens || 0);
     const capText = formatTokShort(effLimit);
     const agyCapText = formatTokShort(rule.agyLimit || 512000);
-    const natText = formatTokShort(rule.nativeLimit || 1048576);
     const remText = formatTokShort(u.remainingTokens || 0);
 
     const cpChip = u.checkpointCount > 0
@@ -13876,7 +13875,6 @@ function buildInjectionScript(
       "</div>" +
       '<div class="gh-cp-sub">' +
         '<span>' + escapeCtxHtml((L.ctxAutoCap || "自动压缩上限") + " " + agyCapText) + "</span>" +
-        '<span>' + escapeCtxHtml((L.ctxNativeWin || "原生窗口") + " " + natText) + "</span>" +
       "</div>" +
       noteHtml +
       '<div class="gh-cp-cache-grid">' +
