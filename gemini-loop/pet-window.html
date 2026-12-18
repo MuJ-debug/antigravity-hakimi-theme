@@ -101,8 +101,10 @@
       transform: translateZ(0);
       backface-visibility: hidden;
     }
-    html[data-gh-pet-shadow="0"] #pet-canvas {
+    html[data-gh-pet-shadow="0"] #pet-canvas,
+    html[data-gh-win-wv2="1"] #pet-canvas {
       filter: none !important;
+      transform: none;
     }
 
     #pomo-pill {
@@ -1395,6 +1397,8 @@
     const DB = window.HAKIMI_DIALOGUE || null;
     const IS_PANEL_VIEW = new URLSearchParams(window.location.search).get("view") === "panel";
     if (IS_PANEL_VIEW) document.body.classList.add("panel-only");
+    const IS_WIN_WEBVIEW = Boolean(window.chrome && window.chrome.webview) || /\bWindows\b/i.test(navigator.userAgent || "");
+    if (IS_WIN_WEBVIEW) document.documentElement.dataset.ghWinWv2 = "1";
 
     const BASE = (window.location && /^https?:\/\//i.test(window.location.origin)) ? window.location.origin : "http://127.0.0.1:19829";
     let prefs = { language: "zh-CN", care: {} };
@@ -3112,6 +3116,7 @@
     }
 
     function spawnBurst(cx, cy, count = 10, colors = ["#93c5fd", "#ddd6fe", "#f5a6d8", "#fef3c7"], shape = "bokeh", antiGrav = false) {
+      if (isRenderPaused()) return;
       for (let i = 0; i < count; i++) {
         const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.55;
         const spd = 0.85 + Math.random() * 2.2;
@@ -3134,10 +3139,12 @@
     }
 
     function spawnTextPopup(x, y, text, color = "#fef3c7") {
+      if (isRenderPaused()) return;
       floatingTexts.push({ x, y, vy: -0.78, text, color, alpha: 1.0, decay: 0.014 });
     }
 
     function spawnShockwave(cx, cy, maxR = 96, color = "rgba(196, 218, 255, 0.58)", ground = false) {
+      if (isRenderPaused()) return;
       shockwaves.push({ x: cx, y: cy, r: 12, maxR, alpha: 0.78, color, ground });
     }
 
@@ -4086,7 +4093,8 @@
         }
       }
 
-      // 6. Particles
+      // 6. Particles (hard cap protects long-running unattended sessions)
+      if (particles.length > 120) particles.splice(0, particles.length - 120);
       for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i];
         p.x += p.vx;
@@ -4625,11 +4633,11 @@
       }
     }
 
-    // Pinned + Bounded LRU off-thread ImageBitmap sheet cache:
-    // eliminates WebKit async-decode blank frames, 85ms main-thread stalls & cache eviction flashes!
+    // Pinned + Tightly Bounded LRU off-thread ImageBitmap sheet cache:
+    // keeps renderer/GPU texture footprint lean (<=2 active sheets + pinned drag:0) and purges idle sheets in rest mode!
     const PINNED_SHEETS = new Set(["drag:0"]);
-    const MAX_LRU_SHEETS = 5;
-    const MAX_CACHED_BLOBS = 16;
+    const MAX_LRU_SHEETS = 2;
+    const MAX_CACHED_BLOBS = 8;
     const sheetBitmaps = new Map(); // key "clip:sheetIdx" -> { bitmap, lastUsed, pinned }
     const sheetInflight = new Map(); // key -> Promise<ImageBitmap|null>
     const sheetBlobs = new Map(); // key -> Blob
@@ -4645,7 +4653,81 @@
     let lastTick = performance.now();
     let lastAmbientAt = performance.now();
     let lastAuraMoteAt = performance.now();
+    let lastUserActivityAt = performance.now();
+    let restEnteredAt = performance.now();
+    let lastRestDrawAt = 0;
+    let hostSuspended = false;
+    let rafId = 0;
     let hasPlayedStartupEntrance = false;
+
+    function touchUserActivity() {
+      lastUserActivityAt = performance.now();
+    }
+
+    function isRenderPaused() {
+      return IS_PANEL_VIEW || hostSuspended || document.hidden || document.body.classList.contains("orb-mode");
+    }
+
+    function purgeIdleSheetBitmaps(forceClearBlobs = false) {
+      for (const [k, entry] of Array.from(sheetBitmaps.entries())) {
+        if (entry.pinned) continue;
+        if (!forceClearBlobs && isSheetProtected(k)) continue;
+        sheetBitmaps.delete(k);
+        if (entry?.bitmap && typeof entry.bitmap.close === "function") {
+          try { entry.bitmap.close(); } catch {}
+        }
+      }
+      if (forceClearBlobs) {
+        for (const k of Array.from(sheetBlobs.keys())) {
+          if (!PINNED_SHEETS.has(k)) sheetBlobs.delete(k);
+        }
+      }
+    }
+
+    function ensureLoopRunning() {
+      if (isRenderPaused() || rafId) return;
+      physLastNow = performance.now();
+      lastTick = physLastNow;
+      lastRestDrawAt = 0;
+      rafId = requestAnimationFrame(loop);
+    }
+
+    function pauseLoopAndPurge(reason = "") {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      cancelPendingTransition();
+      clipXfade.active = false;
+      if (mode === "oneshot") {
+        mode = "rest";
+        activeClip = null;
+        prevClip = null;
+        restEnteredAt = performance.now();
+      }
+      purgeIdleSheetBitmaps(true);
+    }
+
+    window.__petSetHostSuspended = function (suspended) {
+      const next = Boolean(suspended);
+      if (next === hostSuspended) return;
+      hostSuspended = next;
+      if (hostSuspended) {
+        pauseLoopAndPurge("host");
+      } else {
+        lastAmbientAt = performance.now();
+        ensureLoopRunning();
+      }
+    };
+
+    document.addEventListener("visibilitychange", () => {
+      if (isRenderPaused()) {
+        pauseLoopAndPurge("visibility");
+      } else {
+        lastAmbientAt = performance.now();
+        ensureLoopRunning();
+      }
+    });
 
     function pickLine(clipName) {
       if (DB) {
@@ -4788,7 +4870,8 @@
       mode = "rest";
       activeClip = null;
       prevClip = null;
-      lastAmbientAt = performance.now();
+      restEnteredAt = performance.now();
+      lastAmbientAt = restEnteredAt;
     }
 
     function commitClipState(nextMode, clipName, opts = {}) {
@@ -4916,6 +4999,8 @@
 
     window.__petTriggerEntrance = function (reason = "launch") {
       if (dragging || nativeDragActive || mode === "drag") return;
+      touchUserActivity();
+      if (!isRenderPaused()) ensureLoopRunning();
       const W = canvasBox.clientWidth || Math.round(prefs.sizePx * 1.5);
       const H = canvasBox.clientHeight || prefs.sizePx;
       entranceAnim = { active: true, start: performance.now(), duration: 680 };
@@ -5080,6 +5165,7 @@
       const state = typeof nextState === "string" ? nextState : "idle";
       const prev = currentWorkState;
       currentWorkState = state;
+      if (state !== "idle") touchUserActivity();
       if (!manifest) { pendingWorkState = state; return; }
       if (mode === "drag" || landAnim.active) return;
       if (Date.now() < napUntil && state !== "error") return;
@@ -5394,7 +5480,7 @@
               hasPlayedStartupEntrance = true;
               setTimeout(() => window.__petTriggerEntrance("launch"), 220);
             }
-            requestAnimationFrame(loop);
+            if (!isRenderPaused()) ensureLoopRunning();
           } else if (panelOpen) {
             renderQuickPanel();
           }
@@ -5402,7 +5488,7 @@
         })
         .catch(() => {
           if (IS_PANEL_VIEW) renderQuickPanel();
-          else if (isBoot) requestAnimationFrame(loop);
+          else if (isBoot && !isRenderPaused()) ensureLoopRunning();
           return null;
         });
     }
@@ -6128,6 +6214,28 @@
       if (Math.abs(totalRot) > 0.04) targetCtx.rotate(lastRenderRotRad);
       targetCtx.scale(scaleXDraw, scaleYDraw);
       targetCtx.translate(-pivotX, -pivotY);
+      // Lightweight grounded contact shadow on Windows WebView2 (replaces expensive per-frame CSS filter:drop-shadow GPU RenderTarget blur!)
+      if (IS_WIN_WEBVIEW && prefs.petShadow !== false && !isDraggingPose) {
+        const liftFactor = Math.max(0, Math.min(1, 1 - Math.abs(extraY) / 42));
+        if (liftFactor > 0.08) {
+          targetCtx.save();
+          const scx = W * 0.5;
+          const scy = H * 0.935;
+          const srx = W * 0.165 * (0.85 + 0.15 * liftFactor);
+          const sry = H * 0.028 * (0.85 + 0.15 * liftFactor);
+          const sg = targetCtx.createRadialGradient(scx, scy, sry * 0.2, scx, scy, srx);
+          sg.addColorStop(0, `rgba(6, 10, 28, ${(0.34 * liftFactor).toFixed(3)})`);
+          sg.addColorStop(0.65, `rgba(6, 10, 28, ${(0.14 * liftFactor).toFixed(3)})`);
+          sg.addColorStop(1, "rgba(6, 10, 28, 0)");
+          targetCtx.fillStyle = sg;
+          targetCtx.translate(scx, scy);
+          targetCtx.scale(1, sry / Math.max(1, srx));
+          targetCtx.beginPath();
+          targetCtx.arc(0, 0, srx, 0, Math.PI * 2);
+          targetCtx.fill();
+          targetCtx.restore();
+        }
+      }
       drawAccessoryBehind(targetCtx, W, H, now);
       drawFn(targetCtx, W, H, entAlpha);
       drawAccessoryFront(targetCtx, W, H, now);
@@ -6309,8 +6417,39 @@
     }
 
     function loop(now) {
-      requestAnimationFrame(loop);
+      rafId = 0;
+      if (isRenderPaused()) {
+        pauseLoopAndPurge("loop");
+        return;
+      }
+      rafId = requestAnimationFrame(loop);
       updatePomodoroHud();
+
+      // Throttle calm stationary rest mode to ~24fps (5x fewer transparent frame commits & zero GPU/CPU waste during 24/7 idle!)
+      const isCalmRest =
+        mode === "rest" &&
+        !clipXfade.active &&
+        !landAnim.active &&
+        !entranceAnim.active &&
+        !wandMode &&
+        !catHovered &&
+        !strollActive &&
+        !dragging &&
+        !nativeDragActive &&
+        !thrownTreat &&
+        particles.length === 0 &&
+        shockwaves.length === 0 &&
+        floatingTexts.length === 0 &&
+        wandTrail.length === 0 &&
+        !(activeEggFx.kind && now < activeEggFx.until) &&
+        Math.abs(squashX - 1) < 0.002 &&
+        Math.abs(squashY - 1) < 0.002 &&
+        Math.abs(tiltDeg) < 0.12 &&
+        Math.abs(bodyOffX) < 0.12 &&
+        Math.abs(bodyOffY) < 0.12;
+      if (isCalmRest && now - lastRestDrawAt < 41) {
+        return;
+      }
       renderFx(now);
 
       const W = viewW || Math.round(prefs.sizePx * 1.5);
@@ -6444,7 +6583,17 @@
       }
 
       if (mode === "rest") {
-        if (!isNapping && currentWorkState === "idle" && manifest && !pendingTransition && now - lastAmbientAt >= (prefs.autoStroll ? 11000 : 16000)) {
+        // Release non-pinned 46MB sprite sheets after sitting idle in rest mode for >8s
+        if (sheetBitmaps.size > PINNED_SHEETS.size && now - restEnteredAt >= 8000 && !pendingTransition) {
+          purgeIdleSheetBitmaps(false);
+        }
+        // Adaptive unattended idle backoff: avoid decoding tens of thousands of 46MB sheets during multi-day away-from-desk hangs!
+        const unattendedMs = now - lastUserActivityAt;
+        const allowAmbientNow = prefs.autoStroll || unattendedMs < 30 * 60 * 1000;
+        const ambientIntervalMs = prefs.autoStroll
+          ? 11000
+          : (unattendedMs >= 10 * 60 * 1000 ? 60000 : 16000);
+        if (allowAmbientNow && !isNapping && currentWorkState === "idle" && manifest && !pendingTransition && now - lastAmbientAt >= ambientIntervalMs) {
           lastAmbientAt = now;
           if (prefs.autoStroll && !wandMode && Math.random() < 0.58) {
             startStroll(11000 + Math.random() * 5000, false);
@@ -6464,6 +6613,7 @@
           }
         }
         if (mode === "rest") {
+          lastRestDrawAt = now;
           drawRest(now);
           return;
         }
@@ -7187,6 +7337,7 @@
         }
         return;
       }
+      touchUserActivity();
       if (cmd === "pat") handleZonePoke("head");
       else if (cmd === "quota") {
         squashX = 1.10; squashY = 0.91;
@@ -9019,12 +9170,15 @@
             if (showFloating) {
               const wasHidden = document.body.classList.contains("orb-mode");
               document.body.classList.remove("orb-mode");
+              touchUserActivity();
+              ensureLoopRunning();
               postNative({ type: "show", entrance: wasHidden || !hasPlayedStartupEntrance || Boolean(data.popOut) });
               if (data.openPanel) setTimeout(() => setPanelOpen(true), 150);
             } else {
               setPanelOpen(false);
               const useOrb = !data.visible && Boolean(data.orb || !cdpConnected);
               document.body.classList.toggle("orb-mode", useOrb);
+              if (useOrb || !showFloating) pauseLoopAndPurge("hidden-or-orb");
               postNative({ type: "hide", orb: useOrb });
             }
             if (IS_PANEL_VIEW || panelOpen) renderQuickPanel();
@@ -9335,6 +9489,7 @@
       const onCat = isPointOnCat(cx, cy);
       const onUi = probeInteractiveUi(winX, winY, boxRect, nowPerf);
       if (onCat || onUi) {
+        touchUserActivity();
         hoverBridgeGraceUntil = nowPerf + 220;
       } else {
         hoverBridgeGraceUntil = 0;
@@ -9553,6 +9708,7 @@
 
     stageEl.addEventListener("pointerdown", (e) => {
       if (IS_PANEL_VIEW || e.button !== 0) return;
+      touchUserActivity();
       if (nativeDragActive) {
         postNative({ type: "dragRelease" });
       }
@@ -10040,6 +10196,8 @@
         return;
       }
       document.body.classList.remove("orb-mode");
+      touchUserActivity();
+      ensureLoopRunning();
       fetch(`${BASE}/api/pet-toggle`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ visible: true }) }).catch(() => {
         postNative({ type: "show", entrance: true });
       });

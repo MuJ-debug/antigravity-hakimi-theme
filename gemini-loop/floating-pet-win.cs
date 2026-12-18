@@ -66,6 +66,22 @@ namespace HakimiFloatingPetWin
         public byte B;
     }
 
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct PROCESSENTRY32
+    {
+        public uint dwSize;
+        public uint cntUsage;
+        public uint th32ProcessID;
+        public IntPtr th32DefaultHeapID;
+        public uint th32ModuleID;
+        public uint cntThreads;
+        public uint th32ParentProcessID;
+        public int pcPriClassBase;
+        public uint dwFlags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
+        public string szExeFile;
+    }
+
     #endregion
 
     #region WebView2 COM Interfaces (exact vtable layouts from Microsoft WebView2.h)
@@ -205,7 +221,7 @@ namespace HakimiFloatingPetWin
         [PreserveSig] int remove_ScriptDialogOpening(long t);
         [PreserveSig] int add_PermissionRequested(IntPtr h, out long t);
         [PreserveSig] int remove_PermissionRequested(long t);
-        [PreserveSig] int add_ProcessFailed(IntPtr h, out long t);
+        [PreserveSig] int add_ProcessFailed(ICoreWebView2ProcessFailedEventHandler h, out long t);
         [PreserveSig] int remove_ProcessFailed(long t);
         [PreserveSig] int AddScriptToExecuteOnDocumentCreated([MarshalAs(UnmanagedType.LPWStr)] string js, IntPtr h);
         [PreserveSig] int RemoveScriptToExecuteOnDocumentCreated([MarshalAs(UnmanagedType.LPWStr)] string id);
@@ -236,6 +252,18 @@ namespace HakimiFloatingPetWin
     interface ICoreWebView2ExecuteScriptCompletedHandler
     {
         [PreserveSig] int Invoke(int errorCode, [MarshalAs(UnmanagedType.LPWStr)] string result);
+    }
+
+    [ComImport, Guid("8155a9a4-1474-4a86-8cae-151b0fa6b8ca"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface ICoreWebView2ProcessFailedEventArgs
+    {
+        [PreserveSig] int get_ProcessFailedKind(out int kind);
+    }
+
+    [ComImport, Guid("79e0aea4-990b-42d9-aa1d-0fcc2e5bc7f1"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface ICoreWebView2ProcessFailedEventHandler
+    {
+        [PreserveSig] int Invoke(ICoreWebView2 sender, ICoreWebView2ProcessFailedEventArgs args);
     }
 
     #endregion
@@ -286,11 +314,26 @@ namespace HakimiFloatingPetWin
 
         public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
 
+        public const uint TH32CS_SNAPPROCESS = 0x00000002u;
+        public static readonly IntPtr INVALID_HANDLE_VALUE = new IntPtr(-1);
+
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         public static extern IntPtr LoadLibrary(string lpFileName);
 
         [DllImport("kernel32.dll", CharSet = CharSet.Ansi, SetLastError = true)]
         public static extern IntPtr GetProcAddress(IntPtr hModule, string procName);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        public static extern IntPtr CreateToolhelp32Snapshot(uint dwFlags, uint th32ProcessID);
+
+        [DllImport("kernel32.dll", EntryPoint = "Process32FirstW", CharSet = CharSet.Unicode, SetLastError = true)]
+        public static extern bool Process32First(IntPtr hSnapshot, ref PROCESSENTRY32 lppe);
+
+        [DllImport("kernel32.dll", EntryPoint = "Process32NextW", CharSet = CharSet.Unicode, SetLastError = true)]
+        public static extern bool Process32Next(IntPtr hSnapshot, ref PROCESSENTRY32 lppe);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        public static extern bool CloseHandle(IntPtr hObject);
 
         [DllImport("dwmapi.dll")]
         public static extern int DwmExtendFrameIntoClientArea(IntPtr hwnd, ref MARGINS pMarInset);
@@ -490,6 +533,19 @@ namespace HakimiFloatingPetWin
         }
     }
 
+    sealed class ActionProcessFailedHandler : ICoreWebView2ProcessFailedEventHandler
+    {
+        private readonly Action<ICoreWebView2, int> _cb;
+        public ActionProcessFailedHandler(Action<ICoreWebView2, int> cb) { _cb = cb; }
+        public int Invoke(ICoreWebView2 sender, ICoreWebView2ProcessFailedEventArgs args)
+        {
+            int kind = -1;
+            try { if (args != null) args.get_ProcessFailedKind(out kind); } catch { }
+            try { if (_cb != null) _cb(sender, kind); } catch { }
+            return 0;
+        }
+    }
+
     #endregion
 
     #region Transparent Borderless Form
@@ -674,6 +730,19 @@ namespace HakimiFloatingPetWin
         private ActionMsgHandler _panelMsgHandler;
         private ActionExecHandler _noopExecHandler;
         private ActionExecHandler _probeExecHandler;
+        private ActionProcessFailedHandler _petProcessFailedHandler;
+        private ActionProcessFailedHandler _panelProcessFailedHandler;
+
+        // Stability, sleep/lock suspend & WebView2 GPU/renderer memory watchdog (fixes Issue #12)
+        private readonly long _appStartedAtMs = NowMs();
+        private bool _hostPowerSuspended = false;
+        private bool _lastSentJsSuspended = false;
+        private long _lastProcessReloadMs = 0;
+        private long _lastSelfRestartMs = 0;
+        private long _lastMemCheckMs = 0;
+        private volatile bool _memCheckInFlight = false;
+        private int _memHighStrikes = 0;
+        private readonly int _wv2MaxPrivateMb = 1280;
 
         private readonly System.Windows.Forms.Timer _fastTimer;
         private readonly System.Windows.Forms.Timer _bindTimer;
@@ -865,6 +934,26 @@ namespace HakimiFloatingPetWin
             _probeExecHandler = new ActionExecHandler(OnProbeHitResult);
             _petMsgHandler = new ActionMsgHandler(OnWebMessage);
             _panelMsgHandler = new ActionMsgHandler(OnWebMessage);
+            _petProcessFailedHandler = new ActionProcessFailedHandler(OnPetProcessFailed);
+            _panelProcessFailedHandler = new ActionProcessFailedHandler(OnPanelProcessFailed);
+
+            try
+            {
+                string rawMaxMb = Environment.GetEnvironmentVariable("HAKIMI_WIN_WV2_MAX_MB");
+                int parsedMaxMb;
+                if (!string.IsNullOrEmpty(rawMaxMb) && int.TryParse(rawMaxMb.Trim(), out parsedMaxMb) && parsedMaxMb >= 512)
+                {
+                    _wv2MaxPrivateMb = parsedMaxMb;
+                }
+            }
+            catch { }
+
+            try
+            {
+                SystemEvents.SessionSwitch += OnSystemSessionSwitch;
+                SystemEvents.PowerModeChanged += OnSystemPowerModeChanged;
+            }
+            catch { }
 
             _fastTimer = new System.Windows.Forms.Timer { Interval = 8 };
             _fastTimer.Tick += delegate { FastMotionTick(); };
@@ -1255,15 +1344,24 @@ namespace HakimiFloatingPetWin
         {
             try
             {
-                // Allow WebAudio & WAV effects to play without first-click gesture block
+                // Allow WebAudio & WAV effects without gesture block AND route 2D Canvas through CPU Skia raster
+                // to prevent Chromium/ANGLE D3D11 WebView2 GPU process texture memory leaks during 24/7 idle (Issue #12).
                 string prevArgs = Environment.GetEnvironmentVariable("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS") ?? "";
-                if (prevArgs.IndexOf("autoplay-policy", StringComparison.OrdinalIgnoreCase) < 0)
+                string mergedArgs = prevArgs;
+                if (mergedArgs.IndexOf("autoplay-policy", StringComparison.OrdinalIgnoreCase) < 0)
                 {
-                    Environment.SetEnvironmentVariable(
-                        "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
-                        (prevArgs + " --autoplay-policy=no-user-gesture-required").Trim()
-                    );
+                    mergedArgs = (mergedArgs + " --autoplay-policy=no-user-gesture-required").Trim();
                 }
+                bool forceAccel2d = string.Equals(
+                    (Environment.GetEnvironmentVariable("HAKIMI_WIN_ACCEL_2D") ?? "").Trim(),
+                    "1",
+                    StringComparison.OrdinalIgnoreCase
+                );
+                if (!forceAccel2d && mergedArgs.IndexOf("disable-accelerated-2d-canvas", StringComparison.OrdinalIgnoreCase) < 0)
+                {
+                    mergedArgs = (mergedArgs + " --disable-accelerated-2d-canvas").Trim();
+                }
+                Environment.SetEnvironmentVariable("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", mergedArgs);
 
                 string udf = Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -1454,7 +1552,7 @@ namespace HakimiFloatingPetWin
             env.CreateCoreWebView2Controller(_panelWin.Handle, _panelCtrlHandler);
         }
 
-        private void ConfigureController(ICoreWebView2Controller ctrl, FloatingHostForm host, bool initiallyVisible, string url, ActionMsgHandler msgHandler, out ICoreWebView2 wvOut)
+        private void ConfigureController(ICoreWebView2Controller ctrl, FloatingHostForm host, bool initiallyVisible, string url, ActionMsgHandler msgHandler, ActionProcessFailedHandler failHandler, out ICoreWebView2 wvOut)
         {
             wvOut = null;
             host.Controller = ctrl;
@@ -1488,6 +1586,15 @@ namespace HakimiFloatingPetWin
                 catch { }
                 long tok;
                 wv.add_WebMessageReceived(msgHandler, out tok);
+                if (failHandler != null)
+                {
+                    try
+                    {
+                        long failTok;
+                        wv.add_ProcessFailed(failHandler, out failTok);
+                    }
+                    catch { }
+                }
                 wv.Navigate(url);
             }
         }
@@ -1502,7 +1609,7 @@ namespace HakimiFloatingPetWin
                 return;
             }
             _petCtrl = ctrl;
-            ConfigureController(ctrl, _petWin, true, "http://127.0.0.1:" + _port + "/pet-window.html", _petMsgHandler, out _petWv);
+            ConfigureController(ctrl, _petWin, _isPetVisible && !_hostPowerSuspended, "http://127.0.0.1:" + _port + "/pet-window.html", _petMsgHandler, _petProcessFailedHandler, out _petWv);
             _fastTimer.Start();
             _bindTimer.Start();
             SyncBindingTick();
@@ -1517,12 +1624,271 @@ namespace HakimiFloatingPetWin
                 return;
             }
             _panelCtrl = ctrl;
-            ConfigureController(ctrl, _panelWin, _isPanelOpen, "http://127.0.0.1:" + _port + "/pet-window.html?view=panel", _panelMsgHandler, out _panelWv);
+            ConfigureController(ctrl, _panelWin, _isPanelOpen, "http://127.0.0.1:" + _port + "/pet-window.html?view=panel", _panelMsgHandler, _panelProcessFailedHandler, out _panelWv);
             Log("Panel WebView2 mounted");
             if (_pendingInitialOpenPanel && _isPetVisible)
             {
                 _pendingInitialOpenPanel = false;
                 SetPanelOpenState(true);
+            }
+        }
+
+        private void NotifyPetHostSuspended(bool suspended)
+        {
+            if (_petWv == null) return;
+            if (suspended == _lastSentJsSuspended) return;
+            _lastSentJsSuspended = suspended;
+            EvalPetJs("if(typeof window.__petSetHostSuspended==='function'){window.__petSetHostSuspended(" + (suspended ? "true" : "false") + ");}");
+        }
+
+        private void OnSystemSessionSwitch(object sender, SessionSwitchEventArgs e)
+        {
+            if (e == null) return;
+            bool lockState = (e.Reason == SessionSwitchReason.SessionLock || e.Reason == SessionSwitchReason.ConsoleDisconnect || e.Reason == SessionSwitchReason.RemoteDisconnect);
+            bool unlockState = (e.Reason == SessionSwitchReason.SessionUnlock || e.Reason == SessionSwitchReason.ConsoleConnect || e.Reason == SessionSwitchReason.RemoteConnect);
+            if (!lockState && !unlockState) return;
+            try
+            {
+                if (_petWin != null && _petWin.IsHandleCreated && !_petWin.IsDisposed)
+                {
+                    _petWin.BeginInvoke((MethodInvoker)delegate { SetHostPowerSuspended(lockState, "SessionSwitch:" + e.Reason); });
+                }
+            }
+            catch { }
+        }
+
+        private void OnSystemPowerModeChanged(object sender, PowerModeChangedEventArgs e)
+        {
+            if (e == null) return;
+            if (e.Mode != PowerModes.Suspend && e.Mode != PowerModes.Resume) return;
+            bool susp = (e.Mode == PowerModes.Suspend);
+            try
+            {
+                if (_petWin != null && _petWin.IsHandleCreated && !_petWin.IsDisposed)
+                {
+                    _petWin.BeginInvoke((MethodInvoker)delegate { SetHostPowerSuspended(susp, "PowerMode:" + e.Mode); });
+                }
+            }
+            catch { }
+        }
+
+        private void SetHostPowerSuspended(bool suspended, string reason)
+        {
+            if (_internalDisposing || suspended == _hostPowerSuspended) return;
+            _hostPowerSuspended = suspended;
+            Log("Host power/session state -> suspended=" + suspended + " (" + reason + ")");
+            if (suspended)
+            {
+                try { _fastTimer.Stop(); } catch { }
+                NotifyPetHostSuspended(true);
+                if (_petCtrl != null) { try { _petCtrl.put_IsVisible(false); } catch { } }
+                if (_panelCtrl != null) { try { _panelCtrl.put_IsVisible(false); } catch { } }
+            }
+            else
+            {
+                if (_petCtrl != null) { try { _petCtrl.put_IsVisible(_isShowingOnScreen); } catch { } }
+                if (_panelCtrl != null && _isPanelOpen) { try { _panelCtrl.put_IsVisible(true); } catch { } }
+                NotifyPetHostSuspended(!_isShowingOnScreen || _isOrbMode);
+                try { _fastTimer.Start(); } catch { }
+            }
+        }
+
+        private void OnPetProcessFailed(ICoreWebView2 sender, int kind)
+        {
+            Log("WARN: Pet WebView2 ProcessFailed kind=" + kind);
+            long now = NowMs();
+            if (kind == 0)
+            {
+                ScheduleCleanSelfRestart("WebView2 BrowserProcessExited");
+                return;
+            }
+            if ((kind == 1 || kind == 2 || kind == 3 || kind == 6) && now - _lastProcessReloadMs >= 10000)
+            {
+                _lastProcessReloadMs = now;
+                _lastSentJsSuspended = false;
+                try
+                {
+                    if (sender != null) sender.Reload();
+                    else if (_petWv != null) _petWv.Reload();
+                }
+                catch { }
+            }
+        }
+
+        private void OnPanelProcessFailed(ICoreWebView2 sender, int kind)
+        {
+            Log("WARN: Panel WebView2 ProcessFailed kind=" + kind);
+            if (kind == 0)
+            {
+                ScheduleCleanSelfRestart("Panel WebView2 BrowserProcessExited");
+                return;
+            }
+            if (kind == 1 || kind == 2 || kind == 3)
+            {
+                try
+                {
+                    if (sender != null) sender.Reload();
+                    else if (_panelWv != null) _panelWv.Reload();
+                }
+                catch { }
+            }
+        }
+
+        private long MeasureWebView2SubtreePrivateBytes()
+        {
+            var childrenByParent = new Dictionary<uint, List<uint>>();
+            var exeNameByPid = new Dictionary<uint, string>();
+            IntPtr snap = Native.CreateToolhelp32Snapshot(Native.TH32CS_SNAPPROCESS, 0);
+            if (snap == IntPtr.Zero || snap == Native.INVALID_HANDLE_VALUE) return 0;
+            try
+            {
+                var pe = new PROCESSENTRY32();
+                pe.dwSize = (uint)Marshal.SizeOf(typeof(PROCESSENTRY32));
+                if (Native.Process32First(snap, ref pe))
+                {
+                    do
+                    {
+                        List<uint> list;
+                        if (!childrenByParent.TryGetValue(pe.th32ParentProcessID, out list))
+                        {
+                            list = new List<uint>();
+                            childrenByParent[pe.th32ParentProcessID] = list;
+                        }
+                        list.Add(pe.th32ProcessID);
+                        exeNameByPid[pe.th32ProcessID] = pe.szExeFile ?? "";
+                    }
+                    while (Native.Process32Next(snap, ref pe));
+                }
+            }
+            finally
+            {
+                try { Native.CloseHandle(snap); } catch { }
+            }
+
+            var visited = new HashSet<uint>();
+            var queue = new Queue<uint>();
+            queue.Enqueue(_myPid);
+            visited.Add(_myPid);
+            long totalBytes = 0;
+
+            while (queue.Count > 0)
+            {
+                uint cur = queue.Dequeue();
+                List<uint> kids;
+                if (!childrenByParent.TryGetValue(cur, out kids)) continue;
+                for (int i = 0; i < kids.Count; i++)
+                {
+                    uint kid = kids[i];
+                    if (!visited.Add(kid)) continue;
+                    queue.Enqueue(kid);
+                    string nm;
+                    if (exeNameByPid.TryGetValue(kid, out nm) && nm.IndexOf("msedgewebview2", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        try
+                        {
+                            using (var proc = Process.GetProcessById((int)kid))
+                            {
+                                totalBytes += proc.PrivateMemorySize64;
+                            }
+                        }
+                        catch { }
+                    }
+                }
+            }
+            return totalBytes;
+        }
+
+        private void CheckWebViewMemoryWatchdog()
+        {
+            if (_internalDisposing || _memCheckInFlight || _hostPowerSuspended) return;
+            long now = NowMs();
+            if (now - _appStartedAtMs < 180000) return;
+            if (now - _lastMemCheckMs < 60000) return;
+            _lastMemCheckMs = now;
+            _memCheckInFlight = true;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    long totalBytes = 0;
+                    try { totalBytes = MeasureWebView2SubtreePrivateBytes(); } catch { }
+
+                    long totalMb = totalBytes / (1024L * 1024L);
+                    if (totalMb >= _wv2MaxPrivateMb)
+                    {
+                        _memHighStrikes += 1;
+                        Log("WARN: WebView2 subtree private memory=" + totalMb + " MB (limit=" + _wv2MaxPrivateMb + " MB, strike=" + _memHighStrikes + "/2)");
+                        if (_memHighStrikes >= 2)
+                        {
+                            try
+                            {
+                                if (_petWin != null && _petWin.IsHandleCreated && !_petWin.IsDisposed)
+                                {
+                                    _petWin.BeginInvoke((MethodInvoker)delegate
+                                    {
+                                        if (!_nativeDragging && !_internalDisposing)
+                                        {
+                                            ScheduleCleanSelfRestart("WebView2 memory watchdog (" + totalMb + " MB)");
+                                        }
+                                    });
+                                }
+                            }
+                            catch { }
+                        }
+                    }
+                    else
+                    {
+                        _memHighStrikes = 0;
+                    }
+                }
+                finally
+                {
+                    _memCheckInFlight = false;
+                }
+            });
+        }
+
+        private void ScheduleCleanSelfRestart(string reason)
+        {
+            if (_internalDisposing || _userQuitRequested || _companionShutdown) return;
+            long now = NowMs();
+            if (now - _lastSelfRestartMs < 60000) return;
+            _lastSelfRestartMs = now;
+
+            int restartCount = 0;
+            try
+            {
+                string rawCnt = Environment.GetEnvironmentVariable("HAKIMI_WIN_RESTART_COUNT");
+                int parsedCnt;
+                if (!string.IsNullOrEmpty(rawCnt) && int.TryParse(rawCnt.Trim(), out parsedCnt)) restartCount = parsedCnt;
+            }
+            catch { }
+            if (restartCount >= 5)
+            {
+                Log("WARN: Skipping self-restart (" + reason + ") because restart cap (5) reached.");
+                return;
+            }
+
+            try
+            {
+                string exePath = Process.GetCurrentProcess().MainModule.FileName;
+                string cleanBaseDir = (_baseDir ?? "").TrimEnd('\\', '/');
+                string args = "--port " + _port.ToString(CultureInfo.InvariantCulture) + " --base-dir \"" + cleanBaseDir + "\" --restart-wait";
+                if (_companionPid > 0) args += " --companion-pid " + _companionPid.ToString(CultureInfo.InvariantCulture);
+                var psi = new ProcessStartInfo(exePath, args);
+                psi.UseShellExecute = false;
+                psi.WorkingDirectory = cleanBaseDir;
+                psi.CreateNoWindow = true;
+                psi.EnvironmentVariables["HAKIMI_WIN_RESTART_COUNT"] = (restartCount + 1).ToString(CultureInfo.InvariantCulture);
+                Process.Start(psi);
+                Log("Self-restarting floating-pet-win.exe cleanly (" + reason + ", restart #" + (restartCount + 1) + ")");
+                Environment.ExitCode = 11;
+                _internalDisposing = true;
+                ExitThread();
+            }
+            catch (Exception ex)
+            {
+                Log("WARN: Clean self-restart failed: " + ex.Message);
             }
         }
 
@@ -1611,13 +1977,15 @@ namespace HakimiFloatingPetWin
             if (!_petWin.IsHandleCreated) return;
             Native.ShowWindow(_petWin.Handle, Native.SW_SHOWNOACTIVATE);
             Native.SetWindowPos(_petWin.Handle, Native.HWND_TOPMOST, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | Native.SWP_SHOWWINDOW);
-            if (_petCtrl != null) { try { _petCtrl.put_IsVisible(true); } catch { } }
+            if (_petCtrl != null && !_hostPowerSuspended) { try { _petCtrl.put_IsVisible(true); } catch { } }
             _isShowingOnScreen = true;
+            NotifyPetHostSuspended(_hostPowerSuspended || _isOrbMode);
         }
 
         private void HidePetWindow()
         {
             if (!_petWin.IsHandleCreated) return;
+            NotifyPetHostSuspended(true);
             if (_petCtrl != null) { try { _petCtrl.put_IsVisible(false); } catch { } }
             Native.ShowWindow(_petWin.Handle, Native.SW_HIDE);
             _isShowingOnScreen = false;
@@ -2989,7 +3357,8 @@ namespace HakimiFloatingPetWin
                 CheckCompanionLiveness();
                 SyncPrefsFileVisibility();
                 CheckAntigravityCdpAndNotify();
-                if (_nativeDragging) return;
+                CheckWebViewMemoryWatchdog();
+                if (_nativeDragging || _hostPowerSuspended) return;
 
                 if (!_boundToAgy)
                 {
@@ -3437,6 +3806,8 @@ namespace HakimiFloatingPetWin
         protected override void ExitThreadCore()
         {
             _internalDisposing = true;
+            try { SystemEvents.SessionSwitch -= OnSystemSessionSwitch; } catch { }
+            try { SystemEvents.PowerModeChanged -= OnSystemPowerModeChanged; } catch { }
             try { _fastTimer.Stop(); } catch { }
             try { _bindTimer.Stop(); } catch { }
             try
@@ -3485,6 +3856,7 @@ namespace HakimiFloatingPetWin
             }
             string baseDir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\', '/');
             int companionPid = 0;
+            bool waitMutex = false;
 
             for (int i = 0; i < args.Length; i++)
             {
@@ -3503,13 +3875,27 @@ namespace HakimiFloatingPetWin
                     int pid;
                     if (int.TryParse(args[++i], out pid) && pid > 0) companionPid = pid;
                 }
+                else if (args[i] == "--restart-wait")
+                {
+                    waitMutex = true;
+                }
             }
 
-            bool createdNew;
-            using (var mutex = new Mutex(true, @"Local\AntigravityHakimiFloatingPetWin_" + port, out createdNew))
+            bool createdNew = false;
+            Mutex mutex = null;
+            int maxAttempts = waitMutex ? 60 : 1;
+            for (int attempt = 0; attempt < maxAttempts; attempt++)
             {
-                if (!createdNew) return 10; // Already running
+                mutex = new Mutex(true, @"Local\AntigravityHakimiFloatingPetWin_" + port, out createdNew);
+                if (createdNew) break;
+                try { mutex.Close(); } catch { }
+                mutex = null;
+                if (attempt + 1 < maxAttempts) Thread.Sleep(100);
+            }
+            if (!createdNew || mutex == null) return 10; // Already running
 
+            using (mutex)
+            {
                 Native.timeBeginPeriod(1);
                 try
                 {
