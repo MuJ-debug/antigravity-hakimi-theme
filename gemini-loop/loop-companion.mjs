@@ -43,7 +43,7 @@ const IS_WIN = process.platform === "win32";
   process.env.no_proxy = merged;
 })();
 
-const VERSION = "11.22";
+const VERSION = "11.23";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -358,6 +358,10 @@ async function startWallpaperVideoDownload(id, rawScope = "full") {
         fs.renameSync(partImg, resolved.imagePath);
         partImg = "";
         completedBase += resImg.bytes || 0;
+        if (needVid && currentPrefs.bgWallpaperId === id && currentPrefs.bgEnabled !== false) {
+          registeredVersions.clear();
+          scheduleNextTick(20);
+        }
       }
       if (needVid) {
         fs.mkdirSync(path.dirname(resolved.videoPath), { recursive: true });
@@ -5124,20 +5128,18 @@ function createHttpServer() {
         const body = await readJsonBody(req);
         let needReinject = false;
         let needMaterialPush = false;
-        if (typeof body.bgEnabled === "boolean" && body.bgEnabled !== currentPrefs.bgEnabled) {
+        if (typeof body.bgEnabled === "boolean") {
           currentPrefs.bgEnabled = body.bgEnabled;
           needReinject = true;
         }
-        if ((body.bgMode === "video" || body.bgMode === "image") && body.bgMode !== currentPrefs.bgMode) {
+        if (body.bgMode === "video" || body.bgMode === "image") {
           currentPrefs.bgMode = body.bgMode;
           needReinject = true;
         }
         if (typeof body.bgWallpaperId === "string" && isValidWallpaperId(body.bgWallpaperId)) {
           const nextWpId = body.bgWallpaperId === "local_custom" && !hasLocalCustomAssets() ? "default" : body.bgWallpaperId;
-          if (nextWpId !== currentPrefs.bgWallpaperId) {
-            currentPrefs.bgWallpaperId = nextWpId;
-            needReinject = true;
-          }
+          currentPrefs.bgWallpaperId = nextWpId;
+          needReinject = true;
         }
         if (DIM_LEVELS.includes(Number(body.bgDim))) {
           currentPrefs.bgDim = Number(body.bgDim);
@@ -6071,9 +6073,11 @@ function buildInjectionScript(
   }
   if (!document.body || !document.head) return "not-ready";
 
+  const hadPriorThemeMount = Boolean(window.__ghThemeMountedOnce || window.__geminiHakimiLoopVersion);
   if (typeof window.__geminiHakimiLoopCleanup === "function") {
     try { window.__geminiHakimiLoopCleanup(); } catch {}
   }
+  window.__ghThemeMountedOnce = true;
   const MOUNT_GEN = (window.__ghMountGen = (Number(window.__ghMountGen) || 0) + 1);
   let instanceDisposed = false;
   const BOOT_SESSION_ID = typeof window.__ghBootSessionId === "string" ? window.__ghBootSessionId : "";
@@ -6081,8 +6085,8 @@ function buildInjectionScript(
   const willPlayBootSplash = (() => {
     try {
       if (splashMode === "off") return false;
-      // Honor explicit splashMode ("full"/"fast") even when OS animation effects / prefers-reduced-motion are disabled
-      if (window.__ghSplashPlayed) return false;
+      // Never replay boot splash when hot-switching wallpapers or updating an already-mounted window!
+      if (hadPriorThemeMount || window.__ghSplashPlayed) return false;
       if (SESSION_SPLASH_DONE) return false;
       if (BOOT_SESSION_ID && window.sessionStorage && window.sessionStorage.getItem("__ghSplashSession") === BOOT_SESSION_ID) {
         return false;
@@ -9981,6 +9985,20 @@ function buildInjectionScript(
         }
       };
       bgVideo.addEventListener("canplay", ensureBgPlay);
+      bgVideo.addEventListener("error", () => {
+        if (instanceDisposed || !bgStage || !bgStage.isConnected) return;
+        try {
+          bgVideo.pause();
+          bgVideo.removeAttribute("src");
+          bgVideo.load();
+          bgVideo.remove();
+        } catch {}
+        if (!document.getElementById("gemini-hakimi-bg-img")) {
+          const fallbackImg = document.createElement("div");
+          fallbackImg.id = "gemini-hakimi-bg-img";
+          bgStage.appendChild(fallbackImg);
+        }
+      });
       onBgVisibility = () => {
         if (!document.hidden) ensureBgPlay();
       };
@@ -13407,7 +13425,7 @@ function buildInjectionScript(
             const nm = (feat.names && (feat.names[sidebarLang] || feat.names["zh-CN"] || feat.names.en)) || feat.id;
             const msg =
               sidebarLang === "en"
-                ? "✦ New 4K Live Wallpaper \"" + nm + "\" is out! Right-click me → Theme to preview & download~"
+                ? '✦ New 4K Live Wallpaper "' + nm + '" is out! Right-click me → Theme to preview & download~'
                 : sidebarLang === "ja"
                   ? "✦ 新4Kライブ壁紙「" + nm + "」公開中！右クリック→テーマでプレビュー＆DLできるよ〜"
                   : sidebarLang === "ko"
@@ -17101,6 +17119,14 @@ ${getSplashScriptSource()}
     document.removeEventListener("pointerup", onPeekDodgeInteract, true);
     document.removeEventListener("keydown", onPeekDodgeInteract, true);
     cleanupComposerPeek();
+    if (bgVideo) {
+      try {
+        bgVideo.pause();
+        bgVideo.removeAttribute("src");
+        bgVideo.load();
+      } catch {}
+      bgVideo = null;
+    }
     document.getElementById(BG_LAYER_ID)?.remove();
     document.getElementById(SPARKLES_ID)?.remove();
     document.getElementById(FX_VEIL_ID)?.remove();
@@ -17571,6 +17597,16 @@ function cdpProbeAndMount(wsUrl, decidePlan) {
             })
           );
         } else if (msg.id === 2) {
+          const exc = msg?.result?.exceptionDetails;
+          if (msg?.error || exc) {
+            const errDesc =
+              exc?.exception?.description ||
+              exc?.text ||
+              msg?.error?.message ||
+              "Runtime.evaluate exception";
+            finishResolve({ info: probeInfo, mounted: false, val: null, evalError: String(errDesc).slice(0, 300) });
+            return;
+          }
           const val = msg?.result?.result?.value;
           finishResolve({ info: probeInfo, mounted: true, val });
         }
@@ -17842,6 +17878,12 @@ async function tick() {
             return { mount: true, script: bootHints + getScriptFor(allowEmb) };
           });
 
+          if (outcome?.evalError) {
+            registeredVersions.delete(wsUrl);
+            recordRuntimeError("companion:cdp-mount", outcome.evalError);
+            console.error(`[loop-companion] CDP mount exception (${port}, target #${idx}): ${outcome.evalError}`);
+            continue;
+          }
           if (outcome?.plan?.alreadyMounted && chosenTargetKey) {
             registeredVersions.set(wsUrl, chosenTargetKey);
             anySuccess = true;

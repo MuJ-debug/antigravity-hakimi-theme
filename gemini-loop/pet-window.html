@@ -8845,9 +8845,17 @@
             fetch(`${BASE}/api/wallpaper`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ bgEnabled: false }) }).catch(() => {});
             showBubble(tt("toast.wpOff"), "", 2000);
           } else {
-            prefs.bgEnabled = true; prefs.bgMode = modeVal;
-            fetch(`${BASE}/api/wallpaper`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ bgMode: modeVal, bgEnabled: true }) }).catch(() => {});
-            const activeItem = (wallpaperGalleryState.items || []).find((w) => w.id === (prefs.bgWallpaperId || "default"));
+            const targetWpId = wpPreviewFocusId || prefs.bgWallpaperId || wallpaperGalleryState.selectedId || "default";
+            wpPreviewFocusId = "";
+            prefs.bgWallpaperId = targetWpId;
+            prefs.bgEnabled = true;
+            prefs.bgMode = modeVal;
+            fetch(`${BASE}/api/wallpaper`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ bgWallpaperId: targetWpId, bgMode: modeVal, bgEnabled: true }),
+            }).catch(() => {});
+            const activeItem = (wallpaperGalleryState.items || []).find((w) => w.id === targetWpId);
             const needDl = activeItem && ((modeVal === "video" && !activeItem.hasVideo) || (modeVal === "image" && !activeItem.hasImage));
             if (needDl) {
               showBubble(tt("wp.switchedNeedDlToast", { name: getWallpaperLocalized(activeItem, "names") }), "", 2600);
