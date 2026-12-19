@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "wallpapers": [
+    {
+      "id": "default",
+      "builtin": true,
+      "bundledImage": true,
+      "bundledVideo": true,
+      "framing": "right-ear-safe",
+      "imageRelPath": "themes/custom/bg.jpg",
+      "videoRelPath": "themes/custom/bg.mp4",
+      "previewRelPath": "themes/custom/preview.jpg",
+      "videoSpecs": "4K · 24fps · 15s",
+      "imageSpecs": "2K · 2560×1440",
+      "imageSizeKB": 520,
+      "videoSizeMB": 89,
+      "names": {
+        "zh-CN": "星海回眸（默认）",
+        "zh-TW": "星海回眸（預設）",
+        "en": "Starlight Gaze (Default)",
+        "ja": "星海の見返り（標準）",
+        "ko": "별바다의 시선 (기본)"
+      },
+      "descs": {
+        "zh-CN": "掌心星环与极光星空 · 默认内置 4K 动态与 2K 静态",
+        "zh-TW": "掌心星環與極光星空 · 預設內建 4K 動態與 2K 靜態",
+        "en": "Palm star-ring & aurora cosmos · Default built-in 4K live + 2K static",
+        "ja": "掌の星環とオーロラ星空 · 標準収録（4K動画＆2K静止画）",
+        "ko": "손바닥 성환과 오로라 우주 · 기본 포함 (4K 영상 + 2K 이미지)"
+      }
+    },
+    {
+      "id": "shattered_prism",
+      "builtin": true,
+      "bundledImage": false,
+      "bundledVideo": false,
+      "framing": "canvas-cover",
+      "focalX": 0.468,
+      "imageRelPath": "themes/gallery/shattered_prism/bg.jpg",
+      "videoRelPath": "themes/gallery/shattered_prism/bg.mp4",
+      "previewRelPath": "themes/gallery/shattered_prism/preview.jpg",
+      "videoSpecs": "4K · 60fps · 12s",
+      "imageSpecs": "2K · 2560×1440",
+      "imageSizeKB": 868,
+      "videoSizeMB": 177,
+      "imageDownloadUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/wallpaper-packs-v1/shattered_prism_2k.jpg",
+      "videoDownloadUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/wallpaper-packs-v1/shattered_prism_4k_60fps.mp4",
+      "names": {
+        "zh-CN": "碎镜星穹 · 60fps",
+        "zh-TW": "碎鏡星穹 · 60fps",
+        "en": "Shattered Prism · 60fps",
+        "ja": "砕鏡星穹 · 60fps",
+        "ko": "부서진 프리즘 · 60fps"
+      },
+      "descs": {
+        "zh-CN": "失重元素棱镜碎片 · 轻量化仅附预览图，按需下载 4K 动态 + 2K 静态配套包",
+        "zh-TW": "失重元素稜鏡碎片 · 輕量化僅附預覽圖，按需下載 4K 動態 + 2K 靜態配套包",
+        "en": "Zero-G periodic crystal shards · Lightweight preview only; download 4K live + 2K static pack on demand",
+        "ja": "無重力プリズム結晶 · 軽量プレビュー同梱、4K動画＋2K静止画セットを任意ダウンロード",
+        "ko": "무중력 크리스탈 파편 · 경량 미리보기 포함, 4K 영상+2K 이미지 세트 선택 다운로드"
+      }
+    }
+  ]
+}

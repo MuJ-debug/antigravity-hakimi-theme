@@ -20,3 +20,9 @@ gemini-loop/docs/index.bleve/
 gemini-loop/webm/
 gemini-loop/plates/backup-fractal/
 themes/custom/bg_5s_backup.mp4
+
+# Optional on-demand gallery wallpapers (only tiny preview.jpg stays in Git) & local imports
+themes/gallery/*/bg.mp4
+themes/gallery/*/bg.jpg
+themes/gallery/*/*.part
+themes/custom/user_bg.*

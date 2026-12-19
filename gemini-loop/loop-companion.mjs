@@ -13,6 +13,8 @@ import {
   checkRemoteVersion,
   applyUpdateFromUrl,
   installPack106FromUrl,
+  httpDownloadFile,
+  isAllowedArchiveUrl,
 } from "./updater.mjs";
 
 const execFileAsync = promisify(execFile);
@@ -41,7 +43,7 @@ const IS_WIN = process.platform === "win32";
   process.env.no_proxy = merged;
 })();
 
-const VERSION = "11.21";
+const VERSION = "11.22";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -89,6 +91,313 @@ let prefsLoadCorrupt = false;
 const BRAIN_DIR = path.join(os.homedir(), ".gemini", "antigravity", "brain");
 const BG_PATH = path.join(THEME_ROOT, "themes", "custom", "bg.jpg");
 const BG_VIDEO_PATH = path.join(THEME_ROOT, "themes", "custom", "bg.mp4");
+const BG_PREVIEW_PATH = path.join(THEME_ROOT, "themes", "custom", "preview.jpg");
+const USER_BG_PATH = path.join(THEME_ROOT, "themes", "custom", "user_bg.jpg");
+const USER_BG_VIDEO_PATH = path.join(THEME_ROOT, "themes", "custom", "user_bg.mp4");
+const GALLERY_DIR = path.join(THEME_ROOT, "themes", "gallery");
+const GALLERY_CATALOG_PATH = path.join(GALLERY_DIR, "catalog.json");
+const ALLOWED_WP_ID_RE = /^[a-z0-9_-]{1,48}$/;
+
+const FALLBACK_WALLPAPER_CATALOG = [
+  {
+    id: "default",
+    builtin: true,
+    bundledVideo: true,
+    framing: "right-ear-safe",
+    imageRelPath: "themes/custom/bg.jpg",
+    videoRelPath: "themes/custom/bg.mp4",
+    previewRelPath: "themes/custom/preview.jpg",
+    videoSpecs: "4K · 24fps · 15s",
+    videoSizeMB: 89,
+    names: {
+      "zh-CN": "星海回眸（默认）",
+      "zh-TW": "星海回眸（預設）",
+      en: "Starlight Gaze (Default)",
+      ja: "星海の見返り（標準）",
+      ko: "별바다의 시선 (기본)",
+    },
+    descs: {
+      "zh-CN": "掌心星环与极光星空 · 默认内置 4K 动态与 2K 静态",
+      "zh-TW": "掌心星環與極光星空 · 預設內建 4K 動態與 2K 靜態",
+      en: "Palm star-ring & aurora cosmos · Built-in 4K live & 2K static",
+      ja: "掌の星環とオーロラ星空 · 4K動画＆2K静止画を標準収録",
+      ko: "손바닥 성환과 오로라 우주 · 4K 영상 & 2K 이미지 기본 포함",
+    },
+  },
+];
+
+let wallpaperCatalogCache = { mtimeMs: -1, list: FALLBACK_WALLPAPER_CATALOG };
+const wallpaperDownloadRuntime = new Map();
+
+function safeResolveThemeRel(relPath) {
+  if (typeof relPath !== "string" || !relPath.trim()) return "";
+  const full = path.resolve(THEME_ROOT, relPath);
+  if (full !== THEME_ROOT && !full.startsWith(THEME_ROOT + path.sep)) return "";
+  return full;
+}
+
+function loadWallpaperCatalog() {
+  try {
+    const st = fs.statSync(GALLERY_CATALOG_PATH);
+    if (st.mtimeMs === wallpaperCatalogCache.mtimeMs && Array.isArray(wallpaperCatalogCache.list)) {
+      return wallpaperCatalogCache.list;
+    }
+    const parsed = JSON.parse(fs.readFileSync(GALLERY_CATALOG_PATH, "utf8"));
+    const rawList = Array.isArray(parsed?.wallpapers) ? parsed.wallpapers : [];
+    const cleaned = [];
+    for (const item of rawList) {
+      const id = typeof item?.id === "string" ? item.id.trim() : "";
+      if (!ALLOWED_WP_ID_RE.test(id) || id === "local_custom") continue;
+      cleaned.push({
+        id,
+        builtin: item.builtin !== false,
+        bundledImage: item.bundledImage !== false,
+        bundledVideo: Boolean(item.bundledVideo),
+        framing: ["right-ear-safe", "canvas-fit", "canvas-cover", "center"].includes(item.framing) ? item.framing : "center",
+        focalX: Number.isFinite(Number(item.focalX)) ? Math.max(0.1, Math.min(0.9, Number(item.focalX))) : 0.5,
+        imageRelPath: typeof item.imageRelPath === "string" ? item.imageRelPath : "",
+        videoRelPath: typeof item.videoRelPath === "string" ? item.videoRelPath : "",
+        previewRelPath: typeof item.previewRelPath === "string" ? item.previewRelPath : "",
+        imageSpecs: typeof item.imageSpecs === "string" ? item.imageSpecs : "2K · 2560×1440",
+        videoSpecs: typeof item.videoSpecs === "string" ? item.videoSpecs : "4K",
+        imageSizeKB: Number.isFinite(Number(item.imageSizeKB)) ? Math.round(Number(item.imageSizeKB)) : 800,
+        videoSizeMB: Number.isFinite(Number(item.videoSizeMB)) ? Math.round(Number(item.videoSizeMB)) : 0,
+        imageDownloadUrl: typeof item.imageDownloadUrl === "string" ? item.imageDownloadUrl.trim() : "",
+        videoDownloadUrl: typeof item.videoDownloadUrl === "string" ? item.videoDownloadUrl.trim() : "",
+        names: item.names && typeof item.names === "object" ? item.names : { "zh-CN": id, en: id },
+        descs: item.descs && typeof item.descs === "object" ? item.descs : {},
+      });
+    }
+    const list = cleaned.length > 0 ? cleaned : FALLBACK_WALLPAPER_CATALOG;
+    wallpaperCatalogCache = { mtimeMs: st.mtimeMs, list };
+    return list;
+  } catch {
+    return FALLBACK_WALLPAPER_CATALOG;
+  }
+}
+
+function isValidWallpaperId(id) {
+  if (id === "local_custom") return true;
+  return loadWallpaperCatalog().some((w) => w.id === id);
+}
+
+function hasLocalCustomAssets() {
+  return fs.existsSync(USER_BG_VIDEO_PATH) || fs.existsSync(USER_BG_PATH);
+}
+
+function resolveWallpaperEntry(id) {
+  const catalog = loadWallpaperCatalog();
+  if (id === "local_custom" && hasLocalCustomAssets()) {
+    const hasImg = fs.existsSync(USER_BG_PATH);
+    const hasVid = fs.existsSync(USER_BG_VIDEO_PATH);
+    return {
+      id: "local_custom",
+      builtin: false,
+      bundledVideo: false,
+      framing: "center",
+      imagePath: hasImg ? USER_BG_PATH : BG_PATH,
+      videoPath: hasVid ? USER_BG_VIDEO_PATH : "",
+      previewPath: hasImg ? USER_BG_PATH : BG_PREVIEW_PATH,
+      hasImage: hasImg,
+      hasVideo: hasVid,
+      videoSpecs: "Local",
+      videoSizeMB: hasVid ? Math.round(fs.statSync(USER_BG_VIDEO_PATH).size / 1048576) : 0,
+      videoDownloadUrl: "",
+      names: null,
+      descs: null,
+    };
+  }
+  const found = catalog.find((w) => w.id === id) || catalog[0];
+  const imagePath = safeResolveThemeRel(found.imageRelPath) || BG_PATH;
+  const videoPath = safeResolveThemeRel(found.videoRelPath) || "";
+  const previewPath = safeResolveThemeRel(found.previewRelPath) || imagePath || BG_PREVIEW_PATH;
+  const hasImage = Boolean(imagePath && fs.existsSync(imagePath));
+  const hasVideo = Boolean(videoPath && fs.existsSync(videoPath) && fs.statSync(videoPath).size > 65536);
+  return {
+    ...found,
+    imagePath,
+    videoPath,
+    previewPath,
+    hasImage,
+    hasVideo,
+  };
+}
+
+function resolveActiveWallpaper(prefs = currentPrefs) {
+  const wantedId = typeof prefs?.bgWallpaperId === "string" ? prefs.bgWallpaperId : "default";
+  return resolveWallpaperEntry(wantedId);
+}
+
+function buildWallpaperGalleryPayload() {
+  const catalog = loadWallpaperCatalog();
+  const items = catalog.map((item) => {
+    const resolved = resolveWallpaperEntry(item.id);
+    const dl = wallpaperDownloadRuntime.get(item.id) || null;
+    const previewMtime = resolved.previewPath && fs.existsSync(resolved.previewPath)
+      ? Math.floor(fs.statSync(resolved.previewPath).mtimeMs)
+      : 0;
+    return {
+      id: item.id,
+      builtin: item.builtin,
+      bundledImage: item.bundledImage !== false,
+      bundledVideo: item.bundledVideo,
+      framing: item.framing,
+      names: item.names,
+      descs: item.descs,
+      imageSpecs: item.imageSpecs || "2K · 2560×1440",
+      videoSpecs: item.videoSpecs,
+      imageSizeKB: resolved.hasImage
+        ? Math.max(1, Math.round(fs.statSync(resolved.imagePath).size / 1024))
+        : (item.imageSizeKB || 800),
+      videoSizeMB: resolved.hasVideo
+        ? Math.max(1, Math.round(fs.statSync(resolved.videoPath).size / 1048576))
+        : item.videoSizeMB,
+      hasImage: resolved.hasImage,
+      hasVideo: resolved.hasVideo,
+      canDownloadImage: Boolean(item.imageDownloadUrl && isAllowedArchiveUrl(item.imageDownloadUrl)),
+      canDownloadVideo: Boolean(item.videoDownloadUrl && isAllowedArchiveUrl(item.videoDownloadUrl)),
+      previewUrl: `/theme/gallery/${encodeURIComponent(item.id)}/preview.jpg?v=${previewMtime}`,
+      download: dl
+        ? {
+            downloading: Boolean(dl.downloading),
+            scope: dl.scope || "full",
+            progressPct: dl.progressPct || 0,
+            downloadedBytes: dl.downloadedBytes || 0,
+            totalBytes: dl.totalBytes || 0,
+            error: dl.error || "",
+          }
+        : { downloading: false, scope: "", progressPct: 0, downloadedBytes: 0, totalBytes: 0, error: "" },
+    };
+  });
+  if (hasLocalCustomAssets()) {
+    const lc = resolveWallpaperEntry("local_custom");
+    const previewMtime = lc.previewPath && fs.existsSync(lc.previewPath)
+      ? Math.floor(fs.statSync(lc.previewPath).mtimeMs)
+      : 0;
+    items.push({
+      id: "local_custom",
+      builtin: false,
+      bundledVideo: false,
+      framing: "center",
+      names: null,
+      descs: null,
+      videoSpecs: "Local",
+      videoSizeMB: lc.videoSizeMB,
+      hasImage: lc.hasImage,
+      hasVideo: lc.hasVideo,
+      canDownloadVideo: false,
+      previewUrl: `/theme/gallery/local_custom/preview.jpg?v=${previewMtime}`,
+      download: { downloading: false, progressPct: 0, downloadedBytes: 0, totalBytes: 0, error: "" },
+    });
+  }
+  return {
+    selectedId: resolveActiveWallpaper(currentPrefs).id,
+    bgMode: currentPrefs.bgMode,
+    bgEnabled: currentPrefs.bgEnabled !== false,
+    dismissedWpAnnounceId: currentPrefs.dismissedWpAnnounceId || "",
+    items,
+  };
+}
+
+function broadcastWallpaperGallery() {
+  broadcastEvent("wallpaper-gallery", buildWallpaperGalleryPayload());
+}
+
+async function startWallpaperVideoDownload(id, rawScope = "full") {
+  const scope = rawScope === "image" ? "image" : "full";
+  const catalog = loadWallpaperCatalog();
+  const item = catalog.find((w) => w.id === id);
+  if (!item) return { ok: false, error: "Unknown wallpaper ID" };
+  const resolved = resolveWallpaperEntry(id);
+  const needImg = !resolved.hasImage && Boolean(item.imageDownloadUrl && isAllowedArchiveUrl(item.imageDownloadUrl) && resolved.imagePath);
+  const needVid = scope === "full" && !resolved.hasVideo && Boolean(item.videoDownloadUrl && isAllowedArchiveUrl(item.videoDownloadUrl) && resolved.videoPath);
+  if (!needImg && !needVid) {
+    if ((scope === "image" && resolved.hasImage) || (scope === "full" && resolved.hasVideo)) {
+      return { ok: true, alreadyDownloaded: true, gallery: buildWallpaperGalleryPayload() };
+    }
+    return { ok: false, error: "Download URL not configured" };
+  }
+  const existing = wallpaperDownloadRuntime.get(id);
+  if (existing && existing.downloading) {
+    return { ok: true, downloading: true, gallery: buildWallpaperGalleryPayload() };
+  }
+  const estTotal =
+    (needImg ? (item.imageSizeKB || 868) * 1024 : 0) +
+    (needVid ? (item.videoSizeMB || 177) * 1024 * 1024 : 0);
+  const state = {
+    downloading: true,
+    scope,
+    progressPct: 1,
+    downloadedBytes: 0,
+    totalBytes: estTotal,
+    error: "",
+  };
+  wallpaperDownloadRuntime.set(id, state);
+  broadcastWallpaperGallery();
+
+  (async () => {
+    let partImg = "";
+    let partVid = "";
+    let completedBase = 0;
+    try {
+      if (needImg) {
+        fs.mkdirSync(path.dirname(resolved.imagePath), { recursive: true });
+        partImg = `${resolved.imagePath}.part`;
+        const resImg = await httpDownloadFile(item.imageDownloadUrl, partImg, {
+          maxBytes: 32 * 1024 * 1024,
+          minBytes: 16 * 1024,
+          stallTimeoutMs: 25000,
+          onProgress: ({ received, total }) => {
+            state.downloadedBytes = received;
+            const tot = (total > 0 ? total : (item.imageSizeKB || 868) * 1024) + (needVid ? (item.videoSizeMB || 177) * 1024 * 1024 : 0);
+            state.totalBytes = tot;
+            state.progressPct = Math.max(1, Math.min(99, Math.round((received / Math.max(1, tot)) * 100)));
+            broadcastWallpaperGallery();
+          },
+        });
+        fs.renameSync(partImg, resolved.imagePath);
+        partImg = "";
+        completedBase += resImg.bytes || 0;
+      }
+      if (needVid) {
+        fs.mkdirSync(path.dirname(resolved.videoPath), { recursive: true });
+        partVid = `${resolved.videoPath}.part`;
+        await httpDownloadFile(item.videoDownloadUrl, partVid, {
+          maxBytes: 360 * 1024 * 1024,
+          minBytes: 1024 * 1024,
+          stallTimeoutMs: 30000,
+          onProgress: ({ received, total }) => {
+            state.downloadedBytes = completedBase + received;
+            const tot = completedBase + (total > 0 ? total : (item.videoSizeMB || 177) * 1024 * 1024);
+            state.totalBytes = tot;
+            state.progressPct = Math.max(1, Math.min(99, Math.round((state.downloadedBytes / Math.max(1, tot)) * 100)));
+            broadcastWallpaperGallery();
+          },
+        });
+        fs.renameSync(partVid, resolved.videoPath);
+        partVid = "";
+      }
+      state.downloading = false;
+      state.progressPct = 100;
+      state.error = "";
+      broadcastWallpaperGallery();
+      if (currentPrefs.bgWallpaperId === id && currentPrefs.bgEnabled !== false) {
+        registeredVersions.clear();
+        scheduleNextTick(5);
+        tick().catch(() => {});
+      }
+    } catch (err) {
+      try { if (partImg && fs.existsSync(partImg)) fs.unlinkSync(partImg); } catch {}
+      try { if (partVid && fs.existsSync(partVid)) fs.unlinkSync(partVid); } catch {}
+      state.downloading = false;
+      state.progressPct = 0;
+      state.error = String(err?.message || err).slice(0, 140);
+      broadcastWallpaperGallery();
+    }
+  })();
+
+  return { ok: true, started: true, scope, gallery: buildWallpaperGalleryPayload() };
+}
 
 function findWindowsCscPath() {
   if (!IS_WIN) return "";
@@ -488,6 +797,8 @@ function loadPrefs() {
   const defaults = {
     bgEnabled: true,
     bgMode: "video",
+    bgWallpaperId: "default",
+    dismissedWpAnnounceId: "",
     language: "zh-CN",
     customWallpaper: false,
     bgDim: 0.52,
@@ -546,6 +857,12 @@ function loadPrefs() {
     if (j && typeof j === "object") {
       if (typeof j?.bgEnabled === "boolean") defaults.bgEnabled = j.bgEnabled;
       if (j?.bgMode === "video" || j?.bgMode === "image") defaults.bgMode = j.bgMode;
+      if (typeof j?.bgWallpaperId === "string" && isValidWallpaperId(j.bgWallpaperId)) {
+        defaults.bgWallpaperId = j.bgWallpaperId === "local_custom" && !hasLocalCustomAssets() ? "default" : j.bgWallpaperId;
+      }
+      if (typeof j?.dismissedWpAnnounceId === "string" && j.dismissedWpAnnounceId.length <= 64) {
+        defaults.dismissedWpAnnounceId = j.dismissedWpAnnounceId;
+      }
       if (DIM_LEVELS.includes(Number(j?.bgDim))) defaults.bgDim = Number(j.bgDim);
       if (BLUR_LEVELS.includes(Number(j?.bgBlur))) defaults.bgBlur = Number(j.bgBlur);
       if (THEME_PRESETS.includes(j?.themePreset)) defaults.themePreset = j.themePreset;
@@ -3975,6 +4292,7 @@ function createHttpServer() {
       );
       res.write(`event: panel-state\ndata: ${JSON.stringify({ open: panelIsOpen })}\n\n`);
       res.write(`event: prefs\ndata: ${JSON.stringify(publicPrefs(currentPrefs))}\n\n`);
+      res.write(`event: wallpaper-gallery\ndata: ${JSON.stringify(buildWallpaperGalleryPayload())}\n\n`);
       res.write(`event: work-state\ndata: ${JSON.stringify({ state: currentWorkState })}\n\n`);
       res.write(`event: quota\ndata: ${JSON.stringify(buildQuotaPayload())}\n\n`);
       res.write(`event: update-status\ndata: ${JSON.stringify(publicUpdateStatus())}\n\n`);
@@ -4360,6 +4678,9 @@ function createHttpServer() {
         if (typeof body.soundEnabled === "boolean") currentPrefs.soundEnabled = body.soundEnabled;
         let dockChanged = false;
         if (typeof body.showBubbles === "boolean") currentPrefs.showBubbles = body.showBubbles;
+        if (typeof body.dismissedWpAnnounceId === "string" && body.dismissedWpAnnounceId.length <= 64) {
+          currentPrefs.dismissedWpAnnounceId = body.dismissedWpAnnounceId;
+        }
         if (typeof body.autoStroll === "boolean") currentPrefs.autoStroll = body.autoStroll;
         if (typeof body.festivalMode === "string" && VALID_FESTIVAL_MODES.includes(body.festivalMode)) {
           currentPrefs.festivalMode = body.festivalMode;
@@ -4772,6 +5093,32 @@ function createHttpServer() {
       return;
     }
 
+    if (reqUrl.pathname === "/api/wallpapers") {
+      if (req.method === "GET") {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ ok: true, ...buildWallpaperGalleryPayload() }));
+        return;
+      }
+      res.writeHead(405);
+      res.end("Method not allowed");
+      return;
+    }
+
+    if (reqUrl.pathname === "/api/wallpaper/download") {
+      if (req.method === "POST") {
+        const body = await readJsonBody(req);
+        const wpId = typeof body?.id === "string" ? body.id.trim() : "";
+        const scope = body?.scope === "image" ? "image" : "full";
+        const result = await startWallpaperVideoDownload(wpId, scope);
+        res.writeHead(result.ok ? 200 : 400, { "Content-Type": "application/json" });
+        res.end(JSON.stringify(result));
+        return;
+      }
+      res.writeHead(405);
+      res.end("Method not allowed");
+      return;
+    }
+
     if (reqUrl.pathname === "/api/wallpaper") {
       if (req.method === "POST") {
         const body = await readJsonBody(req);
@@ -4784,6 +5131,13 @@ function createHttpServer() {
         if ((body.bgMode === "video" || body.bgMode === "image") && body.bgMode !== currentPrefs.bgMode) {
           currentPrefs.bgMode = body.bgMode;
           needReinject = true;
+        }
+        if (typeof body.bgWallpaperId === "string" && isValidWallpaperId(body.bgWallpaperId)) {
+          const nextWpId = body.bgWallpaperId === "local_custom" && !hasLocalCustomAssets() ? "default" : body.bgWallpaperId;
+          if (nextWpId !== currentPrefs.bgWallpaperId) {
+            currentPrefs.bgWallpaperId = nextWpId;
+            needReinject = true;
+          }
         }
         if (DIM_LEVELS.includes(Number(body.bgDim))) {
           currentPrefs.bgDim = Number(body.bgDim);
@@ -4811,6 +5165,7 @@ function createHttpServer() {
         }
         savePrefs(currentPrefs);
         broadcastEvent("prefs", publicPrefs(currentPrefs));
+        broadcastWallpaperGallery();
         if (needMaterialPush && !needReinject) {
           await pushThemeMaterialToAntigravity(currentPrefs);
         }
@@ -4820,19 +5175,21 @@ function createHttpServer() {
           tick().catch(() => {});
         }
       }
+      const activeWp = resolveActiveWallpaper(currentPrefs);
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(
         JSON.stringify({
           ok: true,
           bgEnabled: currentPrefs.bgEnabled,
           bgMode: currentPrefs.bgMode,
+          bgWallpaperId: activeWp.id,
           bgDim: currentPrefs.bgDim,
           bgBlur: currentPrefs.bgBlur,
           themePreset: currentPrefs.themePreset,
           textureEnabled: currentPrefs.textureEnabled,
           specularGlow: currentPrefs.specularGlow,
-          hasVideo: fs.existsSync(BG_VIDEO_PATH),
-          hasImage: fs.existsSync(BG_PATH),
+          hasVideo: activeWp.hasVideo,
+          hasImage: activeWp.hasImage,
         })
       );
       return;
@@ -4887,14 +5244,16 @@ function createHttpServer() {
           }
           const ext = path.extname(picked).toLowerCase();
           const isVideo = [".mp4", ".mov", ".m4v", ".webm"].includes(ext);
-          fs.mkdirSync(path.dirname(BG_PATH), { recursive: true });
-          const dest = isVideo ? BG_VIDEO_PATH : BG_PATH;
+          fs.mkdirSync(path.dirname(USER_BG_PATH), { recursive: true });
+          const dest = isVideo ? USER_BG_VIDEO_PATH : USER_BG_PATH;
           fs.copyFileSync(picked, dest);
           currentPrefs.bgEnabled = true;
           currentPrefs.bgMode = isVideo ? "video" : "image";
+          currentPrefs.bgWallpaperId = "local_custom";
           currentPrefs.customWallpaper = true;
           savePrefs(currentPrefs);
           broadcastEvent("prefs", publicPrefs(currentPrefs));
+          broadcastWallpaperGallery();
           registeredVersions.clear();
           tick().catch(() => {});
           res.writeHead(200, { "Content-Type": "application/json" });
@@ -5005,12 +5364,27 @@ function createHttpServer() {
     }
 
     if (reqUrl.pathname === "/theme/bg.jpg") {
-      serveFileWithRange(req, res, BG_PATH, "image/jpeg");
+      const activeWp = resolveActiveWallpaper(currentPrefs);
+      const imgFile = activeWp.hasImage ? activeWp.imagePath : (activeWp.previewPath && fs.existsSync(activeWp.previewPath) ? activeWp.previewPath : BG_PATH);
+      serveFileWithRange(req, res, imgFile, "image/jpeg");
       return;
     }
 
     if (reqUrl.pathname === "/theme/bg.mp4") {
-      serveFileWithRange(req, res, BG_VIDEO_PATH, "video/mp4");
+      const activeWp = resolveActiveWallpaper(currentPrefs);
+      if (!activeWp.hasVideo || !activeWp.videoPath) {
+        res.writeHead(404);
+        res.end("Video not installed");
+        return;
+      }
+      serveFileWithRange(req, res, activeWp.videoPath, "video/mp4");
+      return;
+    }
+
+    const galleryPreviewMatch = reqUrl.pathname.match(/^\/theme\/gallery\/([a-z0-9_-]+)\/preview\.jpg$/);
+    if (galleryPreviewMatch && ALLOWED_WP_ID_RE.test(galleryPreviewMatch[1])) {
+      const wpEntry = resolveWallpaperEntry(galleryPreviewMatch[1]);
+      serveFileWithRange(req, res, wpEntry.previewPath || BG_PREVIEW_PATH, "image/jpeg");
       return;
     }
 
@@ -5202,11 +5576,12 @@ async function silentSyncQuotaIfNeeded(force = false, opts = {}) {
 }
 
 function getAssetVersion() {
-  const jpgMtime = fs.existsSync(BG_PATH) ? Math.floor(fs.statSync(BG_PATH).mtimeMs) : 0;
-  const mp4Mtime = fs.existsSync(BG_VIDEO_PATH) ? Math.floor(fs.statSync(BG_VIDEO_PATH).mtimeMs) : 0;
+  const activeWp = resolveActiveWallpaper(currentPrefs);
+  const jpgMtime = activeWp.imagePath && fs.existsSync(activeWp.imagePath) ? Math.floor(fs.statSync(activeWp.imagePath).mtimeMs) : 0;
+  const mp4Mtime = activeWp.hasVideo && activeWp.videoPath ? Math.floor(fs.statSync(activeWp.videoPath).mtimeMs) : 0;
   const sidebarPlatePath = path.join(PLATES_DIR, "sidebar-plate.png");
   const plateMtime = fs.existsSync(sidebarPlatePath) ? Math.floor(fs.statSync(sidebarPlatePath).mtimeMs) : 0;
-  return `${jpgMtime}-${mp4Mtime}-${plateMtime}-${currentPrefs.bgEnabled ? 1 : 0}-${currentPrefs.bgMode}`;
+  return `${activeWp.id}-${activeWp.framing}-${jpgMtime}-${mp4Mtime}-${plateMtime}-${currentPrefs.bgEnabled ? 1 : 0}-${currentPrefs.bgMode}`;
 }
 
 // --- v6.0 Restrained Architectural & Mathematical Composition Engine ---
@@ -5672,7 +6047,11 @@ function buildInjectionScript(
   const BG_VIDEO_URL = "http://127.0.0.1:${PORT}/theme/bg.mp4?v=${assetVersion}";
   const BG_ENABLED = ${bgEnabled ? "true" : "false"};
   const HAS_BG_VIDEO = ${bgEnabled && hasBgVideo ? "true" : "false"};
-  const CUSTOM_WALLPAPER = ${currentPrefs.customWallpaper ? "true" : "false"};
+  const BG_FRAMING = ${JSON.stringify(resolveActiveWallpaper(currentPrefs).framing || "center")};
+  const BG_FOCAL_X = ${Number.isFinite(Number(resolveActiveWallpaper(currentPrefs).focalX)) ? Number(resolveActiveWallpaper(currentPrefs).focalX) : 0.5};
+  const CANVAS_FIT = BG_FRAMING === "canvas-fit";
+  const CANVAS_COVER = BG_FRAMING === "canvas-cover";
+  const CUSTOM_WALLPAPER = ${resolveActiveWallpaper(currentPrefs).framing !== "right-ear-safe" || (resolveActiveWallpaper(currentPrefs).id === "default" && currentPrefs.customWallpaper) ? "true" : "false"};
   const HOST_PLATFORM = ${JSON.stringify(process.platform)};
   const CODEX_SLIDER_ID = "gh-codex-effort";
   const CTX_DOCK_ID = "gh-ctx-dock";
@@ -5726,7 +6105,7 @@ function buildInjectionScript(
   document.documentElement.style.setProperty("--gh-bg-blur", "${initialBlur}px");
   document.documentElement.style.setProperty("--gh-bg-scale", "${initialScale}");
   document.documentElement.style.setProperty("--gh-bg-w", "100vw");
-  document.documentElement.style.setProperty("--gh-bg-pos", "right center");
+  document.documentElement.style.setProperty("--gh-bg-pos", CUSTOM_WALLPAPER ? "center center" : "right center");
   document.documentElement.style.setProperty("--gh-hole-clip", "none");
   delete document.documentElement.dataset.ghBrowserHole;
   document.documentElement.dataset.ghBg = BG_ENABLED ? "1" : "0";
@@ -6118,9 +6497,9 @@ function buildInjectionScript(
       z-index: -2;
       pointer-events: none;
       background-color: #090a1c;
-      background-image: \${CUSTOM_WALLPAPER ? \`url('\${BG_URL}')\` : "linear-gradient(90deg, rgb(9, 10, 28) 0%, rgb(14, 17, 34) 58%, rgb(22, 25, 56) 100%)"};
-      background-position: \${CUSTOM_WALLPAPER ? "var(--gh-bg-pos, right center)" : "0 0"};
-      background-size: \${CUSTOM_WALLPAPER ? "cover" : "100% 100%"};
+      background-image: \${CUSTOM_WALLPAPER && !CANVAS_FIT && !CANVAS_COVER ? \`url('\${BG_URL}')\` : "linear-gradient(90deg, rgb(9, 10, 28) 0%, rgb(14, 17, 34) 58%, rgb(22, 25, 56) 100%)"};
+      background-position: \${CUSTOM_WALLPAPER && !CANVAS_FIT && !CANVAS_COVER ? "var(--gh-bg-pos, center center)" : "0 0"};
+      background-size: \${CUSTOM_WALLPAPER && !CANVAS_FIT && !CANVAS_COVER ? "cover" : "100% 100%"};
       background-repeat: no-repeat;
       clip-path: var(--gh-hole-clip, none);
       filter: brightness(var(--gh-bg-dim, 0.52)) contrast(1.04) saturate(1.02) blur(var(--gh-bg-blur, 0px));
@@ -6169,23 +6548,38 @@ function buildInjectionScript(
       filter: brightness(var(--gh-bg-dim, 0.52)) contrast(1.04) saturate(1.02) blur(var(--gh-bg-blur, 0px));
       transition: filter 0.25s ease;
     }
+    #gemini-hakimi-bg-ambient {
+      position: absolute;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      background-image: url('\${BG_URL}');
+      background-position: center center;
+      background-size: cover;
+      background-repeat: no-repeat;
+      filter: blur(34px) saturate(1.12) brightness(0.42);
+      transform: scale(1.06);
+      opacity: 0.85;
+    }
     #\${BG_VIDEO_ID},
     #gemini-hakimi-bg-img {
       position: absolute;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      top: calc(32px + var(--gh-bg-ear-safe, 0px));
-      width: 100%;
-      height: calc(100% - 32px - var(--gh-bg-ear-safe, 0px));
+      z-index: 1;
+      left: \${CANVAS_FIT || CANVAS_COVER ? "calc(32px + var(--gh-bg-fit-x, 0px))" : "0"};
+      right: \${CANVAS_FIT || CANVAS_COVER ? "auto" : "0"};
+      bottom: \${CANVAS_FIT || CANVAS_COVER ? "auto" : "0"};
+      top: \${CANVAS_FIT || CANVAS_COVER ? "calc(32px + var(--gh-bg-fit-y, 0px))" : "calc(32px + var(--gh-bg-ear-safe, 0px))"};
+      width: \${CANVAS_FIT || CANVAS_COVER ? "var(--gh-bg-fit-w, calc(100% - 64px))" : "100%"};
+      height: \${CANVAS_FIT || CANVAS_COVER ? "var(--gh-bg-fit-h, calc(100% - 64px))" : "calc(100% - 32px - var(--gh-bg-ear-safe, 0px))"};
       object-fit: cover;
-      object-position: var(--gh-bg-obj-pos, var(--gh-bg-pos, right center));
+      object-position: \${CANVAS_FIT ? "center center" : "var(--gh-bg-obj-pos, var(--gh-bg-pos, right center))"};
       background-image: url('\${BG_URL}');
-      background-position: var(--gh-bg-obj-pos, var(--gh-bg-pos, right center));
+      background-position: \${CANVAS_FIT ? "center center" : "var(--gh-bg-obj-pos, var(--gh-bg-pos, right center))"};
       background-size: cover;
       background-repeat: no-repeat;
-      -webkit-mask-image: var(--gh-bg-ear-mask, none);
-      mask-image: var(--gh-bg-ear-mask, none);
+      -webkit-mask-image: \${CANVAS_FIT || CANVAS_COVER ? "var(--gh-bg-fit-mask, none)" : "var(--gh-bg-ear-mask, none)"};
+      mask-image: \${CANVAS_FIT || CANVAS_COVER ? "var(--gh-bg-fit-mask, none)" : "var(--gh-bg-ear-mask, none)"};
+      \${CANVAS_FIT ? "-webkit-mask-composite: source-in; mask-composite: intersect;" : ""}
       display: block;
     }
 
@@ -9564,6 +9958,11 @@ function buildInjectionScript(
     bgLayer.id = BG_LAYER_ID;
     const bgStage = document.createElement("div");
     bgStage.className = "gh-bg-media-stage";
+    if (CANVAS_FIT || CANVAS_COVER) {
+      const bgAmb = document.createElement("div");
+      bgAmb.id = "gemini-hakimi-bg-ambient";
+      bgStage.appendChild(bgAmb);
+    }
 
     if (HAS_BG_VIDEO) {
       bgVideo = document.createElement("video");
@@ -9630,6 +10029,7 @@ function buildInjectionScript(
   let lastFramingEarSafe = "";
   let lastFramingHoleClip = "";
   let lastFramingHasHole = null;
+  let lastFramingFitSig = "";
 
   function updateBgFraming() {
     const vw = Math.max(1, Math.round(window.innerWidth || 1440));
@@ -9682,24 +10082,26 @@ function buildInjectionScript(
     }
 
     const nextBgW = splitLeft > 300 ? Math.round(splitLeft) + "px" : "100vw";
-    const nextBgPos = splitLeft > 300 ? "74% center" : "right center";
+    const nextBgPos = CUSTOM_WALLPAPER ? "center center" : (splitLeft > 300 ? "74% center" : "right center");
+
+    // Measure top header bar height (used by both right-ear-safe and canvas-fit)
+    let headerBottom = 40;
+    const hdr =
+      document.querySelector("[data-main-content-header]") ||
+      (document.querySelector('[data-testid="pane-titlebar-toolbar"]')
+        ? document.querySelector('[data-testid="pane-titlebar-toolbar"]').parentElement
+        : null);
+    if (hdr) {
+      const hr = hdr.getBoundingClientRect();
+      if (hr.height >= 22 && hr.bottom >= 22 && hr.bottom <= 76) {
+        headerBottom = Math.round(hr.bottom);
+      }
+    }
 
     // Keep Hakimi's upper cat ear tip (y_norm ≈ 0.0083) 5px cleanly below the top header divider in fullscreen & windowed!
     let earSafePx = 0;
     let nextObjPos = nextBgPos;
     if (!CUSTOM_WALLPAPER) {
-      let headerBottom = 40;
-      const hdr =
-        document.querySelector("[data-main-content-header]") ||
-        (document.querySelector('[data-testid="pane-titlebar-toolbar"]')
-          ? document.querySelector('[data-testid="pane-titlebar-toolbar"]').parentElement
-          : null);
-      if (hdr) {
-        const hr = hdr.getBoundingClientRect();
-        if (hr.height >= 22 && hr.bottom >= 22 && hr.bottom <= 76) {
-          headerBottom = Math.round(hr.bottom);
-        }
-      }
       const bgWpx = splitLeft > 300 ? Math.round(splitLeft) : vw;
       const boxH = Math.max(200, vh - headerBottom);
       const renderedMediaH = Math.max(boxH, (bgWpx * 9) / 16);
@@ -9708,6 +10110,89 @@ function buildInjectionScript(
       nextObjPos = splitLeft > 300 ? "74% top" : "right top";
     }
     const nextEarSafeStr = earSafePx + "px";
+
+    if (CANVAS_COVER) {
+      let sidebarRight = 0;
+      const sbEl = document.querySelector(
+        '[role="navigation"].bg-sidebar, [role="navigation"][aria-label="Sidebar"], [role="navigation"][aria-label="侧边栏"], [role="navigation"][aria-label="側邊欄"], [role="navigation"][aria-label="サイドバー"], [role="navigation"][aria-label="사이드바"], aside'
+      );
+      if (sbEl) {
+        const sr = sbEl.getBoundingClientRect();
+        if (sr.width >= 48 && sr.left <= 24 && sr.right < vw * 0.48 && sr.height > vh * 0.4) {
+          sidebarRight = Math.round(sr.right);
+        }
+      }
+      const canvasLeft = sidebarRight;
+      const canvasRight = splitLeft > 300 ? Math.round(splitLeft) : vw;
+      const canvasW = Math.max(240, canvasRight - canvasLeft);
+      const fitX = canvasLeft;
+      const fitY = 0;
+      const fitW = canvasW;
+      const fitH = vh;
+      const mediaW = Math.max(fitW, (fitH * 16) / 9);
+      let posXpct = 50;
+      if (mediaW > fitW + 1) {
+        posXpct = Math.max(0, Math.min(100, ((BG_FOCAL_X * mediaW - fitW * 0.5) / (mediaW - fitW)) * 100));
+      }
+      nextObjPos = posXpct.toFixed(2) + "% center";
+      const fitMask = fitX > 4 ? "linear-gradient(90deg, transparent 0px, #000 16px)" : "none";
+      const fitSig = [fitX, fitY, fitW, fitH, fitMask].join("|");
+      if (fitSig !== lastFramingFitSig) {
+        lastFramingFitSig = fitSig;
+        document.documentElement.style.setProperty("--gh-bg-fit-x", fitX + "px");
+        document.documentElement.style.setProperty("--gh-bg-fit-y", fitY + "px");
+        document.documentElement.style.setProperty("--gh-bg-fit-w", fitW + "px");
+        document.documentElement.style.setProperty("--gh-bg-fit-h", fitH + "px");
+        document.documentElement.style.setProperty("--gh-bg-fit-mask", fitMask);
+      }
+    } else if (CANVAS_FIT) {
+      let sidebarRight = 0;
+      const sbEl = document.querySelector(
+        '[role="navigation"].bg-sidebar, [role="navigation"][aria-label="Sidebar"], [role="navigation"][aria-label="侧边栏"], [role="navigation"][aria-label="側邊欄"], [role="navigation"][aria-label="サイドバー"], [role="navigation"][aria-label="사이드바"], aside'
+      );
+      if (sbEl) {
+        const sr = sbEl.getBoundingClientRect();
+        if (sr.width >= 48 && sr.left <= 24 && sr.right < vw * 0.48 && sr.height > vh * 0.4) {
+          sidebarRight = Math.round(sr.right);
+        }
+      }
+      const canvasLeft = sidebarRight;
+      const canvasRight = splitLeft > 300 ? Math.round(splitLeft) : vw;
+      const canvasW = Math.max(240, canvasRight - canvasLeft);
+      const canvasTop = Math.max(0, headerBottom);
+      const canvasH = Math.max(180, vh - canvasTop);
+      const targetAspect = 16 / 9;
+      let fitW = canvasW;
+      let fitH = Math.round(fitW / targetAspect);
+      if (fitH > canvasH) {
+        fitH = canvasH;
+        fitW = Math.round(fitH * targetAspect);
+      }
+      const fitX = canvasLeft + Math.round((canvasW - fitW) / 2);
+      const fitY = canvasTop + Math.round((canvasH - fitH) / 2);
+      const needVertFeather = fitH < canvasH - 8;
+      const needLeftFeather = fitX > 4;
+      const needRightFeather = fitX + fitW < canvasRight - 4;
+      const masks = [];
+      if (needVertFeather) {
+        masks.push("linear-gradient(180deg, transparent 0%, #000 5%, #000 95%, transparent 100%)");
+      }
+      if (needLeftFeather || needRightFeather) {
+        const lStop = needLeftFeather ? "transparent 0%, #000 4%" : "#000 0%";
+        const rStop = needRightFeather ? "#000 96%, transparent 100%" : "#000 100%";
+        masks.push("linear-gradient(90deg, " + lStop + ", " + rStop + ")");
+      }
+      const fitMask = masks.length > 0 ? masks.join(", ") : "none";
+      const fitSig = [fitX, fitY, fitW, fitH, fitMask].join("|");
+      if (fitSig !== lastFramingFitSig) {
+        lastFramingFitSig = fitSig;
+        document.documentElement.style.setProperty("--gh-bg-fit-x", fitX + "px");
+        document.documentElement.style.setProperty("--gh-bg-fit-y", fitY + "px");
+        document.documentElement.style.setProperty("--gh-bg-fit-w", fitW + "px");
+        document.documentElement.style.setProperty("--gh-bg-fit-h", fitH + "px");
+        document.documentElement.style.setProperty("--gh-bg-fit-mask", fitMask);
+      }
+    }
 
     if (nextHasHoleChanged(hasHole)) {
       lastFramingHasHole = hasHole;
@@ -12906,6 +13391,37 @@ function buildInjectionScript(
     composer.appendChild(wrap);
     applyComposerPeekI18n();
     syncComposerPeekDodge(true);
+    if (!window.__ghWpPeekAnnounced) {
+      window.__ghWpPeekAnnounced = true;
+      setTimeout(() => {
+        if (!document.getElementById(COMPOSER_PEEK_ID)) return;
+        fetch("http://127.0.0.1:${PORT}/api/wallpapers")
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d) => {
+            if (!d || !Array.isArray(d.items)) return;
+            const dismissed = String(d.dismissedWpAnnounceId || "");
+            const feat = d.items.find(
+              (w) => w && !w.bundledImage && !w.bundledVideo && !w.isCustom && w.canDownloadVideo && !w.hasVideo && !w.hasImage && !w.download?.downloading && w.id !== dismissed
+            );
+            if (!feat) return;
+            const nm = (feat.names && (feat.names[sidebarLang] || feat.names["zh-CN"] || feat.names.en)) || feat.id;
+            const msg =
+              sidebarLang === "en"
+                ? "✦ New 4K Live Wallpaper \"" + nm + "\" is out! Right-click me → Theme to preview & download~"
+                : sidebarLang === "ja"
+                  ? "✦ 新4Kライブ壁紙「" + nm + "」公開中！右クリック→テーマでプレビュー＆DLできるよ〜"
+                  : sidebarLang === "ko"
+                    ? "✦ 새 4K 라이브 배경 「" + nm + "」 출시! 우클릭→테마에서 미리보고 받아보세요~"
+                    : sidebarLang === "zh-TW"
+                      ? "✦ 新 4K 動態桌布「" + nm + "」上線啦！右鍵點我進「主題」預覽下載喵~"
+                      : "✦ 新 4K 动态壁纸「" + nm + "」上线啦！右键点我进「主题」预览下载喵~";
+            nudgeComposerPeekHop();
+            playPeekClip("click_happy", false);
+            showPeekBubble(msg, 7200);
+          })
+          .catch(() => {});
+      }, 2600);
+    }
   }
 
   let sidebarEs = null;
@@ -16595,6 +17111,11 @@ ${getSplashScriptSource()}
     document.documentElement.style.removeProperty("--gh-bg-scale");
     document.documentElement.style.removeProperty("--gh-bg-w");
     document.documentElement.style.removeProperty("--gh-bg-pos");
+    document.documentElement.style.removeProperty("--gh-bg-fit-x");
+    document.documentElement.style.removeProperty("--gh-bg-fit-y");
+    document.documentElement.style.removeProperty("--gh-bg-fit-w");
+    document.documentElement.style.removeProperty("--gh-bg-fit-h");
+    document.documentElement.style.removeProperty("--gh-bg-fit-mask");
     document.documentElement.style.removeProperty("--gh-bg-obj-pos");
     document.documentElement.style.removeProperty("--gh-bg-ear-safe");
     document.documentElement.style.removeProperty("--gh-bg-ear-mask");
@@ -17082,6 +17603,7 @@ function getCachedInjectionScript(assetVersion, hasBgVideo, allowEmb) {
     currentPrefs.textureEnabled ? 1 : 0,
     currentPrefs.specularGlow ? 1 : 0,
     currentPrefs.customWallpaper ? 1 : 0,
+    currentPrefs.bgWallpaperId || "default",
     currentPrefs.splashMode || "full",
     currentPrefs.codexEffortSlider !== false ? 1 : 0,
     currentPrefs.soundEnabled !== false ? 1 : 0,
@@ -17130,7 +17652,8 @@ function getCachedInjectionScript(assetVersion, hasBgVideo, allowEmb) {
 function prewarmInjectionCache() {
   try {
     const assetVersion = getAssetVersion();
-    const hasBgVideo = currentPrefs.bgMode === "video" && fs.existsSync(BG_VIDEO_PATH);
+    const activeWp = resolveActiveWallpaper(currentPrefs);
+    const hasBgVideo = currentPrefs.bgMode === "video" && activeWp.hasVideo;
     getCachedInjectionScript(assetVersion, hasBgVideo, USE_EMBEDDED_PET);
   } catch {}
 }
@@ -17167,7 +17690,8 @@ async function tick() {
   try {
     const ports = await getCandidatePorts();
     const assetVersion = getAssetVersion();
-    const hasBgVideo = currentPrefs.bgMode === "video" && fs.existsSync(BG_VIDEO_PATH);
+    const activeWp = resolveActiveWallpaper(currentPrefs);
+    const hasBgVideo = currentPrefs.bgMode === "video" && activeWp.hasVideo;
     const getScriptFor = (allowEmb) => getCachedInjectionScript(assetVersion, hasBgVideo, allowEmb);
 
     const now = Date.now();

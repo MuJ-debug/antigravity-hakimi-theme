@@ -66,7 +66,7 @@ export function isAllowedArchiveUrl(urlStr) {
   }
 }
 
-export function readLocalVersionMeta(versionJsonPath, fallbackVersion = "11.21") {
+export function readLocalVersionMeta(versionJsonPath, fallbackVersion = "11.22") {
   let meta = {
     version: fallbackVersion,
     repo: DEFAULT_REPO,
@@ -1506,6 +1506,13 @@ export function shouldPreserveRelPath(relPosix, destPath, preserveCustomWallpape
   if (
     preserveCustomWallpaper &&
     (relPosix === "themes/custom/bg.mp4" || relPosix === "themes/custom/bg.jpg") &&
+    fs.existsSync(destPath)
+  ) {
+    return true;
+  }
+  if (
+    (/^themes\/gallery\/[^/]+\/bg\.(mp4|jpg)$/i.test(relPosix) ||
+      /^themes\/custom\/user_bg\.(mp4|jpg|jpeg|png|webp|mov|m4v|webm)$/i.test(relPosix)) &&
     fs.existsSync(destPath)
   ) {
     return true;

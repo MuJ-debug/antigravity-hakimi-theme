@@ -466,6 +466,27 @@
     #pet-update-dialog.has-error {
       border-color: rgba(253, 164, 175, 0.58);
     }
+    #pet-update-dialog.wp-announce {
+      border-color: rgba(196, 181, 253, 0.64);
+      box-shadow:
+        0 4px 10px -1px rgba(4, 6, 22, 0.48),
+        0 2px 10px -1px rgba(167, 139, 250, 0.28),
+        inset 0 1px 0 rgba(233, 213, 255, 0.34);
+    }
+    #pet-update-dialog.wp-announce::after {
+      border-right-color: rgba(196, 181, 253, 0.56);
+      border-bottom-color: rgba(196, 181, 253, 0.56);
+    }
+    #pet-update-dialog.wp-announce .pud-dot {
+      background: #c4b5fd;
+      box-shadow: 0 0 8px rgba(196, 181, 253, 0.95);
+    }
+    #pet-update-dialog.wp-announce #pud-title { color: #f3e8ff; }
+    #pet-update-dialog.wp-announce .pud-act {
+      border-color: rgba(196, 181, 253, 0.72);
+      background: linear-gradient(135deg, rgba(139, 92, 246, 0.48), rgba(96, 165, 250, 0.42));
+      color: #faf5ff;
+    }
     #pet-update-dialog .pud-head {
       display: flex;
       align-items: center;
@@ -1032,6 +1053,121 @@
       border: 1px solid rgba(208, 218, 255, 0.14);
       box-shadow: inset 0 1px 0 rgba(236, 242, 255, 0.10), inset 0 -1px 0 rgba(8, 10, 26, 0.32);
     }
+    .wp-picker-card {
+      border-radius: 9px;
+      padding: 7px 9px;
+      background: rgba(8, 12, 32, 0.48);
+      border: 1px solid rgba(208, 218, 255, 0.15);
+      box-shadow: inset 0 1px 0 rgba(236, 242, 255, 0.11), inset 0 -1px 0 rgba(8, 10, 26, 0.34);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .wp-dd-trigger {
+      flex: 1;
+      min-width: 0;
+      border: 1px solid rgba(208, 218, 255, 0.22);
+      background: rgba(14, 20, 46, 0.68);
+      color: #f4f7ff;
+      border-radius: 7px;
+      padding: 4px 8px;
+      font-size: 11px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      transition: background 0.14s ease, border-color 0.14s ease;
+    }
+    .wp-dd-trigger:hover { background: rgba(24, 34, 72, 0.80); border-color: rgba(196, 220, 255, 0.42); }
+    .wp-dd-trigger .wp-dd-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+    .wp-dd-trigger .wp-dd-caret { font-size: 9px; opacity: 0.72; transition: transform 0.16s ease; }
+    .wp-dd-trigger.open .wp-dd-caret { transform: rotate(180deg); }
+    .wp-dd-menu {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 4px;
+      border-radius: 8px;
+      background: rgba(6, 10, 26, 0.78);
+      border: 1px solid rgba(196, 214, 255, 0.20);
+      box-shadow: inset 0 1px 0 rgba(236, 244, 255, 0.08);
+    }
+    .wp-dd-item {
+      width: 100%;
+      border: 1px solid transparent;
+      background: rgba(18, 25, 56, 0.42);
+      color: rgba(242, 245, 255, 0.92);
+      border-radius: 6.5px;
+      padding: 4.5px 6px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      text-align: left;
+      transition: background 0.12s ease, border-color 0.12s ease;
+    }
+    .wp-dd-item:hover { background: rgba(36, 48, 96, 0.64); border-color: rgba(196, 218, 255, 0.28); }
+    .wp-dd-item.active {
+      background: linear-gradient(135deg, rgba(128, 170, 255, 0.28), rgba(244, 162, 216, 0.22));
+      border-color: rgba(214, 228, 255, 0.36);
+    }
+    .wp-dd-thumb {
+      width: 48px;
+      height: 27px;
+      border-radius: 4px;
+      object-fit: cover;
+      flex: none;
+      border: 1px solid rgba(226, 234, 255, 0.20);
+      background: rgba(8, 12, 28, 0.8);
+    }
+    .wp-dd-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+    .wp-dd-name { font-size: 10.8px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .wp-dd-pills { display: flex; gap: 3px; flex-wrap: wrap; }
+    .wp-pill {
+      flex: none;
+      font-size: 8.8px;
+      padding: 1px 5px;
+      border-radius: 999px;
+      font-weight: 500;
+      white-space: nowrap;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+    }
+    .wp-pill.ready { background: rgba(16, 185, 129, 0.22); color: #86efac; border-color: rgba(110, 231, 183, 0.38); }
+    .wp-pill.live { background: rgba(96, 165, 250, 0.24); color: #bae6fd; border-color: rgba(147, 197, 253, 0.42); }
+    .wp-pill.needdl { background: rgba(245, 158, 11, 0.22); color: #fde68a; border-color: rgba(252, 211, 77, 0.40); }
+    .wp-preview-box {
+      position: relative;
+      width: 100%;
+      height: 86px;
+      border-radius: 7px;
+      overflow: hidden;
+      border: 1px solid rgba(212, 222, 255, 0.20);
+      background: rgba(6, 9, 22, 0.85);
+    }
+    .wp-preview-box img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .wp-preview-overlay {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(6, 9, 22, 0.08) 0%, rgba(6, 9, 22, 0.16) 54%, rgba(6, 9, 22, 0.82) 100%);
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      padding: 5px 7px;
+      gap: 2px;
+      pointer-events: none;
+    }
+    .wp-preview-top {
+      position: absolute;
+      top: 5px;
+      right: 6px;
+      display: flex;
+      gap: 3px;
+      align-items: center;
+    }
+    .wp-preview-title { font-size: 10.6px; font-weight: 550; color: #ffffff; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.72); }
+    .wp-preview-desc { font-size: 9.1px; color: rgba(226, 232, 255, 0.84); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.72); }
+    .wp-dl-box { display: flex; flex-direction: column; gap: 4px; padding-top: 2px; }
     .bond-bar { height: 5px; border-radius: 999px; background: rgba(255, 255, 255, 0.09); overflow: hidden; margin-top: 5px; }
     .bond-bar > span {
       display: block;
@@ -1432,6 +1568,84 @@
       totalCatalogCount: 106,
       pack106Installed: false,
     };
+    let wallpaperGalleryState = {
+      selectedId: "default",
+      items: [],
+    };
+    let wpDropdownOpen = false;
+    let wpPreviewFocusId = "";
+    let wpAnnounceReady = false;
+    let wpAnnounceChimedId = "";
+    const wpPrevDownloadingIds = new Set();
+
+    function getFeaturedNewWallpaper() {
+      const items = Array.isArray(wallpaperGalleryState.items) ? wallpaperGalleryState.items : [];
+      let localDismissed = "";
+      try { localDismissed = localStorage.getItem("__gh_wp_announce_dismissed") || ""; } catch {}
+      const prefDismissed = String(prefs.dismissedWpAnnounceId || "");
+      return items.find((w) => (
+        w &&
+        !w.bundledImage &&
+        !w.bundledVideo &&
+        !w.isCustom &&
+        w.canDownloadVideo &&
+        !w.hasVideo &&
+        !w.hasImage &&
+        !w.download?.downloading &&
+        w.id !== prefDismissed &&
+        w.id !== localDismissed
+      )) || null;
+    }
+
+    function dismissWpAnnounce(wpId) {
+      if (!wpId) return;
+      prefs.dismissedWpAnnounceId = wpId;
+      try { localStorage.setItem("__gh_wp_announce_dismissed", wpId); } catch {}
+      savePrefsPatch({ dismissedWpAnnounceId: wpId });
+    }
+
+    if (!IS_PANEL_VIEW) {
+      setTimeout(() => {
+        wpAnnounceReady = true;
+        renderUpdateDialog();
+      }, 2400);
+    }
+
+    function getWallpaperLocalized(item, field) {
+      if (!item) return "";
+      if (item.id === "local_custom") {
+        return field === "names" ? tt("wp.customName") : tt("wp.customDesc");
+      }
+      const map = item[field];
+      if (!map || typeof map !== "object") return item.id || "";
+      const lang = curLang();
+      return map[lang] || map["zh-CN"] || map.en || item.id || "";
+    }
+
+    function applyWallpaperGalleryPayload(payload) {
+      if (!payload || !Array.isArray(payload.items)) return;
+      for (const it of payload.items) {
+        const wasDl = wpPrevDownloadingIds.has(it.id);
+        const isDl = Boolean(it.download?.downloading);
+        if (isDl) wpPrevDownloadingIds.add(it.id);
+        else wpPrevDownloadingIds.delete(it.id);
+        if (wasDl && !isDl && (it.hasVideo || it.hasImage) && !it.download?.error) {
+          showBubble(tt("wp.dlDone"), "success", 3200);
+        } else if (wasDl && !isDl && it.download?.error) {
+          showBubble(tt("wp.dlFail", { err: it.download.error.slice(0, 48) }), "warn", 3600);
+        }
+      }
+      wallpaperGalleryState = {
+        selectedId: payload.selectedId || prefs.bgWallpaperId || "default",
+        items: payload.items,
+      };
+      if (payload.selectedId) prefs.bgWallpaperId = payload.selectedId;
+      if (typeof payload.dismissedWpAnnounceId === "string" && payload.dismissedWpAnnounceId) {
+        prefs.dismissedWpAnnounceId = payload.dismissedWpAnnounceId;
+      }
+      if (!IS_PANEL_VIEW) renderUpdateDialog();
+      if (IS_PANEL_VIEW || panelOpen) renderQuickPanel();
+    }
     let lastAutoNotifiedUpdateVer = "";
     let lastNotifiedRestartVer = "";
     let restartBannerDismissed = false;
@@ -1536,10 +1750,15 @@
       const rv = u.installedVersion || u.remoteVersion || "";
       const showRestart = Boolean((readyRestart || restarting) && rv && (restarting || rv !== dismissedRestartDialogVer));
       const showAvail = Boolean((u.hasUpdate || u.installing) && rv && (u.installing || rv !== dismissedUpdateDialogVer));
-      const show = showRestart || showAvail;
+      const featWp = (!showRestart && !showAvail && wpAnnounceReady) ? getFeaturedNewWallpaper() : null;
+      const showWpAnnounce = Boolean(featWp);
+      const show = showRestart || showAvail || showWpAnnounce;
       dlg.classList.toggle("show", show);
       dlg.classList.toggle("ready-restart", readyRestart || restarting);
-      dlg.classList.toggle("has-error", Boolean(u.error && !u.installing && !readyRestart && !restarting));
+      dlg.classList.toggle("has-error", Boolean(!showWpAnnounce && u.error && !u.installing && !readyRestart && !restarting));
+      dlg.classList.toggle("wp-announce", showWpAnnounce);
+      dlg.dataset.mode = showWpAnnounce ? "wp-announce" : "update";
+      dlg.dataset.wpId = showWpAnnounce ? featWp.id : "";
       if (!show) return;
       const bub = document.getElementById("pet-bubble");
       if (bub && bub.classList.contains("show")) {
@@ -1554,6 +1773,20 @@
       const barFill = document.getElementById("pud-bar-fill");
       const pct = typeof u.progressPct === "number" ? Math.max(0, Math.min(100, Math.round(u.progressPct))) : 0;
       if (closeBtn) closeBtn.title = tt("updateDialog.closeTitle");
+      if (showWpAnnounce) {
+        const wpName = getWallpaperLocalized(featWp, "names");
+        if (titleEl) titleEl.textContent = tt("wp.announceTitle", { name: wpName });
+        if (subEl) subEl.textContent = tt("wp.announceSub");
+        if (actBtn) { actBtn.textContent = tt("wp.announceBtn"); actBtn.disabled = false; }
+        if (bar) bar.classList.remove("show");
+        if (wpAnnounceChimedId !== featWp.id) {
+          wpAnnounceChimedId = featWp.id;
+          synthPlay("starChime");
+          squashX = 1.09;
+          squashY = 0.92;
+        }
+        return;
+      }
       if (restarting) {
         if (titleEl) titleEl.textContent = tt("updateDialog.readyTitle", { rv });
         if (subEl) subEl.textContent = tt("set.restarting");
@@ -1624,6 +1857,7 @@
       prefs.language = norm;
       updateStaticChromeLang();
       updateHeaderMeta();
+      if (!IS_PANEL_VIEW) renderUpdateDialog();
       if (IS_PANEL_VIEW || panelOpen) renderQuickPanel();
       if (announce) {
         const lbl = I18N?.LANG_BUTTONS?.find((b) => b.id === norm)?.label || norm;
@@ -2329,6 +2563,7 @@
       language: "zh-CN",
       bgEnabled: true,
       bgMode: "video",
+      bgWallpaperId: "default",
       bgDim: 0.52,
       bgBlur: 0,
       themePreset: "crystal",
@@ -7334,6 +7569,15 @@
           strollActive = Boolean(arg.strollActive);
           if (typeof arg.napUntil === "number") napUntil = arg.napUntil;
           renderQuickPanel();
+        } else if (cmd === "openTab" && arg && typeof arg.tab === "string") {
+          if (["care", "play", "eggs", "wallpaper", "shortcuts", "settings"].includes(arg.tab)) {
+            activeTab = arg.tab;
+          }
+          if (typeof arg.wpId === "string" && arg.wpId) {
+            wpPreviewFocusId = arg.wpId;
+          }
+          wpDropdownOpen = false;
+          renderQuickPanel();
         }
         return;
       }
@@ -7648,11 +7892,32 @@
     });
     document.getElementById("pud-act")?.addEventListener("click", (e) => {
       e.stopPropagation();
+      const dlg = document.getElementById("pet-update-dialog");
+      if (dlg?.dataset.mode === "wp-announce") {
+        const wpId = dlg.dataset.wpId || "";
+        dismissWpAnnounce(wpId);
+        renderUpdateDialog();
+        activeTab = "wallpaper";
+        if (wpId) wpPreviewFocusId = wpId;
+        fetch(`${BASE}/api/pet-cmd`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ cmd: "openTab", arg: { tab: "wallpaper", wpId } }),
+        }).catch(() => {});
+        setPanelOpen(true);
+        return;
+      }
       if (isUpdateReadyToRestart(updateState)) triggerUpdateRestart();
       else triggerUpdateInstall();
     });
     document.getElementById("pud-close")?.addEventListener("click", (e) => {
       e.stopPropagation();
+      const dlg = document.getElementById("pet-update-dialog");
+      if (dlg?.dataset.mode === "wp-announce") {
+        dismissWpAnnounce(dlg.dataset.wpId || "");
+        renderUpdateDialog();
+        return;
+      }
       const rv = updateState.installedVersion || updateState.remoteVersion || "";
       if (isUpdateReadyToRestart(updateState)) dismissedRestartDialogVer = rv;
       else dismissedUpdateDialogVer = rv;
@@ -8116,6 +8381,107 @@
         const curBlur = Number(prefs.bgBlur) || 0;
         const curSplashM = ["full", "fast", "off"].includes(prefs.splashMode) ? prefs.splashMode : (prefs.splashEnabled === false ? "off" : "full");
         const splashOpts = [["full", tt("wp.splashModes.full")], ["fast", tt("wp.splashModes.fast")], ["off", tt("wp.splashModes.off")]];
+        const wpItems = Array.isArray(wallpaperGalleryState.items) ? wallpaperGalleryState.items : [];
+        const activeWpId = wpPreviewFocusId || prefs.bgWallpaperId || wallpaperGalleryState.selectedId || "default";
+        const curWp = wpItems.find((w) => w.id === activeWpId) || wpItems[0] || null;
+        const isVideoMode = prefs.bgEnabled !== false && prefs.bgMode !== "image";
+        const isImageMode = prefs.bgEnabled !== false && prefs.bgMode === "image";
+        const wpStatusPills = (item) => {
+          const p4k = item.hasVideo
+            ? `<span class="wp-pill live">${tt("wp.badge4kReady")}</span>`
+            : item.canDownloadVideo
+              ? `<span class="wp-pill needdl">${tt("wp.badge4kNeedDl")}</span>`
+              : "";
+          const p2k = item.hasImage
+            ? `<span class="wp-pill ready">${tt("wp.badge2kReady")}</span>`
+            : item.canDownloadImage
+              ? `<span class="wp-pill needdl">${tt("wp.badge2kNeedDl")}</span>`
+              : "";
+          return `${p4k}${p2k}`;
+        };
+        const curDl = curWp?.download || { downloading: false, scope: "", progressPct: 0, downloadedBytes: 0, totalBytes: 0, error: "" };
+        const needCurrent4k = Boolean(isVideoMode && curWp && !curWp.hasVideo && curWp.canDownloadVideo);
+        const needCurrent2k = Boolean(isImageMode && curWp && !curWp.hasImage && curWp.canDownloadImage);
+        const showDlBar = Boolean(curWp && (needCurrent4k || needCurrent2k || curDl.downloading));
+        const dlDoneMB = (Number(curDl.downloadedBytes || 0) / 1048576).toFixed(1);
+        const fullMB = (curWp?.videoSizeMB || 177) + (curWp && !curWp.hasImage ? Math.max(1, Math.round((curWp.imageSizeKB || 868) / 1024)) : 0);
+        const imgMB = Math.max(0.1, Number(((curWp?.imageSizeKB || 868) / 1024).toFixed(1)));
+        const dlTotMB = curDl.totalBytes > 0 ? Math.max(0.1, Number((curDl.totalBytes / 1048576).toFixed(1))) : fullMB;
+        const wpPickerHtml = curWp ? `
+          <div class="wp-picker-card">
+            <div class="qp-row" style="gap:8px;padding:0;">
+              <span style="white-space:nowrap;font-size:11px;color:rgba(226,232,255,0.86);">${tt("wp.selectLabel")}</span>
+              <button class="wp-dd-trigger ${wpDropdownOpen ? "open" : ""}" data-wp-dd-toggle="1" type="button">
+                <span class="wp-dd-label">${escapeHtmlText(getWallpaperLocalized(curWp, "names"))}</span>
+                <span class="wp-dd-caret">▾</span>
+              </button>
+            </div>
+            ${wpDropdownOpen ? `
+              <div class="wp-dd-menu">
+                ${wpItems.map((it) => `
+                  <button class="wp-dd-item ${it.id === curWp.id ? "active" : ""}" data-wp-pick-id="${escapeHtmlText(it.id)}" type="button">
+                    <img class="wp-dd-thumb" src="${BASE}${it.previewUrl}" alt="" />
+                    <div class="wp-dd-meta">
+                      <span class="wp-dd-name">${escapeHtmlText(getWallpaperLocalized(it, "names"))}</span>
+                      <div class="wp-dd-pills">${wpStatusPills(it)}</div>
+                    </div>
+                  </button>
+                `).join("")}
+              </div>
+            ` : ""}
+            <div class="wp-preview-box">
+              <img src="${BASE}${curWp.previewUrl}" alt="" />
+              <div class="wp-preview-top">
+                ${wpStatusPills(curWp)}
+              </div>
+              <div class="wp-preview-overlay">
+                <div class="wp-preview-title">${escapeHtmlText(getWallpaperLocalized(curWp, "names"))} · ${escapeHtmlText(isVideoMode ? (curWp.videoSpecs || "4K") : (curWp.imageSpecs || "2K"))}</div>
+                <div class="wp-preview-desc">${escapeHtmlText(getWallpaperLocalized(curWp, "descs"))}</div>
+              </div>
+            </div>
+            <div class="qp-row" style="padding:1px 0 0;">
+              <span style="font-size:11px;color:rgba(226,232,255,0.86);">${tt("wp.specLabel")}</span>
+              <div class="qp-seg">
+                <button class="qp-chip ${isVideoMode ? "active" : ""}" data-wpmode="video">${tt("wp.modeVideo")}</button>
+                <button class="qp-chip ${isImageMode ? "active" : ""}" data-wpmode="image">${tt("wp.modeImage")}</button>
+                <button class="qp-chip ${prefs.bgEnabled === false ? "active" : ""}" data-wpmode="off">${tt("wp.modeOff")}</button>
+              </div>
+            </div>
+            ${showDlBar ? `
+              <div class="wp-dl-box">
+                <div style="font-size:9.6px;color:${curDl.error ? "#fda4af" : "rgba(226,232,255,0.76)"};line-height:1.35;">
+                  ${curDl.downloading
+                    ? tt("wp.dlLoading", { pct: Math.max(1, curDl.progressPct || 1), mb: `${dlDoneMB}/${dlTotMB}` })
+                    : curDl.error
+                      ? tt("wp.dlFail", { err: escapeHtmlText(curDl.error.slice(0, 64)) })
+                      : tt("wp.dlPackHint")}
+                </div>
+                ${curDl.downloading ? `<div class="bond-bar" style="height:4px;margin-top:0;"><span style="width:${Math.max(4, curDl.progressPct || 4)}%;background:linear-gradient(90deg,#60a5fa,#f5a6d8,#fde68a);"></span></div>` : ""}
+                <div style="display:flex;gap:5px;">
+                  ${curWp.canDownloadVideo && !curWp.hasVideo ? `
+                    <button class="qp-chip active" data-wp-download="${escapeHtmlText(curWp.id)}" data-wp-scope="full" type="button" style="flex:1.5;padding:4px 6px;font-size:10px;" ${curDl.downloading ? "disabled" : ""}>
+                      ${curDl.downloading ? `${Math.max(1, curDl.progressPct || 1)}%` : `⬇ ${tt("wp.dlFullBtn", { mb: fullMB })}`}
+                    </button>
+                  ` : ""}
+                  ${curWp.canDownloadImage && !curWp.hasImage ? `
+                    <button class="qp-chip ${needCurrent2k ? "active" : ""}" data-wp-download="${escapeHtmlText(curWp.id)}" data-wp-scope="image" type="button" style="flex:1;padding:4px 6px;font-size:10px;" ${curDl.downloading ? "disabled" : ""}>
+                      ⬇ ${tt("wp.dl2kOnlyBtn", { mb: imgMB })}
+                    </button>
+                  ` : ""}
+                </div>
+              </div>
+            ` : ""}
+          </div>
+        ` : `
+          <div class="qp-row">
+            <span>${tt("wp.modeLabel")}</span>
+            <div class="qp-seg">
+              <button class="qp-chip ${isVideoMode ? "active" : ""}" data-wpmode="video">${tt("wp.modeVideo")}</button>
+              <button class="qp-chip ${isImageMode ? "active" : ""}" data-wpmode="image">${tt("wp.modeImage")}</button>
+              <button class="qp-chip ${prefs.bgEnabled === false ? "active" : ""}" data-wpmode="off">${tt("wp.modeOff")}</button>
+            </div>
+          </div>
+        `;
         qpBody.innerHTML = `
           <div class="qp-row">
             <span>${tt("wp.splashModeLabel")}</span>
@@ -8134,14 +8500,7 @@
           </div>
           <div class="qp-row"><span>${tt("wp.textureLabel")}</span>${switchHtml('data-mat="textureEnabled"', prefs.textureEnabled !== false)}</div>
           <div class="qp-row"><span>${tt("wp.specularLabel")}</span>${switchHtml('data-mat="specularGlow"', prefs.specularGlow !== false)}</div>
-          <div class="qp-row">
-            <span>${tt("wp.modeLabel")}</span>
-            <div class="qp-seg">
-              <button class="qp-chip ${prefs.bgEnabled !== false && prefs.bgMode !== "image" ? "active" : ""}" data-wpmode="video">${tt("wp.modeVideo")}</button>
-              <button class="qp-chip ${prefs.bgEnabled !== false && prefs.bgMode === "image" ? "active" : ""}" data-wpmode="image">${tt("wp.modeImage")}</button>
-              <button class="qp-chip ${prefs.bgEnabled === false ? "active" : ""}" data-wpmode="off">${tt("wp.modeOff")}</button>
-            </div>
-          </div>
+          ${wpPickerHtml}
           <div class="qp-row">
             <span>${tt("wp.dimLabel")}</span>
             <div class="qp-seg">
@@ -8482,14 +8841,82 @@
           const modeVal = btn.dataset.wpmode;
           if (modeVal === "off") {
             prefs.bgEnabled = false;
+            wpDropdownOpen = false;
             fetch(`${BASE}/api/wallpaper`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ bgEnabled: false }) }).catch(() => {});
             showBubble(tt("toast.wpOff"), "", 2000);
           } else {
             prefs.bgEnabled = true; prefs.bgMode = modeVal;
             fetch(`${BASE}/api/wallpaper`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ bgMode: modeVal, bgEnabled: true }) }).catch(() => {});
-            showBubble(tt(modeVal === "video" ? "toast.wpVideo" : "toast.wpImage"), "", 2000);
+            const activeItem = (wallpaperGalleryState.items || []).find((w) => w.id === (prefs.bgWallpaperId || "default"));
+            const needDl = activeItem && ((modeVal === "video" && !activeItem.hasVideo) || (modeVal === "image" && !activeItem.hasImage));
+            if (needDl) {
+              showBubble(tt("wp.switchedNeedDlToast", { name: getWallpaperLocalized(activeItem, "names") }), "", 2600);
+            } else {
+              showBubble(tt(modeVal === "video" ? "toast.wpVideo" : "toast.wpImage"), "", 2000);
+            }
           }
           renderQuickPanel();
+        });
+      });
+      const wpDdToggle = qpBody.querySelector("[data-wp-dd-toggle]");
+      if (wpDdToggle) {
+        wpDdToggle.addEventListener("click", () => {
+          wpDropdownOpen = !wpDropdownOpen;
+          renderQuickPanel();
+        });
+      }
+      qpBody.querySelectorAll("[data-wp-pick-id]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const wpId = btn.dataset.wpPickId;
+          wpDropdownOpen = false;
+          wpPreviewFocusId = "";
+          prefs.bgWallpaperId = wpId;
+          prefs.bgEnabled = true;
+          fetch(`${BASE}/api/wallpaper`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ bgWallpaperId: wpId, bgEnabled: true }),
+          }).catch(() => {});
+          const pickedItem = (wallpaperGalleryState.items || []).find((w) => w.id === wpId);
+          const wpName = pickedItem ? getWallpaperLocalized(pickedItem, "names") : wpId;
+          const needDl = pickedItem && ((prefs.bgMode !== "image" && !pickedItem.hasVideo) || (prefs.bgMode === "image" && !pickedItem.hasImage));
+          if (needDl) {
+            showBubble(tt("wp.switchedNeedDlToast", { name: wpName }), "", 2800);
+          } else {
+            showBubble(tt("wp.switchedToast", { name: wpName }), "", 2000);
+          }
+          renderQuickPanel();
+        });
+      });
+      qpBody.querySelectorAll("[data-wp-download]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const wpId = btn.dataset.wpDownload;
+          const scope = btn.dataset.wpScope || "full";
+          if (!wpId) return;
+          btn.disabled = true;
+          wpPreviewFocusId = "";
+          prefs.bgWallpaperId = wpId;
+          prefs.bgEnabled = true;
+          prefs.bgMode = scope === "image" ? "image" : "video";
+          fetch(`${BASE}/api/wallpaper`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ bgWallpaperId: wpId, bgMode: prefs.bgMode, bgEnabled: true }),
+          }).catch(() => {});
+          fetch(`${BASE}/api/wallpaper/download`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ id: wpId, scope }),
+          })
+            .then((r) => r.json())
+            .then((d) => {
+              if (d?.gallery) applyWallpaperGalleryPayload(d.gallery);
+              else if (!d?.ok && d?.error) showBubble(tt("wp.dlFail", { err: d.error }), "warn", 3200);
+            })
+            .catch((err) => {
+              showBubble(tt("wp.dlFail", { err: String(err?.message || err) }), "warn", 3200);
+              renderQuickPanel();
+            });
         });
       });
       qpBody.querySelectorAll("[data-wpdim]").forEach((btn) => {
@@ -9032,6 +9459,9 @@
       if (typeof h?.cdpConnected === "boolean") updateCdpUi(h.cdpConnected);
       else if (IS_PANEL_VIEW || panelOpen) renderQuickPanel();
     }).catch(() => {});
+    fetch(`${BASE}/api/wallpapers`, { cache: "no-store" }).then((r) => r.json()).then((g) => {
+      if (g?.ok) applyWallpaperGalleryPayload(g);
+    }).catch(() => {});
 
     let prefsHydratedOnce = false;
     function applyPrefsFromServer(p) {
@@ -9067,6 +9497,7 @@
         postNative({ type: "setBound", bound: Boolean(prefs.boundToAgy) });
       }
       updateHeaderMeta();
+      if (!IS_PANEL_VIEW) renderUpdateDialog();
       if (IS_PANEL_VIEW || panelOpen) renderQuickPanel();
     }
 
@@ -9076,6 +9507,7 @@
       es.addEventListener("cdp-status", (ev) => { try { updateCdpUi(JSON.parse(ev.data).connected); } catch {} });
       es.addEventListener("panel-close", () => { if (IS_PANEL_VIEW) setPanelOpen(false); });
       es.addEventListener("prefs", (ev) => { try { applyPrefsFromServer(JSON.parse(ev.data)); } catch {} });
+      es.addEventListener("wallpaper-gallery", (ev) => { try { applyWallpaperGalleryPayload(JSON.parse(ev.data)); } catch {} });
       es.addEventListener("quota", (ev) => {
         try {
           const d = JSON.parse(ev.data);

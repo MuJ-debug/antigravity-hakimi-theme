@@ -1,17 +1,17 @@
 {
-  "version": "11.21",
+  "version": "11.22",
   "repo": "hillarybeasley8876-dot/antigravity-hakimi-theme",
   "branch": "main",
   "zipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/archive/refs/heads/main.zip",
-  "releaseZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.21/antigravity-hakimi-theme-v11.21.zip",
-  "codeZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.21/antigravity-hakimi-code-v11.21.zip",
+  "releaseZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.22/antigravity-hakimi-theme-v11.22.zip",
+  "codeZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.22/antigravity-hakimi-code-v11.22.zip",
   "pack106ZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.21/antigravity-hakimi-106-pack.zip",
-  "updatedAt": "2026-12-19T18:10:00+08:00",
+  "updatedAt": "2026-12-19T22:15:00+08:00",
   "notes": {
-    "zh-CN": "安全加固（Windows + macOS 双端）：移除主题启动器中的 `--remote-allow-origins=*` 通配参数，收敛为严格本地回环绑定 `--remote-debugging-port=0 --remote-debugging-address=127.0.0.1`。Node 本地守护进程无 `Origin` 握手 100% 原生兼容，同时让 Chromium 内核默认拦截所有浏览器网页跨源 WebSocket 探测（返回 `403 Forbidden`，彻底杜绝本地 CSWSH 跨站劫持风险）；macOS 存量 `Antigravity (哈基米).app` 启动器在升级后会自动完成平滑参数迁移。",
-    "zh-TW": "安全加固（Windows + macOS 雙端）：移除主題啟動器中的 `--remote-allow-origins=*` 萬用參數，收斂為嚴格本機迴路綁定 `--remote-debugging-port=0 --remote-debugging-address=127.0.0.1`。Node 本機守護行程無 `Origin` 交握 100% 相容，同時讓 Chromium 預設攔截所有瀏覽器網頁跨來源 WebSocket 探測（回傳 `403 Forbidden`）；macOS 既有 `Antigravity (哈基米).app` 啟動器升級後亦會自動平滑遷移。",
-    "en": "Local CDP Security Hardening (Windows & macOS): Removed the wildcard `--remote-allow-origins=*` launch flag and enforced strict IPv4 loopback binding via `--remote-debugging-port=0 --remote-debugging-address=127.0.0.1`. Node.js local companion WebSocket connections (which omit `Origin`) remain 100% compatible while Chromium now strictly blocks any cross-origin browser WebSocket probing with `403 Forbidden` (preventing CSWSH). Existing macOS `Antigravity (哈基米).app` launchers are automatically migrated on startup.",
-    "ja": "ローカル CDP セキュリティ強化（Windows・macOS 両対応）：起動引数から `--remote-allow-origins=*` を廃止し、厳格なループバックバインド `--remote-debugging-port=0 --remote-debugging-address=127.0.0.1` に変更しました。ローカル Node デーモンの接続互換性を維持したまま、ブラウザ上の外部 Web ページからのクロスオリジン WebSocket 接続（CSWSH）を `403 Forbidden` で確実に遮断します。既存の macOS ランチャーも起動時に自動移行されます。",
-    "ko": "로컬 CDP 보안 강화(Windows & macOS): 실행 인자에서 `--remote-allow-origins=*` 와일드카드를 제거하고 엄격한 루프백 바인딩(`--remote-debugging-port=0 --remote-debugging-address=127.0.0.1`)을 적용했습니다. 로컬 Node 데몬의 WebSocket 연결은 100% 호환되면서 외부 웹페이지의 교차 출처 WebSocket 접근(CSWSH)은 `403 Forbidden`으로 완벽히 차단되며, 기존 macOS 런처 앱도 시작 시 자동 마이그레이션됩니다."
+    "zh-CN": "全新双层级壁纸主题库 & 「碎镜星穹 · 60fps」4K 实景动态壁纸按需扩展包：主题面板升级为先选「壁纸主题」再选「壁纸规格（4K 动态 / 2K 静态 / 原版）」，仅内置轻量小图预览不占用安装与更新空间；选中「碎镜星穹 · 60fps」即可一键按需下载配套 4K 60fps 无损循环动态壁纸与 2K 静态图，采用主画布视心居中构图（canvas-cover），更新完成后喵喵还会主动弹出预览下载提示。",
+    "zh-TW": "全新雙層級桌布主題庫 & 「碎鏡星穹 · 60fps」4K 動態桌布按需擴充包：主題面板升級為先選「桌布主題」再選「桌布規格（4K 動態 / 2K 靜態 / 原版）」，僅內建輕量小圖預覽不增加安裝與更新體積；選中「碎鏡星穹 · 60fps」即可一鍵按需下載配套 4K 60fps 無損循環動態桌布與 2K 靜態圖，採主畫布視心置中構圖，更新後喵喵亦會主動提醒預覽下載。",
+    "en": "2-Level Wallpaper Theme Gallery & On-Demand \"Shattered Prism · 60fps\" 4K Live Pack: Upgraded the Theme panel to pick a Wallpaper Theme first and then its paired Quality/Mode (4K Live / 2K Static / Original). Default installs stay lightweight with only a tiny preview bundled; select \"Shattered Prism · 60fps\" to download its paired 4K 60fps lossless loop + 2K static pack on demand with focal-centered canvas framing, plus a one-time post-update greeting from Hakimi.",
+    "ja": "2階層壁紙テーマギャラリー＆「砕鏡星穹 · 60fps」4K ライブ壁紙オンデマンドパック：テーマパネルを「壁紙テーマ → 解像度モード（4K動画 / 2K静止画 / 標準）」の2階層に刷新。軽量プレビューのみ同梱し容量増加を防ぎつつ、「砕鏡星穹 · 60fps」の 4K 60fps 無劣化ループ＋2K静止画セットを任意ダウンロード可能にしました。更新後はハキミが新壁紙の案内を表示します。",
+    "ko": "2단계 배경 테마 갤러리 & 「부서진 프리즘 · 60fps」 4K 라이브 팩 온디맨드 지원: 테마 패널에서 먼저 '배경 테마'를 고른 뒤 '화질/모드(4K 영상 / 2K 이미지 / 원본)'를 선택하도록 개편했습니다. 기본 설치는 가볍게 미리보기만 포함하며, 새 테마를 선택해 4K 60fps 무손실 루프 + 2K 정적 세트를 필요 시 바로 내려받을 수 있습니다. 업데이트 후 하키미가 새 배경 출시를 안내해 줍니다."
   }
 }
