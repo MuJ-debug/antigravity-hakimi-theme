@@ -1,17 +1,17 @@
 {
-  "version": "11.25",
+  "version": "11.26",
   "repo": "hillarybeasley8876-dot/antigravity-hakimi-theme",
   "branch": "main",
   "zipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/archive/refs/heads/main.zip",
-  "releaseZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.25/antigravity-hakimi-theme-v11.25.zip",
-  "codeZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.25/antigravity-hakimi-code-v11.25.zip",
+  "releaseZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.26/antigravity-hakimi-theme-v11.26.zip",
+  "codeZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.26/antigravity-hakimi-code-v11.26.zip",
   "pack106ZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.21/antigravity-hakimi-106-pack.zip",
-  "updatedAt": "2026-12-20T00:52:00+08:00",
+  "updatedAt": "2026-12-20T01:35:00+08:00",
   "notes": {
-    "zh-CN": "修复 4K 循环动态壁纸（「碎镜星穹 · 60fps」与「星海回眸」）首尾衔接亮度跳变与单帧闪烁问题（Windows + macOS 双端同步）：在 10-bit YUV 域对首尾衔接区做多位数分布平滑校准（接缝亮度差降至 < 0.02 灰阶），消除尾帧 41.7ms 冻结与单 GOP 解码寻道卡顿（统一恒定帧率 CFR + 1s 周期关键帧 + 零 B 帧），播起后自动卸载底层静态 Poster 防广色域色差透出，并为已下载旧版壁纸包的 macOS / Windows 设备提供后台静默热替换为无缝新版的能力。",
-    "zh-TW": "修復 4K 循環動態桌布（「碎鏡星穹 · 60fps」與「星海回眸」）首尾銜接亮度跳變與單幀閃爍問題（Windows + macOS 雙端同步）：於 10-bit YUV 域對首尾銜接區進行分位數平滑校準，消除尾幀 41.7ms 凍結與長 GOP 尋道卡頓（恆定幀率 CFR + 1s 關鍵幀 + 零 B 幀），播放後自動卸載底層靜態 Poster 防止色差閃現，並支援已下載舊版桌布包的 macOS / Windows 裝置於背景靜默升級至無縫新版。",
-    "en": "Fixed 4K Looping Wallpaper Seam Flicker & Head/Tail Brightness Shift (Windows + macOS): Remastered both 'Shattered Prism · 60fps' and 'Starlight Gaze' in native 10-bit YUV with C1 multi-quantile seam stabilization (reducing loop wrap luminance jump to < 0.02 gray levels), eliminated the trailing 41.7ms frozen frame and 721-frame single-GOP seek stall (strict CFR, 1s GOP keyframes, zero B-frames, pixel-matched 2K posters), cleared sRGB poster backdrop once hardware video playback begins, and added silent background pack auto-refresh so existing macOS/Windows installs automatically upgrade v1 packs to seamless v2.",
-    "ja": "4K ループ動画壁紙（「砕鏡星穹 · 60fps」および「星海の見返り」）のループ境界での輝度ジャンプと1フレームのちらつきを修正（Windows・macOS 両対応）：10-bit YUV 領域での分位点トーン安定化によりループ接続部の輝度差を 0.02 階調未満に抑え、末尾の 41.7ms フリーズフレームと長大 GOP シーク負荷を解消（厳密な CFR・1秒間隔キーフレーム・Bフレームゼロ）。再生開始後の静的ポスター背景解除と、旧版壁紙パックを導入済みの macOS / Windows 環境向け自動サイレント更新にも対応しました。",
-    "ko": "4K 루프 라이브 배경화면(「부서진 프리즘 · 60fps」 및 「별바다의 시선」)의 시작·끝 밝기 차이와 1프레임 깜빡임 문제를 수정(Windows & macOS 동시 적용): 10-bit YUV 분위수 톤 안정화로 루프 경계 밝기 편차를 0.02 계조 미만으로 제거하고, 마지막 41.7ms 정지 프레임과 단일 GOP 시크 지연을 해소(엄격한 CFR, 1초 주기 키프레임, B-프레임 제로)했으며, 기존 v1 패키지를 설치한 macOS / Windows 기기도 백그라운드에서 무봉제 v2로 자동 교체됩니다."
+    "zh-CN": "1) 修复「工作台魔法阵」（工具调用/思考/等待/归档）在无限循环阶段的首尾跳变与卡顿（桌面悬浮宠 + 输入框趴趴宠双模式统一）：基于 DIS 稠密光流在原生精灵图域做周期相位对齐与首尾无缝衔接，100% 保持原画风零割裂，并消除输入框趴趴宠每 4 秒闪回第 0 帧的问题；2) 窗口最小化自动暂停渲染与全链路性能/内存深度优化（Windows + macOS）：窗口最小化或隐藏时立即暂停 4K 60fps 动态壁纸硬件解码、侧栏水晶 Canvas 与全局 CSS 无限动画并跳过后台 DOM 轮询（GPU/渲染占用降至 0%），精简常驻 4800×2400 未压缩精灵纹理与空闲缓存，日常与工作态内存占用立减 46MB～200MB+。",
+    "zh-TW": "1) 修復「工作台魔法陣」（工具呼叫/思考/等待/歸檔）於無限循環階段的首尾跳變與卡頓（桌面懸浮寵 + 輸入框趴趴寵雙模式同步）：基於 DIS 稠密光流於原生精靈圖域完成週期相位對齊與無縫銜接，100% 維持原畫風一致；2) 視窗最小化自動暫停渲染與全鏈路效能/記憶體深度最佳化（Windows + macOS）：最小化或隱藏時立即暫停 4K 動態桌布硬體解碼、側欄 Canvas 與全域 CSS 無限動畫並略過背景 DOM 輪詢，釋放常駐大型未壓縮精靈紋理，記憶體佔用降低 46MB～200MB+。",
+    "en": "1) Seamless Infinite Loop for Workbench Magic Circle & Work States (Desktop Pet + Composer Perch): Phase-locked and bridged 'work_tool', 'work_think', 'work_wait', and 'work_result' using cyclic DIS optical-flow in native cel space—100% preserving original art style while eliminating loop wrap snaps and composer-perch resets; 2) Pause Live Wallpaper on Minimize + Deep CPU/GPU/Memory Optimization (Windows + macOS): Automatically pauses 4K 60fps live wallpaper hardware decoding, sidebar crystal Canvas, CSS infinite animations, and DOM layout polling whenever the Antigravity window is minimized or hidden (0% background GPU load), while trimming uncompressed 4800×2400 sprite ImageBitmaps & caches to save 46MB–200MB+ of RAM/VRAM.",
+    "ja": "1) 「ワークベンチ魔法陣」（ツール実行・思考・待機・整理）の無限ループ区間でのカクつきと境界ジャンプを解消（デスクトップペット＆入力欄ペット両対応）：DIS 光フローによる周期位相ロックで元の画風を 100% 保ったままシームレスなループを実現；2) 最小化時のライブ壁紙レンダリング停止とパフォーマンス・メモリ最適化（Windows・macOS 両対応）：ウィンドウ最小化／非表示時に 4K 60fps 動画デコード・Canvas・CSS 無限アニメーション・DOM ポーリングを即時一時停止し、4800×2400 非圧縮スプライトテクスチャの常駐解放により 46MB〜200MB 以上のメモリを削減しました。",
+    "ko": "1) 「워크벤치 마법진」(도구 실행/사고/대기/정리) 무한 루프 구간의 끊김 및 경계 점프 완벽 해결(바탕화면 펫 + 입력창 펫 동시 적용): DIS 광학 흐름 기반 주기 위상 정렬로 원본 화풍을 100% 유지하면서 매끄러운 무한 루프를 구현; 2) 창 최소화 시 라이브 배경화면 렌더링 자동 일시정지 및 성능·메모리 심층 최적화(Windows & macOS): 최소화/숨김 상태에서 4K 60fps 하드웨어 디코딩, 사이드바 Canvas, CSS 무한 애니메이션 및 DOM 폴링을 즉시 중지하고 비압축 4800×2400 스프라이트 텍스처 상주를 해제하여 46MB~200MB+ 메모리를 절감했습니다."
   }
 }
