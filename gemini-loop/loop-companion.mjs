@@ -41,7 +41,7 @@ const IS_WIN = process.platform === "win32";
   process.env.no_proxy = merged;
 })();
 
-const VERSION = "11.20";
+const VERSION = "11.21";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -809,6 +809,23 @@ function findMacosLauncherPath() {
   }
   return "";
 }
+
+function migrateLegacyMacosLauncherFlags() {
+  if (!IS_MAC) return;
+  try {
+    const appPath = findMacosLauncherPath();
+    if (!appPath) return;
+    const launchShPath = path.join(appPath, "Contents", "MacOS", "launch");
+    const raw = fs.readFileSync(launchShPath, "utf8");
+    if (!raw.includes("--remote-allow-origins=*")) return;
+    const next = raw.replace(/--remote-allow-origins=\*/g, "--remote-debugging-address=127.0.0.1");
+    if (next !== raw) {
+      fs.writeFileSync(launchShPath, next, "utf8");
+      fs.chmodSync(launchShPath, 0o755);
+    }
+  } catch {}
+}
+migrateLegacyMacosLauncherFlags();
 
 let relaunchInFlightUntil = 0;
 let activeRelaunchChild = null;

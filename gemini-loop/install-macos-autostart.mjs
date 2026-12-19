@@ -204,7 +204,7 @@ fi
 if [ -x "$NODE_BIN" ] && [ -f "$BASE_DIR/relaunch-antigravity-themed.mjs" ]; then
   exec "$NODE_BIN" "$BASE_DIR/relaunch-antigravity-themed.mjs" --smart
 else
-  exec /usr/bin/open -a "/Applications/Antigravity.app" --args --remote-debugging-port=0 --remote-allow-origins=*
+  exec /usr/bin/open -a "/Applications/Antigravity.app" --args --remote-debugging-port=0 --remote-debugging-address=127.0.0.1
 fi
 `;
   const launchPath = path.join(macosDir, "launch");

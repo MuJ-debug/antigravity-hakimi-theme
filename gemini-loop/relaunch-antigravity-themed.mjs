@@ -649,6 +649,7 @@ function extractPreservedUserArgs(rawCmd, agyBin = "", isArgsOnly = false) {
     const low = tok.toLowerCase();
     if (
       low === "--remote-debugging-port" ||
+      low === "--remote-debugging-address" ||
       low === "--remote-allow-origins"
     ) {
       i++; // skip value token
@@ -656,6 +657,7 @@ function extractPreservedUserArgs(rawCmd, agyBin = "", isArgsOnly = false) {
     }
     if (
       low.startsWith("--remote-debugging-port=") ||
+      low.startsWith("--remote-debugging-address=") ||
       low.startsWith("--remote-allow-origins=") ||
       low.startsWith("--type=") ||
       low.startsWith("--squirrel") ||
@@ -1134,8 +1136,8 @@ async function main() {
 
     const launchEnv = await launchEnvPromise;
 
-    // 4. Launch Antigravity with preserved user flags + exact CDP flags (zero shell globbing!)
-    const args = [...preservedArgs, "--remote-debugging-port=0", "--remote-allow-origins=*"];
+    // 4. Launch Antigravity with preserved user flags + loopback-only CDP flags (no wildcard --remote-allow-origins; blocks browser CSWSH!)
+    const args = [...preservedArgs, "--remote-debugging-port=0", "--remote-debugging-address=127.0.0.1"];
     await launchAgyWithCdp(agyBin, args, launchEnv);
 
     // 5. Wait up to 14s for live DevToolsActivePort at 80ms cadence & nudge loop-companion immediately
