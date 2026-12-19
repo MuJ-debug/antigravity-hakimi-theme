@@ -43,7 +43,7 @@ const IS_WIN = process.platform === "win32";
   process.env.no_proxy = merged;
 })();
 
-const VERSION = "11.23";
+const VERSION = "11.24";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -5010,11 +5010,12 @@ function createHttpServer() {
             });
           }
           if (clean.length > 0) {
-            // Merge cleanly: if incoming payload only has 5h buckets (before first Weekly fetch), preserve existing non-expired Weekly buckets!
+            // Merge cleanly: if incoming payload only has 5h buckets (before first Weekly fetch),
+            // preserve existing Weekly AND untracked 3P (Claude/GPT) 5h buckets!
             const hasWeekly = clean.some((m) => m.window === "weekly");
             if (!hasWeekly && Array.isArray(quotaRuntime.antigravity.models)) {
               for (const oldM of quotaRuntime.antigravity.models) {
-                if (oldM.window === "weekly" && !clean.some((c) => c.group === oldM.group && c.window === "weekly")) {
+                if (!clean.some((c) => c.group === oldM.group && c.window === oldM.window)) {
                   clean.push(oldM);
                 }
               }
@@ -5523,9 +5524,28 @@ async function runAntigravityShortcut(action) {
 
     const expression = exprMap[action];
     if (!expression) return { ok: false, cdpConnected: true, error: "unknown_action" };
+    if (action === "models_settings") {
+      let lastVal = "busy:no-target";
+      for (const target of candidateTargets) {
+        if (!target?.webSocketDebuggerUrl) continue;
+        try {
+          const res = await cdpSend(target.webSocketDebuggerUrl, [
+            { method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } },
+          ]);
+          const val = String(res?.[0]?.result?.result?.value || "done");
+          lastVal = val;
+          if (val === "synced:fresh" || val === "synced") {
+            return { ok: true, cdpConnected: true, action, result: val, quota: buildQuotaPayload() };
+          }
+        } catch (e) {
+          lastVal = "err:" + String(e?.message || e).slice(0, 48);
+        }
+      }
+      return { ok: true, cdpConnected: true, action, result: lastVal, quota: buildQuotaPayload() };
+    }
     try {
       const res = await cdpSend(main.webSocketDebuggerUrl, [
-        { method: "Runtime.evaluate", params: { expression, awaitPromise: action === "models_settings", returnByValue: true } },
+        { method: "Runtime.evaluate", params: { expression, awaitPromise: false, returnByValue: true } },
       ]);
       let val = res?.[0]?.result?.result?.value || "done";
       if (action === "new_chat" && val === "not-found") {
@@ -5554,27 +5574,39 @@ async function runAntigravityShortcut(action) {
 }
 
 let silentQuotaSyncInFlight = false;
+let silentQuotaSyncPromise = null;
 let lastSilentQuotaSyncAt = 0;
 async function silentSyncQuotaIfNeeded(force = false, opts = {}) {
   const manual = Boolean(opts?.manual);
   if (!force) return false;
-  if (silentQuotaSyncInFlight) return false;
+  if (silentQuotaSyncInFlight && silentQuotaSyncPromise) {
+    try {
+      return await silentQuotaSyncPromise;
+    } catch {
+      return false;
+    }
+  }
   if (!manual && currentWorkState !== "idle" && currentWorkState !== "success") return false;
   const now = Date.now();
   const minGap = manual ? 2200 : 8000;
   if (now - lastSilentQuotaSyncAt < minGap) return false;
   silentQuotaSyncInFlight = true;
   lastSilentQuotaSyncAt = now;
-  try {
-    // refreshAntigravityQuotaSilent() inside the page already checks visible overlays,
-    // typing activity, and trigger availability accurately (avoiding false positives on hidden portals).
-    const r = await runAntigravityShortcut("models_settings");
-    return Boolean(r?.ok && String(r?.result || "").startsWith("synced"));
-  } catch {
-    return false;
-  } finally {
-    silentQuotaSyncInFlight = false;
-  }
+  const run = (async () => {
+    try {
+      // refreshAntigravityQuotaSilent() inside the page already checks visible overlays,
+      // typing activity, and trigger availability accurately (avoiding false positives on hidden portals).
+      const r = await runAntigravityShortcut("models_settings");
+      return Boolean(r?.ok && String(r?.result || "").startsWith("synced"));
+    } catch {
+      return false;
+    } finally {
+      silentQuotaSyncInFlight = false;
+      silentQuotaSyncPromise = null;
+    }
+  })();
+  silentQuotaSyncPromise = run;
+  return await run;
 }
 
 function getAssetVersion() {
@@ -13231,7 +13263,8 @@ function buildInjectionScript(
         ? L.peekPatLines
         : ["呼噜呼噜~ 趴在输入框陪你写代码♥"];
       let msg = "";
-      if (peekPatCount % 2 === 0 && typeof peekQuotaRemain === "number") {
+      const wantQuotaMsg = peekPatCount % 2 === 0;
+      if (wantQuotaMsg && typeof peekQuotaRemain === "number") {
         msg = String(L.peekQuotaFmt || "⚡ 套餐剩余 {n}% · 摸头 +1 ♥").replace("{n}", String(peekQuotaRemain));
       } else {
         msg = lines[peekPatCount % lines.length];
@@ -13243,6 +13276,21 @@ function buildInjectionScript(
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ patsDelta: 1 }),
       }).catch(() => {});
+      // Trigger live silent Gemini + Claude/GPT quota refresh on pat (throttled to >= 2.5s)
+      if (!window.__ghLastPeekQuotaRefreshAt || now - window.__ghLastPeekQuotaRefreshAt >= 2500) {
+        window.__ghLastPeekQuotaRefreshAt = now;
+        fetch("http://127.0.0.1:${PORT}/api/quota?refresh=1", { cache: "no-store" })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((q) => {
+            if (!q || typeof q.remainingPct !== "number") return;
+            peekQuotaRemain = q.remainingPct;
+            if (wantQuotaMsg) {
+              const liveTxt = q.tapSummary || String(L.peekQuotaFmt || "⚡ 套餐剩余 {n}% · 摸头 +1 ♥").replace("{n}", String(q.remainingPct));
+              showPeekBubble(liveTxt, 3400);
+            }
+          })
+          .catch(() => {});
+      }
     });
 
     catBtn.addEventListener("contextmenu", (e) => {
@@ -13967,16 +14015,25 @@ function buildInjectionScript(
               if (!Number.isFinite(frac)) continue;
               let pct = Math.round(frac * 100);
               let ep = Number(b?.resetTime?.seconds) || 0;
-              // If userStatus has an even fresher 5h fraction after new turns, prefer the fresher 5h reading
+              // Antigravity's userStatus.clientModelConfigs tracks Gemini 5h live, whereas 3P Claude/GPT models
+              // often hold a placeholder remainingFraction=1 (rolling now+5h) while only modelQuotaApi (3p-5h)
+              // has the real Claude 5h reading. Never let a placeholder 100% clobber real Claude 5h data!
               if (win === "5h" && queryAgeMs > 20000 && live5h.has(grp)) {
-                pct = live5h.get(grp).pct;
-                if (live5h.get(grp).ep > 0) ep = live5h.get(grp).ep;
+                const live = live5h.get(grp);
+                const allowLiveOverride =
+                  grp === "Gemini" ||
+                  (live.pct < 100 && (pct >= 100 || live.pct !== pct));
+                if (allowLiveOverride) {
+                  pct = live.pct;
+                  if (live.ep > 0) ep = live.ep;
+                }
               }
               pushModelBucket(grp, win, pct, formatDurationZhFromSec(ep), ep);
             }
           }
         } else if (live5h.size > 0) {
           for (const [grp, info] of live5h.entries()) {
+            if (grp !== "Gemini" && info.pct >= 100) continue;
             pushModelBucket(grp, "5h", info.pct, formatDurationZhFromSec(info.ep), info.ep);
           }
         }

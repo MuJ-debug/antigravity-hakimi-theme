@@ -2525,17 +2525,18 @@
       }
     }
 
+    let lastPatQuotaRefreshAt = 0;
     async function showQuotaOnPat(forceRefresh = false, announceInBubble = false) {
       if (IS_PANEL_VIEW) {
         sendPetCmd("quota", Boolean(forceRefresh));
-        return;
+        return null;
       }
-      if (quotaInfo && !forceRefresh) {
+      if (quotaInfo) {
         renderQuotaPill(quotaInfo, 5200);
       }
       try {
         const res = await fetch(`${BASE}/api/quota${forceRefresh ? "?refresh=1" : ""}`, { cache: "no-store" });
-        if (!res.ok) return;
+        if (!res.ok) return quotaInfo || null;
         const data = await res.json();
         renderQuotaPill(data, 5400);
         if (announceInBubble && data?.headline) {
@@ -2556,7 +2557,10 @@
             showBubble(msg, tone, 5200);
           }
         }
-      } catch {}
+        return data;
+      } catch {
+        return quotaInfo || null;
+      }
     }
 
     prefs = {
@@ -9326,12 +9330,17 @@
       tiltVel += ((fxX / W - 0.5) * 2) * 58;
       savePrefsPatch({ pats: (prefs.pats || 0) + 1, affinity: (prefs.affinity || 0) + 1 });
       mutateCare({ exp: 4, coins: 2, mood: 5, energy: -1, dailyPats: 1 });
-      showQuotaOnPat(false, false);
-      if (quotaInfo && typeof quotaInfo.remainingPct === "number") {
-        const qpCol = quotaInfo.remainingPct < 20 ? "#fda4af" : quotaInfo.remainingPct < 50 ? "#fde68a" : "#6ee7b7";
-        const tapTxt = quotaInfo.tapSummary || tt("toast.quotaTapRemain", { n: quotaInfo.remainingPct });
-        spawnTextPopup(W / 2, H * 0.24, tapTxt, qpCol);
-      }
+      const nowPatMs = Date.now();
+      const shouldForceQuotaRefresh = nowPatMs - lastPatQuotaRefreshAt >= 2500;
+      if (shouldForceQuotaRefresh) lastPatQuotaRefreshAt = nowPatMs;
+      showQuotaOnPat(shouldForceQuotaRefresh, false).then((freshQuota) => {
+        const qShow = freshQuota || quotaInfo;
+        if (qShow && typeof qShow.remainingPct === "number") {
+          const qpCol = qShow.remainingPct < 20 ? "#fda4af" : qShow.remainingPct < 50 ? "#fde68a" : "#6ee7b7";
+          const tapTxt = qShow.tapSummary || tt("toast.quotaTapRemain", { n: qShow.remainingPct });
+          spawnTextPopup(W / 2, H * 0.24, tapTxt, qpCol);
+        }
+      });
 
       if (pokeCount === 4 && manifest?.clips?.click_tsundere) {
         spawnBurst(fxX, fxY, 10, ["#fda4af", "#fde68a", "#f5a6d8"], "star4");
