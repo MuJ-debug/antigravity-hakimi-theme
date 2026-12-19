@@ -1,17 +1,17 @@
 {
-  "version": "11.22",
+  "version": "11.23",
   "repo": "hillarybeasley8876-dot/antigravity-hakimi-theme",
   "branch": "main",
   "zipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/archive/refs/heads/main.zip",
-  "releaseZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.22/antigravity-hakimi-theme-v11.22.zip",
-  "codeZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.22/antigravity-hakimi-code-v11.22.zip",
+  "releaseZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.23/antigravity-hakimi-theme-v11.23.zip",
+  "codeZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.23/antigravity-hakimi-code-v11.23.zip",
   "pack106ZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.21/antigravity-hakimi-106-pack.zip",
-  "updatedAt": "2026-12-19T22:15:00+08:00",
+  "updatedAt": "2026-12-19T22:38:00+08:00",
   "notes": {
-    "zh-CN": "全新双层级壁纸主题库 & 「碎镜星穹 · 60fps」4K 实景动态壁纸按需扩展包：主题面板升级为先选「壁纸主题」再选「壁纸规格（4K 动态 / 2K 静态 / 原版）」，仅内置轻量小图预览不占用安装与更新空间；选中「碎镜星穹 · 60fps」即可一键按需下载配套 4K 60fps 无损循环动态壁纸与 2K 静态图，采用主画布视心居中构图（canvas-cover），更新完成后喵喵还会主动弹出预览下载提示。",
-    "zh-TW": "全新雙層級桌布主題庫 & 「碎鏡星穹 · 60fps」4K 動態桌布按需擴充包：主題面板升級為先選「桌布主題」再選「桌布規格（4K 動態 / 2K 靜態 / 原版）」，僅內建輕量小圖預覽不增加安裝與更新體積；選中「碎鏡星穹 · 60fps」即可一鍵按需下載配套 4K 60fps 無損循環動態桌布與 2K 靜態圖，採主畫布視心置中構圖，更新後喵喵亦會主動提醒預覽下載。",
-    "en": "2-Level Wallpaper Theme Gallery & On-Demand \"Shattered Prism · 60fps\" 4K Live Pack: Upgraded the Theme panel to pick a Wallpaper Theme first and then its paired Quality/Mode (4K Live / 2K Static / Original). Default installs stay lightweight with only a tiny preview bundled; select \"Shattered Prism · 60fps\" to download its paired 4K 60fps lossless loop + 2K static pack on demand with focal-centered canvas framing, plus a one-time post-update greeting from Hakimi.",
-    "ja": "2階層壁紙テーマギャラリー＆「砕鏡星穹 · 60fps」4K ライブ壁紙オンデマンドパック：テーマパネルを「壁紙テーマ → 解像度モード（4K動画 / 2K静止画 / 標準）」の2階層に刷新。軽量プレビューのみ同梱し容量増加を防ぎつつ、「砕鏡星穹 · 60fps」の 4K 60fps 無劣化ループ＋2K静止画セットを任意ダウンロード可能にしました。更新後はハキミが新壁紙の案内を表示します。",
-    "ko": "2단계 배경 테마 갤러리 & 「부서진 프리즘 · 60fps」 4K 라이브 팩 온디맨드 지원: 테마 패널에서 먼저 '배경 테마'를 고른 뒤 '화질/모드(4K 영상 / 2K 이미지 / 원본)'를 선택하도록 개편했습니다. 기본 설치는 가볍게 미리보기만 포함하며, 새 테마를 선택해 4K 60fps 무손실 루프 + 2K 정적 세트를 필요 시 바로 내려받을 수 있습니다. 업데이트 후 하키미가 새 배경 출시를 안내해 줍니다."
+    "zh-CN": "修复选择「碎镜星穹 · 60fps」等壁纸主题后客户端背景未实时切换的问题（Windows + macOS 双端同步修复）：修复 `v11.22` 注入脚本英文新壁纸公告引号转义导致的渲染层解析中断，补齐预览态点击「4K 动态 / 2K 静态」时的主题 ID 同步提交与幂等重挂，并在切换 4K 60fps 动态壁纸时主动释放旧硬件视频解码器（macOS VideoToolbox / Windows D3D11VA）且不重复触发开屏动画。",
+    "zh-TW": "修復選擇「碎鏡星穹 · 60fps」等桌布主題後背景未即時切換的問題（Windows + macOS 雙端同步修復）：修復 `v11.22` 注入腳本引號轉義導致的渲染層解析中斷，補齊預覽態點擊「4K 動態 / 2K 靜態」時的主題 ID 同步提交與冪等重掛，並在切換 4K 60fps 動態桌布時主動釋放舊硬體影片解碼器且不重複觸發開屏動畫。",
+    "en": "Fixed Wallpaper Theme Live Switching Across Windows & macOS: Fixed an unescaped quote in `v11.22`'s injected English wallpaper announcement string that caused `Runtime.evaluate` to abort mounting new wallpapers on both Windows and macOS. Also ensured clicking '4K Live / 2K Static' while previewing a newly announced theme commits its `bgWallpaperId`, made wallpaper selection idempotent, explicitly released previous 4K hardware video decoders (macOS VideoToolbox / Windows D3D11VA) on switch, and suppressed boot-splash replay during live wallpaper changes.",
+    "ja": "「砕鏡星穹 · 60fps」などの壁紙テーマを選択しても背景が切り替わらない問題を修正（Windows・macOS 両対応）：`v11.22` の注入スクリプト内の引用符エスケープ不具合を修正し、プレビュー状態で「4K動画 / 2K静止画」を押した際のテーマ ID 同期、4K ハードウェアデコーダの確実な解放、壁紙切替時の起動スプラッシュ再発防止を実装しました。",
+    "ko": "「부서진 프리즘 · 60fps」 등 배경 테마를 선택해도 배경이 전환되지 않던 문제를 수정(Windows & macOS 동시 적용): `v11.22` 주입 스크립트의 따옴표 이스케이프 오류를 해결하고, 미리보기 상태에서 '4K 영상 / 2K 이미지' 클릭 시 테마 ID 즉시 반영, 전환 시 기존 4K 하드웨어 비디오 디코더 해제 및 오프닝 스플래시 재실행 방지를 적용했습니다."
   }
 }
