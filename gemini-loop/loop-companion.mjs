@@ -41,7 +41,7 @@ const IS_WIN = process.platform === "win32";
   process.env.no_proxy = merged;
 })();
 
-const VERSION = "11.19";
+const VERSION = "11.20";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -2905,6 +2905,17 @@ function setCdpConnected(nextVal) {
   const next = Boolean(nextVal);
   if (next === cdpConnected) return;
   cdpConnected = next;
+  if (!cdpConnected) {
+    if (latestComposerRect && latestComposerRect.visible !== false) {
+      latestComposerRect = { ...latestComposerRect, visible: false, updatedAt: Date.now() };
+      broadcastEvent("composer-rect", latestComposerRect);
+    }
+    if (latestAgyWindowRect && latestAgyWindowRect.visible !== false) {
+      latestAgyWindowRect = { ...latestAgyWindowRect, visible: false, updatedAt: Date.now() };
+      broadcastEvent("agy-window-rect", latestAgyWindowRect);
+    }
+    broadcastEvent("composer-snap-hover", { active: false });
+  }
   broadcastEvent("cdp-status", { connected: cdpConnected });
   broadcastEvent("visibility", buildVisibilityPayload());
 }
@@ -3941,10 +3952,10 @@ function createHttpServer() {
         "Cache-Control": "no-cache",
         Connection: "keep-alive",
       });
+      res.write(`event: cdp-status\ndata: ${JSON.stringify({ connected: cdpConnected })}\n\n`);
       res.write(
         `event: visibility\ndata: ${JSON.stringify(buildVisibilityPayload())}\n\n`
       );
-      res.write(`event: cdp-status\ndata: ${JSON.stringify({ connected: cdpConnected })}\n\n`);
       res.write(`event: panel-state\ndata: ${JSON.stringify({ open: panelIsOpen })}\n\n`);
       res.write(`event: prefs\ndata: ${JSON.stringify(publicPrefs(currentPrefs))}\n\n`);
       res.write(`event: work-state\ndata: ${JSON.stringify({ state: currentWorkState })}\n\n`);
@@ -4128,8 +4139,12 @@ function createHttpServer() {
       ) {
         await probeComposerRectViaCdp().catch(() => {});
       }
+      const outComposerRect =
+        !cdpConnected && latestComposerRect
+          ? { ...latestComposerRect, visible: false }
+          : latestComposerRect;
       res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ ok: true, rect: latestComposerRect }));
+      res.end(JSON.stringify({ ok: true, rect: outComposerRect }));
       return;
     }
 

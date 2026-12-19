@@ -7368,6 +7368,22 @@
       else if (cmd === "checkin") doDailyCheckIn();
       else if (cmd === "nap") handleNap();
       else if (cmd === "groom") handleGroom();
+      else if (cmd === "need-agy-for-perch") {
+        squashX = 1.08;
+        squashY = 0.93;
+        synthPlay("starChime");
+        const hint =
+          prefs.language === "en"
+            ? "Open Antigravity first so I have a chat box to perch on ✦"
+            : prefs.language === "ja"
+              ? "先に Antigravity のウィンドウを開くと入力欄に乗れるよ✦"
+              : prefs.language === "ko"
+                ? "먼저 Antigravity 창을 열어야 입력창에 올라갈 수 있어요✦"
+                : prefs.language === "zh-TW"
+                  ? "要先打開 Antigravity 視窗，本喵才有輸入框可以趴哦✦"
+                  : "要先打开 Antigravity 窗口，本喵才有输入框可以趴哦✦";
+        showBubble(hint, "", 2800);
+      }
       else if (cmd === "claimQuest" && typeof arg === "string") claimDailyQuest(arg);
       else if (cmd === "acc" && typeof arg === "string") handleAccessoryClick(arg);
       else if (cmd === "typingPulse") handleTypingPulse();
@@ -8696,6 +8712,12 @@
           } else if (cmd === "dock") postNative({ type: "dock" });
           else if (cmd === "perch") {
             const nextDock = prefs.petDockMode === "composer" ? "desktop" : "composer";
+            if (nextDock === "composer" && !cdpConnected) {
+              setPanelOpen(false);
+              synthPlay("starChime");
+              sendPetCmd("need-agy-for-perch");
+              return;
+            }
             prefs.petDockMode = nextDock;
             setPanelOpen(false);
             synthPlay("starChime");
@@ -8992,6 +9014,9 @@
     // --- SSE Live Connection ---
     function updateCdpUi(connected) {
       cdpConnected = Boolean(connected);
+      if (!IS_PANEL_VIEW) {
+        postNative({ type: "cdpStatus", connected: cdpConnected });
+      }
       document.body.classList.toggle("need-relaunch", !cdpConnected);
       if (cdpConnected) relaunchBtn.classList.remove("show");
       else { relaunchTxt.textContent = tt("relaunchBtn"); relaunchBtn.disabled = false; relaunchBtn.classList.add("show"); }
@@ -9004,7 +9029,7 @@
       if (typeof h?.platform === "string") hostPlatform = h.platform;
       if (typeof h?.macosLauncherPath === "string") macosLauncherPath = h.macosLauncherPath;
       if (h?.pack106 && typeof h.pack106 === "object") pack106State = { ...pack106State, ...h.pack106 };
-      if (IS_PANEL_VIEW && typeof h?.cdpConnected === "boolean") updateCdpUi(h.cdpConnected);
+      if (typeof h?.cdpConnected === "boolean") updateCdpUi(h.cdpConnected);
       else if (IS_PANEL_VIEW || panelOpen) renderQuickPanel();
     }).catch(() => {});
 
@@ -9172,14 +9197,24 @@
               document.body.classList.remove("orb-mode");
               touchUserActivity();
               ensureLoopRunning();
-              postNative({ type: "show", entrance: wasHidden || !hasPlayedStartupEntrance || Boolean(data.popOut) });
+              postNative({
+                type: "show",
+                entrance: wasHidden || !hasPlayedStartupEntrance || Boolean(data.popOut),
+                dockMode: prefs.petDockMode,
+                overallVisible: typeof data.visible === "boolean" ? data.visible : true,
+              });
               if (data.openPanel) setTimeout(() => setPanelOpen(true), 150);
             } else {
               setPanelOpen(false);
               const useOrb = !data.visible && Boolean(data.orb || !cdpConnected);
               document.body.classList.toggle("orb-mode", useOrb);
               if (useOrb || !showFloating) pauseLoopAndPurge("hidden-or-orb");
-              postNative({ type: "hide", orb: useOrb });
+              postNative({
+                type: "hide",
+                orb: useOrb,
+                dockMode: prefs.petDockMode,
+                overallVisible: typeof data.visible === "boolean" ? data.visible : false,
+              });
             }
             if (IS_PANEL_VIEW || panelOpen) renderQuickPanel();
           } catch {}
@@ -10112,6 +10147,23 @@
     document.getElementById("btn-dim").addEventListener("click", (e) => { e.stopPropagation(); cycleBrightnessWithFeedback(); });
     document.getElementById("btn-perch").addEventListener("click", (e) => {
       e.stopPropagation();
+      if (!cdpConnected) {
+        squashX = 1.08;
+        squashY = 0.93;
+        synthPlay("starChime");
+        const hint =
+          prefs.language === "en"
+            ? "Open Antigravity first so I have a chat box to perch on ✦"
+            : prefs.language === "ja"
+              ? "先に Antigravity のウィンドウを開くと入力欄に乗れるよ✦"
+              : prefs.language === "ko"
+                ? "먼저 Antigravity 창을 열어야 입력창에 올라갈 수 있어요✦"
+                : prefs.language === "zh-TW"
+                  ? "要先打開 Antigravity 視窗，本喵才有輸入框可以趴哦✦"
+                  : "要先打开 Antigravity 窗口，本喵才有输入框可以趴哦✦";
+        showBubble(hint, "", 2800);
+        return;
+      }
       stopStroll();
       setPanelOpen(false);
       synthPlay("starChime");

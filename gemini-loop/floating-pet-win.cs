@@ -867,6 +867,7 @@ namespace HakimiFloatingPetWin
         private string _lang = "zh-CN";
         private bool _bgEnabled = true;
         private bool _cdpConnected = false;
+        private bool _cdpStateKnown = false;
         private bool _autoAttachTheme = true;
         private string _splashMode = "full";
         private long _lastCdpProbeMs = 0;
@@ -1095,13 +1096,57 @@ namespace HakimiFloatingPetWin
             catch { }
         }
 
+        private bool IsComposerPerchActive()
+        {
+            if (!string.Equals(_petDockMode, "composer", StringComparison.OrdinalIgnoreCase)) return false;
+            if (_cdpStateKnown) return _cdpConnected;
+            // Before first /health or SSE cdpStatus arrives (~100ms at boot), avoid a 1-frame desktop flash
+            // only if an Antigravity main window is currently visible; once cdpStatus arrives, _cdpConnected is authoritative.
+            IntPtr agyHwnd;
+            RECT agyRect;
+            HashSet<uint> agyPids;
+            return FindAntigravityMainWindow(out agyHwnd, out agyRect, out agyPids) && agyHwnd != IntPtr.Zero;
+        }
+
+        private bool ShouldFloatOnDesktop()
+        {
+            return _petEnabledOverall && !IsComposerPerchActive();
+        }
+
+        private void ApplyCdpConnectionState(bool connected)
+        {
+            bool changed = !_cdpStateKnown || (_cdpConnected != connected);
+            _cdpStateKnown = true;
+            _cdpConnected = connected;
+            if (!connected)
+            {
+                _compRectValid = false;
+                _hasDragSnapZone = false;
+                if (_dragNearComposer)
+                {
+                    _dragNearComposer = false;
+                    EvalPetJs("window.__petSetSnapPreview && window.__petSetSnapPreview(false);");
+                }
+            }
+            if (changed)
+            {
+                bool nextFloat = ShouldFloatOnDesktop();
+                bool wantOrb = !nextFloat && !_petEnabledOverall && !_cdpConnected;
+                if (nextFloat != _isPetVisible || wantOrb != _isOrbMode)
+                {
+                    ApplyVisibility(nextFloat, wantOrb, false);
+                }
+                UpdateTrayMenuText();
+            }
+        }
+
         private void TogglePetFromTray()
         {
             bool nextVis = !_petEnabledOverall;
             _petEnabledOverall = nextVis;
-            bool perched = string.Equals(_petDockMode, "composer", StringComparison.OrdinalIgnoreCase);
-            bool nextFloat = nextVis && !perched;
-            ApplyVisibility(nextFloat, false, nextFloat);
+            bool nextFloat = ShouldFloatOnDesktop();
+            bool useOrb = !nextVis && (_cdpStateKnown && !_cdpConnected);
+            ApplyVisibility(nextFloat, useOrb, nextFloat);
             PostCompanion("/api/pet-toggle", "{\"visible\":" + (nextVis ? "true" : "false") + "}");
             UpdateTrayMenuText();
         }
@@ -1131,10 +1176,19 @@ namespace HakimiFloatingPetWin
                 _trayDockModeItem = new ToolStripMenuItem("让哈基米趴到输入框", null, delegate
                 {
                     bool perched = string.Equals(_petDockMode, "composer", StringComparison.OrdinalIgnoreCase);
+                    if (!perched && _cdpStateKnown && !_cdpConnected)
+                    {
+                        _petEnabledOverall = true;
+                        if (!_isPetVisible) ApplyVisibility(true, false, false);
+                        PostCompanion("/api/pet-cmd", "{\"cmd\":\"need-agy-for-perch\"}");
+                        UpdateTrayMenuText();
+                        return;
+                    }
                     string nextMode = perched ? "desktop" : "composer";
                     _petDockMode = nextMode;
                     _petEnabledOverall = true;
-                    ApplyVisibility(nextMode == "desktop", false, nextMode == "desktop");
+                    bool nextFloat = ShouldFloatOnDesktop();
+                    ApplyVisibility(nextFloat, false, nextFloat && !_isPetVisible);
                     PostCompanion("/api/pet-dock", "{\"dockMode\":\"" + nextMode + "\"}");
                     UpdateTrayMenuText();
                 });
@@ -1308,7 +1362,7 @@ namespace HakimiFloatingPetWin
                         _hasSavedOrbPos = true;
                     }
                 }
-                _isPetVisible = _petEnabledOverall && !string.Equals(_petDockMode, "composer", StringComparison.OrdinalIgnoreCase);
+                _isPetVisible = ShouldFloatOnDesktop();
                 object popObj;
                 if (_isPetVisible && obj.TryGetValue("popOutAt", out popObj) && popObj is Dictionary<string, object>)
                 {
@@ -2095,7 +2149,7 @@ namespace HakimiFloatingPetWin
             zone = new RECT();
             try
             {
-                if (!_compRectValid || NowMs() < _composerSnapCooldownUntil) return false;
+                if (!_cdpConnected || !_compRectValid || NowMs() < _composerSnapCooldownUntil) return false;
                 IntPtr agyHwnd;
                 RECT agyR;
                 HashSet<uint> agyPids;
@@ -2200,7 +2254,7 @@ namespace HakimiFloatingPetWin
             _nativeDragging = false;
             _dragSawNativeBtnDown = false;
             _hasStrollSub = false;
-            bool didSnapComposer = _dragNearComposer && _hasDragSnapZone && !_isOrbMode;
+            bool didSnapComposer = _cdpConnected && _dragNearComposer && _hasDragSnapZone && !_isOrbMode;
             int snapPct = _dragSnapRelPct;
             _hasDragSnapZone = false;
             _dragNearComposer = false;
@@ -3104,7 +3158,7 @@ namespace HakimiFloatingPetWin
                 {
                     _petEnabledOverall = (bool)v;
                 }
-                bool nextFloat = _petEnabledOverall && !string.Equals(_petDockMode, "composer", StringComparison.OrdinalIgnoreCase);
+                bool nextFloat = ShouldFloatOnDesktop();
                 object popObj;
                 if (nextFloat && obj.TryGetValue("popOutAt", out popObj) && popObj is Dictionary<string, object>)
                 {
@@ -3143,9 +3197,10 @@ namespace HakimiFloatingPetWin
                         return;
                     }
                 }
-                if (nextFloat != _isPetVisible)
+                bool wantOrb = !nextFloat && !_petEnabledOverall && (_cdpStateKnown && !_cdpConnected);
+                if (nextFloat != _isPetVisible || wantOrb != _isOrbMode)
                 {
-                    ApplyVisibility(nextFloat, false, nextFloat);
+                    ApplyVisibility(nextFloat, wantOrb, nextFloat);
                 }
                 UpdateTrayMenuText();
             }
@@ -3300,11 +3355,11 @@ namespace HakimiFloatingPetWin
                 {
                     _petWin.BeginInvoke((Action)delegate
                     {
-                        bool changed = (_cdpConnected != cdpOk) || (_splashMode != splashM);
-                        _cdpConnected = cdpOk;
+                        bool splashChanged = (_splashMode != splashM);
                         _autoAttachTheme = autoAttachOn;
                         _splashMode = splashM;
-                        if (changed) UpdateTrayMenuText();
+                        ApplyCdpConnectionState(cdpOk);
+                        if (splashChanged) UpdateTrayMenuText();
 
                         long curMs = NowMs();
                         if (!capturedHasWin || cdpOk || !_bgEnabled)
@@ -3779,16 +3834,27 @@ namespace HakimiFloatingPetWin
                         Native.SetForegroundWindow(agyHwnd);
                     }
                 }
+                else if (type == "cdpStatus")
+                {
+                    ApplyCdpConnectionState(GetBool(body, "connected", false));
+                }
                 else if (type == "hide")
                 {
+                    string dm = GetString(body, "dockMode");
+                    if (dm == "composer" || dm == "desktop") _petDockMode = dm;
+                    if (body.ContainsKey("overallVisible")) _petEnabledOverall = GetBool(body, "overallVisible", _petEnabledOverall);
                     ApplyVisibility(false, GetBool(body, "orb", false), false);
                 }
                 else if (type == "show")
                 {
+                    string dm = GetString(body, "dockMode");
+                    if (dm == "composer" || dm == "desktop") _petDockMode = dm;
+                    if (body.ContainsKey("overallVisible")) _petEnabledOverall = GetBool(body, "overallVisible", true);
                     ApplyVisibility(true, false, GetBool(body, "entrance", false));
                 }
                 else if (type == "close")
                 {
+                    _petEnabledOverall = false;
                     ApplyVisibility(false, GetBool(body, "orb", false), false);
                     PostCompanion("/api/pet-visibility", "{\"visible\":false}");
                 }

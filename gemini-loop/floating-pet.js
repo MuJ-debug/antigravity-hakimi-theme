@@ -148,7 +148,19 @@ function run() {
     true
   );
 
-  var isPetVisible = initialPrefs.petVisible && initialPrefs.petDockMode !== "composer";
+  var cdpConnected = false;
+  var cdpStateKnown = false;
+  var petEnabledOverall = Boolean(initialPrefs.petVisible);
+  var currentDockMode = initialPrefs.petDockMode === "composer" ? "composer" : "desktop";
+  function isComposerPerchActive() {
+    if (currentDockMode !== "composer") return false;
+    if (cdpStateKnown) return cdpConnected;
+    return Boolean(findAntigravityApp());
+  }
+  function shouldFloatOnDesktop() {
+    return petEnabledOverall && !isComposerPerchActive();
+  }
+  var isPetVisible = shouldFloatOnDesktop();
   var boundToAgy = initialPrefs.boundToAgy;
   var isOrbMode = false;
   var isPanelOpen = false;
@@ -492,7 +504,7 @@ function run() {
 
   function computeAppKitComposerSnapZone() {
     try {
-      if (Date.now() < composerSnapCooldownUntil) return null;
+      if (!cdpConnected || Date.now() < composerSnapCooldownUntil) return null;
       if (
         !composerRectData ||
         composerRectData.visible === false ||
@@ -694,7 +706,7 @@ function run() {
     nativeDragging = false;
     strollSubX = null;
     strollSubY = null;
-    var didSnapComposer = Boolean(dragNearComposer && dragSnapZone && !isOrbMode);
+    var didSnapComposer = Boolean(cdpConnected && dragNearComposer && dragSnapZone && !isOrbMode);
     var snapPct = dragSnapRelPct;
     dragSnapZone = null;
     dragNearComposer = false;
@@ -1456,6 +1468,29 @@ function run() {
     }
   }
 
+  function applyCdpConnectionState(connected) {
+    var next = Boolean(connected);
+    var changed = !cdpStateKnown || cdpConnected !== next;
+    cdpStateKnown = true;
+    cdpConnected = next;
+    if (!cdpConnected) {
+      composerRectData = null;
+      cachedAgyTopRect = null;
+      dragSnapZone = null;
+      if (dragNearComposer) {
+        dragNearComposer = false;
+        evalPetJs("window.__petSetSnapPreview && window.__petSetSnapPreview(false);");
+      }
+    }
+    if (changed) {
+      var nextFloat = shouldFloatOnDesktop();
+      var wantOrb = !nextFloat && !petEnabledOverall && !cdpConnected;
+      if (nextFloat !== isPetVisible || wantOrb !== isOrbMode) {
+        applyVisibility(nextFloat, wantOrb, false);
+      }
+    }
+  }
+
   function syncPrefsFileState() {
     try {
       var fm = $.NSFileManager.defaultManager;
@@ -1473,9 +1508,9 @@ function run() {
         boundToAgy = p.boundToAgy;
         if (!boundToAgy) clearSideDock();
       }
-      var overallVis = typeof p.petVisible === "boolean" ? p.petVisible : true;
-      var dockMode = p.petDockMode === "composer" ? "composer" : "desktop";
-      var shouldFloat = overallVis && dockMode !== "composer";
+      petEnabledOverall = typeof p.petVisible === "boolean" ? p.petVisible : true;
+      currentDockMode = p.petDockMode === "composer" ? "composer" : "desktop";
+      var shouldFloat = shouldFloatOnDesktop();
       var pop = p.popOutAt && typeof p.popOutAt === "object" ? p.popOutAt : null;
       var isFreshPop = Boolean(pop && typeof pop.ts === "number" && pop.ts > lastPopOutTs && (Date.now() - pop.ts) < 5000);
       if (isFreshPop) {
@@ -1501,8 +1536,9 @@ function run() {
         }
         return;
       }
-      if (shouldFloat !== isPetVisible) {
-        applyVisibility(shouldFloat, false, shouldFloat);
+      var wantOrb = !shouldFloat && !petEnabledOverall && (cdpStateKnown && !cdpConnected);
+      if (shouldFloat !== isPetVisible || wantOrb !== isOrbMode) {
+        applyVisibility(shouldFloat, wantOrb, shouldFloat);
       }
     } catch (e) {}
   }
@@ -1878,15 +1914,36 @@ function run() {
               if (agyApp) {
                 agyApp.activateWithOptions($.NSApplicationActivateIgnoringOtherApps);
               }
+            } else if (type === "cdpStatus") {
+              var cdpFlag = false;
+              try { cdpFlag = Boolean(ObjC.unwrap(body.objectForKey("connected"))); } catch (e) {}
+              applyCdpConnectionState(cdpFlag);
             } else if (type === "hide") {
               var useOrb = false;
               try { useOrb = Boolean(ObjC.unwrap(body.objectForKey("orb"))); } catch (e) {}
+              try {
+                var dmH = ObjC.unwrap(body.objectForKey("dockMode"));
+                if (dmH === "composer" || dmH === "desktop") currentDockMode = dmH;
+              } catch (e) {}
+              try {
+                var ovH = ObjC.unwrap(body.objectForKey("overallVisible"));
+                if (typeof ovH === "boolean") petEnabledOverall = ovH;
+              } catch (e) {}
               applyVisibility(false, useOrb, false);
             } else if (type === "show") {
               var withEntrance = false;
               try { withEntrance = Boolean(ObjC.unwrap(body.objectForKey("entrance"))); } catch (e) {}
+              try {
+                var dmS = ObjC.unwrap(body.objectForKey("dockMode"));
+                if (dmS === "composer" || dmS === "desktop") currentDockMode = dmS;
+              } catch (e) {}
+              try {
+                var ovS = ObjC.unwrap(body.objectForKey("overallVisible"));
+                if (typeof ovS === "boolean") petEnabledOverall = ovS;
+              } catch (e) {}
               applyVisibility(true, false, withEntrance);
             } else if (type === "close") {
+              petEnabledOverall = false;
               var closeOrb = false;
               try { closeOrb = Boolean(ObjC.unwrap(body.objectForKey("orb"))); } catch (e) {}
               applyVisibility(false, closeOrb, false);
