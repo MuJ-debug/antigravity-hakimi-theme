@@ -1,17 +1,17 @@
 {
-  "version": "11.24",
+  "version": "11.25",
   "repo": "hillarybeasley8876-dot/antigravity-hakimi-theme",
   "branch": "main",
   "zipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/archive/refs/heads/main.zip",
-  "releaseZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.24/antigravity-hakimi-theme-v11.24.zip",
-  "codeZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.24/antigravity-hakimi-code-v11.24.zip",
+  "releaseZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.25/antigravity-hakimi-theme-v11.25.zip",
+  "codeZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.25/antigravity-hakimi-code-v11.25.zip",
   "pack106ZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.21/antigravity-hakimi-106-pack.zip",
-  "updatedAt": "2026-12-20T00:32:00+08:00",
+  "updatedAt": "2026-12-20T00:52:00+08:00",
   "notes": {
-    "zh-CN": "彻底修复拍一拍哈基米时 Claude/GPT 额度不实时更新（需先手动点查看额度才刷新，且 20 秒后又被误覆盖回 100%）的问题：1) 禁止 Antigravity `userStatus.clientModelConfigs` 中 3P Claude 模型未跟踪的 `100%` 占位值在 20 秒后覆盖 `modelQuotaApi` 的真实 `3p-5h` 额度，同时保留历史 Claude 额度不被占位值冲掉；2) 桌面悬浮宠与输入框趴趴宠「拍一拍」均改为触发低延迟实时刷新（`?refresh=1`，2.5 秒节流防连点抖动），0ms 先弹出额度胶囊并在 ~150ms 内无感刷新为最新 Gemini + Claude/GPT 实时周/5h 额度与头顶飘字；3) 优化 `silentSyncQuotaIfNeeded` 并发合并等待与多窗口回退，避免刚完成对话时拍一拍撞上同步锁而读到旧值。",
-    "zh-TW": "徹底修復拍一拍哈基米時 Claude/GPT 額度未即時更新（需先手動點查看額度才更新，且 20 秒後又被誤覆蓋回 100%）的問題：1) 禁止 Antigravity `userStatus.clientModelConfigs` 中 3P Claude 模型的 `100%` 佔位值覆蓋 `modelQuotaApi` 真實 `3p-5h` 額度；2) 桌面懸浮寵與輸入框趴趴寵拍一拍皆改為即時靜默刷新（`?refresh=1`，2.5 秒節流），毫秒級同步最新 Gemini 與 Claude/GPT 周/5h 額度；3) 優化背景刷新併發等待與多視窗回退。",
-    "en": "Fixed Claude/GPT Quota Not Updating Live on Pet Pat (Previously Required Opening View Usage Manually & Reverted to 100% After 20s): 1) Prevented Antigravity's `userStatus.clientModelConfigs` untracked 3P Claude `remainingFraction: 1` (100% placeholder) from overwriting `modelQuotaApi`'s real `3p-5h` reading once cached data aged past 20s; 2) Upgraded both desktop floating pet pats and composer-perch pats to trigger a throttled (~2.5s cooldown) live `?refresh=1` sync (~150ms) so both the quota pill and floating tap summary always show real-time Gemini & Claude/GPT Weekly + 5h balances; 3) Added single-flight promise awaiting in `silentSyncQuotaIfNeeded` and multi-window target fallback in `runAntigravityShortcut('models_settings')`.",
-    "ja": "ハキミをなでた（タップした）際に Claude/GPT の残量がリアルタイム更新されない問題（手動で「用量を表示」を開く必要があり、20 秒後に 100% へ戻ってしまう不具合）を根本修正：1) `userStatus.clientModelConfigs` の 3P Claude 用 `100%` プレースホルダが 20 秒後に `modelQuotaApi` の実際の `3p-5h` 残量を上書きするバグを修正；2) デスクトップ常駐ペット・入力欄ペット両方のタップ時に 2.5 秒間隔でリアルタイム更新（`?refresh=1`）を実行し、常に最新の Gemini & Claude/GPT 残量を表示するよう改善しました。",
-    "ko": "하키미를 쓰다듬을 때 Claude/GPT 할당량이 실시간으로 갱신되지 않던 문제(수동으로 사용량을 열어야 갱신되고 20초 후 다시 100%로 덮어써지던 버그)를 근본 수정: 1) Antigravity `userStatus.clientModelConfigs`의 3P Claude `100%` 임시값이 20초 후 `modelQuotaApi`의 실제 `3p-5h` 수치를 덮어쓰지 않도록 수정; 2) 데스크톱 펫 및 입력창 펫 클릭 시 2.5초 스로틀 기반 실시간 동기화(`?refresh=1`)를 수행해 최신 Gemini 및 Claude/GPT 주간/5시간 잔량을 즉시 표시합니다."
+    "zh-CN": "修复 4K 循环动态壁纸（「碎镜星穹 · 60fps」与「星海回眸」）首尾衔接亮度跳变与单帧闪烁问题（Windows + macOS 双端同步）：在 10-bit YUV 域对首尾衔接区做多位数分布平滑校准（接缝亮度差降至 < 0.02 灰阶），消除尾帧 41.7ms 冻结与单 GOP 解码寻道卡顿（统一恒定帧率 CFR + 1s 周期关键帧 + 零 B 帧），播起后自动卸载底层静态 Poster 防广色域色差透出，并为已下载旧版壁纸包的 macOS / Windows 设备提供后台静默热替换为无缝新版的能力。",
+    "zh-TW": "修復 4K 循環動態桌布（「碎鏡星穹 · 60fps」與「星海回眸」）首尾銜接亮度跳變與單幀閃爍問題（Windows + macOS 雙端同步）：於 10-bit YUV 域對首尾銜接區進行分位數平滑校準，消除尾幀 41.7ms 凍結與長 GOP 尋道卡頓（恆定幀率 CFR + 1s 關鍵幀 + 零 B 幀），播放後自動卸載底層靜態 Poster 防止色差閃現，並支援已下載舊版桌布包的 macOS / Windows 裝置於背景靜默升級至無縫新版。",
+    "en": "Fixed 4K Looping Wallpaper Seam Flicker & Head/Tail Brightness Shift (Windows + macOS): Remastered both 'Shattered Prism · 60fps' and 'Starlight Gaze' in native 10-bit YUV with C1 multi-quantile seam stabilization (reducing loop wrap luminance jump to < 0.02 gray levels), eliminated the trailing 41.7ms frozen frame and 721-frame single-GOP seek stall (strict CFR, 1s GOP keyframes, zero B-frames, pixel-matched 2K posters), cleared sRGB poster backdrop once hardware video playback begins, and added silent background pack auto-refresh so existing macOS/Windows installs automatically upgrade v1 packs to seamless v2.",
+    "ja": "4K ループ動画壁紙（「砕鏡星穹 · 60fps」および「星海の見返り」）のループ境界での輝度ジャンプと1フレームのちらつきを修正（Windows・macOS 両対応）：10-bit YUV 領域での分位点トーン安定化によりループ接続部の輝度差を 0.02 階調未満に抑え、末尾の 41.7ms フリーズフレームと長大 GOP シーク負荷を解消（厳密な CFR・1秒間隔キーフレーム・Bフレームゼロ）。再生開始後の静的ポスター背景解除と、旧版壁紙パックを導入済みの macOS / Windows 環境向け自動サイレント更新にも対応しました。",
+    "ko": "4K 루프 라이브 배경화면(「부서진 프리즘 · 60fps」 및 「별바다의 시선」)의 시작·끝 밝기 차이와 1프레임 깜빡임 문제를 수정(Windows & macOS 동시 적용): 10-bit YUV 분위수 톤 안정화로 루프 경계 밝기 편차를 0.02 계조 미만으로 제거하고, 마지막 41.7ms 정지 프레임과 단일 GOP 시크 지연을 해소(엄격한 CFR, 1초 주기 키프레임, B-프레임 제로)했으며, 기존 v1 패키지를 설치한 macOS / Windows 기기도 백그라운드에서 무봉제 v2로 자동 교체됩니다."
   }
 }
