@@ -43,7 +43,7 @@ const IS_WIN = process.platform === "win32";
   process.env.no_proxy = merged;
 })();
 
-const VERSION = "11.24";
+const VERSION = "11.25";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -164,6 +164,10 @@ function loadWallpaperCatalog() {
         videoSizeMB: Number.isFinite(Number(item.videoSizeMB)) ? Math.round(Number(item.videoSizeMB)) : 0,
         imageDownloadUrl: typeof item.imageDownloadUrl === "string" ? item.imageDownloadUrl.trim() : "",
         videoDownloadUrl: typeof item.videoDownloadUrl === "string" ? item.videoDownloadUrl.trim() : "",
+        assetRev: Number.isFinite(Number(item.assetRev)) ? Math.max(1, Math.round(Number(item.assetRev))) : 1,
+        legacyVideoBytes: Array.isArray(item.legacyVideoBytes)
+          ? item.legacyVideoBytes.map((n) => Number(n)).filter((n) => Number.isFinite(n) && n > 0)
+          : [],
         names: item.names && typeof item.names === "object" ? item.names : { "zh-CN": id, en: id },
         descs: item.descs && typeof item.descs === "object" ? item.descs : {},
       });
@@ -212,7 +216,17 @@ function resolveWallpaperEntry(id) {
   const videoPath = safeResolveThemeRel(found.videoRelPath) || "";
   const previewPath = safeResolveThemeRel(found.previewRelPath) || imagePath || BG_PREVIEW_PATH;
   const hasImage = Boolean(imagePath && fs.existsSync(imagePath));
-  const hasVideo = Boolean(videoPath && fs.existsSync(videoPath) && fs.statSync(videoPath).size > 65536);
+  const videoBytes = videoPath && fs.existsSync(videoPath) ? fs.statSync(videoPath).size : 0;
+  const hasVideo = Boolean(videoBytes > 65536);
+  const isUserOverriddenDefault = found.id === "default" && Boolean(currentPrefs?.customWallpaper);
+  const needsPackUpgrade = Boolean(
+    hasVideo &&
+    !isUserOverriddenDefault &&
+    Array.isArray(found.legacyVideoBytes) &&
+    found.legacyVideoBytes.includes(videoBytes) &&
+    found.videoDownloadUrl &&
+    isAllowedArchiveUrl(found.videoDownloadUrl)
+  );
   return {
     ...found,
     imagePath,
@@ -220,6 +234,8 @@ function resolveWallpaperEntry(id) {
     previewPath,
     hasImage,
     hasVideo,
+    videoBytes,
+    needsPackUpgrade,
   };
 }
 
@@ -257,7 +273,7 @@ function buildWallpaperGalleryPayload() {
       canDownloadImage: Boolean(item.imageDownloadUrl && isAllowedArchiveUrl(item.imageDownloadUrl)),
       canDownloadVideo: Boolean(item.videoDownloadUrl && isAllowedArchiveUrl(item.videoDownloadUrl)),
       previewUrl: `/theme/gallery/${encodeURIComponent(item.id)}/preview.jpg?v=${previewMtime}`,
-      download: dl
+      download: dl && !dl.silent
         ? {
             downloading: Boolean(dl.downloading),
             scope: dl.scope || "full",
@@ -303,14 +319,32 @@ function broadcastWallpaperGallery() {
   broadcastEvent("wallpaper-gallery", buildWallpaperGalleryPayload());
 }
 
-async function startWallpaperVideoDownload(id, rawScope = "full") {
+async function replaceFileWithRetry(srcPath, destPath) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      fs.renameSync(srcPath, destPath);
+      return;
+    } catch (err) {
+      if (attempt === 4) {
+        fs.copyFileSync(srcPath, destPath);
+        try { fs.unlinkSync(srcPath); } catch {}
+        return;
+      }
+      await new Promise((r) => setTimeout(r, 60 * (attempt + 1)));
+    }
+  }
+}
+
+async function startWallpaperVideoDownload(id, rawScope = "full", opts = {}) {
+  const forceRefresh = Boolean(opts && opts.forceRefresh);
+  const silent = Boolean(opts && opts.silent);
   const scope = rawScope === "image" ? "image" : "full";
   const catalog = loadWallpaperCatalog();
   const item = catalog.find((w) => w.id === id);
   if (!item) return { ok: false, error: "Unknown wallpaper ID" };
   const resolved = resolveWallpaperEntry(id);
-  const needImg = !resolved.hasImage && Boolean(item.imageDownloadUrl && isAllowedArchiveUrl(item.imageDownloadUrl) && resolved.imagePath);
-  const needVid = scope === "full" && !resolved.hasVideo && Boolean(item.videoDownloadUrl && isAllowedArchiveUrl(item.videoDownloadUrl) && resolved.videoPath);
+  const needImg = (forceRefresh || !resolved.hasImage) && Boolean(item.imageDownloadUrl && isAllowedArchiveUrl(item.imageDownloadUrl) && resolved.imagePath);
+  const needVid = scope === "full" && (forceRefresh || !resolved.hasVideo) && Boolean(item.videoDownloadUrl && isAllowedArchiveUrl(item.videoDownloadUrl) && resolved.videoPath);
   if (!needImg && !needVid) {
     if ((scope === "image" && resolved.hasImage) || (scope === "full" && resolved.hasVideo)) {
       return { ok: true, alreadyDownloaded: true, gallery: buildWallpaperGalleryPayload() };
@@ -319,6 +353,10 @@ async function startWallpaperVideoDownload(id, rawScope = "full") {
   }
   const existing = wallpaperDownloadRuntime.get(id);
   if (existing && existing.downloading) {
+    if (!silent && existing.silent) {
+      existing.silent = false;
+      broadcastWallpaperGallery();
+    }
     return { ok: true, downloading: true, gallery: buildWallpaperGalleryPayload() };
   }
   const estTotal =
@@ -326,6 +364,7 @@ async function startWallpaperVideoDownload(id, rawScope = "full") {
     (needVid ? (item.videoSizeMB || 177) * 1024 * 1024 : 0);
   const state = {
     downloading: true,
+    silent,
     scope,
     progressPct: 1,
     downloadedBytes: 0,
@@ -333,9 +372,9 @@ async function startWallpaperVideoDownload(id, rawScope = "full") {
     error: "",
   };
   wallpaperDownloadRuntime.set(id, state);
-  broadcastWallpaperGallery();
+  if (!state.silent) broadcastWallpaperGallery();
 
-  (async () => {
+  const taskPromise = (async () => {
     let partImg = "";
     let partVid = "";
     let completedBase = 0;
@@ -352,13 +391,13 @@ async function startWallpaperVideoDownload(id, rawScope = "full") {
             const tot = (total > 0 ? total : (item.imageSizeKB || 868) * 1024) + (needVid ? (item.videoSizeMB || 177) * 1024 * 1024 : 0);
             state.totalBytes = tot;
             state.progressPct = Math.max(1, Math.min(99, Math.round((received / Math.max(1, tot)) * 100)));
-            broadcastWallpaperGallery();
+            if (!state.silent) broadcastWallpaperGallery();
           },
         });
-        fs.renameSync(partImg, resolved.imagePath);
+        await replaceFileWithRetry(partImg, resolved.imagePath);
         partImg = "";
         completedBase += resImg.bytes || 0;
-        if (needVid && currentPrefs.bgWallpaperId === id && currentPrefs.bgEnabled !== false) {
+        if (!forceRefresh && needVid && currentPrefs.bgWallpaperId === id && currentPrefs.bgEnabled !== false) {
           registeredVersions.clear();
           scheduleNextTick(20);
         }
@@ -375,10 +414,10 @@ async function startWallpaperVideoDownload(id, rawScope = "full") {
             const tot = completedBase + (total > 0 ? total : (item.videoSizeMB || 177) * 1024 * 1024);
             state.totalBytes = tot;
             state.progressPct = Math.max(1, Math.min(99, Math.round((state.downloadedBytes / Math.max(1, tot)) * 100)));
-            broadcastWallpaperGallery();
+            if (!state.silent) broadcastWallpaperGallery();
           },
         });
-        fs.renameSync(partVid, resolved.videoPath);
+        await replaceFileWithRetry(partVid, resolved.videoPath);
         partVid = "";
       }
       state.downloading = false;
@@ -395,12 +434,39 @@ async function startWallpaperVideoDownload(id, rawScope = "full") {
       try { if (partVid && fs.existsSync(partVid)) fs.unlinkSync(partVid); } catch {}
       state.downloading = false;
       state.progressPct = 0;
-      state.error = String(err?.message || err).slice(0, 140);
-      broadcastWallpaperGallery();
+      state.error = state.silent ? "" : String(err?.message || err).slice(0, 140);
+      if (!state.silent) broadcastWallpaperGallery();
     }
   })();
+  state.promise = taskPromise;
 
   return { ok: true, started: true, scope, gallery: buildWallpaperGalleryPayload() };
+}
+
+let packUpgradeRunning = false;
+async function upgradeOutdatedWallpaperPacksIfNeeded() {
+  if (packUpgradeRunning) return;
+  packUpgradeRunning = true;
+  try {
+    const catalog = loadWallpaperCatalog();
+    const activeId = resolveActiveWallpaper(currentPrefs).id;
+    const ordered = [
+      ...catalog.filter((w) => w.id === activeId),
+      ...catalog.filter((w) => w.id !== activeId),
+    ];
+    for (const item of ordered) {
+      const resolved = resolveWallpaperEntry(item.id);
+      if (!resolved.needsPackUpgrade) continue;
+      console.log(`[loop-companion] Auto-upgrading legacy v1 wallpaper pack '${item.id}' (${resolved.videoBytes} bytes) to seamless rev ${item.assetRev || 2}...`);
+      await startWallpaperVideoDownload(item.id, "full", { forceRefresh: true, silent: true });
+      const st = wallpaperDownloadRuntime.get(item.id);
+      if (st && st.promise) {
+        await st.promise;
+      }
+    }
+  } catch {} finally {
+    packUpgradeRunning = false;
+  }
 }
 
 function findWindowsCscPath() {
@@ -3594,7 +3660,8 @@ function serveFileWithRange(req, res, filePath, contentType) {
   const range = req.headers.range;
 
   const isCodeDoc = /^(?:text\/html|application\/javascript)/i.test(String(contentType || ""));
-  const cacheHeader = isCodeDoc ? "no-store" : "public, max-age=300";
+  const hasVersionQuery = !isCodeDoc && /[?&]v=[^&\s]+/.test(String(req.url || ""));
+  const cacheHeader = isCodeDoc ? "no-store" : (hasVersionQuery ? "public, max-age=31536000, immutable" : "public, max-age=300");
 
   if (req.method === "HEAD") {
     res.writeHead(200, {
@@ -5141,6 +5208,7 @@ function createHttpServer() {
           const nextWpId = body.bgWallpaperId === "local_custom" && !hasLocalCustomAssets() ? "default" : body.bgWallpaperId;
           currentPrefs.bgWallpaperId = nextWpId;
           needReinject = true;
+          setTimeout(() => { upgradeOutdatedWallpaperPacksIfNeeded().catch(() => {}); }, 250);
         }
         if (DIM_LEVELS.includes(Number(body.bgDim))) {
           currentPrefs.bgDim = Number(body.bgDim);
@@ -10016,6 +10084,11 @@ function buildInjectionScript(
           bgVideo.play().catch(() => {});
         }
       };
+      const clearVideoPosterBackdrop = () => {
+        if (bgVideo) bgVideo.style.backgroundImage = "none";
+      };
+      bgVideo.addEventListener("playing", clearVideoPosterBackdrop);
+      bgVideo.addEventListener("loadeddata", clearVideoPosterBackdrop);
       bgVideo.addEventListener("canplay", ensureBgPlay);
       bgVideo.addEventListener("error", () => {
         if (instanceDisposed || !bgStage || !bgStage.isConnected) return;
@@ -18481,6 +18554,9 @@ setInterval(() => {
 }, 800);
 try { pollTranscriptTaskState(); } catch {}
 // Automatic zero-API-quota GitHub update check 10s after startup and every 5 minutes
+setTimeout(() => {
+  upgradeOutdatedWallpaperPacksIfNeeded().catch(() => {});
+}, 4500);
 setTimeout(() => {
   checkForUpdates({ manual: false }).catch(() => {});
 }, 10000);
