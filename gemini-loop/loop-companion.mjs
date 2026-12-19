@@ -43,7 +43,7 @@ const IS_WIN = process.platform === "win32";
   process.env.no_proxy = merged;
 })();
 
-const VERSION = "11.25";
+const VERSION = "11.26";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -2747,7 +2747,7 @@ function readConversationContextStats(cid) {
         remainder = "";
       }
     }
-    if (contextTranscriptCache.size >= 24 && !contextTranscriptCache.has(safeCid)) {
+    if (contextTranscriptCache.size >= 10 && !contextTranscriptCache.has(safeCid)) {
       const oldestKey = contextTranscriptCache.keys().next().value;
       if (oldestKey) contextTranscriptCache.delete(oldestKey);
     }
@@ -6430,6 +6430,12 @@ function buildInjectionScript(
       --gh-spec-core: transparent;
       --gh-spec-mid: transparent;
     }
+    html[data-gh-minimized="1"] *,
+    html[data-gh-minimized="1"] *::before,
+    html[data-gh-minimized="1"] *::after {
+      animation-play-state: paused !important;
+      transition: none !important;
+    }
 
     @keyframes ghComposerBreathe {
       0%, 100% {
@@ -10053,6 +10059,19 @@ function buildInjectionScript(
     return { snowHeat, snowVisual, len: getComposerCleanLen() };
   };
 
+  // Unified cross-platform (Windows + macOS) minimized/hidden detection & zero-render sleep state
+  function isWorkbenchMinimized() {
+    if (document.hidden || document.visibilityState === "hidden") return true;
+    const sx = Number(window.screenX) || 0;
+    const sy = Number(window.screenY) || 0;
+    if (sx <= -25000 || sy <= -25000) return true;
+    const ow = Number(window.outerWidth) || 0;
+    const oh = Number(window.outerHeight) || 0;
+    if (ow > 0 && oh > 0 && (ow < 80 || oh < 40)) return true;
+    return false;
+  }
+  let workbenchSleeping = false;
+
   // Mount 4K Seamless Looping Live Wallpaper Video Layer (or edge-safe blurred static image layer)
   let bgLayer = null;
   let bgVideo = null;
@@ -10071,7 +10090,7 @@ function buildInjectionScript(
     if (HAS_BG_VIDEO) {
       bgVideo = document.createElement("video");
       bgVideo.id = BG_VIDEO_ID;
-      bgVideo.autoplay = !willPlayBootSplash;
+      bgVideo.autoplay = !willPlayBootSplash && !isWorkbenchMinimized();
       bgVideo.loop = true;
       bgVideo.muted = true;
       bgVideo.playsInline = true;
@@ -10079,9 +10098,14 @@ function buildInjectionScript(
       bgVideo.src = BG_VIDEO_URL;
 
       const ensureBgPlay = () => {
-        if (instanceDisposed || window.__ghSplashActive) return;
+        if (instanceDisposed || window.__ghSplashActive || isWorkbenchMinimized()) return;
         if (bgVideo && bgVideo.paused) {
           bgVideo.play().catch(() => {});
+        }
+      };
+      const pauseBgForSleep = () => {
+        if (bgVideo && !bgVideo.paused) {
+          try { bgVideo.pause(); } catch {}
         }
       };
       const clearVideoPosterBackdrop = () => {
@@ -10105,14 +10129,18 @@ function buildInjectionScript(
         }
       });
       onBgVisibility = () => {
-        if (!document.hidden) ensureBgPlay();
+        if (isWorkbenchMinimized()) {
+          pauseBgForSleep();
+        } else {
+          ensureBgPlay();
+        }
       };
       document.addEventListener("visibilitychange", onBgVisibility);
 
       bgStage.appendChild(bgVideo);
       bgLayer.appendChild(bgStage);
       document.body.insertBefore(bgLayer, document.body.firstChild);
-      ensureBgPlay();
+      if (!isWorkbenchMinimized()) ensureBgPlay();
     } else {
       const bgImg = document.createElement("div");
       bgImg.id = "gemini-hakimi-bg-img";
@@ -10461,9 +10489,9 @@ function buildInjectionScript(
   }
   window.addEventListener("resize", scheduleBgFraming);
   const frameInterval = setInterval(() => {
-    if (instanceDisposed || window.__ghSplashActive) return;
+    if (instanceDisposed || window.__ghSplashActive || workbenchSleeping || isWorkbenchMinimized()) return;
     updateBgFraming();
-  }, 600);
+  }, 1500);
   if (!window.__ghSplashActive) updateBgFraming();
 
   // --- Restrained Fractal Abstract Antigravity Sidebar Sculpture (live, interactive) ---
@@ -11206,7 +11234,7 @@ function buildInjectionScript(
       artRaf = 0;
       return;
     }
-    if (document.hidden) {
+    if (document.hidden || workbenchSleeping || isWorkbenchMinimized()) {
       artRaf = 0;
       return;
     }
@@ -11621,7 +11649,16 @@ function buildInjectionScript(
     }
   };
   const onArtVisibility = () => {
-    if (!document.hidden && BG_ENABLED && !artRaf) {
+    if (isWorkbenchMinimized()) {
+      if (artRaf) { cancelAnimationFrame(artRaf); artRaf = 0; }
+      if (akMistCanvas) {
+        try { akMistCanvas.width = 0; akMistCanvas.height = 0; } catch {}
+        akMistCanvas = null;
+        akMistKey = "";
+      }
+      return;
+    }
+    if (BG_ENABLED && !artRaf) {
       artLastTs = 0;
       artRaf = requestAnimationFrame(renderSidebarArtFrame);
     }
@@ -12305,7 +12342,30 @@ function buildInjectionScript(
     }
   }
 
+  let peekIdlePurgeTimer = null;
+  function purgePeekWebpSheets(keepFile = "") {
+    for (const [fn, img] of Array.from(peekImgCache.entries())) {
+      if (!fn.endsWith(".webp") || fn === keepFile) continue;
+      peekImgCache.delete(fn);
+      try { img.src = ""; } catch {}
+    }
+  }
+
+  // Phase-locked Sheet-0 sustain loop ranges matching WORK_LOOP_RANGES in pet-window.html
+  const PEEK_SUSTAIN_RANGES = {
+    work_tool: [28, 47],
+    work_think: [28, 47],
+    work_wait: [22, 47],
+    work_result: [22, 47],
+    act_code: [10, 47],
+    act_note: [23, 47],
+  };
+
   function loadPeekAsset(fileName, cb, onErr) {
+    if (fileName.endsWith(".webp")) {
+      if (peekIdlePurgeTimer) { clearTimeout(peekIdlePurgeTimer); peekIdlePurgeTimer = null; }
+      purgePeekWebpSheets(fileName);
+    }
     const cached = peekImgCache.get(fileName);
     if (cached && cached.complete && cached.naturalWidth > 0) {
       if (cb) cb(cached);
@@ -12327,7 +12387,7 @@ function buildInjectionScript(
       im.__failed = true;
       if (onErr) onErr();
     }, { once: true });
-    im.src = PEEK_SHEETS_BASE + fileName + "?v=esrgan6-${VERSION}";
+    im.src = PEEK_SHEETS_BASE + fileName + "?v=esrgan6-loop2-${VERSION}";
     peekImgCache.set(fileName, im);
     return im;
   }
@@ -12349,11 +12409,25 @@ function buildInjectionScript(
   function stopPeekClip(restoreRest = true) {
     if (peekClipRaf) { cancelAnimationFrame(peekClipRaf); peekClipRaf = 0; }
     peekActiveClip = null;
-    if (restoreRest) drawPeekStill("rest.png");
+    if (restoreRest) {
+      drawPeekStill("rest.png");
+      if (peekIdlePurgeTimer) clearTimeout(peekIdlePurgeTimer);
+      peekIdlePurgeTimer = setTimeout(() => {
+        peekIdlePurgeTimer = null;
+        if (!peekActiveClip) purgePeekWebpSheets("");
+      }, 8000);
+    } else {
+      if (peekIdlePurgeTimer) { clearTimeout(peekIdlePurgeTimer); peekIdlePurgeTimer = null; }
+      purgePeekWebpSheets("");
+    }
   }
 
   function playPeekClip(clipName, loop = false) {
     if (!peekCtx || !document.getElementById(COMPOSER_PEEK_ID)) return;
+    if (isWorkbenchMinimized()) {
+      peekActiveClip = { name: clipName, sheet: null, loop, deferred: true };
+      return;
+    }
     const file = clipName + "_0.webp";
     const startWith = (sheet) => {
       if (!peekCtx || !document.getElementById(COMPOSER_PEEK_ID)) return;
@@ -12362,17 +12436,25 @@ function buildInjectionScript(
       const isCompact = sheet.naturalWidth > 0 && sheet.naturalWidth <= 4200;
       const cols = isCompact ? 9 : 8;
       const totalFrames = isCompact ? 72 : 48;
-      const fps = isCompact ? 9.1 : 12;
+      const fps = isCompact ? 9.1 : 12.13;
       const fw = isCompact ? 450 : 600;
       const fh = isCompact ? 300 : 400;
       const sxOff = isCompact ? 60 : 80;
       const syOff = isCompact ? 2 : 3;
       const sw = isCompact ? 330 : 440;
       const sh = isCompact ? 194 : 259;
+      const sustain = loop ? PEEK_SUSTAIN_RANGES[clipName] : null;
+      const loopStart = sustain ? Math.min(sustain[0], totalFrames - 2) : 0;
+      const loopEnd = sustain ? Math.min(sustain[1], totalFrames - 1) : totalFrames - 1;
+      const loopSpan = Math.max(1, loopEnd - loopStart + 1);
       const clip = { name: clipName, sheet, loop, startedAt: performance.now(), lastIdx: -1 };
       peekActiveClip = clip;
       const step = (now) => {
         if (peekActiveClip !== clip || !peekCtx || !document.getElementById(COMPOSER_PEEK_ID)) {
+          peekClipRaf = 0;
+          return;
+        }
+        if (workbenchSleeping || isWorkbenchMinimized()) {
           peekClipRaf = 0;
           return;
         }
@@ -12382,7 +12464,9 @@ function buildInjectionScript(
           stopPeekClip(true);
           return;
         }
-        const idx = rawIdx % totalFrames;
+        const idx = !clip.loop
+          ? rawIdx
+          : (rawIdx <= loopEnd ? rawIdx : loopStart + ((rawIdx - loopStart) % loopSpan));
         if (idx !== clip.lastIdx) {
           clip.lastIdx = idx;
           const col = idx % cols;
@@ -12597,14 +12681,53 @@ function buildInjectionScript(
   let lastAgyWinFoc = false;
   let lastAgyWinSentAt = 0;
 
+  function syncWorkbenchSleepState() {
+    if (instanceDisposed) return;
+    const minNow = isWorkbenchMinimized();
+    if (minNow === workbenchSleeping) return;
+    workbenchSleeping = minNow;
+    if (minNow) {
+      document.documentElement.dataset.ghMinimized = "1";
+      if (bgVideo && !bgVideo.paused) {
+        try { bgVideo.pause(); } catch {}
+      }
+      if (artRaf) { cancelAnimationFrame(artRaf); artRaf = 0; }
+      if (akMistCanvas) {
+        try { akMistCanvas.width = 0; akMistCanvas.height = 0; } catch {}
+        akMistCanvas = null;
+        akMistKey = "";
+      }
+      if (peekClipRaf) { cancelAnimationFrame(peekClipRaf); peekClipRaf = 0; }
+      purgePeekWebpSheets("");
+      reportComposerRect();
+    } else {
+      delete document.documentElement.dataset.ghMinimized;
+      if (bgVideo && bgVideo.paused && !window.__ghSplashActive) {
+        bgVideo.play().catch(() => {});
+      }
+      if (BG_ENABLED && !artRaf && !window.__ghSplashActive) {
+        ensureSidebarArtMounted();
+      }
+      if (peekActiveClip && peekActiveClip.loop && !peekClipRaf && document.getElementById(COMPOSER_PEEK_ID)) {
+        const resumeName = peekActiveClip.name;
+        peekActiveClip = null;
+        playPeekClip(resumeName, true);
+      }
+      scheduleBgFraming();
+      if (!window.__ghSplashActive) detectTaskState();
+    }
+  }
+
   function reportAgyWindowRect(force = false) {
+    syncWorkbenchSleepState();
+    const minNow = workbenchSleeping;
     const ow = Math.round(Number(window.outerWidth) || Number(window.innerWidth) || 0);
     const oh = Math.round(Number(window.outerHeight) || Number(window.innerHeight) || 0);
-    if (ow < 360 || oh < 260) return;
+    if (!minNow && (ow < 360 || oh < 260)) return;
     const sx = Math.round(Number(window.screenX) || 0);
     const sy = Math.round(Number(window.screenY) || 0);
-    const vis = !document.hidden;
-    const foc = Boolean(document.hasFocus && document.hasFocus());
+    const vis = !minNow;
+    const foc = vis && Boolean(document.hasFocus && document.hasFocus());
     const nowW = Date.now();
     if (
       !force &&
@@ -12631,12 +12754,25 @@ function buildInjectionScript(
       body: JSON.stringify({ x: sx, y: sy, w: ow, h: oh, visible: vis, focused: foc, windowId: WINDOW_ID }),
     }).catch(() => {});
   }
-  const onAgyWinBoundsResize = () => reportAgyWindowRect(false);
+  const onAgyWinBoundsResize = () => {
+    reportAgyWindowRect(false);
+    if (workbenchSleeping) {
+      setTimeout(syncWorkbenchSleepState, 70);
+      setTimeout(syncWorkbenchSleepState, 200);
+    }
+  };
   window.addEventListener("resize", onAgyWinBoundsResize);
   window.addEventListener("focus", onAgyWinBoundsResize);
+  window.addEventListener("blur", onAgyWinBoundsResize);
+  document.addEventListener("visibilitychange", onAgyWinBoundsResize);
+  let winBoundsTickSeq = 0;
   const agyWinBoundsInterval = setInterval(() => {
-    if (!instanceDisposed) reportAgyWindowRect(false);
-  }, 85);
+    if (instanceDisposed) return;
+    winBoundsTickSeq = (winBoundsTickSeq + 1) % 6;
+    const hasFoc = !document.hidden && Boolean(document.hasFocus && document.hasFocus());
+    if (!hasFoc && winBoundsTickSeq !== 0) return;
+    reportAgyWindowRect(false);
+  }, 300);
   reportAgyWindowRect(true);
 
   function reportComposerRect(force = false) {
@@ -13027,6 +13163,9 @@ function buildInjectionScript(
     if (peekDodgeCheckTimer) { clearTimeout(peekDodgeCheckTimer); peekDodgeCheckTimer = null; }
     peekDodgeActive = false;
     stopPeekClip(false);
+    if (peekCanvas) {
+      try { peekCanvas.width = 0; peekCanvas.height = 0; } catch {}
+    }
     peekCanvas = null;
     peekCtx = null;
     document.getElementById(COMPOSER_PEEK_ID)?.remove();
@@ -16148,18 +16287,27 @@ function buildInjectionScript(
   window.addEventListener("scroll", closeFileCtxMenu, true);
   window.addEventListener("blur", closeFileCtxMenu);
 
+  let minimizedTaskPollSkip = 0;
   function detectTaskState() {
     if (instanceDisposed || window.__ghSplashActive) return;
-    ensureComposerObserver();
-    ensureSidebarControl();
-    ensureComposerPeek();
-    syncComposerPeekDodge(false);
-    syncCodexEffortSlider();
-    syncContextMeterDock(false);
-    reportComposerRect();
-    ensureSidebarArtMounted();
-    checkModelSelectorFast();
-    scanVisibleQuotaDom();
+    syncWorkbenchSleepState();
+    if (workbenchSleeping) {
+      // While minimized/hidden, skip all 10 DOM layout & UI mount scans; only poll active cancel button lightly if an agent turn was running
+      if (!wasRunning) return;
+      minimizedTaskPollSkip = (minimizedTaskPollSkip + 1) % 3;
+      if (minimizedTaskPollSkip !== 0) return;
+    } else {
+      ensureComposerObserver();
+      ensureSidebarControl();
+      ensureComposerPeek();
+      syncComposerPeekDodge(false);
+      syncCodexEffortSlider();
+      syncContextMeterDock(false);
+      reportComposerRect();
+      ensureSidebarArtMounted();
+      checkModelSelectorFast();
+      scanVisibleQuotaDom();
+    }
     const cancelBtn =
       document.querySelector('[data-testid="input-cancel-button"]') ||
       document.querySelector("button.agy-stop-button") ||
@@ -17159,8 +17307,11 @@ ${getSplashScriptSource()}
     clearInterval(frameInterval);
     clearInterval(taskWatchInterval);
     clearInterval(agyWinBoundsInterval);
+    delete document.documentElement.dataset.ghMinimized;
     window.removeEventListener("resize", onAgyWinBoundsResize);
     window.removeEventListener("focus", onAgyWinBoundsResize);
+    window.removeEventListener("blur", onAgyWinBoundsResize);
+    document.removeEventListener("visibilitychange", onAgyWinBoundsResize);
     document.removeEventListener("contextmenu", onConversationOutputContextMenu, true);
     document.removeEventListener("pointerdown", onFileCtxDismiss, true);
     document.removeEventListener("keydown", onFileCtxDismiss, true);
@@ -17753,7 +17904,18 @@ function cdpProbeAndMount(wsUrl, decidePlan) {
 }
 
 const cachedScriptsByMode = { embKey: "", embCode: "", natKey: "", natCode: "" };
+let scriptCachePurgeTimer = null;
+function scheduleIdleScriptCacheTrim() {
+  if (scriptCachePurgeTimer) clearTimeout(scriptCachePurgeTimer);
+  scriptCachePurgeTimer = setTimeout(() => {
+    scriptCachePurgeTimer = null;
+    cachedScriptsByMode.embCode = "";
+    cachedScriptsByMode.natCode = "";
+    splashSourceCache = { mtimeMs: 0, code: "" };
+  }, 45000);
+}
 function getCachedInjectionScript(assetVersion, hasBgVideo, allowEmb) {
+  scheduleIdleScriptCacheTrim();
   let splashMtime = 0;
   try {
     splashMtime = Math.round(fs.statSync(SPLASH_SCRIPT_PATH).mtimeMs);

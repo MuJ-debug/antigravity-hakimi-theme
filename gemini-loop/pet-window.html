@@ -4747,10 +4747,10 @@
     // (never closes & reopens the laptop/thought-cloud/tools or triggers white outro flashes mid-task!)
     const WORK_LOOP_RANGES = {
       act_code:       { start: 10, end: 55 },
-      work_tool:      { start: 29, end: 57 },
-      work_think:     { start: 27, end: 52 },
-      work_wait:      { start: 12, end: 59 },
-      work_result:    { start: 17, end: 54 },
+      work_tool:      { start: 28, end: 47 },
+      work_think:     { start: 28, end: 47 },
+      work_wait:      { start: 22, end: 47 },
+      work_result:    { start: 22, end: 47 },
       act_note:       { start: 23, end: 47 },
       txt_deep_think: { start: 30, end: 51 },
     };
@@ -4817,7 +4817,7 @@
     restImg.decoding = "sync";
     restImg.crossOrigin = "anonymous";
     restImg.onload = () => publishRestAlphaMask(restImg);
-    const STATIC_SHEET_VER = "esrgan6";
+    const STATIC_SHEET_VER = "esrgan6-loop2";
     restImg.src = `${BASE}/sheets/rest.png?v=${STATIC_SHEET_VER}`;
     let restBitmap = null;
 
@@ -4872,11 +4872,12 @@
       }
     }
 
-    // Pinned + Tightly Bounded LRU off-thread ImageBitmap sheet cache:
-    // keeps renderer/GPU texture footprint lean (<=2 active sheets + pinned drag:0) and purges idle sheets in rest mode!
-    const PINNED_SHEETS = new Set(["drag:0"]);
-    const MAX_LRU_SHEETS = 2;
-    const MAX_CACHED_BLOBS = 8;
+    // Lean off-thread ImageBitmap + compressed Blob cache:
+    // keeps compressed drag:0 Blob (~1.1MB) warm for instant hover pre-decode while freeing 46MB uncompressed GPU ImageBitmaps in rest mode!
+    const PINNED_SHEETS = new Set();
+    const PINNED_BLOBS = new Set(["drag:0"]);
+    const MAX_LRU_SHEETS = 1;
+    const MAX_CACHED_BLOBS = 4;
     const sheetBitmaps = new Map(); // key "clip:sheetIdx" -> { bitmap, lastUsed, pinned }
     const sheetInflight = new Map(); // key -> Promise<ImageBitmap|null>
     const sheetBlobs = new Map(); // key -> Blob
@@ -4918,7 +4919,7 @@
       }
       if (forceClearBlobs) {
         for (const k of Array.from(sheetBlobs.keys())) {
-          if (!PINNED_SHEETS.has(k)) sheetBlobs.delete(k);
+          if (!PINNED_BLOBS.has(k)) sheetBlobs.delete(k);
         }
       }
     }
@@ -5050,7 +5051,7 @@
             blob = await res.blob();
             if (sheetBlobs.size >= MAX_CACHED_BLOBS) {
               for (const k of sheetBlobs.keys()) {
-                if (!PINNED_SHEETS.has(k)) { sheetBlobs.delete(k); break; }
+                if (!PINNED_BLOBS.has(k)) { sheetBlobs.delete(k); break; }
               }
             }
             sheetBlobs.set(key, blob);
@@ -6869,15 +6870,21 @@
       const curBfSpd = getActiveCareBuff(prefs.care);
       const speedMult = curBfSpd && curBfSpd.kind === "zoomie" ? 1.38 : 1.0;
       const interval = 1000 / ((meta?.fps || 12.13) * speedMult);
+      const sustainRange = mode === "workloop" ? WORK_LOOP_RANGES[activeClip] : null;
       if (now - lastTick >= interval) {
         const nextFrameIdx = frameIdx + 1;
-        if (nextFrameIdx === 10 && meta?.files?.length > 1) {
+        // Skip pre-decoding 46MB Sheet 1 during single-sheet workloop clips (work_tool/think/wait/result all loop seamlessly in Sheet 0!)
+        const needsSheet1 = Boolean(meta?.files?.length > 1 && (!sustainRange || sustainRange.end >= perSheet));
+        if (nextFrameIdx === 10 && needsSheet1) {
           requestSheetBitmap(activeClip, 1);
         }
-        if (nextFrameIdx === Math.floor(totalFrames * 0.62) && (mode === "workloop" || mode === "drag" || mode === "stroll")) {
-          requestSheetBitmap(activeClip, 0);
+        const preloadWrapAt = sustainRange
+          ? Math.max(sustainRange.start + 1, sustainRange.end - 6)
+          : Math.floor(totalFrames * 0.62);
+        if (nextFrameIdx === preloadWrapAt && (mode === "workloop" || mode === "drag" || mode === "stroll")) {
+          const targetWrapSheet = sustainRange ? Math.floor(sustainRange.start / perSheet) : 0;
+          requestSheetBitmap(activeClip, targetWrapSheet);
         }
-        const sustainRange = mode === "workloop" ? WORK_LOOP_RANGES[activeClip] : null;
         if (sustainRange && nextFrameIdx > sustainRange.end) {
           const wrapIdx = sustainRange.start;
           const wrapSheetIdx = Math.floor(wrapIdx / perSheet);
@@ -6937,7 +6944,13 @@
       }
 
       // Only micro-blend subtle stationary breathing loops; fast turns/spins/walks render crisp discrete cel frames with zero double-image ghosting!
+      const isSustainWrapStep = Boolean(
+        sustainRange &&
+        frameIdx === sustainRange.start &&
+        prevFrameIdx === sustainRange.end
+      );
       const isSubtleBreathingClip =
+        isSustainWrapStep ||
         activeClip === "idle" ||
         activeClip === "work_wait" ||
         activeClip === "whisper_daydream" ||
