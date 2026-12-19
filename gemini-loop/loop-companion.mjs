@@ -8,6 +8,7 @@ import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { createRequire } from "node:module";
 import {
+  compareVersions,
   readLocalVersionMeta,
   checkRemoteVersion,
   applyUpdateFromUrl,
@@ -40,7 +41,7 @@ const IS_WIN = process.platform === "win32";
   process.env.no_proxy = merged;
 })();
 
-const VERSION = "11.18";
+const VERSION = "11.19";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -843,6 +844,200 @@ function triggerThemedRelaunch(reason = "manual") {
   });
   child.unref();
   return true;
+}
+
+// --- macOS Antigravity Squirrel.Mac / ShipIt Staged Update Recovery ---
+// On macOS, DarkWake / App Nap + hourly checkForUpdates() can overwrite Electron renderer's updater state
+// back to "available for download" ("Update Available ->") even after Squirrel.Mac / ShipIt has already
+// unpacked & verified the new bundle — leaving Antigravity's native click handler as a no-op.
+const MAC_SHIPIT_PLIST_PATH = path.join(os.homedir(), "Library/Caches/com.google.antigravity.ShipIt/ShipItState.plist");
+const MAC_PENDING_ZIP_PATH = path.join(os.homedir(), "Library/Caches/com.google.antigravity/pending/Antigravity.zip");
+let macShipItStatusCache = { at: 0, value: null };
+let macAgyUpdateInFlight = false;
+
+function fileUrlToLocalPath(rawUrl) {
+  const s = String(rawUrl || "").trim();
+  if (!s) return "";
+  try {
+    if (s.startsWith("file://")) {
+      const u = new URL(s);
+      return decodeURIComponent(u.pathname).replace(/\/+$/, "");
+    }
+  } catch {}
+  return s.replace(/\/+$/, "");
+}
+
+async function readMacBundleVersion(appPath) {
+  if (!IS_MAC || !appPath) return "";
+  const plistPath = path.join(appPath, "Contents", "Info.plist");
+  if (!fs.existsSync(plistPath)) return "";
+  try {
+    const { stdout } = await execFileAsync(
+      "/usr/bin/plutil",
+      ["-extract", "CFBundleShortVersionString", "raw", "-o", "-", plistPath],
+      { timeout: 1500 }
+    );
+    return String(stdout || "").trim();
+  } catch {
+    return "";
+  }
+}
+
+async function isMacShipItRunning() {
+  if (!IS_MAC) return false;
+  try {
+    const { stdout } = await execFileAsync("/bin/ps", ["-awwx", "-o", "pid=,command="], {
+      timeout: 2000,
+      maxBuffer: 2 * 1024 * 1024,
+    });
+    return /(?:Antigravity.*ShipIt|ShipIt.*com\.google\.antigravity\.ShipIt)/i.test(String(stdout || ""));
+  } catch {
+    return false;
+  }
+}
+
+async function isMacAntigravityGuiRunning() {
+  if (!IS_MAC) return false;
+  try {
+    const { stdout } = await execFileAsync("/bin/ps", ["-awwx", "-o", "pid=,command="], {
+      timeout: 2000,
+      maxBuffer: 2 * 1024 * 1024,
+    });
+    for (const line of String(stdout || "").split("\n")) {
+      const m = line.trim().match(/^(\d+)\s+(.*)$/);
+      if (!m) continue;
+      const cmd = m[2];
+      if (!/\/Antigravity\.app\/Contents\/MacOS\/Antigravity(?:\s|$)/.test(cmd)) continue;
+      if (/--type=|relaunch-antigravity|--crashpad/i.test(cmd) || AGY_NODE_SIDECAR_RE.test(cmd)) continue;
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+async function inspectMacShipItStagedUpdate(force = false) {
+  if (!IS_MAC) return { supported: false, ready: false };
+  const now = Date.now();
+  if (!force && macShipItStatusCache.value && now - macShipItStatusCache.at < 3000) {
+    return macShipItStatusCache.value;
+  }
+  const result = {
+    supported: true,
+    ready: false,
+    shipItRunning: false,
+    applying: macAgyUpdateInFlight,
+    currentVersion: "",
+    stagedVersion: "",
+    targetAppPath: "/Applications/Antigravity.app",
+    stagedAppPath: "",
+    pendingZipExists: false,
+  };
+  try {
+    result.pendingZipExists = fs.existsSync(MAC_PENDING_ZIP_PATH);
+    result.shipItRunning = await isMacShipItRunning();
+    if (fs.existsSync(MAC_SHIPIT_PLIST_PATH)) {
+      const { stdout } = await execFileAsync("/usr/bin/plutil", ["-convert", "json", "-o", "-", MAC_SHIPIT_PLIST_PATH], {
+        timeout: 1800,
+      });
+      const plist = JSON.parse(String(stdout || "{}"));
+      const targetPath = fileUrlToLocalPath(plist?.targetBundleURL) || "/Applications/Antigravity.app";
+      const stagedPath = fileUrlToLocalPath(plist?.updateBundleURL);
+      result.targetAppPath = targetPath;
+      result.stagedAppPath = stagedPath;
+      if (targetPath && stagedPath && fs.existsSync(targetPath) && fs.existsSync(stagedPath)) {
+        const [curVer, stagedVer] = await Promise.all([
+          readMacBundleVersion(targetPath),
+          readMacBundleVersion(stagedPath),
+        ]);
+        result.currentVersion = curVer;
+        result.stagedVersion = stagedVer;
+        if (curVer && stagedVer && stagedVer !== curVer && compareVersions(stagedVer, curVer) > 0) {
+          result.ready = true;
+        }
+      }
+    }
+  } catch {}
+  macShipItStatusCache = { at: now, value: result };
+  return result;
+}
+
+async function applyMacShipItUpdate({ fromRendererQuit = false } = {}) {
+  if (!IS_MAC) return { ok: false, reason: "macos_only" };
+  if (macAgyUpdateInFlight) return { ok: true, applying: true, alreadyInFlight: true };
+  const status = await inspectMacShipItStagedUpdate(true);
+  if (!status.ready || !status.shipItRunning) {
+    return {
+      ok: false,
+      reason: status.ready ? "shipit_not_armed" : "not_ready",
+      status,
+    };
+  }
+  macAgyUpdateInFlight = true;
+  // Keep auto-attach & auto-exit completely hands-off while ShipIt swaps /Applications/Antigravity.app
+  relaunchInFlightUntil = Math.max(relaunchInFlightUntil, Date.now() + 75000);
+  const { currentVersion, stagedVersion, targetAppPath } = status;
+  console.log(
+    `[loop-companion] macOS ShipIt update handoff started (${currentVersion} -> ${stagedVersion}, fromRendererQuit=${Boolean(fromRendererQuit)})`
+  );
+
+  (async () => {
+    try {
+      const waitMs = (ms) => new Promise((r) => setTimeout(r, ms));
+      if (fromRendererQuit) {
+        // Give Electron's native window.electronUpdater.quitAndInstall() a short window to quit on its own first
+        await waitMs(1400);
+      }
+      if (await isMacAntigravityGuiRunning()) {
+        console.log("[loop-companion] Sending graceful macOS quit to Antigravity so ShipIt can apply staged update...");
+        try {
+          await execFileAsync("/usr/bin/osascript", ["-e", 'tell application id "com.google.antigravity" to quit'], {
+            timeout: 5000,
+          });
+        } catch (err) {
+          console.warn("[loop-companion] Graceful osascript quit warning:", err?.message || err);
+        }
+      }
+
+      let sawGuiExited = false;
+      for (let i = 0; i < 85; i++) {
+        const [guiAlive, shipAlive, curVer] = await Promise.all([
+          isMacAntigravityGuiRunning(),
+          isMacShipItRunning(),
+          readMacBundleVersion(targetAppPath),
+        ]);
+        if (!guiAlive) sawGuiExited = true;
+        if (sawGuiExited && !shipAlive) break;
+        if (curVer && curVer === stagedVersion && !shipAlive) break;
+        await waitMs(400);
+      }
+
+      // Brief settle window in case Squirrel.Mac / ShipIt itself relaunches Antigravity
+      await waitMs(1500);
+      const installedVer = await readMacBundleVersion(targetAppPath);
+      const guiNowRunning = await isMacAntigravityGuiRunning();
+      console.log(
+        `[loop-companion] macOS ShipIt handoff finished (installed=${installedVer || "unknown"}, expected=${stagedVersion}, guiRunning=${guiNowRunning})`
+      );
+      if (!guiNowRunning) {
+        relaunchInFlightUntil = 0;
+        triggerThemedRelaunch(`macos-shipit-update:${installedVer || stagedVersion}`);
+      } else {
+        relaunchInFlightUntil = Date.now() + 2500;
+        scheduleNextTick(300);
+      }
+    } catch (err) {
+      recordRuntimeError("companion:mac-shipit-update", err?.message || String(err));
+      console.error("[loop-companion] macOS ShipIt handoff error:", err?.message || err);
+      relaunchInFlightUntil = Date.now() + 2000;
+    } finally {
+      macAgyUpdateInFlight = false;
+      macShipItStatusCache = { at: 0, value: null };
+    }
+  })();
+
+  return { ok: true, applying: true, currentVersion, stagedVersion };
 }
 const COMPANION_LOG_PATH = path.join(BASE_DIR, "loop-companion.log");
 
@@ -3651,6 +3846,42 @@ function createHttpServer() {
           triggerThemedRelaunch("manual");
           res.writeHead(200, { "Content-Type": "application/json" });
           res.end(JSON.stringify({ ok: true, relaunching: true }));
+        } catch (err) {
+          res.writeHead(500, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ ok: false, error: String(err?.message || err) }));
+        }
+        return;
+      }
+      res.writeHead(405);
+      res.end("Method not allowed");
+      return;
+    }
+
+    if (reqUrl.pathname === "/api/agy-macos-update-status") {
+      if (req.method === "GET") {
+        try {
+          const force = reqUrl.searchParams.get("fresh") === "1";
+          const st = await inspectMacShipItStagedUpdate(force);
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ ok: true, ...st }));
+        } catch (err) {
+          res.writeHead(500, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ ok: false, error: String(err?.message || err) }));
+        }
+        return;
+      }
+      res.writeHead(405);
+      res.end("Method not allowed");
+      return;
+    }
+
+    if (reqUrl.pathname === "/api/agy-macos-apply-update") {
+      if (req.method === "POST") {
+        try {
+          const body = await readJsonBody(req);
+          const out = await applyMacShipItUpdate({ fromRendererQuit: Boolean(body?.fromRendererQuit) });
+          res.writeHead(out.ok ? 200 : 409, { "Content-Type": "application/json" });
+          res.end(JSON.stringify(out));
         } catch (err) {
           res.writeHead(500, { "Content-Type": "application/json" });
           res.end(JSON.stringify({ ok: false, error: String(err?.message || err) }));
@@ -16058,6 +16289,161 @@ ${getSplashScriptSource()}
     try { window.__ghOnSplashEnd(); } catch {}
   }
 
+  // --- macOS Antigravity "Update Available" No-Op Recovery (Squirrel.Mac / ShipIt DarkWake state-desync fix) ---
+  const IS_MAC_CLIENT = /Mac/i.test(String(navigator.platform || navigator.userAgent || ""));
+  const isZhMacUpd = () => /^zh/i.test(String(sidebarLang || ""));
+  const MAC_UPD_TOAST_ID = "gh-mac-agy-update-toast";
+  let macUpdateApplying = false;
+  let macUpdateToastTimer = null;
+  let macUpdateUnlockTimer = null;
+  let macUpdateHintTimer = null;
+  let macUpdateHintInterval = null;
+
+  function showGhMacUpdateToast(text, tone) {
+    try {
+      let el = document.getElementById(MAC_UPD_TOAST_ID);
+      if (!el) {
+        el = document.createElement("div");
+        el.id = MAC_UPD_TOAST_ID;
+        el.style.cssText =
+          "position:fixed;top:46px;right:16px;z-index:2147483646;pointer-events:none;max-width:340px;" +
+          "padding:8px 13px;border-radius:11px;font-size:12px;line-height:1.45;font-weight:500;" +
+          "color:#f4f7ff;background:linear-gradient(135deg,rgba(16,22,54,0.95),rgba(34,20,58,0.94));" +
+          "border:1px solid rgba(164,196,255,0.48);box-shadow:0 8px 26px rgba(4,6,22,0.52);" +
+          "backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);transition:opacity 0.2s ease,transform 0.2s ease;";
+        document.body.appendChild(el);
+      }
+      el.style.borderColor =
+        tone === "ready"
+          ? "rgba(110,231,183,0.68)"
+          : tone === "warn"
+            ? "rgba(253,230,138,0.62)"
+            : "rgba(164,196,255,0.48)";
+      el.textContent = text;
+      el.style.opacity = "1";
+      el.style.transform = "translateY(0)";
+      if (macUpdateToastTimer) clearTimeout(macUpdateToastTimer);
+      macUpdateToastTimer = setTimeout(() => {
+        if (el && el.parentNode) {
+          el.style.opacity = "0";
+          el.style.transform = "translateY(-4px)";
+        }
+      }, tone === "ready" ? 7000 : 4200);
+    } catch {}
+  }
+
+  async function syncMacStuckUpdateBtnHint() {
+    if (!IS_MAC_CLIENT || instanceDisposed) return;
+    try {
+      const btn = document.querySelector('[data-testid="app-update-button"]');
+      if (!btn) return;
+      const txt = String(btn.textContent || "").trim();
+      if (!/Update Available/i.test(txt)) {
+        if (btn.dataset.ghMacUpdReady) {
+          delete btn.dataset.ghMacUpdReady;
+          btn.removeAttribute("title");
+        }
+        return;
+      }
+      const res = await fetch("http://127.0.0.1:${PORT}/api/agy-macos-update-status");
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data && data.ready && data.shipItRunning && data.stagedVersion) {
+        btn.dataset.ghMacUpdReady = data.stagedVersion;
+        btn.title = isZhMacUpd()
+          ? "Antigravity v" + data.stagedVersion + " 已在后台就绪 · 点击立即重启安装"
+          : "Antigravity v" + data.stagedVersion + " is staged and ready · Click to restart & install";
+      }
+    } catch {}
+  }
+
+  const onMacUpdateBtnClick = async (ev) => {
+    if (!IS_MAC_CLIENT || instanceDisposed || macUpdateApplying) return;
+    const btn = ev.target && ev.target.closest ? ev.target.closest('[data-testid="app-update-button"]') : null;
+    if (!btn) return;
+    const beforeTxt = String(btn.textContent || "").trim();
+    let beforeStateType = "";
+    try {
+      if (window.electronUpdater && typeof window.electronUpdater.getState === "function") {
+        const s = await window.electronUpdater.getState();
+        beforeStateType = String(s && s.type ? s.type : "");
+      }
+    } catch {}
+    const isStuckAvailable =
+      beforeStateType === "available for download" ||
+      (!beforeStateType && /^Update Available/i.test(beforeTxt));
+    if (!isStuckAvailable) return;
+
+    // Wait briefly so Antigravity's own handler always takes priority if fixed in a future build
+    await new Promise((r) => setTimeout(r, 180));
+    if (instanceDisposed) return;
+    if (document.querySelector('[data-testid="update-confirm-modal"]')) return;
+    try {
+      if (window.electronUpdater && typeof window.electronUpdater.getState === "function") {
+        const afterS = await window.electronUpdater.getState();
+        if (afterS && afterS.type && afterS.type !== "available for download") return;
+      }
+    } catch {}
+
+    try {
+      const stRes = await fetch("http://127.0.0.1:${PORT}/api/agy-macos-update-status?fresh=1");
+      if (!stRes.ok) return;
+      const st = await stRes.json();
+      if (st && st.ready && st.shipItRunning) {
+        macUpdateApplying = true;
+        showGhMacUpdateToast(
+          isZhMacUpd()
+            ? "✦ 检测到 Antigravity v" + st.stagedVersion + " 已由 macOS ShipIt 准备就绪，正在平滑重启完成更新…"
+            : "✦ Antigravity v" + st.stagedVersion + " is staged via ShipIt — restarting cleanly to install…",
+          "ready"
+        );
+        let triedNativeQuit = false;
+        try {
+          if (window.electronUpdater && typeof window.electronUpdater.quitAndInstall === "function") {
+            triedNativeQuit = true;
+            Promise.resolve(window.electronUpdater.quitAndInstall()).catch(() => {});
+          }
+        } catch {}
+        fetch("http://127.0.0.1:${PORT}/api/agy-macos-apply-update", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ fromRendererQuit: triedNativeQuit }),
+        }).catch(() => {});
+        if (macUpdateUnlockTimer) clearTimeout(macUpdateUnlockTimer);
+        macUpdateUnlockTimer = setTimeout(() => {
+          macUpdateApplying = false;
+        }, 12000);
+        return;
+      }
+      if (st && st.pendingZipExists) {
+        showGhMacUpdateToast(
+          isZhMacUpd()
+            ? "Antigravity 更新包正在后台由 macOS ShipIt 解压验签中，请稍候片刻再点击重试"
+            : "Antigravity update is still unpacking/verifying via ShipIt — please try again in a few seconds",
+          "warn"
+        );
+      } else {
+        try {
+          if (window.electronUpdater && typeof window.electronUpdater.checkForUpdates === "function") {
+            Promise.resolve(window.electronUpdater.checkForUpdates()).catch(() => {});
+          }
+        } catch {}
+        showGhMacUpdateToast(
+          isZhMacUpd()
+            ? "Antigravity 更新仍在后台下载准备中，完成后点击即可重启安装"
+            : "Antigravity update is still preparing in the background — click again once ready",
+          "info"
+        );
+      }
+    } catch {}
+  };
+
+  if (IS_MAC_CLIENT) {
+    document.addEventListener("click", onMacUpdateBtnClick, false);
+    macUpdateHintTimer = setTimeout(syncMacStuckUpdateBtnHint, 2200);
+    macUpdateHintInterval = setInterval(syncMacStuckUpdateBtnHint, 30000);
+  }
+
   window.__geminiHakimiLoopVersion = TARGET_VERSION;
   window.__geminiHakimiLoopCleanup = () => {
     instanceDisposed = true;
@@ -16096,6 +16482,12 @@ ${getSplashScriptSource()}
     window.removeEventListener("blur", hideHoverTip);
     document.getElementById(HOVER_TIP_ID)?.remove();
     cleanupCodexEffortSlider();
+    if (macUpdateToastTimer) clearTimeout(macUpdateToastTimer);
+    if (macUpdateUnlockTimer) clearTimeout(macUpdateUnlockTimer);
+    if (macUpdateHintTimer) clearTimeout(macUpdateHintTimer);
+    if (macUpdateHintInterval) clearInterval(macUpdateHintInterval);
+    if (IS_MAC_CLIENT) document.removeEventListener("click", onMacUpdateBtnClick, false);
+    document.getElementById(MAC_UPD_TOAST_ID)?.remove();
     document.removeEventListener("pointerdown", onAgyPointerDown, true);
     document.removeEventListener("pointerdown", onCancelBtnInteract, true);
     document.removeEventListener("keydown", onCancelKeyInteract, true);
