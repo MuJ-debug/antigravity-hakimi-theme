@@ -1,17 +1,17 @@
 {
-  "version": "11.23",
+  "version": "11.24",
   "repo": "hillarybeasley8876-dot/antigravity-hakimi-theme",
   "branch": "main",
   "zipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/archive/refs/heads/main.zip",
-  "releaseZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.23/antigravity-hakimi-theme-v11.23.zip",
-  "codeZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.23/antigravity-hakimi-code-v11.23.zip",
+  "releaseZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.24/antigravity-hakimi-theme-v11.24.zip",
+  "codeZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.24/antigravity-hakimi-code-v11.24.zip",
   "pack106ZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.21/antigravity-hakimi-106-pack.zip",
-  "updatedAt": "2026-12-19T22:38:00+08:00",
+  "updatedAt": "2026-12-20T00:32:00+08:00",
   "notes": {
-    "zh-CN": "修复选择「碎镜星穹 · 60fps」等壁纸主题后客户端背景未实时切换的问题（Windows + macOS 双端同步修复）：修复 `v11.22` 注入脚本英文新壁纸公告引号转义导致的渲染层解析中断，补齐预览态点击「4K 动态 / 2K 静态」时的主题 ID 同步提交与幂等重挂，并在切换 4K 60fps 动态壁纸时主动释放旧硬件视频解码器（macOS VideoToolbox / Windows D3D11VA）且不重复触发开屏动画。",
-    "zh-TW": "修復選擇「碎鏡星穹 · 60fps」等桌布主題後背景未即時切換的問題（Windows + macOS 雙端同步修復）：修復 `v11.22` 注入腳本引號轉義導致的渲染層解析中斷，補齊預覽態點擊「4K 動態 / 2K 靜態」時的主題 ID 同步提交與冪等重掛，並在切換 4K 60fps 動態桌布時主動釋放舊硬體影片解碼器且不重複觸發開屏動畫。",
-    "en": "Fixed Wallpaper Theme Live Switching Across Windows & macOS: Fixed an unescaped quote in `v11.22`'s injected English wallpaper announcement string that caused `Runtime.evaluate` to abort mounting new wallpapers on both Windows and macOS. Also ensured clicking '4K Live / 2K Static' while previewing a newly announced theme commits its `bgWallpaperId`, made wallpaper selection idempotent, explicitly released previous 4K hardware video decoders (macOS VideoToolbox / Windows D3D11VA) on switch, and suppressed boot-splash replay during live wallpaper changes.",
-    "ja": "「砕鏡星穹 · 60fps」などの壁紙テーマを選択しても背景が切り替わらない問題を修正（Windows・macOS 両対応）：`v11.22` の注入スクリプト内の引用符エスケープ不具合を修正し、プレビュー状態で「4K動画 / 2K静止画」を押した際のテーマ ID 同期、4K ハードウェアデコーダの確実な解放、壁紙切替時の起動スプラッシュ再発防止を実装しました。",
-    "ko": "「부서진 프리즘 · 60fps」 등 배경 테마를 선택해도 배경이 전환되지 않던 문제를 수정(Windows & macOS 동시 적용): `v11.22` 주입 스크립트의 따옴표 이스케이프 오류를 해결하고, 미리보기 상태에서 '4K 영상 / 2K 이미지' 클릭 시 테마 ID 즉시 반영, 전환 시 기존 4K 하드웨어 비디오 디코더 해제 및 오프닝 스플래시 재실행 방지를 적용했습니다."
+    "zh-CN": "彻底修复拍一拍哈基米时 Claude/GPT 额度不实时更新（需先手动点查看额度才刷新，且 20 秒后又被误覆盖回 100%）的问题：1) 禁止 Antigravity `userStatus.clientModelConfigs` 中 3P Claude 模型未跟踪的 `100%` 占位值在 20 秒后覆盖 `modelQuotaApi` 的真实 `3p-5h` 额度，同时保留历史 Claude 额度不被占位值冲掉；2) 桌面悬浮宠与输入框趴趴宠「拍一拍」均改为触发低延迟实时刷新（`?refresh=1`，2.5 秒节流防连点抖动），0ms 先弹出额度胶囊并在 ~150ms 内无感刷新为最新 Gemini + Claude/GPT 实时周/5h 额度与头顶飘字；3) 优化 `silentSyncQuotaIfNeeded` 并发合并等待与多窗口回退，避免刚完成对话时拍一拍撞上同步锁而读到旧值。",
+    "zh-TW": "徹底修復拍一拍哈基米時 Claude/GPT 額度未即時更新（需先手動點查看額度才更新，且 20 秒後又被誤覆蓋回 100%）的問題：1) 禁止 Antigravity `userStatus.clientModelConfigs` 中 3P Claude 模型的 `100%` 佔位值覆蓋 `modelQuotaApi` 真實 `3p-5h` 額度；2) 桌面懸浮寵與輸入框趴趴寵拍一拍皆改為即時靜默刷新（`?refresh=1`，2.5 秒節流），毫秒級同步最新 Gemini 與 Claude/GPT 周/5h 額度；3) 優化背景刷新併發等待與多視窗回退。",
+    "en": "Fixed Claude/GPT Quota Not Updating Live on Pet Pat (Previously Required Opening View Usage Manually & Reverted to 100% After 20s): 1) Prevented Antigravity's `userStatus.clientModelConfigs` untracked 3P Claude `remainingFraction: 1` (100% placeholder) from overwriting `modelQuotaApi`'s real `3p-5h` reading once cached data aged past 20s; 2) Upgraded both desktop floating pet pats and composer-perch pats to trigger a throttled (~2.5s cooldown) live `?refresh=1` sync (~150ms) so both the quota pill and floating tap summary always show real-time Gemini & Claude/GPT Weekly + 5h balances; 3) Added single-flight promise awaiting in `silentSyncQuotaIfNeeded` and multi-window target fallback in `runAntigravityShortcut('models_settings')`.",
+    "ja": "ハキミをなでた（タップした）際に Claude/GPT の残量がリアルタイム更新されない問題（手動で「用量を表示」を開く必要があり、20 秒後に 100% へ戻ってしまう不具合）を根本修正：1) `userStatus.clientModelConfigs` の 3P Claude 用 `100%` プレースホルダが 20 秒後に `modelQuotaApi` の実際の `3p-5h` 残量を上書きするバグを修正；2) デスクトップ常駐ペット・入力欄ペット両方のタップ時に 2.5 秒間隔でリアルタイム更新（`?refresh=1`）を実行し、常に最新の Gemini & Claude/GPT 残量を表示するよう改善しました。",
+    "ko": "하키미를 쓰다듬을 때 Claude/GPT 할당량이 실시간으로 갱신되지 않던 문제(수동으로 사용량을 열어야 갱신되고 20초 후 다시 100%로 덮어써지던 버그)를 근본 수정: 1) Antigravity `userStatus.clientModelConfigs`의 3P Claude `100%` 임시값이 20초 후 `modelQuotaApi`의 실제 `3p-5h` 수치를 덮어쓰지 않도록 수정; 2) 데스크톱 펫 및 입력창 펫 클릭 시 2.5초 스로틀 기반 실시간 동기화(`?refresh=1`)를 수행해 최신 Gemini 및 Claude/GPT 주간/5시간 잔량을 즉시 표시합니다."
   }
 }
