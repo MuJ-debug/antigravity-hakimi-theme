@@ -1,17 +1,17 @@
 {
-  "version": "11.20",
+  "version": "11.21",
   "repo": "hillarybeasley8876-dot/antigravity-hakimi-theme",
   "branch": "main",
   "zipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/archive/refs/heads/main.zip",
-  "releaseZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.20/antigravity-hakimi-theme-v11.20.zip",
-  "codeZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.20/antigravity-hakimi-code-v11.20.zip",
-  "pack106ZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.20/antigravity-hakimi-106-pack.zip",
-  "updatedAt": "2026-12-19T13:06:00+08:00",
+  "releaseZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.21/antigravity-hakimi-theme-v11.21.zip",
+  "codeZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.21/antigravity-hakimi-code-v11.21.zip",
+  "pack106ZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.21/antigravity-hakimi-106-pack.zip",
+  "updatedAt": "2026-12-19T18:10:00+08:00",
   "notes": {
-    "zh-CN": "修复客户端窗口叉掉后摸头导致桌面桌宠直接消失的问题（Windows + macOS 双端同步修复）：当桌宠原本处于「趴在输入框」模式（`petDockMode === \"composer\"`）时，关闭 Antigravity 客户端窗口会自动让桌宠回到桌面悬浮；修复此前摸头、喂食或触发彩蛋写入 `prefs.json` 时，双端原生宿主（`floating-pet-win.cs` / `floating-pet.js`）因未实时结合 `!cdpConnected` 判定而将桌宠误按输入框模式隐藏的缺陷。同时在关闭客户端窗口时立即清空残留输入框吸附区坐标，并在无客户端窗口点击「趴到输入框」时给出气泡引导提示。",
-    "zh-TW": "修復用戶端視窗關閉後摸頭導致桌面桌寵直接消失的問題（Windows + macOS 雙端同步修復）：當桌寵原本處於「趴在輸入框」模式（`petDockMode === \"composer\"`）時，關閉 Antigravity 視窗會自動讓桌寵回到桌面懸浮；修復先前摸頭、餵食或觸發彩蛋寫入 `prefs.json` 時，雙端原生宿主（`floating-pet-win.cs` / `floating-pet.js`）因未即時結合 `!cdpConnected` 判定而誤將桌寵隱藏的問題，並同步清除關閉視窗後的殘留輸入框吸附區座標。",
-    "en": "Fixed Desktop Pet Disappearing on Head-Pat When Antigravity Window Is Closed (Windows & macOS): When Hakimi is configured to perch on the chat box (`petDockMode === \"composer\"`) and the Antigravity window is closed, she automatically pops out onto the desktop. Fixed a bug where petting her head, feeding, or unlocking an Easter egg updated `prefs.json` and caused native hosts (`floating-pet-win.cs` / `floating-pet.js`) to hide the floating pet without checking `!cdpConnected`. Also invalidated stale composer snap-zone rects immediately on window close and added a friendly bubble hint when clicking 'Perch on Chat Box' while Antigravity is closed.",
-    "ja": "Antigravity ウィンドウを閉じた状態で頭を撫でるとデスクトップペットが消えてしまう問題を修正（Windows・macOS 両対応）：入力欄モード（`petDockMode === \"composer\"`）で Antigravity ウィンドウを閉じた後、頭を撫でたりおやつをあげて `prefs.json` が更新された際に、ネイティブホスト（`floating-pet-win.cs` / `floating-pet.js`）が `!cdpConnected` を考慮せず誤ってペットを非表示にしていた不具合を修正しました。またウィンドウ閉鎖時に古い入力欄スナップ領域を即時クリアするよう改善しました。",
-    "ko": "Antigravity 창을 닫은 상태에서 머리를 쓰다듬으면 데스크톱 펫이 사라지던 문제를 수정(Windows & macOS 동시 적용): 입력창 모드(`petDockMode === \"composer\"`)에서 Antigravity 창을 닫아 데스크톱에 펫이 떠 있을 때, 머리를 쓰다듬거나 간식을 주어 `prefs.json`이 저장될 경우 네이티브 호스트(`floating-pet-win.cs` / `floating-pet.js`)가 `!cdpConnected` 상태를 함께 확인하지 않아 펫을 숨기던 버그를 해결했습니다. 또한 창 종료 시 이전 입력창 스냅 영역 좌표를 즉시 초기화하도록 개선했습니다."
+    "zh-CN": "安全加固（Windows + macOS 双端）：移除主题启动器中的 `--remote-allow-origins=*` 通配参数，收敛为严格本地回环绑定 `--remote-debugging-port=0 --remote-debugging-address=127.0.0.1`。Node 本地守护进程无 `Origin` 握手 100% 原生兼容，同时让 Chromium 内核默认拦截所有浏览器网页跨源 WebSocket 探测（返回 `403 Forbidden`，彻底杜绝本地 CSWSH 跨站劫持风险）；macOS 存量 `Antigravity (哈基米).app` 启动器在升级后会自动完成平滑参数迁移。",
+    "zh-TW": "安全加固（Windows + macOS 雙端）：移除主題啟動器中的 `--remote-allow-origins=*` 萬用參數，收斂為嚴格本機迴路綁定 `--remote-debugging-port=0 --remote-debugging-address=127.0.0.1`。Node 本機守護行程無 `Origin` 交握 100% 相容，同時讓 Chromium 預設攔截所有瀏覽器網頁跨來源 WebSocket 探測（回傳 `403 Forbidden`）；macOS 既有 `Antigravity (哈基米).app` 啟動器升級後亦會自動平滑遷移。",
+    "en": "Local CDP Security Hardening (Windows & macOS): Removed the wildcard `--remote-allow-origins=*` launch flag and enforced strict IPv4 loopback binding via `--remote-debugging-port=0 --remote-debugging-address=127.0.0.1`. Node.js local companion WebSocket connections (which omit `Origin`) remain 100% compatible while Chromium now strictly blocks any cross-origin browser WebSocket probing with `403 Forbidden` (preventing CSWSH). Existing macOS `Antigravity (哈基米).app` launchers are automatically migrated on startup.",
+    "ja": "ローカル CDP セキュリティ強化（Windows・macOS 両対応）：起動引数から `--remote-allow-origins=*` を廃止し、厳格なループバックバインド `--remote-debugging-port=0 --remote-debugging-address=127.0.0.1` に変更しました。ローカル Node デーモンの接続互換性を維持したまま、ブラウザ上の外部 Web ページからのクロスオリジン WebSocket 接続（CSWSH）を `403 Forbidden` で確実に遮断します。既存の macOS ランチャーも起動時に自動移行されます。",
+    "ko": "로컬 CDP 보안 강화(Windows & macOS): 실행 인자에서 `--remote-allow-origins=*` 와일드카드를 제거하고 엄격한 루프백 바인딩(`--remote-debugging-port=0 --remote-debugging-address=127.0.0.1`)을 적용했습니다. 로컬 Node 데몬의 WebSocket 연결은 100% 호환되면서 외부 웹페이지의 교차 출처 WebSocket 접근(CSWSH)은 `403 Forbidden`으로 완벽히 차단되며, 기존 macOS 런처 앱도 시작 시 자동 마이그레이션됩니다."
   }
 }
