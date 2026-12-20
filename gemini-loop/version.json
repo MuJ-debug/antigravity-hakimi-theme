@@ -1,17 +1,17 @@
 {
-  "version": "11.30-dev.2",
+  "version": "11.30",
   "repo": "hillarybeasley8876-dot/antigravity-hakimi-theme",
-  "branch": "dev",
-  "zipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/archive/refs/heads/dev.zip",
-  "releaseZipUrl": "",
-  "codeZipUrl": "",
+  "branch": "main",
+  "zipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/archive/refs/heads/main.zip",
+  "releaseZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.30/antigravity-hakimi-theme-v11.30.zip",
+  "codeZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.30/antigravity-hakimi-code-v11.30.zip",
   "pack106ZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.21/antigravity-hakimi-106-pack.zip",
-  "updatedAt": "2026-12-20T18:22:00+08:00",
+  "updatedAt": "2026-12-20T18:30:00+08:00",
   "notes": {
-    "zh-CN": "[Dev 分支更新 v11.30-dev.2] 1) 设置面板「GitHub 同步更新」新增「稳定版 (推荐) / Dev 分支」可视化一键切换：普通用户默认保持稳定版（仅推送阶段性正式版 Release，无日常频繁弹窗打扰），喜欢尝鲜的用户与开发者可随时一键切至 Dev 分支（或双向切回稳定版）极速增量同步；2) 修复上下文浮层「已切换模型，下轮将按新模型分词并重建缓存」误显：兼容新版 Gemini Carbon / Neon / Hydrogen / Helium / Argon 模型命名与思考档位后缀，仅在「同一会话内切换不同基础模型且尚未执行下一轮缓存重建」时显示，跨对话切换不同模型与重建完成后均不再误报；3) 包含 macOS NSSound 原生音频路由、趴输入框音效中继与全量 105 组互动动作音效补齐。",
-    "zh-TW": "[Dev 分支更新 v11.30-dev.2] 1) 設定面板「GitHub 同步更新」新增「穩定版 (推薦) / Dev 分支」一鍵切換：普通用戶預設保持穩定版（無日常頻繁彈窗打擾），亦可隨時一鍵切換至 Dev 分支或雙向切回穩定版；2) 修復上下文浮層「已切換模型，下輪將按新模型分詞並重建快取」誤顯：相容新版 Gemini Carbon / Neon / Hydrogen / Helium / Argon 命名，僅在「同一會話內切換不同基礎模型且尚未執行下一輪快取重建」時顯示，跨對話切換與重建完成後均不再顯示；3) 包含 macOS NSSound 音訊路由、趴輸入框音效中繼與全量 105 組互動動作音效補齊。",
-    "en": "[Dev Branch v11.30-dev.2] 1) Added one-click 'Stable (Rec.) / Dev Branch' switcher in Settings -> GitHub Sync Update: Stable stays on milestone releases without frequent popups, while anyone can freely switch to Dev Branch (or back to Stable) via instant delta sync; 2) Fixed false-positive 'Model switched, next turn will re-tokenize and rebuild cache' notice in Context Meter: normalized codename-only Gemini Carbon/Neon/Hydrogen/Helium/Argon labels and effort suffixes, showing strictly on in-session base-model switches prior to the next cache-rebuild turn (never on cross-conversation switches or after rebuild); 3) Includes macOS NSSound audio routing, perched audio relay, and full 105-clip sound coverage.",
-    "ja": "[Dev ブランチ更新 v11.30-dev.2] 1) 設定パネルに「安定版 (推奨) / Dev ブランチ」ワンクリック切替を追加：一般ユーザーはデフォルトで安定版（頻繁な更新通知なし）を維持しつつ、いつでも Dev ブランチと安定版を双方向に差分同期可能；2) コンテキストポップオーバーの「モデル切替・キャッシュ再構築」誤表示を修正（同一セッション内でのベースモデル切替後、次ターン完了前のみ表示）；3) macOS NSSound 音声ルーティング・入力欄モード音声中継・全105動作の効果音対応を含む。",
-    "ko": "[Dev 브랜치 업데이트 v11.30-dev.2] 1) 설정 패널에 '안정판 (권장) / Dev 브랜치' 원클릭 전환 추가: 일반 사용자는 기본 안정판(잦은 팝업 없음)을 유지하며 언제든 Dev 브랜치와 안정판 간 양방향 증분 동기화 가능; 2) 컨텍스트 팝오버의 '모델 전환 및 캐시 재구축' 오표시 수정(동일 세션 내 베이스 모델 전환 후 다음 턴 완료 전까지만 표시); 3) macOS NSSound 오디오 라우팅, 입력창 모드 사운드 릴레이 및 105종 동작 효과음 보완 포함."
+    "zh-CN": "全量音效修复、双分支自由切换（稳定版 / Dev 分支）与上下文模型切换提示精准化（Win + Mac 双端同步）：1) 设置面板「GitHub 同步更新」新增「稳定版 (推荐) / Dev 分支」通道切换：普通用户默认保持稳定版（仅接收阶段性正式版 Release，无日常频繁弹窗打扰）；切至 Dev 分支即刻增量同步最新开发推送并自动热重载，后续 dev 一旦推送实时接收；从 Dev 切回稳定版时保留当前版本不强行回退，待下次正式版发布自动平滑衔接；2) 修复上下文浮层「已切换模型，下轮将按新模型分词并重建缓存」误显：全面兼容新版 Gemini Carbon / Neon / Hydrogen / Helium / Argon 模型命名与思考强度后缀，仅在同一会话内切换不同基础模型且尚未执行下一轮缓存重建时显示，切换不同模型的对话或重建完成后均不再误报；3) 彻底修复 macOS WKWebView 休眠/蓝牙切换静音（直走原生 AppKit NSSound + 192 槽合成缓存）、趴输入框模式跨源音效中继与工作状态音效，并为全量 105 组互动动作补齐音效。",
+    "zh-TW": "全量音效修復、雙分支自由切換（穩定版 / Dev 分支）與上下文模型切換提示精準化（Win + Mac 雙端同步）：1) 設定面板「GitHub 同步更新」新增「穩定版 (推薦) / Dev 分支」通道切換：普通用戶預設保持穩定版（僅接收階段性正式版 Release，無日常頻繁彈窗打擾）；切至 Dev 分支即刻增量同步最新開發推送並自動熱重載；從 Dev 切回穩定版時保留當前版本不回退，待下次正式版發佈自動銜接；2) 修復上下文浮層「已切換模型，下輪將按新模型分詞並重建快取」誤顯：相容新版 Gemini Carbon / Neon / Hydrogen / Helium / Argon 命名，僅在同一會話內切換不同基礎模型且尚未執行下一輪快取重建時顯示，切換對話或重建完成後均不再顯示；3) 徹底修復 macOS 原生 AppKit NSSound 音訊路由、趴輸入框模式音效中繼，並補齊全量 105 組互動動作音效。",
+    "en": "Full audio overhaul, Stable / Dev Branch switcher & accurate Context Meter model-switch detection (Win + Mac): 1) Added 'Stable (Rec.) / Dev Branch' switcher in Settings -> GitHub Sync Update: Stable receives milestone releases only without frequent popups; switching to Dev Branch immediately delta-syncs & hot-reloads the latest dev push and tracks live dev commits; switching back from Dev to Stable keeps your current build intact without forced downgrade until the next official Stable release; 2) Fixed false-positive 'Model switched, next turn will re-tokenize and rebuild cache' banner in Context Meter: normalized Gemini Carbon/Neon/Hydrogen/Helium/Argon labels and effort suffixes, showing strictly on in-session base-model switches prior to the next cache-rebuild turn (never on cross-conversation switches or after rebuild); 3) Routed macOS audio through native AppKit NSSound (192-slot synth cache), added perched-mode audio relay + work-state SFX, and completed SFX coverage across all 105 interactive actions.",
+    "ja": "全効果音修正・「安定版 / Dev ブランチ」切替・コンテキストモデル切替通知の精密化（Win & Mac 両対応）：1) 設定パネルに「安定版 (推奨) / Dev ブランチ」切替を追加：一般ユーザーはデフォルトで安定版（頻繁な更新通知なし）を維持、Dev ブランチへの切替時は最新プッシュを即時差分同期＆ホットリロードし、Dev から安定版へ戻した際はダウングレードせず次回正式リリース時に自動更新；2) コンテキストポップオーバーの「モデル切替・キャッシュ再構築」誤表示を修正（最新の Gemini 表記に対応し、同一セッション内でのベースモデル切替後・次ターン完了前のみ表示）；3) macOS AppKit NSSound 音声ルーティング、入力欄モード音声中継、全105動作の効果音対応を完備。",
+    "ko": "전체 효과음 복구 · '안정판 / Dev 브랜치' 전환 및 컨텍스트 모델 전환 알림 정밀화(Win & Mac 동시 지원): 1) 설정 패널에 '안정판 (권장) / Dev 브랜치' 전환 추가: 기본 안정판은 정식 릴리스만 알림(잦은 팝업 없음), Dev 브랜치 전환 시 최신 푸시를 즉시 증분 동기화 및 핫 리로드하며 Dev에서 안정판으로 복귀 시 강제 다운그레이드 없이 현재 버전을 유지하다 다음 정식 릴리스에 자동 합류; 2) 컨텍스트 팝오버의 '모델 전환 및 캐시 재구축' 오표시 수정(최신 Gemini 모델명 정규화 및 동일 세션 내 베이스 모델 전환 후 다음 턴 완료 전까지만 표시); 3) macOS AppKit NSSound 오디오 라우팅, 입력창 모드 사운드 릴레이 및 105종 전체 동작 효과음 보완."
   }
 }
