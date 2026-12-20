@@ -710,7 +710,7 @@ namespace HakimiFloatingPetWin
         private readonly int _port;
         private readonly string _baseDir;
         private readonly string _logPath;
-        private int _companionPid;
+        private volatile int _companionPid;
         private readonly uint _myPid;
         private readonly JavaScriptSerializer _json = new JavaScriptSerializer { MaxJsonLength = 4 * 1024 * 1024 };
 
@@ -851,14 +851,15 @@ namespace HakimiFloatingPetWin
         private long _landCoastLastMs = 0;
         private long _landCoastUntil = 0;
 
-        private long _lastHealthCheckMs = 0;
-        private int _healthFailCount = 0;
-        private volatile bool _healthProbeInFlight = false;
-        private volatile bool _companionReviveInFlight = false;
-        private long _lastCompanionReviveMs = 0;
-        private int _companionReviveConsecutiveFails = 0;
+        // One worker owns health, PID adoption and recovery. Only marker timestamps use wall time.
+        private readonly Stopwatch _watchdogClock = Stopwatch.StartNew();
+        private long _lastHealthCheckMs = -3500;
+        private int _healthProbeInFlight;
+        private int _healthFailCount;
+        private long _companionReviveCooldownUntilMs;
+        private int _companionReviveConsecutiveFails;
         private readonly List<long> _companionReviveHistory = new List<long>();
-        private bool _autoExitWithAgy = false;
+        private volatile bool _autoExitWithAgy = false;
         private DateTime _lastPrefsWriteUtc = DateTime.MinValue;
         private NotifyIcon _trayIcon = null;
         private IntPtr _trayIconHandle = IntPtr.Zero;
@@ -875,14 +876,13 @@ namespace HakimiFloatingPetWin
         private bool _cdpStateKnown = false;
         private bool _autoAttachTheme = true;
         private string _splashMode = "full";
-        private long _lastCdpProbeMs = 0;
-        private bool _cdpProbeInFlight = false;
         private long _noCdpFirstSeenMs = 0;
         private IntPtr _lastNotifiedNoCdpHwnd = IntPtr.Zero;
         private long _lastRelaunchReqMs = 0;
-        private bool _userQuitRequested = false;
-        private bool _companionShutdown = false;
-        private bool _internalDisposing = false;
+        private volatile bool _userQuitRequested = false;
+        private volatile bool _companionShutdown = false;
+        private volatile bool _internalDisposing = false;
+        private bool IsQuitting { get { return _internalDisposing || _userQuitRequested || _companionShutdown; } }
         private bool _initialPopAtCursor = false;
         private bool _pendingInitialOpenPanel = false;
 
@@ -1265,12 +1265,44 @@ namespace HakimiFloatingPetWin
             }
         }
 
+        private readonly object _logLock = new object();
+        private static readonly Encoding LogEncoding = new UTF8Encoding(false);
+
+        private static void TrimLogTail(FileStream log)
+        {
+            // Include the preceding byte so a line starting exactly at the boundary survives.
+            const int tailLength = 256 * 1024 + 1;
+            log.Seek(-tailLength, SeekOrigin.End);
+            byte[] tail;
+            using (var reader = new BinaryReader(log, LogEncoding, true))
+                tail = reader.ReadBytes(tailLength);
+            if (tail.Length != tailLength) throw new EndOfStreamException();
+
+            // Copy only complete lines, never a partial UTF-8 code point or a torn last write.
+            int first = Array.IndexOf(tail, (byte)'\n');
+            int last = Array.LastIndexOf(tail, (byte)'\n');
+            log.Position = 0;
+            if (last > first) log.Write(tail, first + 1, last - first);
+            log.SetLength(log.Position);
+        }
+
         private void Log(string msg)
         {
             try
             {
-                string line = "[" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "] [floating-pet-win] " + msg + "\r\n";
-                File.AppendAllText(_logPath, line, Encoding.UTF8);
+                lock (_logLock)
+                {
+                    if (msg != null && msg.Length > 32768) msg = msg.Substring(0, 32768) + " [truncated]";
+                    string line = "[" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) +
+                        "] [floating-pet-win] [pid=" + _myPid + "] " + msg + "\r\n";
+                    byte[] bytes = LogEncoding.GetBytes(line);
+                    using (var log = new FileStream(_logPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read))
+                    {
+                        if (log.Length + bytes.Length > 4 * 1024 * 1024) TrimLogTail(log);
+                        else log.Seek(0, SeekOrigin.End);
+                        log.Write(bytes, 0, bytes.Length);
+                    }
+                }
             }
             catch { }
         }
@@ -1913,7 +1945,7 @@ namespace HakimiFloatingPetWin
 
         private void ScheduleCleanSelfRestart(string reason)
         {
-            if (_internalDisposing || _userQuitRequested || _companionShutdown) return;
+            if (IsQuitting || HasRecentIntentionalShutdownMarker()) return;
             long now = NowMs();
             if (now - _lastSelfRestartMs < 60000) return;
             _lastSelfRestartMs = now;
@@ -1948,7 +1980,10 @@ namespace HakimiFloatingPetWin
                 psi.WorkingDirectory = cleanBaseDir;
                 psi.CreateNoWindow = true;
                 psi.EnvironmentVariables["HAKIMI_WIN_RESTART_COUNT"] = (restartCount + 1).ToString(CultureInfo.InvariantCulture);
-                Process.Start(psi);
+                using (var replacement = Process.Start(psi))
+                {
+                    if (replacement == null) throw new InvalidOperationException("No replacement process was started.");
+                }
                 Log("Self-restarting floating-pet-win.exe cleanly (" + reason + ", restart #" + (restartCount + 1) + ")");
                 Environment.ExitCode = 11;
                 _internalDisposing = true;
@@ -3072,6 +3107,7 @@ namespace HakimiFloatingPetWin
             {
                 var req = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:" + _port + pathname);
                 req.Proxy = null;
+                req.AllowAutoRedirect = false;
                 req.Method = "POST";
                 req.ContentType = "application/json";
                 req.Timeout = timeoutMs;
@@ -3079,14 +3115,18 @@ namespace HakimiFloatingPetWin
                 byte[] data = Encoding.UTF8.GetBytes(jsonBody ?? "{}");
                 req.ContentLength = data.Length;
                 using (var s = req.GetRequestStream()) s.Write(data, 0, data.Length);
-                using (var resp = req.GetResponse()) { }
+                using (var resp = (HttpWebResponse)req.GetResponse())
+                {
+                    if (resp.StatusCode != HttpStatusCode.OK)
+                        Log("WARN: " + pathname + " returned HTTP " + (int)resp.StatusCode + ".");
+                }
             }
-            catch { }
+            catch (Exception ex) { Log("WARN: " + pathname + " failed during quit: " + ex.Message); }
         }
 
         private void QuitPetFromUser()
         {
-            if (_userQuitRequested) return;
+            if (IsQuitting) return;
             _userQuitRequested = true;
             _petEnabledOverall = false;
             _isPetVisible = false;
@@ -3259,45 +3299,91 @@ namespace HakimiFloatingPetWin
             UpdateTrayMenuText();
         }
 
-        private bool ProbeCompanionHealth(out int livePid, int timeoutMs)
+        private static bool TryReadCompanionHealth(Dictionary<string, object> health, out int pid)
         {
-            livePid = 0;
+            pid = 0;
+            object value;
+            if (health == null || !health.TryGetValue("ok", out value) || !(value is bool) || !(bool)value ||
+                GetString(health, "platform") != "win32" ||
+                !health.TryGetValue("version", out value) || string.IsNullOrWhiteSpace(value as string) ||
+                !health.TryGetValue("cdpConnected", out value) || !(value is bool)) return false;
+            string mode = GetString(health, "petHostMode");
+            if (mode != "native" && mode != "embedded") return false;
+
+            // Earlier releases served the same health document without a PID.
+            if (!health.TryGetValue("pid", out value)) return true;
+            if (!(value is int) || (int)value <= 0) return false;
+            pid = (int)value;
+            return true;
+        }
+
+        private bool ProbeCompanionHealth(int timeoutMs)
+        {
+            Dictionary<string, object> health;
+            int pid;
             try
             {
                 var req = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:" + _port + "/health");
                 req.Proxy = null;
+                req.AllowAutoRedirect = false;
                 req.Timeout = timeoutMs;
                 req.ReadWriteTimeout = timeoutMs;
+                // ReadWriteTimeout applies to each read separately. Bound the whole probe too.
+                using (var deadline = new System.Threading.Timer(delegate { try { req.Abort(); } catch { } },
+                    null, timeoutMs, Timeout.Infinite))
                 using (var resp = (HttpWebResponse)req.GetResponse())
                 {
-                    if ((int)resp.StatusCode != 200) return false;
-                    try
+                    const int maxChars = 256 * 1024;
+                    if (resp.StatusCode != HttpStatusCode.OK || resp.ContentLength > maxChars * 4) return false;
+                    using (var sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
                     {
-                        using (var sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+                        var body = new StringBuilder();
+                        var buffer = new char[4096];
+                        int count;
+                        while ((count = sr.Read(buffer, 0, buffer.Length)) > 0)
                         {
-                            string body = sr.ReadToEnd();
-                            var h = _json.DeserializeObject(body) as Dictionary<string, object>;
-                            object pidObj;
-                            if (h != null && h.TryGetValue("pid", out pidObj) && pidObj != null)
-                            {
-                                int parsedPid = Convert.ToInt32(pidObj, CultureInfo.InvariantCulture);
-                                if (parsedPid > 0) livePid = parsedPid;
-                            }
-                            object aeObj;
-                            if (h != null && h.TryGetValue("autoExitWithAgy", out aeObj) && aeObj is bool)
-                            {
-                                _autoExitWithAgy = (bool)aeObj;
-                            }
+                            if (body.Length + count > maxChars) return false;
+                            body.Append(buffer, 0, count);
                         }
+                        health = new JavaScriptSerializer().DeserializeObject(body.ToString()) as Dictionary<string, object>;
                     }
-                    catch { }
-                    return true;
                 }
+                if (!TryReadCompanionHealth(health, out pid) || pid == _myPid) return false;
             }
-            catch
+            catch (WebException ex)
             {
+                if (ex.Response != null) ex.Response.Close();
                 return false;
             }
+            catch { return false; }
+
+            if (IsQuitting) return false;
+            if (pid != _companionPid)
+            {
+                if (pid > 0) Log("Adopted live companion PID=" + pid + " (previous PID=" + _companionPid + ").");
+                else Log("Legacy companion health response has no PID. Clearing stale PID=" + _companionPid + ".");
+                _companionPid = pid;
+            }
+            object autoExit;
+            if (health.TryGetValue("autoExitWithAgy", out autoExit) && autoExit is bool)
+                _autoExitWithAgy = (bool)autoExit;
+            _healthFailCount = 0;
+            _companionReviveConsecutiveFails = 0;
+            _companionReviveCooldownUntilMs = 0;
+            try
+            {
+                if (_petWin != null && _petWin.IsHandleCreated && !_petWin.IsDisposed)
+                {
+                    _petWin.BeginInvoke((Action)delegate
+                    {
+                        if (IsQuitting) return;
+                        try { CheckAntigravityCdpAndNotify(health); }
+                        catch (Exception ex) { Log("WARN: CDP status update failed: " + ex.Message); }
+                    });
+                }
+            }
+            catch (InvalidOperationException) { } // Window closed between the check and BeginInvoke.
+            return true;
         }
 
         private bool HasRecentIntentionalShutdownMarker()
@@ -3315,7 +3401,7 @@ namespace HakimiFloatingPetWin
                     {
                         if (raw.StartsWith("{"))
                         {
-                            var obj = _json.DeserializeObject(raw) as Dictionary<string, object>;
+                            var obj = new JavaScriptSerializer().DeserializeObject(raw) as Dictionary<string, object>;
                             object tsObj;
                             if (obj != null && obj.TryGetValue("ts", out tsObj) && tsObj != null)
                             {
@@ -3384,212 +3470,169 @@ namespace HakimiFloatingPetWin
             return "node.exe";
         }
 
-        private bool TryReviveCompanion(out int revivedPid)
+        private bool StopRecoveryIfRequested(bool checkAntigravity)
         {
-            revivedPid = 0;
+            if (IsQuitting) return true;
+            if (HasRecentIntentionalShutdownMarker())
+                Log("Companion stopped intentionally. Closing pet host.");
+            else if (checkAntigravity && _autoExitWithAgy && !IsAnyAntigravityRunning())
+                Log("Companion exited with autoExitWithAgy=true and Antigravity closed. Closing pet host.");
+            else
+                return false;
+
+            // SyncBindingTick runs on the UI thread and owns WinForms shutdown.
+            _companionShutdown = true;
+            return true;
+        }
+
+        private bool CompanionPortOccupied()
+        {
+            // An unresponsive HTTP server can still own the port. Starting another Node would
+            // only create a duplicate. Never trust a stale/reused PID as proof of liveness.
             try
             {
-                string startPs1 = Path.Combine(_baseDir, "start-windows.ps1");
-                if (File.Exists(startPs1))
+                var properties = System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties();
+                foreach (var ep in properties.GetActiveTcpListeners())
                 {
-                    try
-                    {
-                        var psi = new ProcessStartInfo(
-                            "powershell.exe",
-                            "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + startPs1 + "\" -CompanionOnly"
-                        );
-                        psi.UseShellExecute = false;
-                        psi.CreateNoWindow = true;
-                        psi.WorkingDirectory = _baseDir;
-                        using (var p = Process.Start(psi))
-                        {
-                            if (p != null) p.WaitForExit(16000);
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        Log("WARN: start-windows.ps1 companion revival failed: " + ex.Message);
-                    }
-                    if (ProbeCompanionHealth(out revivedPid, 2000)) return true;
-                }
-
-                // Direct fallback: launch node.exe loop-companion.mjs hidden if PowerShell revival didn't bring /health up
-                string companionJs = Path.Combine(_baseDir, "loop-companion.mjs");
-                if (File.Exists(companionJs))
-                {
-                    try
-                    {
-                        string nodeExe = ResolveNodeExecutable();
-                        var psi2 = new ProcessStartInfo(nodeExe, "\"" + companionJs + "\"");
-                        psi2.UseShellExecute = false;
-                        psi2.CreateNoWindow = true;
-                        psi2.WorkingDirectory = _baseDir;
-                        Process.Start(psi2);
-                    }
-                    catch (Exception ex2)
-                    {
-                        Log("WARN: Direct node.exe companion revival failed: " + ex2.Message);
-                    }
-                }
-
-                for (int i = 0; i < 20; i++)
-                {
-                    Thread.Sleep(350);
-                    if (ProbeCompanionHealth(out revivedPid, 1500)) return true;
+                    if (ep.Port == _port && (ep.Address.Equals(IPAddress.Loopback) ||
+                        ep.Address.Equals(IPAddress.Any) || ep.Address.Equals(IPAddress.IPv6Any))) return true;
                 }
             }
-            catch (Exception ex)
+            catch { }
+            return false;
+        }
+
+        private Process StartCompanionRecovery(string exe, string args)
+        {
+            var psi = new ProcessStartInfo(exe, args);
+            psi.UseShellExecute = false;
+            psi.CreateNoWindow = true;
+            psi.WorkingDirectory = _baseDir;
+            psi.EnvironmentVariables["HAKIMI_PORT"] = _port.ToString(CultureInfo.InvariantCulture);
+            psi.EnvironmentVariables["HAKIMI_WIN_WATCHDOG"] = "1";
+            psi.EnvironmentVariables.Remove("HAKIMI_WIN_RESTART_COUNT");
+            if (StopRecoveryIfRequested(true)) return null;
+            return Process.Start(psi);
+        }
+
+        private bool TryReviveCompanion()
+        {
+            if (StopRecoveryIfRequested(true)) return false;
+            string startPs1 = Path.Combine(_baseDir, "start-windows.ps1");
+            if (File.Exists(startPs1))
             {
-                Log("WARN: TryReviveCompanion exception: " + ex.Message);
+                bool timedOut = false;
+                try
+                {
+                    using (var p = StartCompanionRecovery("powershell.exe",
+                        "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + startPs1 + "\" -CompanionOnly"))
+                    {
+                        if (p == null) return false;
+                        var wait = Stopwatch.StartNew();
+                        while (!p.WaitForExit(500))
+                        {
+                            if (StopRecoveryIfRequested(false)) return false;
+                            if (wait.ElapsedMilliseconds >= 16000)
+                            {
+                                timedOut = true;
+                                Log("WARN: start-windows.ps1 still running after 16s. Deferring direct fallback.");
+                                break;
+                            }
+                        }
+                        if (!timedOut && p.ExitCode != 0) Log("WARN: start-windows.ps1 exited with code=" + p.ExitCode);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Log("WARN: start-windows.ps1 companion revival failed: " + ex.Message);
+                }
+                if (StopRecoveryIfRequested(false)) return false;
+                if (ProbeCompanionHealth(2500)) return true;
+                if (timedOut || CompanionPortOccupied()) return false;
+            }
+
+            string companionJs = Path.Combine(_baseDir, "loop-companion.mjs");
+            if (!File.Exists(companionJs) || StopRecoveryIfRequested(true)) return false;
+            using (var child = StartCompanionRecovery(ResolveNodeExecutable(), "\"" + companionJs + "\""))
+            {
+                if (child == null) return false;
+                var wait = Stopwatch.StartNew();
+                do
+                {
+                    bool exited = child.WaitForExit(350);
+                    if (StopRecoveryIfRequested(false)) return false;
+                    if (ProbeCompanionHealth(1500)) return true;
+                    if (exited)
+                    {
+                        Log("WARN: Direct node.exe companion exited with code=" + child.ExitCode);
+                        return false;
+                    }
+                }
+                while (wait.ElapsedMilliseconds < 10000);
             }
             return false;
         }
 
-        private void ShutdownDueToCompanionExit(string logMsg)
+        private bool CanAttemptRecovery(long now)
         {
-            Log(logMsg);
-            _companionShutdown = true;
-            Environment.ExitCode = 9;
-            try
+            if (now < _companionReviveCooldownUntilMs) return false;
+            _companionReviveHistory.RemoveAll(delegate(long attempt) { return now - attempt >= 600000; });
+            int count = _companionReviveHistory.Count;
+            return count < 5 && (count == 0 || now - _companionReviveHistory[count - 1] >= 15000);
+        }
+
+        private void CheckCompanionWorker()
+        {
+            if (IsQuitting || ProbeCompanionHealth(2500)) return;
+            if (StopRecoveryIfRequested(false)) return;
+            if (++_healthFailCount < 3) return;
+            long now = _watchdogClock.ElapsedMilliseconds;
+            if (CompanionPortOccupied() || StopRecoveryIfRequested(true) || !CanAttemptRecovery(now)) return;
+
+            _companionReviveHistory.Add(now);
+            Log("Companion unreachable (last PID=" + _companionPid + "). Attempting automatic revival (#" +
+                _companionReviveHistory.Count + "/5).");
+            bool revived = false;
+            try { revived = TryReviveCompanion(); }
+            catch (Exception ex) { Log("WARN: Companion revival failed: " + ex.Message); }
+            if (StopRecoveryIfRequested(false)) return;
+            if (revived)
             {
-                if (_petWin != null && _petWin.IsHandleCreated && !_petWin.IsDisposed)
-                {
-                    _petWin.BeginInvoke((Action)delegate { ExitThread(); });
-                }
-                else
-                {
-                    ExitThread();
-                }
+                Log("Companion revived automatically (pid=" + _companionPid + ").");
+                return;
             }
-            catch { }
+
+            _companionReviveConsecutiveFails++;
+            Log("WARN: Companion auto-revival failed (consecutive=" + _companionReviveConsecutiveFails + "/3).");
+            if (_companionReviveConsecutiveFails >= 3)
+            {
+                // Keep the pet and health checks alive while waiting out the cooldown.
+                _companionReviveCooldownUntilMs = _watchdogClock.ElapsedMilliseconds + 600000;
+                _companionReviveConsecutiveFails = 0;
+                Log("WARN: Pausing automatic revival for 10 minutes. Continuing health probes.");
+            }
         }
 
         private void CheckCompanionLiveness()
         {
-            if (_internalDisposing || _userQuitRequested || _companionShutdown) return;
-            if (_companionReviveInFlight) return;
-            long now = NowMs();
-            if (now - _lastHealthCheckMs < 3500 || _healthProbeInFlight) return;
+            long now = _watchdogClock.ElapsedMilliseconds;
+            if (IsQuitting || now - _lastHealthCheckMs < 3500 ||
+                Interlocked.CompareExchange(ref _healthProbeInFlight, 1, 0) != 0) return;
             _lastHealthCheckMs = now;
-            bool parentAlive = false;
-            int trackedPid = _companionPid;
-            if (trackedPid > 0)
-            {
-                try
-                {
-                    using (var p = Process.GetProcessById(trackedPid))
-                    {
-                        parentAlive = !p.HasExited;
-                    }
-                }
-                catch { parentAlive = false; }
-            }
-            if (parentAlive)
-            {
-                _healthFailCount = 0;
-                return;
-            }
-            // Parent PID exited (or unknown): verify if another companion instance is serving /health before acting
-            _healthProbeInFlight = true;
             ThreadPool.QueueUserWorkItem(delegate
             {
-                int livePid;
-                bool ok = ProbeCompanionHealth(out livePid, 2500);
-                _healthProbeInFlight = false;
-                if (ok)
-                {
-                    if (livePid > 0 && livePid != _companionPid)
-                    {
-                        Log("Adopted live companion PID=" + livePid + " (previous PID=" + _companionPid + ").");
-                        _companionPid = livePid;
-                    }
-                    _healthFailCount = 0;
-                    _companionReviveConsecutiveFails = 0;
-                    return;
-                }
-                _healthFailCount++;
-                if (_healthFailCount < 3) return;
-                if (_internalDisposing || _userQuitRequested || _companionShutdown) return;
-
-                if (HasRecentIntentionalShutdownMarker())
-                {
-                    ShutdownDueToCompanionExit("Companion stopped intentionally; shutting down cleanly.");
-                    return;
-                }
-                if (_autoExitWithAgy && !IsAnyAntigravityRunning())
-                {
-                    ShutdownDueToCompanionExit("Companion exited with autoExitWithAgy=true and Antigravity closed; shutting down cleanly.");
-                    return;
-                }
-
-                long curMs = NowMs();
-                int recentAttempts = 0;
-                bool canAttempt = false;
-                lock (_companionReviveHistory)
-                {
-                    for (int i = _companionReviveHistory.Count - 1; i >= 0; i--)
-                    {
-                        if (curMs - _companionReviveHistory[i] > 600000) _companionReviveHistory.RemoveAt(i);
-                    }
-                    if (!_companionReviveInFlight &&
-                        curMs - _lastCompanionReviveMs >= 15000 &&
-                        _companionReviveHistory.Count < 5 &&
-                        _companionReviveConsecutiveFails < 3)
-                    {
-                        _companionReviveInFlight = true;
-                        _lastCompanionReviveMs = curMs;
-                        _companionReviveHistory.Add(curMs);
-                        recentAttempts = _companionReviveHistory.Count;
-                        canAttempt = true;
-                    }
-                    else
-                    {
-                        recentAttempts = _companionReviveHistory.Count;
-                    }
-                }
-
-                if (!canAttempt)
-                {
-                    if (recentAttempts >= 5 || _companionReviveConsecutiveFails >= 3)
-                    {
-                        ShutdownDueToCompanionExit("Companion unreachable after parent exit and auto-revival budget exhausted; shutting down cleanly.");
-                    }
-                    return;
-                }
-
-                try
-                {
-                    Log("Companion exited unexpectedly (pid=" + trackedPid + "); attempting automatic revival (#" + recentAttempts + "/5)...");
-                    int revivedPid;
-                    if (TryReviveCompanion(out revivedPid))
-                    {
-                        if (revivedPid > 0) _companionPid = revivedPid;
-                        _healthFailCount = 0;
-                        _companionReviveConsecutiveFails = 0;
-                        Log("Companion revived automatically (pid=" + _companionPid + "); pet & theme service restored.");
-                    }
-                    else
-                    {
-                        _companionReviveConsecutiveFails++;
-                        Log("WARN: Companion auto-revival failed (consecutive=" + _companionReviveConsecutiveFails + "/3).");
-                        if (_companionReviveConsecutiveFails >= 3)
-                        {
-                            ShutdownDueToCompanionExit("Companion unreachable after 3 revival failures; shutting down cleanly.");
-                        }
-                    }
-                }
-                finally
-                {
-                    _companionReviveInFlight = false;
-                }
+                try { CheckCompanionWorker(); }
+                catch (Exception ex) { Log("WARN: Companion health check failed: " + ex.Message); }
+                finally { Interlocked.Exchange(ref _healthProbeInFlight, 0); }
             });
         }
 
-        private void CheckAntigravityCdpAndNotify()
+        private void CheckAntigravityCdpAndNotify(Dictionary<string, object> health)
         {
-            long now = NowMs();
-            if (now - _lastCdpProbeMs < 3500 || _cdpProbeInFlight) return;
-            _lastCdpProbeMs = now;
+            bool cdpOk = (bool)health["cdpConnected"];
+            bool autoAttachOn = GetBool(health, "autoAttachTheme", true);
+            string splashM = GetString(health, "splashMode");
+            if (string.IsNullOrEmpty(splashM)) splashM = _splashMode;
 
             IntPtr agyHwnd;
             RECT agyRect;
@@ -3601,127 +3644,64 @@ namespace HakimiFloatingPetWin
                 _lastNotifiedNoCdpHwnd = IntPtr.Zero;
             }
 
-            _cdpProbeInFlight = true;
-            IntPtr capturedHwnd = agyHwnd;
-            bool capturedHasWin = hasAgyWin;
-            ThreadPool.QueueUserWorkItem(delegate
-            {
-                bool gotHealth = false;
-                bool cdpOk = false;
-                bool autoAttachOn = true;
-                string splashM = _splashMode;
-                try
-                {
-                    var req = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:" + _port + "/health");
-                    req.Proxy = null;
-                    req.Timeout = 1400;
-                    using (var resp = (HttpWebResponse)req.GetResponse())
-                    {
-                        if ((int)resp.StatusCode == 200)
-                        {
-                            using (var sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
-                            {
-                                string body = sr.ReadToEnd();
-                                gotHealth = true;
-                                var h = _json.DeserializeObject(body) as Dictionary<string, object>;
-                                object cdpVal;
-                                if (h != null && h.TryGetValue("cdpConnected", out cdpVal) && cdpVal is bool)
-                                {
-                                    cdpOk = (bool)cdpVal;
-                                }
-                                object aaVal;
-                                if (h != null && h.TryGetValue("autoAttachTheme", out aaVal) && aaVal is bool)
-                                {
-                                    autoAttachOn = (bool)aaVal;
-                                }
-                                object smVal;
-                                if (h != null && h.TryGetValue("splashMode", out smVal) && smVal is string)
-                                {
-                                    splashM = (string)smVal;
-                                }
-                                object pidVal;
-                                if (h != null && h.TryGetValue("pid", out pidVal) && pidVal != null)
-                                {
-                                    try
-                                    {
-                                        int livePid = Convert.ToInt32(pidVal, CultureInfo.InvariantCulture);
-                                        if (livePid > 0 && livePid != _companionPid) _companionPid = livePid;
-                                    }
-                                    catch { }
-                                }
-                                object aeVal;
-                                if (h != null && h.TryGetValue("autoExitWithAgy", out aeVal) && aeVal is bool)
-                                {
-                                    _autoExitWithAgy = (bool)aeVal;
-                                }
-                            }
-                        }
-                    }
-                }
-                catch { gotHealth = false; }
-                _cdpProbeInFlight = false;
-                if (!gotHealth || _petWin == null || _petWin.IsDisposed || !_petWin.IsHandleCreated) return;
-                try
-                {
-                    _petWin.BeginInvoke((Action)delegate
-                    {
-                        bool splashChanged = (_splashMode != splashM);
-                        _autoAttachTheme = autoAttachOn;
-                        _splashMode = splashM;
-                        ApplyCdpConnectionState(cdpOk);
-                        if (splashChanged) UpdateTrayMenuText();
+            bool splashChanged = (_splashMode != splashM);
+            _autoAttachTheme = autoAttachOn;
+            _splashMode = splashM;
+            ApplyCdpConnectionState(cdpOk);
+            if (splashChanged) UpdateTrayMenuText();
 
-                        long curMs = NowMs();
-                        if (!capturedHasWin || cdpOk || !_bgEnabled)
-                        {
-                            _noCdpFirstSeenMs = 0;
-                            if (cdpOk) _lastNotifiedNoCdpHwnd = IntPtr.Zero;
-                            return;
-                        }
-                        if (_noCdpFirstSeenMs == 0)
-                        {
-                            _noCdpFirstSeenMs = curMs;
-                            return;
-                        }
-                        // When autoAttachTheme is ON, give loop-companion ~18s to auto-relaunch silently before showing fallback balloon
-                        long notifyDelayMs = _autoAttachTheme ? 18000 : 8000;
-                        if (curMs - _noCdpFirstSeenMs >= notifyDelayMs &&
-                            capturedHwnd != IntPtr.Zero &&
-                            capturedHwnd != _lastNotifiedNoCdpHwnd &&
-                            curMs - _lastRelaunchReqMs > 18000 &&
-                            _trayIcon != null)
-                        {
-                            _lastNotifiedNoCdpHwnd = capturedHwnd;
-                            string title = PickLang(
-                                "哈基米主题未挂载（检测到 Antigravity 更新/普通启动）",
-                                "哈基米主題未掛載（偵測到 Antigravity 更新/一般啟動）",
-                                "Hakimi Theme Not Mounted (Antigravity Updated / Normal Launch)",
-                                "ハキミテーマ未接続（Antigravity 更新/通常起動を検知）",
-                                "하키미 테마 미연결 (Antigravity 업데이트/일반 실행 감지)"
-                            );
-                            string text = PickLang(
-                                "点击此通知立即以主题模式重启 Antigravity，恢复 4K 壁纸与侧边栏按钮 ✨（也可随时右键右下角托盘星标启用）",
-                                "點擊此通知立即以主題模式重啟 Antigravity，恢復 4K 桌布與側邊欄按鈕 ✨（也可隨時右鍵右下角系統匣星標啟用）",
-                                "Click this notification to relaunch Antigravity in Theme Mode & restore 4K wallpaper + sidebar buttons ✨",
-                                "この通知をクリックするとテーマモードで Antigravity を再起動し、4K壁紙とサイドバーボタンを復元します ✨",
-                                "이 알림을 클릭하면 테마 모드로 Antigravity를 재시작하여 4K 배경과 사이드바 버튼을 복원합니다 ✨"
-                            );
-                            _trayIcon.ShowBalloonTip(10000, title, text, ToolTipIcon.Info);
-                            Log("Shown no-CDP recovery balloon tip for Antigravity hwnd=" + capturedHwnd);
-                        }
-                    });
-                }
-                catch { }
-            });
+            long curMs = NowMs();
+            if (!hasAgyWin || cdpOk || !_bgEnabled)
+            {
+                _noCdpFirstSeenMs = 0;
+                if (cdpOk) _lastNotifiedNoCdpHwnd = IntPtr.Zero;
+                return;
+            }
+            if (_noCdpFirstSeenMs == 0)
+            {
+                _noCdpFirstSeenMs = curMs;
+                return;
+            }
+            // When autoAttachTheme is ON, give loop-companion ~18s to auto-relaunch silently before showing fallback balloon
+            long notifyDelayMs = _autoAttachTheme ? 18000 : 8000;
+            if (curMs - _noCdpFirstSeenMs >= notifyDelayMs &&
+                agyHwnd != IntPtr.Zero &&
+                agyHwnd != _lastNotifiedNoCdpHwnd &&
+                curMs - _lastRelaunchReqMs > 18000 &&
+                _trayIcon != null)
+            {
+                _lastNotifiedNoCdpHwnd = agyHwnd;
+                string title = PickLang(
+                    "哈基米主题未挂载（检测到 Antigravity 更新/普通启动）",
+                    "哈基米主題未掛載（偵測到 Antigravity 更新/一般啟動）",
+                    "Hakimi Theme Not Mounted (Antigravity Updated / Normal Launch)",
+                    "ハキミテーマ未接続（Antigravity 更新/通常起動を検知）",
+                    "하키미 테마 미연결 (Antigravity 업데이트/일반 실행 감지)"
+                );
+                string text = PickLang(
+                    "点击此通知立即以主题模式重启 Antigravity，恢复 4K 壁纸与侧边栏按钮 ✨（也可随时右键右下角托盘星标启用）",
+                    "點擊此通知立即以主題模式重啟 Antigravity，恢復 4K 桌布與側邊欄按鈕 ✨（也可隨時右鍵右下角系統匣星標啟用）",
+                    "Click this notification to relaunch Antigravity in Theme Mode & restore 4K wallpaper + sidebar buttons ✨",
+                    "この通知をクリックするとテーマモードで Antigravity を再起動し、4K壁紙とサイドバーボタンを復元します ✨",
+                    "이 알림을 클릭하면 테마 모드로 Antigravity를 재시작하여 4K 배경과 사이드바 버튼을 복원합니다 ✨"
+                );
+                _trayIcon.ShowBalloonTip(10000, title, text, ToolTipIcon.Info);
+                Log("Shown no-CDP recovery balloon tip for Antigravity hwnd=" + agyHwnd);
+            }
         }
 
         private void SyncBindingTick()
         {
             try
             {
-                CheckCompanionLiveness();
+                if (_companionShutdown)
+                {
+                    Environment.ExitCode = 9;
+                    ExitThread();
+                    return;
+                }
                 SyncPrefsFileVisibility();
-                CheckAntigravityCdpAndNotify();
+                CheckCompanionLiveness();
                 CheckWebViewMemoryWatchdog();
                 if (_nativeDragging || _hostPowerSuspended) return;
 
@@ -4182,6 +4162,8 @@ namespace HakimiFloatingPetWin
         protected override void ExitThreadCore()
         {
             _internalDisposing = true;
+            Log("Exiting host (code=" + Environment.ExitCode + ", companion PID=" + _companionPid +
+                ", userQuit=" + _userQuitRequested + ", companionShutdown=" + _companionShutdown + ").");
             try { SystemEvents.SessionSwitch -= OnSystemSessionSwitch; } catch { }
             try { SystemEvents.PowerModeChanged -= OnSystemPowerModeChanged; } catch { }
             try { _fastTimer.Stop(); } catch { }

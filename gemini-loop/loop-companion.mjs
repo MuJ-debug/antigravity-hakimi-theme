@@ -7,7 +7,13 @@ import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import { execFile, execFileSync, spawn } from "node:child_process";
 import { promisify } from "node:util";
+import { once } from "node:events";
+import { setTimeout as delay } from "node:timers/promises";
 import { createRequire } from "node:module";
+import { companionPort, createEventStreamHub, localRequestUrl, probeCompanion, readJsonBody, RequestError } from "./companion-http.mjs";
+import { acceptStartup, readShutdownMarker, stopPetArgs, trimAppendLog, writeCompanionShutdownMarker } from "./companion-lifecycle.mjs";
+import { cdpProbeAndMount, cdpSend, listTargets } from "./companion-cdp.mjs";
+import { createTranscriptReader } from "./companion-transcripts.mjs";
 import {
   compareVersions,
   readLocalVersionMeta,
@@ -45,7 +51,7 @@ const CHECK_INJECTION_ONLY = process.argv.includes("--check-injection");
   process.env.no_proxy = merged;
 })();
 
-const VERSION = "11.30-dev.5";
+const VERSION = "11.30-dev.6";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -60,7 +66,15 @@ const PET_HTML_MTIME = (() => {
     return 0;
   }
 })();
-const PORT = Number(process.env.HAKIMI_PORT) || 19829;
+const PORT = companionPort();
+const workbenchKey = crypto.randomBytes(24).toString("hex");
+const startup = {
+  watchdog: process.env.HAKIMI_WIN_WATCHDOG === "1",
+  restartPid: Number(process.env.HAKIMI_RESTART_PID) || 0,
+  startedAt: Date.now() - process.uptime() * 1000,
+};
+delete process.env.HAKIMI_WIN_WATCHDOG;
+delete process.env.HAKIMI_RESTART_PID;
 const BASE_DIR = path.dirname(fileURLToPath(import.meta.url));
 const THEME_ROOT = path.resolve(BASE_DIR, "..");
 const WEBM_DIR = path.join(BASE_DIR, "webm");
@@ -688,7 +702,7 @@ function normalizeLocalTargetPath(rawInput) {
       u.search = "";
       s = fileURLToPath(u);
     } catch {
-      s = decodeURIComponent(s.replace(/^file:\/\/\/?/i, IS_WIN ? "" : "/").split(/[?#]/)[0]);
+      return "";
     }
   } else {
     s = s.replace(/#L\d+(?:-L?\d+)?$/i, "");
@@ -698,7 +712,10 @@ function normalizeLocalTargetPath(rawInput) {
   } else if (s.startsWith("~/") || s.startsWith("~\\")) {
     s = path.join(os.homedir(), s.slice(2));
   }
-  const looksAbs = path.isAbsolute(s) || (IS_WIN && /^[A-Za-z]:[\\/]/.test(s));
+  if (/[\0\r\n]/.test(s)) return "";
+  // Reject UNC/device paths and NTFS streams before any filesystem access.
+  if (IS_WIN && (!/^[A-Za-z]:[\\/]/.test(s) || /["<>|:*?]/.test(s.slice(2).replace(/:\d+(?::\d+)?$/, "")))) return "";
+  const looksAbs = path.isAbsolute(s);
   if (!looksAbs) return "";
   let candidate = path.normalize(s);
   if (fs.existsSync(candidate)) return candidate;
@@ -1400,10 +1417,9 @@ let lastTransientState = "";
 let lastTransientAt = 0;
 let transientResetTimer = null;
 const domWindowStates = new Map();
-const windowModelFamilies = new Map();
 const windowModelStates = new Map();
 const seenThinkingEfforts = new Set();
-const sseClients = new Set();
+const sseClients = createEventStreamHub();
 let activeServer = null;
 const RELAUNCH_SCRIPT_PATH = path.join(BASE_DIR, "relaunch-antigravity-themed.mjs");
 const MACOS_INSTALLER_SCRIPT_PATH = path.join(BASE_DIR, "install-macos-autostart.mjs");
@@ -1435,7 +1451,6 @@ function migrateLegacyMacosLauncherFlags() {
     }
   } catch {}
 }
-migrateLegacyMacosLauncherFlags();
 
 let relaunchInFlightUntil = 0;
 let activeRelaunchChild = null;
@@ -1669,26 +1684,6 @@ async function applyMacShipItUpdate({ fromRendererQuit = false } = {}) {
 const COMPANION_LOG_PATH = path.join(BASE_DIR, "companion.log");
 const LEGACY_COMPANION_LOG_PATH = path.join(BASE_DIR, "loop-companion.log");
 const COMPANION_ERR_LOG_PATH = path.join(BASE_DIR, "companion.err.log");
-const COMPANION_SHUTDOWN_MARKER_PATH = path.join(BASE_DIR, ".companion-shutdown");
-
-function writeCompanionShutdownMarker(reason = "shutdown") {
-  try {
-    fs.writeFileSync(
-      COMPANION_SHUTDOWN_MARKER_PATH,
-      JSON.stringify({ ts: Date.now(), pid: process.pid, reason: String(reason || "shutdown") }) + "\n",
-      "utf8"
-    );
-  } catch {}
-}
-
-function clearCompanionShutdownMarker() {
-  try {
-    if (fs.existsSync(COMPANION_SHUTDOWN_MARKER_PATH)) {
-      fs.unlinkSync(COMPANION_SHUTDOWN_MARKER_PATH);
-    }
-  } catch {}
-}
-
 function appendCompanionLifecycleLog(message, toErr = false) {
   try {
     const line = `[${new Date().toISOString()}] ${message}\n`;
@@ -1709,7 +1704,7 @@ function sanitizeDiagnosticText(input) {
   s = s.replace(/[A-Za-z]:\/Users\/[^/\s"'`<>|]+/gi, "C:/Users/<user>");
   s = s.replace(/Bearer\s+[A-Za-z0-9._~+/=-]{8,}/gi, "Bearer <redacted>");
   s = s.replace(/\b(?:ghp|gho|ghu|ghs|ghr|github_pat|sk|AIza)[A-Za-z0-9_-]{12,}\b/g, "<redacted_token>");
-  s = s.replace(/(api[_-]?key|token|secret|authorization)\s*[:=]\s*["']?[^\s"',&}]+/gi, "$1=<redacted>");
+  s = s.replace(/(api[_-]?key|workbenchKey|token|secret|authorization)\s*[:=]\s*["']?[^\s"',&}]+/gi, "$1=<redacted>");
   s = s.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "<redacted_email>");
   return s;
 }
@@ -1733,21 +1728,21 @@ function recordRuntimeError(source, message, detail = "") {
   }
 }
 
-process.on("unhandledRejection", (reason) => {
-  const msg = reason instanceof Error ? reason.message : String(reason);
-  const stack = reason instanceof Error ? String(reason.stack || "") : "";
-  recordRuntimeError("companion:rejection", msg, stack.split("\n").slice(0, 4).join(" | "));
-});
+function installLifecycleHandlers() {
+  process.on("unhandledRejection", (reason) => {
+    const msg = reason instanceof Error ? reason.message : String(reason);
+    const stack = reason instanceof Error ? String(reason.stack || "") : "";
+    recordRuntimeError("companion:rejection", msg, stack.split("\n").slice(0, 4).join(" | "));
+  });
 
-process.on("uncaughtException", (err) => {
-  const msg = err instanceof Error ? err.message : String(err);
-  const stack = err instanceof Error ? String(err.stack || "") : "";
-  recordRuntimeError("companion:exception", msg, stack.split("\n").slice(0, 4).join(" | "));
-  console.error("[loop-companion] Uncaught exception (recovered):", msg);
-  appendCompanionLifecycleLog(`[loop-companion] Uncaught exception (recovered): ${msg}`, true);
-});
+  process.on("uncaughtException", (err) => {
+    const msg = err instanceof Error ? err.message : String(err);
+    const stack = err instanceof Error ? String(err.stack || "") : "";
+    recordRuntimeError("companion:exception", msg, stack.split("\n").slice(0, 4).join(" | "));
+    console.error("[loop-companion] Uncaught exception (recovered):", msg);
+    appendCompanionLifecycleLog(`[loop-companion] Uncaught exception (recovered): ${msg}`, true);
+  });
 
-if (!CHECK_INJECTION_ONLY) {
   process.on("SIGHUP", () => {
     appendCompanionLifecycleLog(`[loop-companion] Ignored SIGHUP (pid=${process.pid}, detached daemon guard)`);
   });
@@ -1762,6 +1757,7 @@ if (!CHECK_INJECTION_ONLY) {
     try {
       process.on(sig, () => {
         appendCompanionLifecycleLog(`[loop-companion] Received ${sig} (pid=${process.pid}, uptime=${Math.round(process.uptime())}s); exiting.`);
+        if (activeServer?.listening && !updateRuntime.restarting) writeCompanionShutdownMarker(sig);
         process.exit(0);
       });
     } catch {}
@@ -1772,16 +1768,15 @@ if (!CHECK_INJECTION_ONLY) {
 }
 
 function readSanitizedLogTail(filePath, maxLines = 24) {
+  let fd;
   try {
-    if (!fs.existsSync(filePath)) return [];
     const st = fs.statSync(filePath);
     const readBytes = Math.min(st.size, 32768);
     if (readBytes <= 0) return [];
-    const fd = fs.openSync(filePath, "r");
+    fd = fs.openSync(filePath, "r");
     const buf = Buffer.alloc(readBytes);
-    fs.readSync(fd, buf, 0, readBytes, st.size - readBytes);
-    fs.closeSync(fd);
-    return buf
+    const bytes = fs.readSync(fd, buf, 0, readBytes, st.size - readBytes);
+    return buf.subarray(0, bytes)
       .toString("utf8")
       .split(/\r?\n/)
       .filter((l) => l.trim().length > 0)
@@ -1789,6 +1784,8 @@ function readSanitizedLogTail(filePath, maxLines = 24) {
       .map((l) => sanitizeDiagnosticText(l).slice(0, 260));
   } catch {
     return [];
+  } finally {
+    if (fd !== undefined) try { fs.closeSync(fd); } catch {}
   }
 }
 
@@ -1854,11 +1851,8 @@ function buildBugDiagnosticBundle(opts = {}) {
   }
 
   const recentErrors = includeLogs ? runtimeErrorLog.slice(-20) : [];
-  const companionLogTail = includeLogs
-    ? (readSanitizedLogTail(COMPANION_LOG_PATH, 24).length
-        ? readSanitizedLogTail(COMPANION_LOG_PATH, 24)
-        : readSanitizedLogTail(LEGACY_COMPANION_LOG_PATH, 24))
-    : [];
+  let companionLogTail = includeLogs ? readSanitizedLogTail(COMPANION_LOG_PATH) : [];
+  if (includeLogs && !companionLogTail.length) companionLogTail = readSanitizedLogTail(LEGACY_COMPANION_LOG_PATH);
   const petLogTail = includeLogs ? readSanitizedLogTail(PET_LOG_PATH, 24) : [];
   if (includeLogs) {
     diagnostic.errorCount = runtimeErrorLog.length;
@@ -1891,7 +1885,7 @@ function buildBugDiagnosticBundle(opts = {}) {
       "<details>",
       "<summary>最近运行日志（已自动脱敏） / Recent Sanitized Logs</summary>",
       "",
-      companionLogTail.length ? "**loop-companion.log**\n```text\n" + companionLogTail.join("\n") + "\n```" : "",
+      companionLogTail.length ? "**companion.log**\n```text\n" + companionLogTail.join("\n") + "\n```" : "",
       petLogTail.length ? "**floating-pet.log**\n```text\n" + petLogTail.join("\n") + "\n```" : "",
       "</details>"
     );
@@ -2143,21 +2137,30 @@ async function checkForUpdates({ manual = false, forceChannelRefresh = false } =
 }
 
 // --- Dynamic 106-Action Manifest Filter & 1-Click Expansion Pack Installer ---
+let sheetsCache = null;
 function buildDynamicSheetsManifest() {
+  const now = Date.now();
+  if (sheetsCache && now < sheetsCache.expires) return sheetsCache.value;
   const manifestPath = path.join(SHEETS_DIR, "manifest.json");
+  const stamp = fs.statSync(manifestPath).mtimeMs + ":" + fs.statSync(SHEETS_DIR).mtimeMs;
+  if (sheetsCache?.stamp === stamp) {
+    sheetsCache.expires = now + 2000;
+    return sheetsCache.value;
+  }
   const raw = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+  const present = new Set(fs.readdirSync(SHEETS_DIR));
   const allClips = raw && raw.clips && typeof raw.clips === "object" ? raw.clips : {};
   const availableClips = {};
   const catalogClips = Object.keys(allClips);
   for (const name of catalogClips) {
     const meta = allClips[name];
     if (!meta || !Array.isArray(meta.files) || meta.files.length === 0) continue;
-    const allPresent = meta.files.every((f) => ALLOWED_WEBP_RE.test(f) && fs.existsSync(path.join(SHEETS_DIR, f)));
+    const allPresent = meta.files.every((f) => ALLOWED_WEBP_RE.test(f) && present.has(f));
     if (allPresent) availableClips[name] = meta;
   }
   const installedCount = Object.keys(availableClips).length;
   const totalCatalogCount = catalogClips.length;
-  return {
+  const value = {
     ...raw,
     clips: availableClips,
     catalogClips,
@@ -2165,6 +2168,8 @@ function buildDynamicSheetsManifest() {
     totalCatalogCount,
     pack106Installed: installedCount >= Math.min(100, totalCatalogCount),
   };
+  sheetsCache = { stamp, expires: now + 2000, value };
+  return value;
 }
 
 const pack106Runtime = {
@@ -2206,7 +2211,7 @@ function emitPack106Status() {
 }
 
 const PACK106_HD_STAMP = path.join(SHEETS_DIR, ".pack106-esrgan5.stamp");
-if (!CHECK_INJECTION_ONLY) {
+function schedulePackRefresh() {
   setTimeout(() => {
     try {
       if (uninstallingPauseTick || updateRuntime.installing || pack106Runtime.installing) return;
@@ -2259,6 +2264,7 @@ async function installPack106Archive() {
     pack106Runtime.stage = "installed";
     pack106Runtime.progressPct = 100;
     pack106Runtime.error = "";
+    sheetsCache = null;
     const dyn = buildDynamicSheetsManifest();
     broadcastEvent("manifest-updated", {
       installedCount: dyn.installedCount,
@@ -2275,6 +2281,31 @@ async function installPack106Archive() {
   return publicPack106Status();
 }
 
+function findLaunchLabels(kind) {
+  const labels = new Set(
+    kind === "loop"
+      ? ["com.hakimi.antigravity-loop", "com.era.gemini-hakimi-loop"]
+      : ["com.hakimi.antigravity-pet", "com.era.gemini-hakimi-pet"]
+  );
+  try {
+    const laDir = path.join(os.homedir(), "Library", "LaunchAgents");
+    if (fs.existsSync(laDir)) {
+      const needle = kind === "loop" ? /loop-companion\.mjs|hakimi.*loop/i : /floating-pet\.js|hakimi.*pet/i;
+      for (const name of fs.readdirSync(laDir)) {
+        if (!name.endsWith(".plist")) continue;
+        const full = path.join(laDir, name);
+        try {
+          const raw = fs.readFileSync(full, "utf8");
+          if (!needle.test(name) && !needle.test(raw)) continue;
+          const m = raw.match(/<key>Label<\/key>\s*<string>([^<]+)<\/string>/);
+          if (m && m[1]) labels.add(m[1].trim());
+        } catch {}
+      }
+    }
+  } catch {}
+  return [...labels].filter((l) => /^[a-zA-Z0-9._-]+$/.test(l));
+}
+
 function shutdownCompanionAndPet(reason = "auto-exit") {
   console.log(`[loop-companion] Shutting down theme companion & pet (${reason})...`);
   writeCompanionShutdownMarker(reason);
@@ -2283,19 +2314,14 @@ function shutdownCompanionAndPet(reason = "auto-exit") {
     clearTimeout(nextTickTimer);
     nextTickTimer = null;
   }
-  for (const client of sseClients) {
-    try { client.destroy(); } catch {}
-  }
-  sseClients.clear();
+  sseClients.close();
   try {
     activeServer?.close?.();
   } catch {}
   if (IS_WIN) {
     try {
-      execFileSync("taskkill.exe", ["/F", "/IM", "floating-pet-win.exe"], {
-        windowsHide: true,
-        stdio: "ignore",
-        timeout: 3000,
+      execFileSync("powershell.exe", stopPetArgs(PORT), {
+        windowsHide: true, stdio: "ignore", timeout: 5000,
       });
     } catch {}
     setTimeout(() => process.exit(0), 120);
@@ -2303,37 +2329,13 @@ function shutdownCompanionAndPet(reason = "auto-exit") {
   }
   if (IS_MAC) {
     const uid = typeof process.getuid === "function" ? process.getuid() : "";
-    const petKill = `/usr/bin/pkill -f "/usr/bin/osascript -l JavaScript ${PET_SCRIPT_PATH}" >/dev/null 2>&1 || true`;
-    const findLaunchLabels = (kind) => {
-      const labels = new Set(
-        kind === "loop"
-          ? ["com.hakimi.antigravity-loop", "com.era.gemini-hakimi-loop"]
-          : ["com.hakimi.antigravity-pet", "com.era.gemini-hakimi-pet"]
-      );
-      try {
-        const laDir = path.join(os.homedir(), "Library", "LaunchAgents");
-        if (fs.existsSync(laDir)) {
-          const needle = kind === "loop" ? /loop-companion\.mjs|hakimi.*loop/i : /floating-pet\.js|hakimi.*pet/i;
-          for (const name of fs.readdirSync(laDir)) {
-            if (!name.endsWith(".plist")) continue;
-            const full = path.join(laDir, name);
-            try {
-              const raw = fs.readFileSync(full, "utf8");
-              if (!needle.test(name) && !needle.test(raw)) continue;
-              const m = raw.match(/<key>Label<\/key>\s*<string>([^<]+)<\/string>/);
-              if (m && m[1]) labels.add(m[1].trim());
-            } catch {}
-          }
-        }
-      } catch {}
-      return [...labels].filter((l) => /^[a-zA-Z0-9._-]+$/.test(l));
-    };
+    const petKill = '/usr/bin/pkill -f "$1" >/dev/null 2>&1 || true';
     const allLabels = [...findLaunchLabels("pet"), ...findLaunchLabels("loop")].join(" ");
     const cmd =
       uid !== ""
         ? `sleep 0.15; ${petKill}; for L in ${allLabels}; do if launchctl print "gui/${uid}/$L" >/dev/null 2>&1; then launchctl bootout "gui/${uid}/$L" >/dev/null 2>&1 || true; fi; done`
         : `sleep 0.15; ${petKill}`;
-    const child = spawn("/bin/sh", ["-c", cmd], { detached: true, stdio: "ignore" });
+    const child = spawn("/bin/sh", ["-c", cmd, "stop", macPetPattern()], { detached: true, stdio: "ignore" });
     child.unref();
     setTimeout(() => process.exit(0), 250);
     return;
@@ -2342,142 +2344,73 @@ function shutdownCompanionAndPet(reason = "auto-exit") {
 }
 
 function restartCompanionAndPet() {
-  writeCompanionShutdownMarker("update-restart");
-  suppressNativePetExitSyncUntil = Date.now() + 10000;
-  for (const client of sseClients) {
-    try { client.destroy(); } catch {}
+  if (uninstallingPauseTick) return;
+  if (!writeCompanionShutdownMarker("update-restart") && IS_WIN) {
+    updateRuntime.restarting = false;
+    updateRuntime.stage = "error";
+    updateRuntime.error = "Cannot write restart marker";
+    emitUpdateStatus();
+    return;
   }
-  sseClients.clear();
-  try {
-    activeServer?.close?.();
-  } catch {}
+  uninstallingPauseTick = true;
+  suppressNativePetExitSyncUntil = Date.now() + 10000;
+  if (!IS_WIN) {
+    sseClients.close();
+    activeServer?.close();
+  }
   const loopJs = path.join(BASE_DIR, "loop-companion.mjs");
   if (IS_MAC) {
     const uid = typeof process.getuid === "function" ? process.getuid() : "";
-    const petKill = `/usr/bin/pkill -f "/usr/bin/osascript -l JavaScript ${PET_SCRIPT_PATH}" >/dev/null 2>&1 || true`;
-    const findLaunchLabels = (kind) => {
-      const labels = new Set(
-        kind === "loop"
-          ? ["com.hakimi.antigravity-loop", "com.era.gemini-hakimi-loop"]
-          : ["com.hakimi.antigravity-pet", "com.era.gemini-hakimi-pet"]
-      );
-      try {
-        const laDir = path.join(os.homedir(), "Library", "LaunchAgents");
-        if (fs.existsSync(laDir)) {
-          const needle = kind === "loop" ? /loop-companion\.mjs|hakimi.*loop/i : /floating-pet\.js|hakimi.*pet/i;
-          for (const name of fs.readdirSync(laDir)) {
-            if (!name.endsWith(".plist")) continue;
-            const full = path.join(laDir, name);
-            try {
-              const raw = fs.readFileSync(full, "utf8");
-              if (!needle.test(name) && !needle.test(raw)) continue;
-              const m = raw.match(/<key>Label<\/key>\s*<string>([^<]+)<\/string>/);
-              if (m && m[1]) labels.add(m[1].trim());
-            } catch {}
-          }
-        }
-      } catch {}
-      return [...labels].filter((l) => /^[a-zA-Z0-9._-]+$/.test(l));
-    };
+    const petKill = '/usr/bin/pkill -f "$1" >/dev/null 2>&1 || true';
     const loopLabels = findLaunchLabels("loop");
     const petLabels = findLaunchLabels("pet");
     const loopList = loopLabels.join(" ");
     const petList = petLabels.join(" ");
     const cmd =
       uid !== ""
-        ? `sleep 0.4; KICKED_LOOP=0; for L in ${loopList}; do if launchctl print "gui/${uid}/$L" >/dev/null 2>&1; then launchctl kickstart -k "gui/${uid}/$L"; KICKED_LOOP=1; break; fi; done; if [ "$KICKED_LOOP" = "1" ]; then sleep 0.45; KICKED_PET=0; for P in ${petList}; do if launchctl print "gui/${uid}/$P" >/dev/null 2>&1; then launchctl kickstart -k "gui/${uid}/$P" >/dev/null 2>&1 && KICKED_PET=1 && break; fi; done; if [ "$KICKED_PET" = "0" ]; then ${petKill}; fi; else ${petKill}; nohup "${process.execPath}" "${loopJs}" >/dev/null 2>&1 & fi`
-        : `sleep 0.4; ${petKill}; nohup "${process.execPath}" "${loopJs}" >/dev/null 2>&1 &`;
-    const child = spawn("/bin/sh", ["-c", cmd], { detached: true, stdio: "ignore" });
+        ? `sleep 0.4; KICKED_LOOP=0; for L in ${loopList}; do if launchctl print "gui/${uid}/$L" >/dev/null 2>&1; then launchctl kickstart -k "gui/${uid}/$L"; KICKED_LOOP=1; break; fi; done; if [ "$KICKED_LOOP" = "1" ]; then sleep 0.45; KICKED_PET=0; for P in ${petList}; do if launchctl print "gui/${uid}/$P" >/dev/null 2>&1; then launchctl kickstart -k "gui/${uid}/$P" >/dev/null 2>&1 && KICKED_PET=1 && break; fi; done; if [ "$KICKED_PET" = "0" ]; then ${petKill}; fi; else ${petKill}; nohup "$2" "$3" >/dev/null 2>&1 & fi`
+        : `sleep 0.4; ${petKill}; nohup "$2" "$3" >/dev/null 2>&1 &`;
+    const child = spawn("/bin/sh", ["-c", cmd, "restart", macPetPattern(), process.execPath, loopJs], { detached: true, stdio: "ignore" });
     child.unref();
     setTimeout(() => process.exit(0), 200);
     return;
   }
   if (IS_WIN) {
-    const outLog = path.join(BASE_DIR, "companion.log");
-    const errLog = path.join(BASE_DIR, "companion.err.log");
-    const startPs1 = path.join(BASE_DIR, "start-windows.ps1");
-    const helperCode = `
-const fs = require("node:fs");
-const http = require("node:http");
-const { spawn, execFileSync } = require("node:child_process");
-const oldPid = ${process.pid};
-const port = ${PORT};
-const nodeBin = ${JSON.stringify(process.execPath)};
-const loopJs = ${JSON.stringify(loopJs)};
-const startPs1 = ${JSON.stringify(startPs1)};
-const baseDir = ${JSON.stringify(BASE_DIR)};
-const outLog = ${JSON.stringify(outLog)};
-const errLog = ${JSON.stringify(errLog)};
-function isAlive(pid) {
-  try { process.kill(pid, 0); return true; } catch { return false; }
-}
-function isHealthUp() {
-  return new Promise((resolve) => {
-    const req = http.get({ host: "127.0.0.1", port, path: "/health", timeout: 1500 }, (res) => {
-      res.resume();
-      resolve(res.statusCode === 200);
-    });
-    req.on("error", () => resolve(false));
-    req.on("timeout", () => { try { req.destroy(); } catch {} resolve(false); });
-  });
-}
-const deadline = Date.now() + 5000;
-function launchNext() {
-  if (isAlive(oldPid) && Date.now() < deadline) {
-    setTimeout(launchNext, 120);
-    return;
-  }
-  try { execFileSync("taskkill.exe", ["/F", "/IM", "floating-pet-win.exe"], { windowsHide: true, stdio: "ignore", timeout: 3000 }); } catch {}
-  setTimeout(async () => {
-    let launched = false;
-    if (fs.existsSync(startPs1)) {
-      try {
-        execFileSync("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", startPs1, "-CompanionOnly"], {
-          cwd: baseDir,
-          windowsHide: true,
-          stdio: "ignore",
-          timeout: 20000,
-        });
-        launched = true;
-      } catch {}
-    }
-    if (!launched && (await isHealthUp())) {
-      launched = true;
-    }
-    if (!launched) {
-      let outFd = "ignore";
-      let errFd = "ignore";
-      try { outFd = fs.openSync(outLog, "w"); } catch {}
-      try { errFd = fs.openSync(errLog, "w"); } catch {}
-      const next = spawn(nodeBin, [loopJs], {
-        cwd: baseDir,
-        detached: true,
-        stdio: ["ignore", outFd, errFd],
-        windowsHide: true,
+    // Keep serving until the detached helper actually starts. It waits for
+    // our PID to disappear before touching the current installation's pet.
+    const fds = [];
+    const fail = (err) => {
+      uninstallingPauseTick = false;
+      updateRuntime.restarting = false;
+      updateRuntime.stage = "error";
+      updateRuntime.error = String(err.message || err);
+      emitUpdateStatus();
+      scheduleNextTick(50);
+      console.error("[loop-companion] Restart helper failed:", updateRuntime.error);
+    };
+    try {
+      for (const file of [COMPANION_LOG_PATH, COMPANION_ERR_LOG_PATH]) {
+        try { fds.push(fs.openSync(file, "a")); } catch { fds.push("ignore"); }
+      }
+      const child = spawn(process.execPath, [path.join(BASE_DIR, "restart-windows.mjs"), String(process.pid), String(PORT)], {
+        cwd: BASE_DIR, detached: true, stdio: ["ignore", ...fds], windowsHide: true,
       });
-      next.on("error", () => {});
-      next.unref();
-      if (typeof outFd === "number") { try { fs.closeSync(outFd); } catch {} }
-      if (typeof errFd === "number") { try { fs.closeSync(errFd); } catch {} }
+      child.once("error", fail);
+      child.once("spawn", () => {
+        child.unref();
+        sseClients.close();
+        activeServer?.close();
+        setTimeout(() => process.exit(0), 180);
+      });
+    } catch (err) {
+      fail(err);
+    } finally {
+      for (const fd of fds) if (typeof fd === "number") try { fs.closeSync(fd); } catch {}
     }
-    process.exit(0);
-  }, 220);
-}
-setTimeout(launchNext, 260);
-`;
-    const child = spawn(process.execPath, ["-e", helperCode], {
-      cwd: BASE_DIR,
-      detached: true,
-      stdio: "ignore",
-      windowsHide: true,
-    });
-    child.on("error", () => {});
-    child.unref();
-    setTimeout(() => process.exit(0), 180);
     return;
   }
-  const shCmd = `sleep 0.45; nohup "${process.execPath}" "${loopJs}" >/dev/null 2>&1 &`;
-  const child = spawn("/bin/sh", ["-c", shCmd], { detached: true, stdio: "ignore" });
+  const shCmd = 'sleep 0.45; nohup "$1" "$2" >/dev/null 2>&1 &';
+  const child = spawn("/bin/sh", ["-c", shCmd, "restart", process.execPath, loopJs], { detached: true, stdio: "ignore" });
   child.unref();
   setTimeout(() => process.exit(0), 200);
 }
@@ -2635,12 +2568,6 @@ const quotaRuntime = {
     error: "",
     updatedAt: 0,
   },
-  todayStats: {
-    dateKey: "",
-    conversations: 0,
-    turns: 0,
-    updatedAt: 0,
-  },
 };
 
 function formatCompactNum(val, unit = "tokens") {
@@ -2656,40 +2583,7 @@ function formatCompactNum(val, unit = "tokens") {
   return String(Math.round(n));
 }
 
-function computeTodaySessionStats() {
-  const now = Date.now();
-  const d = new Date();
-  const todayKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  if (quotaRuntime.todayStats.dateKey === todayKey && now - quotaRuntime.todayStats.updatedAt < 30000) {
-    return quotaRuntime.todayStats;
-  }
-  const startOfDay = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  let conversations = 0;
-  let turns = 0;
-  try {
-    if (fs.existsSync(BRAIN_DIR)) {
-      const dirs = fs.readdirSync(BRAIN_DIR);
-      for (const name of dirs) {
-        const tp = path.join(BRAIN_DIR, name, ".system_generated", "logs", "transcript.jsonl");
-        try {
-          const st = fs.statSync(tp);
-          if (st.mtimeMs < startOfDay) continue;
-          conversations += 1;
-          // Lightweight turn count without blocking event loop on huge logs
-          if (st.size <= 1024 * 1024) {
-            const raw = fs.readFileSync(tp, "utf8");
-            const matches = raw.match(/"type"\s*:\s*"USER_INPUT"/g);
-            turns += matches ? matches.length : 1;
-          } else {
-            turns += Math.max(1, Math.round(st.size / 18000));
-          }
-        } catch {}
-      }
-    }
-  } catch {}
-  quotaRuntime.todayStats = { dateKey: todayKey, conversations, turns, updatedAt: now };
-  return quotaRuntime.todayStats;
-}
+const transcripts = createTranscriptReader(BRAIN_DIR);
 
 // --- Antigravity Context Occupancy & Prompt-Cache Telemetry Engine ---
 // Maps every Antigravity default model (Consumer / Pro / Ultra / Enterprise / Legacy) to its
@@ -3394,6 +3288,7 @@ function parseGenericQuotaJson(json, fallbackUnit = "tokens") {
 }
 
 let customQuotaInFlight = null;
+let customQuotaController = null;
 async function refreshCustomQuotaIfNeeded(force = false) {
   const cfg = sanitizeQuotaConfig(currentPrefs.quotaConfig);
   if (!cfg.apiUrl) return null;
@@ -3402,15 +3297,20 @@ async function refreshCustomQuotaIfNeeded(force = false) {
     return quotaRuntime.customApi;
   }
   if (customQuotaInFlight) return customQuotaInFlight;
-  customQuotaInFlight = (async () => {
-    const controller = new AbortController();
+  const controller = new AbortController();
+  customQuotaController = controller;
+  const request = (async () => {
     const timer = setTimeout(() => controller.abort(), 5000);
     try {
       const headers = { Accept: "application/json" };
       if (cfg.apiKey) headers.Authorization = cfg.apiKey.startsWith("Bearer ") ? cfg.apiKey : `Bearer ${cfg.apiKey}`;
       const res = await fetch(cfg.apiUrl, { headers, signal: controller.signal });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) {
+        await res.body?.cancel();
+        throw new Error(`HTTP ${res.status}`);
+      }
       const data = await res.json();
+      if (customQuotaController !== controller) return null;
       const parsed = parseGenericQuotaJson(data, cfg.unit);
       if (!parsed) throw new Error("无法识别额度字段");
       quotaRuntime.customApi = {
@@ -3421,6 +3321,7 @@ async function refreshCustomQuotaIfNeeded(force = false) {
         updatedAt: Date.now(),
       };
     } catch (err) {
+      if (customQuotaController !== controller) return null;
       quotaRuntime.customApi = {
         ...quotaRuntime.customApi,
         ok: false,
@@ -3432,10 +3333,14 @@ async function refreshCustomQuotaIfNeeded(force = false) {
     }
     return quotaRuntime.customApi;
   })();
+  customQuotaInFlight = request;
   try {
-    return await customQuotaInFlight;
+    return await request;
   } finally {
-    customQuotaInFlight = null;
+    if (customQuotaController === controller) {
+      customQuotaInFlight = null;
+      customQuotaController = null;
+    }
   }
 }
 
@@ -3541,11 +3446,11 @@ function localizeQuotaModels(models, lang) {
   });
 }
 
-function buildQuotaPayload() {
+async function buildQuotaPayload() {
   const lang = I18N.SUPPORTED_LANGS.includes(currentPrefs.language) ? currentPrefs.language : "zh-CN";
   const qt = (k, vars) => I18N.t(lang, `quotaSrv.${k}`, vars);
   const cfg = sanitizeQuotaConfig(currentPrefs.quotaConfig);
-  const today = computeTodaySessionStats();
+  const today = await transcripts.today();
   const activeModel = quotaRuntime.activeModel || "";
   const shortModel = activeModel.replace(/\s+(Extra High|High|Medium|Low)$/i, "").trim();
 
@@ -3759,14 +3664,7 @@ function setCdpConnected(nextVal) {
 }
 
 function broadcastEvent(eventName, payload) {
-  const chunk = `event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`;
-  for (const client of sseClients) {
-    try {
-      client.write(chunk);
-    } catch {
-      sseClients.delete(client);
-    }
-  }
+  sseClients.broadcast(eventName, payload);
 }
 
 const WORK_STATE_PRIORITY = {
@@ -3898,6 +3796,8 @@ async function ensureWindowsPetBinaryBuilt() {
       csc,
       [
         "/nologo",
+        "/codepage:65001",
+        "/langversion:5",
         "/optimize+",
         "/platform:x64",
         "/target:winexe",
@@ -3944,238 +3844,152 @@ function escapeRegExp(s) {
   return String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-let winPetLaunchInFlight = null;
+let petLaunchInFlight = null;
+let nativePetChild = null;
+let quittingPetChild = null;
 let suppressNativePetExitSyncUntil = 0;
 let userExplicitlyQuitPetHost = false;
 const petHostRespawnHistory = [];
-let lastPetHostRespawnAt = 0;
-let petHostWatchdogInFlight = false;
 
-function scheduleNativePetRecovery(reason = "watchdog") {
-  if (
-    USE_EMBEDDED_PET ||
-    uninstallingPauseTick ||
-    updateRuntime.installing ||
-    updateRuntime.restarting ||
-    userExplicitlyQuitPetHost ||
-    Date.now() < suppressNativePetExitSyncUntil
-  ) {
-    return;
-  }
-  const now = Date.now();
-  while (petHostRespawnHistory.length > 0 && now - petHostRespawnHistory[0] > 10 * 60 * 1000) {
-    petHostRespawnHistory.shift();
-  }
-  if (now - lastPetHostRespawnAt < 15000 || petHostRespawnHistory.length >= 5) return;
-  lastPetHostRespawnAt = now;
-  petHostRespawnHistory.push(now);
-  console.log(`[loop-companion] Native pet host missing (${reason}); auto-restarting (#${petHostRespawnHistory.length}/5)...`);
-  ensureFloatingPetRunning().catch(() => {});
+function macPetPattern() {
+  return "^/usr/bin/osascript -l JavaScript " + escapeRegExp(PET_SCRIPT_PATH) + "$";
 }
 
-async function watchNativePetHostLiveness() {
-  if (
-    petHostWatchdogInFlight ||
-    USE_EMBEDDED_PET ||
-    uninstallingPauseTick ||
-    updateRuntime.installing ||
-    updateRuntime.restarting ||
-    userExplicitlyQuitPetHost ||
-    Date.now() < suppressNativePetExitSyncUntil
-  ) {
-    return;
-  }
-  petHostWatchdogInFlight = true;
+function petRecoveryPaused() {
+  return USE_EMBEDDED_PET || uninstallingPauseTick || updateRuntime.installing ||
+    updateRuntime.restarting || userExplicitlyQuitPetHost ||
+    Date.now() < suppressNativePetExitSyncUntil || (IS_MAC && !currentPrefs.petVisible);
+}
+
+async function nativePetRunning() {
+  // While we own a live ChildProcess handle its exit event is authoritative.
+  if (nativePetChild?.pid && nativePetChild.exitCode === null && nativePetChild.signalCode === null) return true;
   try {
-    if (IS_WIN) {
-      const { stdout } = await execFileAsync(
-        "tasklist.exe",
-        ["/FI", "IMAGENAME eq floating-pet-win.exe", "/NH"],
-        { windowsHide: true, timeout: 3000 }
-      );
-      if (!/floating-pet-win\.exe/i.test(stdout)) {
-        scheduleNativePetRecovery("win-watchdog-missing");
-      }
-    } else if (IS_MAC && currentPrefs.petVisible) {
-      const pgrepPattern = `^/usr/bin/osascript -l JavaScript ${escapeRegExp(PET_SCRIPT_PATH)}$`;
-      let alive = false;
-      try {
-        const { stdout } = await execFileAsync("pgrep", ["-f", pgrepPattern], { timeout: 2500 });
-        alive = Boolean(stdout && stdout.trim());
-      } catch {
-        alive = false;
-      }
-      if (!alive) {
-        scheduleNativePetRecovery("mac-watchdog-missing");
-      }
+    if (IS_MAC) {
+      const { stdout } = await execFileAsync("/usr/bin/pgrep", ["-f", macPetPattern()], { timeout: 2500 });
+      return Boolean(stdout.trim());
     }
-  } catch {}
-  finally {
-    petHostWatchdogInFlight = false;
+    if (IS_WIN) {
+      // A self-restarted/adopted host may belong to another installation or port.
+      const script = [
+        "$exe = $env:HAKIMI_HOST_EXE",
+        "$pattern = '(?:^|\\s)--port\\s+" + PORT + "(?:\\s|$)'",
+        "Get-CimInstance Win32_Process -Filter \"Name='floating-pet-win.exe'\" -ErrorAction Stop | Where-Object { $_.ExecutablePath -eq $exe -and $_.CommandLine -match $pattern } | Select-Object -ExpandProperty ProcessId",
+      ].join("; ");
+      const { stdout } = await execFileAsync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], {
+        windowsHide: true, timeout: 3500, env: { ...process.env, HAKIMI_HOST_EXE: PET_WIN_EXE_PATH },
+      });
+      return Boolean(stdout.trim());
+    }
+  } catch (err) {
+    if (IS_MAC && err.code === 1) return false;
+    return null; // unknown, not evidence of a clean quit
   }
+  return true;
 }
+
+function watchNativePetHostLiveness() {
+  if (petRecoveryPaused() || petLaunchInFlight) return;
+  ensureFloatingPetRunning(true).catch(() => {});
+}
+
+function trackPetChild(child) {
+  nativePetChild = child;
+  child.once("error", (err) => {
+    if (nativePetChild === child) nativePetChild = null;
+    console.error("[loop-companion] Native pet spawn error:", err.message);
+  });
+  child.once("exit", (code, signal) => {
+    if (nativePetChild !== child) return;
+    nativePetChild = null;
+    // 10 = existing instance, 11 = self-restart handoff. Never sync hidden for a crash.
+    if (quittingPetChild === child) {
+      quittingPetChild = null;
+      // A new show request may have arrived before the old host finished exiting.
+      if (!petRecoveryPaused()) setTimeout(watchNativePetHostLiveness, 1800);
+      return;
+    }
+    if (code === 10 || code === 11 || petRecoveryPaused()) return;
+    if (code !== 0) {
+      console.warn("[loop-companion] Native pet exited unexpectedly:", code, signal);
+      setTimeout(watchNativePetHostLiveness, 1800);
+    } else if (IS_WIN) {
+      // The synchronous quit POST may have timed out, including when already hidden.
+      // Set the latch before any async work so a later explicit show always wins.
+      userExplicitlyQuitPetHost = true;
+      if (!currentPrefs.petVisible) return;
+      currentPrefs.petVisible = false;
+      savePrefs(currentPrefs);
+      syncPetVisibilityEverywhere({ reason: "pet-quit" });
+    }
+  });
+  child.unref();
+}
+
 async function stopStrayNativePetForEmbeddedMode() {
   if (EXPLICIT_PET_MODE !== "embedded") return;
   suppressNativePetExitSyncUntil = Date.now() + 5000;
   if (IS_MAC) {
     try {
-      await execFileAsync("/usr/bin/pkill", ["-f", `^/usr/bin/osascript -l JavaScript ${escapeRegExp(PET_SCRIPT_PATH)}$`]);
+      await execFileAsync("/usr/bin/pkill", ["-f", macPetPattern()], { timeout: 3000 });
     } catch {}
   } else if (IS_WIN) {
     try {
-      await execFileAsync("taskkill.exe", ["/F", "/IM", "floating-pet-win.exe"], { windowsHide: true, timeout: 3000 });
+      await execFileAsync("powershell.exe", stopPetArgs(PORT), { windowsHide: true, timeout: 5000 });
     } catch {}
   }
 }
 
-async function ensureFloatingPetRunning() {
+function ensureFloatingPetRunning(recovery = false) {
+  if (petLaunchInFlight) return petLaunchInFlight;
+  petLaunchInFlight = launchNativePet(recovery).finally(() => { petLaunchInFlight = null; });
+  return petLaunchInFlight;
+}
+
+async function launchNativePet(recovery) {
   if (USE_EMBEDDED_PET) {
     await stopStrayNativePetForEmbeddedMode();
     return true;
   }
-  if (IS_MAC) {
-    const pgrepPattern = `^/usr/bin/osascript -l JavaScript ${escapeRegExp(PET_SCRIPT_PATH)}$`;
-    try {
-      const { stdout } = await execFileAsync("pgrep", ["-f", pgrepPattern]);
-      if (stdout.trim()) return true;
-    } catch {}
-    try {
-      const logFd = fs.openSync(PET_LOG_PATH, "a");
+  if (petRecoveryPaused() || readShutdownMarker()) return false;
+  const running = await nativePetRunning();
+  if (running) return true;
+  if (running === null && !IS_WIN) return false;
+  // Windows has a per-port mutex even if WMI is unavailable.
+  if (petRecoveryPaused() || readShutdownMarker()) return false;
+  if (recovery) {
+    const now = Date.now();
+    while (petHostRespawnHistory.length && now - petHostRespawnHistory[0] >= 600000) petHostRespawnHistory.shift();
+    if (now - (petHostRespawnHistory.at(-1) || 0) < 15000 || petHostRespawnHistory.length >= 5) return false;
+    petHostRespawnHistory.push(now);
+    console.log("[loop-companion] Recovering native pet, attempt", petHostRespawnHistory.length);
+  }
+  let logFd;
+  try {
+    if (IS_MAC) {
+      logFd = fs.openSync(PET_LOG_PATH, "a");
       const child = spawn("/usr/bin/osascript", ["-l", "JavaScript", PET_SCRIPT_PATH], {
-        detached: true,
-        stdio: ["ignore", logFd, logFd],
+        detached: true, stdio: ["ignore", logFd, logFd],
       });
-      child.unref();
-      fs.closeSync(logFd);
-      console.log(`[loop-companion] Spawned floating-pet.js (pid=${child.pid})`);
-      return true;
-    } catch (err) {
-      console.error("[loop-companion] Failed to spawn floating-pet.js:", err?.message || err);
-      return false;
-    }
-  }
-  if (IS_WIN) {
-    if (winPetLaunchInFlight) return winPetLaunchInFlight;
-    winPetLaunchInFlight = (async () => {
-      try {
-        const { stdout } = await execFileAsync(
-          "tasklist.exe",
-          ["/FI", "IMAGENAME eq floating-pet-win.exe", "/NH"],
-          { windowsHide: true, timeout: 3000 }
-        );
-        if (/floating-pet-win\.exe/i.test(stdout)) return true;
-      } catch {}
-
+      trackPetChild(child);
+    } else if (IS_WIN) {
       const built = await ensureWindowsPetBinaryBuilt();
-      if (!built || !fs.existsSync(PET_WIN_EXE_PATH)) {
-        if (EXPLICIT_PET_MODE !== "native") {
-          console.warn("[loop-companion] Windows native pet host unavailable; falling back to embedded pet mode.");
-          USE_EMBEDDED_PET = true;
-        }
-        return false;
-      }
-
-      try {
-        const child = spawn(
-          PET_WIN_EXE_PATH,
-          ["--port", String(PORT), "--base-dir", BASE_DIR, "--companion-pid", String(process.pid)],
-          {
-            detached: true,
-            stdio: "ignore",
-            windowsHide: false,
-            cwd: BASE_DIR,
-          }
-        );
-        child.on("error", (err) => {
-          console.error("[loop-companion] floating-pet-win.exe spawn error:", err?.message || err);
-        });
-        child.on("exit", (code, signal) => {
-          if (
-            uninstallingPauseTick ||
-            updateRuntime.installing ||
-            updateRuntime.restarting ||
-            USE_EMBEDDED_PET ||
-            Date.now() < suppressNativePetExitSyncUntil
-          ) {
-            return;
-          }
-          // Code 10 = already running (single-instance mutex), Code 11 = clean self-restart handoff
-          if (code === 10 || code === 11) {
-            return;
-          }
-          if (code !== 0) {
-            console.warn(
-              `[loop-companion] floating-pet-win.exe exited unexpectedly (code=${code}, signal=${signal || "none"}); scheduling recovery...`
-            );
-            setTimeout(() => {
-              watchNativePetHostLiveness().catch(() => {});
-            }, 1800);
-            return;
-          }
-          if (!currentPrefs.petVisible) {
-            return;
-          }
-          setTimeout(async () => {
-            if (
-              uninstallingPauseTick ||
-              updateRuntime.installing ||
-              updateRuntime.restarting ||
-              USE_EMBEDDED_PET ||
-              Date.now() < suppressNativePetExitSyncUntil ||
-              !currentPrefs.petVisible
-            ) {
-              return;
-            }
-            try {
-              const { stdout } = await execFileAsync(
-                "tasklist.exe",
-                ["/FI", "IMAGENAME eq floating-pet-win.exe", "/NH"],
-                { windowsHide: true, timeout: 2500 }
-              );
-              if (/floating-pet-win\.exe/i.test(stdout)) return;
-            } catch {}
-            userExplicitlyQuitPetHost = true;
-            if (!currentPrefs.petVisible) return;
-            currentPrefs.petVisible = false;
-            savePrefs(currentPrefs);
-            syncPetVisibilityEverywhere({ reason: "pet-quit" });
-          }, 140);
-        });
-        child.unref();
-        console.log(`[loop-companion] Spawned floating-pet-win.exe (pid=${child.pid})`);
-        return true;
-      } catch (err) {
-        console.error("[loop-companion] Failed to spawn floating-pet-win.exe:", err?.message || err);
-        if (EXPLICIT_PET_MODE !== "native") USE_EMBEDDED_PET = true;
-        return false;
-      }
-    })();
-    try {
-      return await winPetLaunchInFlight;
-    } finally {
-      winPetLaunchInFlight = null;
+      if (petRecoveryPaused() || readShutdownMarker()) return false;
+      if (!built || !fs.existsSync(PET_WIN_EXE_PATH)) throw new Error("Windows native pet binary unavailable");
+      const child = spawn(PET_WIN_EXE_PATH,
+        ["--port", String(PORT), "--base-dir", BASE_DIR, "--companion-pid", String(process.pid)],
+        { detached: true, stdio: "ignore", windowsHide: false, cwd: BASE_DIR });
+      trackPetChild(child);
     }
+    console.log("[loop-companion] Spawned native pet PID", nativePetChild?.pid);
+    return true;
+  } catch (err) {
+    console.error("[loop-companion] Failed to spawn native pet:", err.message);
+    if (IS_WIN && EXPLICIT_PET_MODE !== "native") USE_EMBEDDED_PET = true;
+    return false;
+  } finally {
+    if (logFd !== undefined) fs.closeSync(logFd);
   }
-  return true;
-}
-
-function readJsonBody(req) {
-  return new Promise((resolve) => {
-    let raw = "";
-    req.on("data", (chunk) => {
-      raw += chunk;
-      if (raw.length > 32768) raw = raw.slice(0, 32768);
-    });
-    req.on("end", () => {
-      if (!raw.trim()) return resolve({});
-      try {
-        resolve(JSON.parse(raw));
-      } catch {
-        resolve({});
-      }
-    });
-    req.on("error", () => resolve({}));
-  });
 }
 
 function serveFileWithRange(req, res, filePath, contentType) {
@@ -4256,46 +4070,24 @@ function serveFileWithRange(req, res, filePath, contentType) {
 }
 
 async function evalInAllAppTargets(expression) {
-  if (verifiedTargetMap.size > 0) {
-    let pushed = 0;
-    for (const wsUrl of verifiedTargetMap.keys()) {
-      try {
-        await cdpSend(wsUrl, [
-          {
-            method: "Runtime.evaluate",
-            params: { expression, returnByValue: true },
-          },
-        ]);
-        pushed++;
-      } catch {
-        verifiedTargetMap.delete(wsUrl);
-      }
+  // Snapshot the verification generation. An old socket failure must not
+  // invalidate a newer successful probe of the same target.
+  for (const [wsUrl, verified] of [...verifiedTargetMap]) {
+    if (verifiedTargetMap.get(wsUrl) !== verified) continue;
+    try {
+      await cdpSend(wsUrl, [{ method: "Runtime.evaluate", params: { expression, returnByValue: true } }]);
+    } catch {
+      if (verifiedTargetMap.get(wsUrl) === verified) verifiedTargetMap.delete(wsUrl);
     }
-    if (pushed > 0) return;
-  }
-  const ports = await getCandidatePorts();
-  for (const port of ports) {
-    const targets = await listTargets(port);
-    const appTargets = findAppTargets(targets);
-    if (appTargets.length === 0) continue;
-    let pushed = 0;
-    for (const target of appTargets) {
-      if (!verifiedTargetMap.has(target.webSocketDebuggerUrl)) continue;
-      try {
-        await cdpSend(target.webSocketDebuggerUrl, [
-          {
-            method: "Runtime.evaluate",
-            params: { expression, returnByValue: true },
-          },
-        ]);
-        pushed++;
-      } catch {}
-    }
-    if (pushed > 0) return;
   }
 }
 
-async function probeComposerRectViaCdp() {
+let composerProbe;
+function probeComposerRectViaCdp() {
+  return composerProbe ??= readComposerRectViaCdp().finally(() => { composerProbe = null; });
+}
+
+async function readComposerRectViaCdp() {
   const expr = `(() => {
     const list = document.querySelectorAll(".surface-composer");
     let sc = null;
@@ -4332,11 +4124,12 @@ async function probeComposerRectViaCdp() {
       visible: true,
     };
   })()`;
-  for (const wsUrl of verifiedTargetMap.keys()) {
+  for (const [wsUrl, verified] of [...verifiedTargetMap]) {
     try {
       const res = await cdpSend(wsUrl, [
         { method: "Runtime.evaluate", params: { expression: expr, returnByValue: true } },
       ]);
+      if (!cdpConnected || verifiedTargetMap.get(wsUrl) !== verified) continue;
       const val = res?.[0]?.result?.result?.value;
       if (val && val.visible && val.right > val.left) {
         if (val.winW >= 360 && val.winH >= 260) {
@@ -4393,35 +4186,15 @@ function recordEasterEggUnlock(eggId) {
   };
 }
 
-function isTrustedLocalOrigin(originHeader) {
-  if (!originHeader) return true;
-  const raw = String(originHeader).trim();
-  if (!raw || raw === "null") return true;
-  if (/^(?:file|vscode-file|app|capacitor):/i.test(raw)) return true;
-  try {
-    const u = new URL(raw);
-    return u.hostname === "127.0.0.1" || u.hostname === "localhost" || u.hostname === "[::1]" || u.hostname === "::1";
-  } catch {
-    return false;
-  }
-}
-
 function createHttpServer() {
   const server = http.createServer(async (req, res) => {
    try {
-    const reqOrigin = req.headers.origin;
-    const originTrusted = isTrustedLocalOrigin(reqOrigin);
-    res.setHeader("Access-Control-Allow-Origin", originTrusted && reqOrigin ? reqOrigin : `http://127.0.0.1:${PORT}`);
+    const reqUrl = localRequestUrl(req, PORT, workbenchKey);
+    res.setHeader("Access-Control-Allow-Origin", req.headers.origin || `http://127.0.0.1:${PORT}`);
     res.setHeader("Vary", "Origin");
     res.setHeader("Access-Control-Allow-Methods", "GET, POST, HEAD, OPTIONS");
     res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
     res.setHeader("Cache-Control", "no-cache");
-
-    if (!originTrusted) {
-      res.writeHead(403, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ ok: false, error: "Untrusted origin" }));
-      return;
-    }
 
     if (req.method === "OPTIONS") {
       res.writeHead(204);
@@ -4429,7 +4202,6 @@ function createHttpServer() {
       return;
     }
 
-    const reqUrl = new URL(req.url || "/", `http://127.0.0.1:${PORT}`);
     if (reqUrl.pathname === "/health") {
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(
@@ -4681,7 +4453,12 @@ function createHttpServer() {
     if (reqUrl.pathname === "/api/uninstall") {
       if (req.method === "POST") {
         const body = await readJsonBody(req);
-        const purge = Boolean(body?.purge);
+        const purge = body.purge === true;
+        const scriptPath = path.join(BASE_DIR, "uninstall.mjs");
+        if (!fs.existsSync(scriptPath)) throw new Error("Missing uninstall.mjs");
+        if (updateRuntime.installing || updateRuntime.restarting || uninstallingPauseTick) {
+          throw new RequestError(409, "Update or shutdown in progress");
+        }
         uninstallingPauseTick = true;
         try {
           await evalInAllAppTargets(
@@ -4689,15 +4466,20 @@ function createHttpServer() {
           );
         } catch {}
         broadcastEvent("visibility", { visible: false, dockMode: "desktop", floatingVisible: false, orb: false });
-        const scriptPath = path.join(BASE_DIR, "uninstall.mjs");
-        if (fs.existsSync(scriptPath)) {
+        try {
           const cliArgs = [scriptPath, "--yes", purge ? "--purge" : "--keep-files"];
           const child = spawn(process.execPath, cliArgs, {
             detached: true,
             stdio: "ignore",
             windowsHide: true,
           });
+          await once(child, "spawn");
+          writeCompanionShutdownMarker("uninstall");
           child.unref();
+        } catch (err) {
+          uninstallingPauseTick = false;
+          scheduleNextTick(50);
+          throw err;
         }
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ ok: true, purge }));
@@ -4717,7 +4499,7 @@ function createHttpServer() {
         const freshSplashSrc = getSplashScriptSource();
         if (freshSplashSrc) {
           try {
-            await evalInAllAppTargets(freshSplashSrc);
+            await evalInAllAppTargets(`(() => { ${workbenchFetchSource()}\n${freshSplashSrc}\n })()`);
           } catch {}
         }
         broadcastEvent("splash", {
@@ -4921,7 +4703,20 @@ function createHttpServer() {
     }
 
     if (reqUrl.pathname === "/api/events") {
+      if (req.method === "HEAD") {
+        res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache" });
+        res.end();
+        return;
+      }
       const isWorkbenchClient = reqUrl.searchParams.get("client") === "workbench";
+      const quota = await buildQuotaPayload();
+      if (res.destroyed) return;
+      sseClients.subscribe(res, () => {
+        if (isWorkbenchClient && !uninstallingPauseTick) {
+          browserSessionCache.clear();
+          scheduleNextTick(120);
+        }
+      });
       res.writeHead(200, {
         "Content-Type": "text/event-stream",
         "Cache-Control": "no-cache",
@@ -4936,7 +4731,7 @@ function createHttpServer() {
       res.write(`event: wallpaper-gallery\ndata: ${JSON.stringify(buildWallpaperGalleryPayload())}\n\n`);
       res.write(`event: work-state\ndata: ${JSON.stringify({ state: currentWorkState, seq: workStateSeq, initial: true })}\n\n`);
       res.write(`event: pomo-state\ndata: ${JSON.stringify(publicPomoState())}\n\n`);
-      res.write(`event: quota\ndata: ${JSON.stringify(buildQuotaPayload())}\n\n`);
+      res.write(`event: quota\ndata: ${JSON.stringify(quota)}\n\n`);
       res.write(`event: update-status\ndata: ${JSON.stringify(publicUpdateStatus())}\n\n`);
       if (latestComposerRect) {
         res.write(`event: composer-rect\ndata: ${JSON.stringify(latestComposerRect)}\n\n`);
@@ -4944,24 +4739,6 @@ function createHttpServer() {
       if (latestAgyWindowRect) {
         res.write(`event: agy-window-rect\ndata: ${JSON.stringify(latestAgyWindowRect)}\n\n`);
       }
-      sseClients.add(res);
-      const ping = setInterval(() => {
-        try {
-          res.write(": ping\n\n");
-        } catch {
-          clearInterval(ping);
-          sseClients.delete(res);
-        }
-      }, 20000);
-      req.on("close", () => {
-        clearInterval(ping);
-        sseClients.delete(res);
-        // Workbench SSE drop signals Antigravity quit / restart / reload immediately (120ms vs 3000ms poll!)
-        if (isWorkbenchClient && !uninstallingPauseTick) {
-          browserSessionCache.clear();
-          scheduleNextTick(120);
-        }
-      });
       return;
     }
 
@@ -4991,6 +4768,7 @@ function createHttpServer() {
           userExplicitlyQuitPetHost = false;
         } else if (body.quitHost === true) {
           userExplicitlyQuitPetHost = true;
+          quittingPetChild = nativePetChild;
         }
         currentPrefs.petVisible = nextVisible;
         savePrefs(currentPrefs);
@@ -5485,7 +5263,7 @@ function createHttpServer() {
         savePrefs(currentPrefs);
         broadcastEvent("prefs", publicPrefs(currentPrefs));
         if (langChanged) {
-          broadcastEvent("quota", buildQuotaPayload());
+          broadcastEvent("quota", await buildQuotaPayload());
           emitUpdateStatus();
         }
       }
@@ -5582,7 +5360,7 @@ function createHttpServer() {
       if (force && cdpConnected && !sanitizeQuotaConfig(currentPrefs.quotaConfig).apiUrl) {
         await silentSyncQuotaIfNeeded(true, { manual: true });
       }
-      const payload = buildQuotaPayload();
+      const payload = await buildQuotaPayload();
       if (force) broadcastEvent("quota", payload);
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify(payload));
@@ -5600,9 +5378,10 @@ function createHttpServer() {
           const rawEffortHint = typeof body?.thinkingEffort === "string" ? body.thinkingEffort.slice(0, 24) : "";
           const parsedEffort = classifyThinkingEffort(m, rawEffortHint);
           const nextBase = stripThinkingEffortBase(m);
-          const prevWindowFam = windowModelFamilies.get(wid) || "";
-          const prevWinState = windowModelStates.get(wid) || null;
-          if (nextFam) windowModelFamilies.set(wid, nextFam);
+          const prevWinState = windowModelStates.get(wid);
+          const prevWindowFam = prevWinState?.family || "";
+          windowModelStates.delete(wid);
+          if (windowModelStates.size >= 64) windowModelStates.delete(windowModelStates.keys().next().value);
           if (m !== quotaRuntime.activeModel) {
             quotaRuntime.activeModel = m;
             if (nextFam) lastDetectedModelFamily = nextFam;
@@ -5799,7 +5578,7 @@ function createHttpServer() {
             changed = true;
           }
         }
-        const payload = buildQuotaPayload();
+        const payload = await buildQuotaPayload();
         if (changed) broadcastEvent("quota", payload);
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ ok: true, quota: payload }));
@@ -5816,12 +5595,21 @@ function createHttpServer() {
         const prevCfg = sanitizeQuotaConfig(currentPrefs.quotaConfig);
         const merged = { ...prevCfg };
         if (typeof body.planName === "string") merged.planName = body.planName;
-        if (typeof body.apiUrl === "string") merged.apiUrl = body.apiUrl;
+        if (typeof body.apiUrl === "string") {
+          merged.apiUrl = body.apiUrl;
+          // A stored secret belongs to its original API origin, even for __KEEP__.
+          try {
+            if (new URL(body.apiUrl).origin !== new URL(prevCfg.apiUrl).origin) merged.apiKey = "";
+          } catch { merged.apiKey = ""; }
+        }
         if (typeof body.apiKey === "string" && body.apiKey !== "__KEEP__") merged.apiKey = body.apiKey;
         if (typeof body.unit === "string") merged.unit = body.unit;
         if (body.manualTotal !== undefined) merged.manualTotal = Number(body.manualTotal) || 0;
         if (body.manualRemain !== undefined) merged.manualRemain = Number(body.manualRemain) || 0;
         currentPrefs.quotaConfig = sanitizeQuotaConfig(merged);
+        customQuotaController?.abort();
+        customQuotaController = null;
+        customQuotaInFlight = null;
         savePrefs(currentPrefs);
         if (!currentPrefs.quotaConfig.apiUrl) {
           quotaRuntime.customApi = {
@@ -5840,7 +5628,7 @@ function createHttpServer() {
           await refreshCustomQuotaIfNeeded(true);
         }
         broadcastEvent("prefs", publicPrefs(currentPrefs));
-        const payload = buildQuotaPayload();
+        const payload = await buildQuotaPayload();
         broadcastEvent("quota", payload);
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ ok: true, quotaConfig: publicQuotaConfig(currentPrefs.quotaConfig), quota: payload }));
@@ -6052,7 +5840,7 @@ function createHttpServer() {
           const isVideo = [".mp4", ".mov", ".m4v", ".webm"].includes(ext);
           fs.mkdirSync(path.dirname(USER_BG_PATH), { recursive: true });
           const dest = isVideo ? USER_BG_VIDEO_PATH : USER_BG_PATH;
-          fs.copyFileSync(picked, dest);
+          await fs.promises.copyFile(picked, dest);
           currentPrefs.bgEnabled = true;
           currentPrefs.bgMode = isVideo ? "video" : "image";
           currentPrefs.bgWallpaperId = "local_custom";
@@ -6212,42 +6000,16 @@ function createHttpServer() {
     res.end("Not found");
    } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    recordRuntimeError("companion:http", msg);
+    const status = err instanceof RequestError ? err.status : 500;
+    if (status === 500) recordRuntimeError("companion:http", msg);
     try {
-      if (!res.headersSent) res.writeHead(500, { "Content-Type": "application/json" });
+      if (!res.headersSent) res.writeHead(status, { "Content-Type": "application/json" });
       if (!res.writableEnded) res.end(JSON.stringify({ ok: false, error: msg }));
     } catch {}
    }
   });
 
   activeServer = server;
-  let bindRetries = 0;
-  server.on("error", (err) => {
-    if (err && err.code === "EADDRINUSE" && bindRetries < 8) {
-      bindRetries += 1;
-      setTimeout(() => {
-        try {
-          server.listen(PORT, "127.0.0.1");
-        } catch {}
-      }, 320);
-      return;
-    }
-    console.error(`[loop-companion] HTTP server error (${err?.code || "ERR"}):`, err?.message || err);
-    if (err && err.code === "EADDRINUSE") {
-      fetch(`http://127.0.0.1:${PORT}/health`, { signal: AbortSignal.timeout(1500) })
-        .then((r) => {
-          if (r && r.ok) {
-            appendCompanionLifecycleLog(`[loop-companion] Another healthy companion already holds port ${PORT}; exiting duplicate pid=${process.pid}.`);
-            process.exit(0);
-          }
-        })
-        .catch(() => {});
-    }
-  });
-  server.listen(PORT, "127.0.0.1", () => {
-    clearCompanionShutdownMarker();
-    console.log(`[loop-companion] HTTP asset server v${VERSION} listening on http://127.0.0.1:${PORT} (pid=${process.pid})`);
-  });
   return server;
 }
 
@@ -6255,8 +6017,7 @@ async function runAntigravityShortcut(action) {
   const ports = await getCandidatePorts();
   for (const port of ports) {
     const targets = await listTargets(port);
-    const appTargets = findAppTargets(targets).filter((t) => verifiedTargetMap.has(t.webSocketDebuggerUrl));
-    const candidateTargets = appTargets.length > 0 ? appTargets : findAppTargets(targets);
+    const candidateTargets = findAppTargets(targets).filter((t) => verifiedTargetMap.has(t.webSocketDebuggerUrl));
     const main = candidateTargets[0] || null;
     if (!main?.webSocketDebuggerUrl) continue;
 
@@ -6351,13 +6112,13 @@ async function runAntigravityShortcut(action) {
           const val = String(res?.[0]?.result?.result?.value || "done");
           lastVal = val;
           if (val === "synced:fresh" || val === "synced") {
-            return { ok: true, cdpConnected: true, action, result: val, quota: buildQuotaPayload() };
+            return { ok: true, cdpConnected: true, action, result: val, quota: await buildQuotaPayload() };
           }
         } catch (e) {
           lastVal = "err:" + String(e?.message || e).slice(0, 48);
         }
       }
-      return { ok: true, cdpConnected: true, action, result: lastVal, quota: buildQuotaPayload() };
+      return { ok: true, cdpConnected: true, action, result: lastVal, quota: await buildQuotaPayload() };
     }
     try {
       const res = await cdpSend(main.webSocketDebuggerUrl, [
@@ -6381,7 +6142,7 @@ async function runAntigravityShortcut(action) {
           val = "key:new_chat";
         } catch {}
       }
-      return { ok: true, cdpConnected: true, action, result: val, quota: action === "models_settings" ? buildQuotaPayload() : undefined };
+      return { ok: true, cdpConnected: true, action, result: val, quota: action === "models_settings" ? await buildQuotaPayload() : undefined };
     } catch (e) {
       return { ok: false, cdpConnected: false, error: String(e?.message || e) };
     }
@@ -6846,6 +6607,17 @@ function buildPanelPlateSvg() {
   );
 }
 
+// Scoped to the injected closure. Do not modify the workbench's global fetch.
+function workbenchFetchSource() {
+  return `
+    function workbenchUrl(url) {
+      if (typeof url !== "string" || !url.startsWith("http://127.0.0.1:${PORT}/api/")) return url;
+      return url + (url.includes("?") ? "&" : "?") + "workbenchKey=${workbenchKey}";
+    }
+    const fetch = (url, options) => window.fetch(workbenchUrl(url), options);
+  `;
+}
+
 function buildInjectionScript(
   assetVersion,
   hasBgVideo,
@@ -6867,7 +6639,8 @@ function buildInjectionScript(
   const SILK_TILE_URL = `http://127.0.0.1:${PORT}/theme/plates/silk-weave-tile.png?v=${PLATE_VER}`;
 
   return `(() => {
-  const TARGET_VERSION = "${VERSION}:${assetVersion}:${useEmbeddedPet ? "emb" : "nat"}:${bgEnabled ? "bg1" : "bg0"}:${bgEnabled && hasBgVideo ? "v1" : "v0"}:${COMPANION_MTIME}";
+  ${workbenchFetchSource()}
+  const TARGET_VERSION = "${VERSION}:${assetVersion}:${useEmbeddedPet ? "emb" : "nat"}:${bgEnabled ? "bg1" : "bg0"}:${bgEnabled && hasBgVideo ? "v1" : "v0"}:${COMPANION_MTIME}:${process.pid}";
   const WINDOW_ID =
     window.__ghWindowId || (window.__ghWindowId = "w_" + Math.random().toString(36).slice(2, 10));
   const BG_LAYER_ID = "gemini-hakimi-bg-layer";
@@ -15294,7 +15067,7 @@ function buildInjectionScript(
       sidebarEs = null;
     }
     try {
-      sidebarEs = new EventSource("http://127.0.0.1:${PORT}/api/events?client=workbench");
+      sidebarEs = new EventSource(workbenchUrl("http://127.0.0.1:${PORT}/api/events?client=workbench"));
       sidebarEs.addEventListener("open", () => {
         lastComposerRectSig = "";
         reportComposerRect(true);
@@ -19162,7 +18935,9 @@ ${getSplashScriptSource()}
 }
 
 let lastProcScanAt = 0;
-const watchedPortDirs = new Set();
+let liveCdpPort = 0;
+const watchedPortDirs = new Map();
+const defaultPortFiles = new Set(DEVTOOLS_ACTIVE_PORT_FILES);
 
 function registerDynamicDevToolsPortDir(userDataDir) {
   const dir = String(userDataDir || "").trim().replace(/^["']|["']$/g, "");
@@ -19170,6 +18945,10 @@ function registerDynamicDevToolsPortDir(userDataDir) {
   const portFile = path.join(dir, "DevToolsActivePort");
   if (!DEVTOOLS_ACTIVE_PORT_FILES.includes(portFile)) {
     DEVTOOLS_ACTIVE_PORT_FILES.unshift(portFile);
+    if (DEVTOOLS_ACTIVE_PORT_FILES.length > defaultPortFiles.size + 16) {
+      const expired = DEVTOOLS_ACTIVE_PORT_FILES.splice(16, 1)[0];
+      watchedPortDirs.get(path.dirname(expired))?.close();
+    }
   }
   watchDevToolsPortDir(dir);
 }
@@ -19178,13 +18957,16 @@ function watchDevToolsPortDir(dir) {
   if (!dir || watchedPortDirs.has(dir)) return;
   try {
     if (!fs.existsSync(dir)) return;
-    watchedPortDirs.add(dir);
     const w = fs.watch(dir, { persistent: false }, (_eventType, filename) => {
       if (!filename || String(filename).includes("DevToolsActivePort")) {
         scheduleNextTick(15);
       }
     });
-    w.on("error", () => {});
+    watchedPortDirs.set(dir, w);
+    w.on("error", () => w.close());
+    w.on("close", () => {
+      if (watchedPortDirs.get(dir) === w) watchedPortDirs.delete(dir);
+    });
   } catch {}
 }
 
@@ -19199,6 +18981,9 @@ function extractUserDataDirFromCmd(cmd) {
 
 async function getCandidatePorts() {
   const ports = new Set();
+  // A working endpoint discovered via the process list may have no port file.
+  // Keep it between throttled scans, including during windowless tray residency.
+  if (liveCdpPort) ports.add(liveCdpPort);
 
   for (const portFile of DEVTOOLS_ACTIVE_PORT_FILES) {
     try {
@@ -19318,21 +19103,7 @@ async function getCandidatePorts() {
     }
   }
 
-  return [...ports];
-}
-
-async function listTargets(port) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 1200);
-  try {
-    const res = await fetch(`http://127.0.0.1:${port}/json/list`, { signal: controller.signal });
-    if (!res.ok) return null;
-    return await res.json();
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
+  return [...ports].filter(p => Number.isInteger(p) && p > 0 && p <= 65535 && p !== PORT);
 }
 
 function isCandidateWorkbenchTarget(t) {
@@ -19373,65 +19144,6 @@ function findMainTarget(targets) {
   return findAppTargets(targets)[0] || null;
 }
 
-function cdpSend(wsUrl, requests) {
-  return new Promise((resolve, reject) => {
-    const ws = new WebSocket(wsUrl);
-    let nextId = 1;
-    let settled = false;
-    const pending = new Map();
-    const finishReject = (err) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      try { ws.close(); } catch {}
-      reject(err);
-    };
-    const timer = setTimeout(() => {
-      finishReject(new Error("CDP timeout"));
-    }, 4000);
-
-    ws.addEventListener("open", () => {
-      try {
-        for (const req of requests) {
-          const id = nextId++;
-          pending.set(id, req.method);
-          ws.send(JSON.stringify({ id, method: req.method, params: req.params || {} }));
-        }
-      } catch (err) {
-        finishReject(err);
-      }
-    });
-
-    const results = [];
-    ws.addEventListener("message", (ev) => {
-      if (settled) return;
-      try {
-        const msg = JSON.parse(String(ev.data));
-        if (msg.id && pending.has(msg.id)) {
-          pending.delete(msg.id);
-          results.push(msg);
-          if (pending.size === 0) {
-            settled = true;
-            clearTimeout(timer);
-            try { ws.close(); } catch {}
-            resolve(results);
-          }
-        }
-      } catch {}
-    });
-
-    ws.addEventListener("error", (err) => {
-      finishReject(err);
-    });
-
-    ws.addEventListener("close", () => {
-      if (!settled) {
-        finishReject(new Error("CDP socket closed before response"));
-      }
-    });
-  });
-}
-
 const registeredVersions = new Map();
 const verifiedTargetMap = new Map(); // wsUrl -> { verifiedAt }
 const rejectedTargetMap = new Map(); // wsUrl -> rejectedAt
@@ -19458,8 +19170,9 @@ async function fetchCdpBrowserSession(port) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 900);
   try {
-    const res = await fetch(`http://127.0.0.1:${port}/json/version`, { signal: controller.signal });
-    if (res.ok) {
+    const res = await fetch(`http://127.0.0.1:${port}/json/version`, { signal: controller.signal, redirect: "error" });
+    if (!res.ok) await res.body?.cancel();
+    else {
       const info = await res.json();
       const ws = String(info?.webSocketDebuggerUrl || "");
       const m = ws.match(/\/devtools\/browser\/([^/?#]+)/i);
@@ -19482,6 +19195,7 @@ async function fetchCdpBrowserSession(port) {
     }
   }
   if (!sessionId) sessionId = `port:${port}`;
+  if (browserSessionCache.size >= 32) browserSessionCache.delete(browserSessionCache.keys().next().value);
   browserSessionCache.set(port, { id: sessionId, fetchedAt: now });
   return sessionId;
 }
@@ -19533,88 +19247,6 @@ const WORKBENCH_PROBE_EXPR = `(() => ({
     document.querySelector('.agy-shell, .agy-inset-shell, .monaco-workbench, [data-agy-theme], [role="navigation"].bg-sidebar, [role="navigation"][aria-label="Sidebar"], [role="navigation"][aria-label="侧边栏"], [role="navigation"][aria-label="側邊欄"], .surface-composer')
   )
 }))()`;
-
-// Single-WebSocket Probe + Immediate Mount (eliminates double TCP/WS handshake latency during startup!)
-function cdpProbeAndMount(wsUrl, decidePlan) {
-  return new Promise((resolve, reject) => {
-    const ws = new WebSocket(wsUrl);
-    let settled = false;
-    let probeInfo = null;
-    const finishReject = (err) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      try { ws.close(); } catch {}
-      reject(err);
-    };
-    const finishResolve = (payload) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      try { ws.close(); } catch {}
-      resolve(payload);
-    };
-    const timer = setTimeout(() => {
-      finishReject(new Error("CDP probe+mount timeout"));
-    }, 4500);
-
-    ws.addEventListener("open", () => {
-      try {
-        ws.send(
-          JSON.stringify({
-            id: 1,
-            method: "Runtime.evaluate",
-            params: { expression: WORKBENCH_PROBE_EXPR, returnByValue: true },
-          })
-        );
-      } catch (err) {
-        finishReject(err);
-      }
-    });
-
-    ws.addEventListener("message", (ev) => {
-      if (settled) return;
-      try {
-        const msg = JSON.parse(String(ev.data));
-        if (msg.id === 1) {
-          probeInfo = msg?.result?.result?.value || null;
-          const plan = decidePlan(probeInfo);
-          if (!plan || !plan.mount || !plan.script) {
-            finishResolve({ info: probeInfo, mounted: false, val: null, plan });
-            return;
-          }
-          ws.send(
-            JSON.stringify({
-              id: 2,
-              method: "Runtime.evaluate",
-              params: { expression: plan.script, returnByValue: true },
-            })
-          );
-        } else if (msg.id === 2) {
-          const exc = msg?.result?.exceptionDetails;
-          if (msg?.error || exc) {
-            const errDesc =
-              exc?.exception?.description ||
-              exc?.text ||
-              msg?.error?.message ||
-              "Runtime.evaluate exception";
-            finishResolve({ info: probeInfo, mounted: false, val: null, evalError: String(errDesc).slice(0, 300) });
-            return;
-          }
-          const val = msg?.result?.result?.value;
-          finishResolve({ info: probeInfo, mounted: true, val });
-        }
-      } catch (err) {
-        finishReject(err);
-      }
-    });
-
-    ws.addEventListener("error", (err) => finishReject(err));
-    ws.addEventListener("close", () => {
-      if (!settled) finishReject(new Error("CDP socket closed before response"));
-    });
-  });
-}
 
 const cachedScriptsByMode = { embKey: "", embCode: "", natKey: "", natCode: "" };
 let scriptCachePurgeTimer = null;
@@ -19726,6 +19358,7 @@ let nextTickTimer = null;
 let pendingFastNudge = false;
 
 function scheduleNextTick(delayMs) {
+  if (uninstallingPauseTick) return;
   const ms = Math.max(5, Math.round(Number(delayMs) || 350));
   if (tickInFlight) {
     if (ms <= 200) pendingFastNudge = true;
@@ -19755,6 +19388,7 @@ async function tick() {
   let cdpServerAlive = false;
   try {
     const ports = await getCandidatePorts();
+    if (uninstallingPauseTick) return;
     let assetVersion = getAssetVersion();
     let activeWp = resolveActiveWallpaper(currentPrefs);
     let hasBgVideo = currentPrefs.bgMode === "video" && activeWp.hasVideo;
@@ -19763,6 +19397,8 @@ async function tick() {
     const now = Date.now();
     for (const port of ports) {
       const targets = await listTargets(port);
+      if (uninstallingPauseTick) return;
+      if (port === liveCdpPort && !Array.isArray(targets)) liveCdpPort = 0;
       if (Array.isArray(targets)) {
         // CDP HTTP server responded! Distinguish active workbench boot from windowless tray/Dock residency (0 open windows).
         const allRejected =
@@ -19860,7 +19496,12 @@ async function tick() {
           const preloadCoverState = !sessionSplashDone ? await ensureCoverState() : coverState;
           const preloadCover = preloadCoverState === "visible" || preloadCoverState === "unknown";
 
-          const outcome = await cdpProbeAndMount(wsUrl, (info) => {
+          const outcome = await cdpProbeAndMount(wsUrl, WORKBENCH_PROBE_EXPR, (info) => {
+            if (uninstallingPauseTick) return { mount: false };
+            if (!info?.isAgy || !info.ready) {
+              verifiedTargetMap.delete(wsUrl);
+              registeredVersions.delete(wsUrl);
+            }
             if (!info || typeof info !== "object") {
               sawBootingTarget = true;
               return { mount: false };
@@ -19920,7 +19561,7 @@ async function tick() {
               }
             }
             const allowEmb = USE_EMBEDDED_PET && wsUrl === primaryEmbeddedWsUrl;
-            chosenTargetKey = `${VERSION}:${assetVersion}:${allowEmb ? "emb" : "nat"}:${currentPrefs.bgEnabled ? "bg1" : "bg0"}:${currentPrefs.bgEnabled && hasBgVideo ? "v1" : "v0"}:${COMPANION_MTIME}`;
+            chosenTargetKey = `${VERSION}:${assetVersion}:${allowEmb ? "emb" : "nat"}:${currentPrefs.bgEnabled ? "bg1" : "bg0"}:${currentPrefs.bgEnabled && hasBgVideo ? "v1" : "v0"}:${COMPANION_MTIME}:${process.pid}`;
             const domIntact =
               (!currentPrefs.bgEnabled || (info.hasStyle && info.hasBg)) &&
               (!(currentPrefs.bgEnabled && hasBgVideo) || info.hasVideo);
@@ -19935,6 +19576,7 @@ async function tick() {
             return { mount: true, script: bootHints + getScriptFor(allowEmb) };
           });
 
+          if (uninstallingPauseTick) return;
           if (outcome?.evalError) {
             registeredVersions.delete(wsUrl);
             recordRuntimeError("companion:cdp-mount", outcome.evalError);
@@ -19969,6 +19611,7 @@ async function tick() {
         }
       }
       if (anySuccess) {
+        liveCdpPort = port;
         const wasCdpConnected = cdpConnected;
         lastTickCdpServerAlive = true;
         setCdpConnected(true);
@@ -19998,9 +19641,12 @@ async function tick() {
       }
     }
     lastTickCdpServerAlive = cdpServerAlive;
+    verifiedTargetMap.clear();
+    registeredVersions.clear();
     setCdpConnected(false);
     splashHoldTargets.clear();
     if (!cdpServerAlive) {
+      liveCdpPort = 0;
       cdpServerAliveSince = 0;
       browserSessionCache.clear();
     }
@@ -20221,6 +19867,7 @@ async function maybeAutoAttachVanillaAntigravity({ cdpServerAlive = false } = {}
   if (autoAttachTimestamps.length >= 5) return undefined;
 
   const scan = await detectVanillaAntigravityMainPid();
+  if (uninstallingPauseTick || updateRuntime.installing || updateRuntime.restarting) return undefined;
   if (!scan || scan.updating || scan.oauthInFlight || !scan.pid) {
     autoAttachNoCdpPid = "";
     autoAttachNoCdpSince = 0;
@@ -20313,7 +19960,7 @@ async function maybeAutoExitWithAntigravity(preScan) {
     lastAutoExitScanAt = now;
     scan = await detectVanillaAntigravityMainPid();
   }
-  if (!scan) return; // Process query failed/timed out -> never false-exit
+  if (!scan || uninstallingPauseTick || updateRuntime.installing || updateRuntime.restarting) return;
   if (scan.updating || scan.oauthInFlight || scan.hasCdpFlag || scan.pid) {
     autoExitSawAgyRunning = true;
     autoExitAgyGoneSince = 0;
@@ -20330,80 +19977,30 @@ async function maybeAutoExitWithAntigravity(preScan) {
 }
 
 // --- Fallback Live Task Watcher via Antigravity transcript.jsonl (strictly fallback when CDP is disconnected) ---
-let lastWatchedFile = "";
 let lastWatchedStepKey = "";
 let transcriptWasActive = false;
 let transcriptSeeded = false;
 
-function readLastJsonLine(filePath) {
-  try {
-    const stat = fs.statSync(filePath);
-    const size = stat.size;
-    if (size === 0) return { stat, entry: null };
-    let readLen = Math.min(size, 24576);
-    const fd = fs.openSync(filePath, "r");
-    try {
-      while (true) {
-        const buf = Buffer.alloc(readLen);
-        fs.readSync(fd, buf, 0, readLen, size - readLen);
-        const lines = buf.toString("utf8").split(/\r?\n/);
-        let lastNonEmpty = "";
-        for (let i = lines.length - 1; i >= 0; i--) {
-          const line = lines[i].trim();
-          if (line) {
-            lastNonEmpty = line;
-            break;
-          }
-        }
-        if (!lastNonEmpty) return { stat, entry: null };
-        try {
-          return { stat, entry: JSON.parse(lastNonEmpty) };
-        } catch {
-          if (readLen >= size || readLen >= 262144) {
-            return { stat, entry: null };
-          }
-          readLen = Math.min(size, readLen * 2, 262144);
-        }
-      }
-    } finally {
-      try { fs.closeSync(fd); } catch {}
-    }
-  } catch {
-    return { stat: null, entry: null };
-  }
+function shouldPollTranscript() {
+  return !uninstallingPauseTick && !(cdpConnected && verifiedTargetMap.size) && Date.now() - lastDomWorkAt >= 12000;
 }
 
-function pollTranscriptTaskState() {
-  // When CDP is connected to verified Antigravity workbench window(s), DOM watcher is authoritative
-  if (cdpConnected && verifiedTargetMap.size > 0) return;
-  if (Date.now() - lastDomWorkAt < 12000) return;
-  if (!fs.existsSync(BRAIN_DIR)) return;
-
-  let newestFile = "";
-  let newestMtime = 0;
+let transcriptPollInFlight = false;
+async function pollTranscriptTaskState() {
+  if (transcriptPollInFlight || !shouldPollTranscript()) return;
+  transcriptPollInFlight = true;
+  let latest;
   try {
-    const dirs = fs.readdirSync(BRAIN_DIR);
-    for (const d of dirs) {
-      const tp = path.join(BRAIN_DIR, d, ".system_generated/logs/transcript.jsonl");
-      try {
-        const st = fs.statSync(tp);
-        if (st.mtimeMs > newestMtime) {
-          newestMtime = st.mtimeMs;
-          newestFile = tp;
-        }
-      } catch {}
-    }
-  } catch {
-    return;
+    latest = await transcripts.latest();
+  } finally {
+    transcriptPollInFlight = false;
   }
-
-  if (!newestFile) return;
-  const { entry } = readLastJsonLine(newestFile);
+  if (!latest || !shouldPollTranscript()) return;
+  const { file: newestFile, mtimeMs: newestMtime, entry } = latest;
   const stepKey = entry ? `${newestFile}:${entry.step_index ?? ""}:${entry.status ?? ""}:${entry.type ?? ""}` : "";
 
   if (!transcriptSeeded) {
     transcriptSeeded = true;
-    lastWatchedFile = newestFile;
     lastWatchedStepKey = stepKey;
     return;
   }
@@ -20417,9 +20014,6 @@ function pollTranscriptTaskState() {
   if (!entry) return;
 
   const isNewStep = stepKey !== lastWatchedStepKey;
-  if (newestFile !== lastWatchedFile) {
-    lastWatchedFile = newestFile;
-  }
 
   const type = String(entry.type || "");
   const status = String(entry.status || "");
@@ -20509,7 +20103,50 @@ if (CHECK_INJECTION_ONLY) {
   process.exit(0);
 }
 
-createHttpServer();
+// No watchers, migrations, CDP, pet launches or background installs until
+// this process owns the loopback listener. A failed bind must not leave a daemon.
+async function bindCompanion(server) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      server.listen(PORT, "127.0.0.1");
+      await once(server, "listening");
+      return;
+    } catch (error) {
+      if (error.code !== "EADDRINUSE" || attempt >= 8) throw error;
+      await delay(320);
+    }
+  }
+}
+
+const server = createHttpServer();
+try {
+  await bindCompanion(server);
+} catch (error) {
+  const owner = error.code === "EADDRINUSE" && await probeCompanion(PORT);
+  const message = owner
+    ? `Another companion (pid=${owner.pid}) owns port ${PORT}. Exiting duplicate pid=${process.pid}.`
+    : `Cannot bind port ${PORT}: ${error.message}`;
+  appendCompanionLifecycleLog("[loop-companion] " + message, !owner);
+  if (!owner) console.error(message);
+  process.exit(owner ? 0 : 1);
+}
+if (!acceptStartup(startup)) {
+  server.close();
+  appendCompanionLifecycleLog("[loop-companion] Startup cancelled by shutdown marker.");
+  process.exit(0);
+}
+server.on("error", (error) => console.error("[loop-companion] HTTP server error:", error.message));
+installLifecycleHandlers();
+function trimLogs() {
+  trimAppendLog(COMPANION_LOG_PATH);
+  trimAppendLog(COMPANION_ERR_LOG_PATH);
+  if (IS_MAC) trimAppendLog(PET_LOG_PATH);
+}
+trimLogs();
+setInterval(trimLogs, 60000).unref();
+console.log(`[loop-companion] HTTP asset server v${VERSION} listening on http://127.0.0.1:${PORT} (pid=${process.pid})`);
+migrateLegacyMacosLauncherFlags();
+schedulePackRefresh();
 setupDevToolsPortWatchers();
 setImmediate(prewarmInjectionCache);
 // Always launch floating-pet-win.exe on Windows in native mode even when petVisible is false,
@@ -20517,14 +20154,10 @@ setImmediate(prewarmInjectionCache);
 if (!USE_EMBEDDED_PET && IS_WIN) {
   ensureFloatingPetRunning().catch(() => {});
 }
-setInterval(() => {
-  watchNativePetHostLiveness().catch(() => {});
-}, 15000);
+if (!USE_EMBEDDED_PET && (IS_WIN || IS_MAC)) setInterval(watchNativePetHostLiveness, 15000);
 tick().catch(() => {});
-setInterval(() => {
-  try { pollTranscriptTaskState(); } catch {}
-}, 800);
-try { pollTranscriptTaskState(); } catch {}
+setInterval(() => { pollTranscriptTaskState().catch(() => {}); }, 800);
+pollTranscriptTaskState().catch(() => {});
 // Automatic zero-API-quota GitHub update check 10s after startup and every 5 minutes
 setTimeout(() => {
   upgradeOutdatedWallpaperPacksIfNeeded().catch(() => {});

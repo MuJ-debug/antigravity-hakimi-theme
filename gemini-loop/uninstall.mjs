@@ -8,7 +8,6 @@ import { execFileSync, spawn } from "node:child_process";
 
 const IS_MAC = process.platform === "darwin";
 const IS_WIN = process.platform === "win32";
-const PORT = Number(process.env.HAKIMI_PORT) || 19829;
 const BASE_DIR = path.dirname(fileURLToPath(import.meta.url));
 const THEME_ROOT = path.resolve(BASE_DIR, "..");
 
@@ -17,6 +16,12 @@ const DRY_RUN = args.has("--dry-run");
 const AUTO_YES = args.has("--yes") || args.has("-y");
 let PURGE = args.has("--purge");
 const KEEP_FILES = args.has("--keep-files");
+const knownFlags = new Set(["--dry-run", "--yes", "-y", "--purge", "--keep-files", "--help", "-h"]);
+const invalidArgs = (PURGE && KEEP_FILES) || [...args].some(arg => !knownFlags.has(arg));
+if (invalidArgs || args.has("--help") || args.has("-h")) {
+  console.log("Usage: node uninstall.mjs [--keep-files | --purge] [--dry-run] [--yes | -y]");
+  process.exit(invalidArgs ? 1 : 0);
+}
 
 function log(msg) {
   console.log(`[Hakimi Uninstall] ${msg}`);
@@ -24,11 +29,11 @@ function log(msg) {
 
 function isSafeThemeRoot(dir) {
   try {
-    const resolved = path.resolve(dir);
-    const home = path.resolve(os.homedir());
-    if (!resolved || resolved === home || resolved === path.parse(resolved).root) return false;
+    const resolved = fs.realpathSync.native(dir);
+    const home = fs.realpathSync.native(os.homedir());
+    if (resolved === home || home.startsWith(resolved + path.sep) || resolved === path.parse(resolved).root) return false;
     const marker = path.join(resolved, "gemini-loop", "loop-companion.mjs");
-    return fs.existsSync(marker);
+    return fs.statSync(marker).isFile() && path.dirname(marker) === fs.realpathSync.native(BASE_DIR);
   } catch {
     return false;
   }
@@ -54,16 +59,18 @@ async function cleanupDomViaCompanion() {
     return true;
   }
   try {
-    const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), 2500);
-    const res = await fetch(`http://127.0.0.1:${PORT}/api/cleanup-dom`, {
+    // Keep file/shortcut cleanup available even during an incomplete upgrade.
+    const { companionPort, probeCompanion } = await import("./companion-http.mjs");
+    const port = companionPort();
+    if (!await probeCompanion(port)) return false;
+    const res = await fetch(`http://127.0.0.1:${port}/api/cleanup-dom`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: "{}",
-      signal: ctrl.signal,
+      signal: AbortSignal.timeout(2500),
+      redirect: "error",
     });
-    clearTimeout(t);
-    if (res.ok) {
+    if (res.ok && (await res.json())?.ok === true) {
       log("Restored live Antigravity UI via companion service.");
       return true;
     }
@@ -82,35 +89,20 @@ async function cleanupDomViaDirectCdp() {
     try {
       if (!fs.existsSync(pFile)) continue;
       const port = Number(fs.readFileSync(pFile, "utf8").trim().split(/\r?\n/)[0]);
-      if (!Number.isInteger(port) || port <= 0) continue;
-      const pages = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+      if (!Number.isInteger(port) || port < 1 || port > 65535) continue;
+      const { listTargets, cdpSend } = await import("./companion-cdp.mjs");
+      const pages = await listTargets(port);
       for (const page of pages || []) {
         if (page.type !== "page" || !page.webSocketDebuggerUrl) continue;
         try {
-          await new Promise((resolve) => {
-            const ws = new WebSocket(page.webSocketDebuggerUrl);
-            const timer = setTimeout(() => { try { ws.close(); } catch {} resolve(); }, 1800);
-            ws.addEventListener("open", () => {
-              ws.send(JSON.stringify({
-                id: 1,
-                method: "Runtime.evaluate",
-                params: {
-                  returnByValue: true,
-                  expression: `if (typeof window.__geminiHakimiLoopCleanup === "function") { window.__geminiHakimiLoopCleanup(); "ok"; } else { "none"; }`,
-                },
-              }));
-            });
-            ws.addEventListener("message", (ev) => {
-              try {
-                const msg = JSON.parse(ev.data);
-                if (msg.result?.result?.value === "ok") cleaned += 1;
-              } catch {}
-              clearTimeout(timer);
-              try { ws.close(); } catch {}
-              resolve();
-            }, { once: true });
-            ws.addEventListener("error", () => { clearTimeout(timer); resolve(); }, { once: true });
-          });
+          const [reply] = await cdpSend(page.webSocketDebuggerUrl, [{
+            method: "Runtime.evaluate",
+            params: {
+              returnByValue: true,
+              expression: `if (typeof window.__geminiHakimiLoopCleanup === "function") { window.__geminiHakimiLoopCleanup(); "ok"; } else { "none"; }`,
+            },
+          }]);
+          if (reply?.result?.result?.value === "ok") cleaned += 1;
         } catch {}
       }
     } catch {}
@@ -222,41 +214,31 @@ function stopRunningProcesses() {
     return;
   }
   if (IS_WIN) {
-    try {
-      fs.writeFileSync(
-        path.join(BASE_DIR, ".companion-shutdown"),
-        JSON.stringify({ ts: Date.now(), reason: "uninstall" }) + "\n",
-        "utf8"
-      );
-    } catch {}
-    try {
-      execFileSync(
-        "powershell.exe",
-        [
-          "-NoProfile",
-          "-ExecutionPolicy",
-          "Bypass",
-          "-Command",
-          "Get-Process -Name 'floating-pet-win' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; " +
-            "Get-CimInstance Win32_Process -Filter \"Name='node.exe'\" | Where-Object { $_.CommandLine -like '*loop-companion.mjs*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }",
-        ],
-        { stdio: "ignore", windowsHide: true }
-      );
-      log("Stopped Windows Hakimi background processes.");
-    } catch {}
+    const stopScript = path.join(BASE_DIR, "stop-windows.ps1");
+    const options = { cwd: BASE_DIR, windowsHide: true, timeout: 15000 };
+    if (fs.existsSync(stopScript)) {
+      execFileSync("powershell.exe", [
+        "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+        "-File", stopScript, "-Reason", "uninstall",
+      ], options);
+    } else {
+      execFileSync("cmd.exe", ["/d", "/c", "stop-windows.bat"], options);
+    }
+    log("Stopped Windows Hakimi background processes.");
     return;
   }
 
   // macOS / Linux
   try {
-    const out = execFileSync("/bin/ps", ["-ax", "-o", "pid=,command="], { encoding: "utf8" });
+    const out = execFileSync("/bin/ps", ["-axww", "-o", "pid=,command="], { encoding: "utf8" });
     for (const line of out.split("\n")) {
       const m = line.trim().match(/^(\d+)\s+(.*)$/);
       if (!m) continue;
       const pid = Number(m[1]);
       const cmd = m[2];
       if (!pid || pid === process.pid) continue;
-      if (cmd.includes("loop-companion.mjs") || cmd.includes("floating-pet.js")) {
+      if ((/(?:^|\/)node(?:js)?\s/.test(cmd) && cmd.endsWith(" " + path.join(BASE_DIR, "loop-companion.mjs"))) ||
+          cmd === "/usr/bin/osascript -l JavaScript " + path.join(BASE_DIR, "floating-pet.js")) {
         try {
           process.kill(pid, "SIGTERM");
           log(`Stopped process PID=${pid}`);
@@ -268,21 +250,23 @@ function stopRunningProcesses() {
 
 function cleanCachesAndTemp() {
   const toRemove = [];
-  if (IS_WIN && process.env.LOCALAPPDATA) {
-    toRemove.push(path.join(process.env.LOCALAPPDATA, "AntigravityHakimiPet"));
+  if (IS_WIN) {
+    if (process.env.LOCALAPPDATA) toRemove.push(path.join(process.env.LOCALAPPDATA, "AntigravityHakimiPet"));
     toRemove.push(path.join(BASE_DIR, "floating-pet-win.exe"));
     toRemove.push(path.join(BASE_DIR, ".floating-pet-win.sha256"));
   }
   toRemove.push(path.join(BASE_DIR, "floating-pet.pid"));
-  toRemove.push(path.join(BASE_DIR, ".companion-shutdown"));
+  // Keep the shutdown marker for any watchdog already in flight. The next
+  // successful manual start retires it, or --purge removes the whole tree.
 
-  // Clean any leftover updater temp dirs
+  // A second installation may currently be staging its own update.
   try {
     const tmpDir = os.tmpdir();
     for (const entry of fs.readdirSync(tmpDir)) {
-      if (entry.startsWith("hakimi-update-")) {
-        toRemove.push(path.join(tmpDir, entry));
-      }
+      if (!/^hakimi-update-[a-zA-Z0-9]{6}$/.test(entry)) continue;
+      const target = path.join(tmpDir, entry);
+      const info = fs.lstatSync(target, { throwIfNoEntry: false });
+      if (info?.isDirectory() && Date.now() - info.mtimeMs > 86400000) toRemove.push(target);
     }
   } catch {}
 
@@ -299,28 +283,35 @@ function cleanCachesAndTemp() {
   }
 }
 
-function schedulePurgeThemeRoot() {
+async function schedulePurgeThemeRoot() {
   if (!isSafeThemeRoot(THEME_ROOT)) {
-    log(`Safety guard refused to delete unexpected path: ${THEME_ROOT}`);
-    return;
+    throw new Error(`Safety guard refused to delete unexpected path: ${THEME_ROOT}`);
   }
   if (DRY_RUN) {
     log(`[dry-run] Would remove entire theme directory: ${THEME_ROOT}`);
     return;
   }
-  if (IS_WIN) {
-    const safeWinPath = THEME_ROOT.replace(/"/g, "");
-    spawn("cmd.exe", ["/c", `ping 127.0.0.1 -n 2 >nul & rmdir /s /q "${safeWinPath}"`], {
-      detached: true,
-      stdio: "ignore",
-      windowsHide: true,
-    }).unref();
-  } else {
-    spawn("/bin/sh", ["-c", 'sleep 1; rm -rf "$1"', "_", THEME_ROOT], {
-      detached: true,
-      stdio: "ignore",
-    }).unref();
-  }
+  // Pass the path as a literal argument. Recheck directory identity after the
+  // delay, since a replacement installation must never be purged.
+  const root = fs.realpathSync.native(THEME_ROOT);
+  const id = fs.statSync(root, { bigint: true }).ino.toString();
+  const cleanup = `
+    const fs = require("node:fs"), path = require("node:path");
+    const [root, id] = process.argv.slice(1);
+    setTimeout(() => {
+      if (fs.realpathSync.native(root) !== root || fs.statSync(root, { bigint: true }).ino.toString() !== id) return;
+      if (!fs.statSync(path.join(root, "gemini-loop", "loop-companion.mjs")).isFile()) return;
+      fs.rmSync(root, { recursive: true, force: true, maxRetries: 4, retryDelay: 250 });
+    }, 1000);
+  `;
+  const child = spawn(process.execPath, ["-e", cleanup, "--", root, id], {
+    cwd: path.dirname(root), detached: true, stdio: "ignore", windowsHide: true,
+  });
+  await new Promise((resolve, reject) => {
+    child.once("error", reject);
+    child.once("spawn", resolve);
+  });
+  child.unref();
   log(`Scheduled full directory removal: ${THEME_ROOT}`);
 }
 
@@ -340,7 +331,7 @@ async function promptModeIfInteractive() {
   const ask = (q) => new Promise((resolve) => rl.question(q, resolve));
   try {
     const ans = (await ask("请选择 [1 / 2 / 0] (默认 1): ")).trim() || "1";
-    if (ans === "0") {
+    if (ans !== "1" && ans !== "2") {
       log("已取消卸载。");
       return false;
     }
@@ -373,13 +364,13 @@ async function main() {
   if (!DRY_RUN) await new Promise((r) => setTimeout(r, 600));
   cleanCachesAndTemp();
   if (PURGE) {
-    schedulePurgeThemeRoot();
+    await schedulePurgeThemeRoot();
   }
   log(
     DRY_RUN
       ? "模拟检查完成（未修改任何文件或进程）。"
       : PURGE
-        ? "已完成彻底卸载！Antigravity 已还原为原生外观，本地主题目录将在 1 秒后自动清理。"
+        ? "已安排在 1 秒后清理本地主题目录。"
         : "已停止所有后台服务、移除开机自启并将 Antigravity 还原为原生外观（本地主题文件已保留）。"
   );
 }

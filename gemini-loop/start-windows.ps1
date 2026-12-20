@@ -12,7 +12,11 @@ $CompanionJs = Join-Path $ScriptDir "loop-companion.mjs"
 $RelaunchJs = Join-Path $ScriptDir "relaunch-antigravity-themed.mjs"
 $OutLog = Join-Path $ScriptDir "companion.log"
 $ErrLog = Join-Path $ScriptDir "companion.err.log"
-$Port = if ($env:HAKIMI_PORT) { $env:HAKIMI_PORT } else { "19829" }
+$Port = if ([string]::IsNullOrWhiteSpace($env:HAKIMI_PORT)) { "19829" } else { $env:HAKIMI_PORT.Trim() }
+if ($Port -notmatch '^0*[0-9]{1,5}$' -or [int]$Port -lt 1 -or [int]$Port -gt 65535) {
+  throw "HAKIMI_PORT 必须为 1 到 65535 之间的整数。"
+}
+$env:HAKIMI_PORT = $Port = [string][int]$Port
 $HealthUrl = "http://127.0.0.1:$Port/health"
 
 # 1. Verify Node.js 22+ (refresh Machine+User PATH and check common Windows install locations for Startup/wscript shells)
@@ -26,12 +30,12 @@ $NodeCmd = Get-Command node.exe -ErrorAction SilentlyContinue
 if (-not $NodeCmd) {
   $NodeCmd = Get-Command node -ErrorAction SilentlyContinue
 }
-if ($NodeCmd -and $NodeCmd.Source -and (Test-Path $NodeCmd.Source)) {
+if ($NodeCmd -and $NodeCmd.Source -and (Test-Path -LiteralPath $NodeCmd.Source)) {
   $NodeBin = $NodeCmd.Source
 } else {
   $nodeCandidates = @(
     (Join-Path $env:ProgramFiles "nodejs\node.exe"),
-    (Join-Path ${env:ProgramFiles(x86)} "nodejs\node.exe"),
+    $(if (${env:ProgramFiles(x86)}) { Join-Path ${env:ProgramFiles(x86)} "nodejs\node.exe" }),
     (Join-Path $env:LOCALAPPDATA "Programs\nodejs\node.exe"),
     (Join-Path $env:LOCALAPPDATA "Programs\DevCLI\node\node.exe"),
     (Join-Path $env:USERPROFILE ".volta\bin\node.exe"),
@@ -39,7 +43,7 @@ if ($NodeCmd -and $NodeCmd.Source -and (Test-Path $NodeCmd.Source)) {
     (Join-Path $env:LOCALAPPDATA "fnm_multishells\node.exe")
   )
   foreach ($cand in $nodeCandidates) {
-    if ($cand -and (Test-Path $cand)) {
+    if ($cand -and (Test-Path -LiteralPath $cand -PathType Leaf)) {
       $NodeBin = $cand
       break
     }
@@ -48,18 +52,22 @@ if ($NodeCmd -and $NodeCmd.Source -and (Test-Path $NodeCmd.Source)) {
 if (-not $NodeBin) {
   $msg = "[ERROR] 未检测到 Node.js，请先安装 Node.js 22+ (https://nodejs.org)"
   Write-Host $msg -ForegroundColor Red
-  try { Add-Content -Path $ErrLog -Value $msg -Encoding UTF8 } catch {}
+  try { Add-Content -LiteralPath $ErrLog -Value $msg -Encoding UTF8 } catch {}
   exit 1
 }
-$NodeVerRaw = (& $NodeBin -v).Trim()
-if ($NodeVerRaw -match '^v(\d+)\.') {
-  $Major = [int]$Matches[1]
-  if ($Major -lt 22) {
-    $msg = "[ERROR] 当前 Node.js 版本为 $NodeVerRaw，需要 Node.js 22+ 以支持内置 WebSocket (https://nodejs.org)"
-    Write-Host $msg -ForegroundColor Red
-    try { Add-Content -Path $ErrLog -Value $msg -Encoding UTF8 } catch {}
-    exit 1
-  }
+$NodeVerRaw = ([string](& $NodeBin -v)).Trim()
+if ($LASTEXITCODE -ne 0 -or $NodeVerRaw -notmatch '^v(\d+)\.' -or [int]$Matches[1] -lt 22) {
+  $msg = "[ERROR] 当前 Node.js 版本为 $NodeVerRaw，需要 Node.js 22+ 以支持内置 WebSocket (https://nodejs.org)"
+  Write-Host $msg -ForegroundColor Red
+  try { Add-Content -LiteralPath $ErrLog -Value $msg -Encoding UTF8 } catch {}
+  exit 1
+}
+
+function Test-CompanionHealth($data) {
+  return ($data -is [PSCustomObject] -and $data.ok -is [bool] -and $data.ok -and
+    ($data.pid -is [int] -or $data.pid -is [long]) -and $data.pid -gt 0 -and
+    $data.platform -eq "win32" -and $data.version -is [string] -and $data.version.Trim() -and
+    $data.petHostMode -in @("embedded", "native") -and $data.cdpConnected -is [bool])
 }
 
 function Get-CompanionHealth {
@@ -69,13 +77,20 @@ function Get-CompanionHealth {
     $req.Method = "GET"
     $req.Timeout = 1800
     $req.ReadWriteTimeout = 1800
-    $req.Proxy = New-Object System.Net.WebProxy
+    $req.Proxy = $null
+    $req.AllowAutoRedirect = $false
     $resp = $req.GetResponse()
     try {
+      if ([int]$resp.StatusCode -ne 200 -or $resp.ContentLength -gt 32768) { return $null }
       $sr = New-Object System.IO.StreamReader($resp.GetResponseStream(), [System.Text.Encoding]::UTF8)
-      $txt = $sr.ReadToEnd()
-      $sr.Close()
-      if ($txt) { return ($txt | ConvertFrom-Json) }
+      try {
+        $read = $sr.ReadToEndAsync()
+        if (-not $read.Wait(1800)) { return $null }
+        $data = ConvertFrom-Json -InputObject $read.Result
+        if (Test-CompanionHealth $data) { return $data }
+      } finally {
+        $sr.Dispose()
+      }
     } finally {
       $resp.Close()
     }
@@ -84,36 +99,35 @@ function Get-CompanionHealth {
 }
 
 function Stop-HakimiCompanion {
-  try {
-    $markerPath = Join-Path $ScriptDir ".companion-shutdown"
-    $tsMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
-    [System.IO.File]::WriteAllText($markerPath, ('{"ts":' + $tsMs + ',"reason":"script-restart"}' + "`n"), [System.Text.UTF8Encoding]::new($false))
-  } catch {}
-  try {
-    Get-Process -Name "floating-pet-win" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-  } catch {}
-  try {
-    Get-CimInstance Win32_Process -Filter "Name='node.exe'" -ErrorAction SilentlyContinue |
-      Where-Object { $_.CommandLine -like '*loop-companion.mjs*' } |
-      ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-  } catch {}
-  Start-Sleep -Milliseconds 350
+  $stopScript = Join-Path $ScriptDir "stop-windows.ps1"
+  if (Test-Path -LiteralPath $stopScript) {
+    & $stopScript -Reason script-restart
+    return
+  }
+  # Mixed-version installs can still have only the original standalone .bat.
+  & (Join-Path $ScriptDir "stop-windows.bat")
+  if ($LASTEXITCODE -ne 0) { throw "停止后台服务失败。" }
 }
 
 function Start-CompanionDetached {
-  try {
+  # Only the companion that successfully binds the port may clear the shutdown marker.
+  if ($env:HAKIMI_WIN_WATCHDOG -eq "1") {
     $markerPath = Join-Path $ScriptDir ".companion-shutdown"
-    if (Test-Path $markerPath) { Remove-Item -Force $markerPath -ErrorAction SilentlyContinue }
-  } catch {}
+    $age = ([DateTime]::UtcNow - [IO.File]::GetLastWriteTimeUtc($markerPath)).TotalSeconds
+    if ([Math]::Abs($age) -le 35) { exit 0 }
+  }
   # Forward current session proxy/cert/Antigravity env vars across WMI Win32_Process.Create
   # (WmiPrvSE.exe otherwise drops all active shell/session proxy variables!)
   $forwardKeys = @(
     "HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy",
     "ALL_PROXY", "all_proxy", "NO_PROXY", "no_proxy",
     "AGY_PROXY_URL", "AGY_PROXY_STRICT_SSL", "AGY_CA_CERT",
-    "SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS", "ANTIGRAVITY_BIN", "HAKIMI_PORT"
+    "SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS", "ANTIGRAVITY_BIN", "HAKIMI_PORT",
+    "PET_HOST_MODE", "HAKIMI_UPDATE_CHANNEL"
   )
   $envMap = @{}
+  if ($env:HAKIMI_WIN_WATCHDOG -eq "1") { $envMap["HAKIMI_WIN_WATCHDOG"] = "1" }
+  if ($env:HAKIMI_RESTART_PID) { $envMap["HAKIMI_RESTART_PID"] = $env:HAKIMI_RESTART_PID }
   foreach ($k in $forwardKeys) {
     $v = [Environment]::GetEnvironmentVariable($k, "Process")
     if (-not $v) { $v = [Environment]::GetEnvironmentVariable($k, "User") }
@@ -124,8 +138,9 @@ function Start-CompanionDetached {
 
   # Use Win32_Process.Create so loop-companion.mjs runs in WMI's process tree, completely outside
   # any parent Windows Job Object (survives terminal close, IDE task runner exit, or wrapper exit).
-  $bootCode = "const fs=require('node:fs'),{spawn}=require('node:child_process');let o='ignore',e='ignore';try{o=fs.openSync(process.argv[2],'w')}catch{}try{e=fs.openSync(process.argv[3],'w')}catch{}const env={...process.env};try{Object.assign(env,JSON.parse(Buffer.from(process.argv[5]||'e30=','base64').toString('utf8')))}catch{}const c=spawn(process.execPath,[process.argv[1]],{cwd:process.argv[4],env,detached:true,windowsHide:true,stdio:['ignore',o,e]});c.unref();if(typeof o==='number'){try{fs.closeSync(o)}catch{}}if(typeof e==='number'){try{fs.closeSync(e)}catch{}}process.exit(0);"
-  $cmdLine = '"' + $NodeBin + '" -e "' + $bootCode + '" "' + $CompanionJs + '" "' + $OutLog + '" "' + $ErrLog + '" "' + $ScriptDir + '" "' + $envB64 + '"'
+  $bootCode = "const fs=require('node:fs'),{spawn}=require('node:child_process');const open=p=>{try{return fs.openSync(p,'a')}catch{return 'ignore'}};const [js,out,err,cwd,b64]=process.argv.slice(1);const env={...process.env,...JSON.parse(Buffer.from(b64,'base64').toString('utf8'))};const c=spawn(process.execPath,[js],{cwd,env,detached:true,windowsHide:true,stdio:['ignore',open(out),open(err)]});c.once('error',e=>{try{fs.appendFileSync(err,String(e)+'\n')}catch{}process.exitCode=1});c.unref();"
+  $bootArgs = '-e "' + $bootCode + '" "' + $CompanionJs + '" "' + $OutLog + '" "' + $ErrLog + '" "' + $ScriptDir + '" "' + $envB64 + '"'
+  $cmdLine = '"' + $NodeBin + '" ' + $bootArgs
   try {
     $startup = New-CimInstance -ClassName Win32_ProcessStartup -Property @{ ShowWindow = [uint16]0 } -ClientOnly
     $res = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
@@ -137,21 +152,19 @@ function Start-CompanionDetached {
       return
     }
     try {
-      Add-Content -Path $ErrLog -Value ("[start-windows] WMI Win32_Process.Create returned code=" + ($res.ReturnValue)) -Encoding UTF8
+      Add-Content -LiteralPath $ErrLog -Value ("[start-windows] WMI Win32_Process.Create returned code=" + ($res.ReturnValue)) -Encoding UTF8
     } catch {}
   } catch {
     try {
-      Add-Content -Path $ErrLog -Value ("[start-windows] WMI Win32_Process.Create failed, falling back to Start-Process: " + $_.Exception.Message) -Encoding UTF8
+      Add-Content -LiteralPath $ErrLog -Value ("[start-windows] WMI Win32_Process.Create failed, falling back to Start-Process: " + $_.Exception.Message) -Encoding UTF8
     } catch {}
   }
 
-  # Fallback when WMI Win32_Process.Create is restricted by system policy
+  # Reuse append-mode log handles when WMI is restricted.
   Start-Process -FilePath $NodeBin `
-    -ArgumentList @('"' + $CompanionJs + '"') `
+    -ArgumentList $bootArgs `
     -WorkingDirectory $ScriptDir `
-    -WindowStyle Hidden `
-    -RedirectStandardOutput $OutLog `
-    -RedirectStandardError $ErrLog | Out-Null
+    -WindowStyle Hidden | Out-Null
 }
 
 if ($Restart) {
@@ -165,7 +178,8 @@ if (-not $Health) {
   Write-Host "[Hakimi] 启动主题与桌宠后台服务 (Node $NodeVerRaw)..." -ForegroundColor Cyan
   Start-CompanionDetached
 
-  for ($i = 0; $i -lt 50; $i++) {
+  $startupTimer = [Diagnostics.Stopwatch]::StartNew()
+  while ($startupTimer.ElapsedMilliseconds -lt 10000) {
     Start-Sleep -Milliseconds 200
     $Health = Get-CompanionHealth
     if ($Health) { break }

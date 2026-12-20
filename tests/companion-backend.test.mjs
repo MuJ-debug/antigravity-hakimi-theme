@@ -1,0 +1,410 @@
+// node --test tests/companion-backend.test.mjs
+import test from "node:test";
+import assert from "node:assert/strict";
+import { once, EventEmitter } from "node:events";
+import { spawn } from "node:child_process";
+import { setTimeout as delay } from "node:timers/promises";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import http from "node:http";
+import https from "node:https";
+import { createHash } from "node:crypto";
+import { Readable } from "node:stream";
+import { fileURLToPath } from "node:url";
+import { acceptStartup, readShutdownMarker, trimAppendLog } from "../gemini-loop/companion-lifecycle.mjs";
+import { createEventStreamHub, localRequestUrl, probeCompanion } from "../gemini-loop/companion-http.mjs";
+import { listTargets, cdpSend, cdpProbeAndMount } from "../gemini-loop/companion-cdp.mjs";
+import { createTranscriptReader } from "../gemini-loop/companion-transcripts.mjs";
+import { applyUpdateFromUrl, DEFAULT_REPO, compareVersions, copyTreeSafe, validateStagedUpdateTree } from "../gemini-loop/updater.mjs";
+
+const source = fileURLToPath(new URL("../gemini-loop/", import.meta.url));
+function temporary(t, beforeRemove) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "companion-test-"));
+  t.after(async () => {
+    await beforeRemove?.();
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+  });
+  return dir;
+}
+
+async function listen(t, handler) {
+  const server = http.createServer(handler);
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  return server;
+}
+
+test("manual startup, watchdog, interrupted writes and restart ownership", t => {
+  const file = path.join(temporary(t), ".companion-shutdown");
+  const recent = { ts: Date.now(), reason: "update-restart", pid: 42 };
+  fs.writeFileSync(file, JSON.stringify(recent));
+  assert.equal(acceptStartup({ watchdog: true }, file), false);
+  assert.equal(acceptStartup({ restartPid: 41 }, file), false);
+  assert.equal(acceptStartup({ startedAt: recent.ts - 500 }, file), false);
+  assert.equal(acceptStartup({ restartPid: 42 }, file), true);
+  assert.equal(fs.existsSync(file), false);
+  fs.writeFileSync(file, "{");
+  assert.ok(readShutdownMarker(file));
+  assert.equal(acceptStartup({ startedAt: Date.now() + 500 }, file), true);
+  fs.writeFileSync(file, "1");
+  fs.utimesSync(file, 1, 1);
+  assert.equal(readShutdownMarker(file), null);
+  assert.equal(acceptStartup({ watchdog: true }, file), true);
+});
+
+test("trim preserves the active append descriptor and UTF-8 tail", t => {
+  const file = path.join(temporary(t), "companion.log");
+  fs.writeFileSync(file, "多字节\n".repeat(500000) + "最后一行\n");
+  const fd = fs.openSync(file, "a");
+  try {
+    trimAppendLog(file);
+    fs.writeSync(fd, "after\n");
+  } finally { fs.closeSync(fd); }
+  assert.ok(fs.statSync(file).size < 270000);
+  const tail = fs.readFileSync(file, "utf8");
+  assert.ok(!tail.includes("�") && tail.endsWith("最后一行\nafter\n"));
+});
+
+test("SSE backpressure, errors and shutdown remove each subscription once", () => {
+  const hub = createEventStreamHub();
+  let drops = 0;
+  const client = Object.assign(new EventEmitter(), { writableLength: 0, write(s) { this.data = s; },
+    destroy() { this.emit("close"); } });
+  hub.subscribe(client, () => drops++);
+  hub.broadcast("work-state", { state: "idle" });
+  assert.equal(client.data, 'event: work-state\ndata: {"state":"idle"}\n\n');
+  client.writableLength = 300000;
+  hub.broadcast("quota", {});
+  client.emit("error", new Error("socket closed"));
+  assert.equal(drops, 1);
+  assert.equal(hub.size, 0);
+  hub.close();
+});
+
+test("local policy distinguishes native, opaque workbench and cross-site requests", () => {
+  const allow = (origin, url, host = "127.0.0.1:19829") =>
+    localRequestUrl({ headers: { origin, host }, method: "GET", url }, 19829, "test-key");
+  for (const origin of [undefined, "file://", "vscode-file://vscode-app", "http://localhost:3000"]) {
+    assert.equal(allow(origin, "/health").pathname, "/health");
+  }
+  assert.ok(allow("null", "/api/events?workbenchKey=test-key"));
+  assert.throws(() => allow("null", "/api/events"));
+  assert.throws(() => allow(undefined, "//elsewhere/health"));
+  assert.throws(() => allow(undefined, "/health", "localhost:10000"));
+});
+
+test("CDP list discovery coalesces concurrent requests and filters endpoints", async t => {
+  let hits = 0;
+  const server = await listen(t, (req, res) => {
+    hits++;
+    res.end(JSON.stringify(["ws://127.0.0.1:" + port, "ws://example.invalid:" + port, "ws://127.0.0.1:1"]
+      .map(s => ({ webSocketDebuggerUrl: s + "/devtools/page/1" }))));
+  });
+  const { port } = server.address();
+  const [a, b] = await Promise.all([listTargets(port), listTargets(port)]);
+  assert.equal(hits, 1);
+  assert.equal(a.length, 1);
+  assert.equal(a, b);
+  await listTargets(port);
+  assert.equal(hits, 2);
+});
+
+test("CDP late, duplicate and out-of-order responses do not remount", async t => {
+  let socket;
+  class Socket extends EventTarget {
+    sent = [];
+    constructor() { super(); socket = this; queueMicrotask(() => this.dispatchEvent(new Event("open"))); }
+    send(s) { this.sent.push(JSON.parse(s)); }
+    close() { this.dispatchEvent(new Event("close")); }
+    reply(id) { this.dispatchEvent(new MessageEvent("message", { data: JSON.stringify({ id }) })); }
+  }
+  const original = globalThis.WebSocket;
+  globalThis.WebSocket = Socket;
+  t.after(() => { globalThis.WebSocket = original; });
+  const batch = cdpSend("mock", [{ method: "first" }, { method: "second" }]);
+  await Promise.resolve();
+  socket.reply(2);
+  socket.reply(1);
+  assert.deepEqual((await batch).map(r => r.id), [1, 2]);
+  const mount = cdpProbeAndMount("mock", "probe", () => ({ mount: true, script: "mount" }));
+  await Promise.resolve();
+  for (const id of [2, 1, 1, 2, 2]) socket.reply(id);
+  assert.equal((await mount).mounted, true);
+  assert.equal(socket.sent.length, 2);
+  const interrupted = cdpSend("mock", [{ method: "third" }]);
+  socket.close();
+  await assert.rejects(interrupted, /closed/);
+  assert.equal(socket.sent.length, 0);
+});
+
+test("transcript reads are shared and pick up new tail lines", async t => {
+  const root = temporary(t);
+  const dir = path.join(root, "session", ".system_generated", "logs");
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, "transcript.jsonl");
+  fs.writeFileSync(file, '{"type":"USER_INPUT"}\n');
+  const reader = createTranscriptReader(root);
+  const [a, b] = await Promise.all([reader.latest(), reader.latest()]);
+  assert.equal(a, b);
+  assert.equal(a.entry.type, "USER_INPUT");
+  assert.equal((await reader.today()).turns, 1);
+  fs.appendFileSync(file, JSON.stringify({ type: "PLANNER_RESPONSE", text: "文".repeat(20000) }));
+  assert.equal((await reader.latest()).entry.type, "PLANNER_RESPONSE");
+});
+
+test("staged updates install modules before entry and preserve local state", async t => {
+  assert.ok(compareVersions("11.30-dev.10", "11.30-dev.5") > 0);
+  assert.ok(compareVersions("11.30", "11.30-dev.10") > 0);
+  const root = temporary(t);
+  const copySrc = path.join(root, "stage"), copyDest = path.join(root, "install");
+  const stage = path.join(copySrc, "gemini-loop");
+  fs.mkdirSync(stage, { recursive: true });
+  for (const name of fs.readdirSync(source).filter(n => n.endsWith(".mjs") || n === "version.json")) {
+    fs.copyFileSync(path.join(source, name), path.join(stage, name));
+  }
+  for (const name of ["start-windows.ps1", "stop-windows.ps1", "stop-windows.bat"]) {
+    const text = fs.readFileSync(path.join(source, name), "utf8").replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
+    fs.writeFileSync(path.join(stage, name), text);
+  }
+  for (const name of ["prefs.json", ".companion-shutdown"]) fs.writeFileSync(path.join(stage, name), "{}");
+  const validation = await validateStagedUpdateTree({ copySrc, copyDest, targetRoot: copyDest });
+  assert.deepEqual(validation.errors, []);
+  const { copiedFiles, skippedFiles } = copyTreeSafe(copySrc, copyDest);
+  assert.equal(skippedFiles.length, 2);
+  assert.deepEqual(copiedFiles.slice(-2), ["gemini-loop/loop-companion.mjs", "gemini-loop/version.json"]);
+  assert.ok(copiedFiles.includes("gemini-loop/companion-http.mjs"));
+  for (const name of ["start-windows.ps1", "stop-windows.ps1", "stop-windows.bat"]) {
+    const installed = fs.readFileSync(path.join(copyDest, "gemini-loop", name), "utf8");
+    assert.equal(installed.startsWith("\uFEFF"), name.endsWith(".ps1"));
+    assert.doesNotMatch(installed.replaceAll("\r\n", ""), /[\r\n]/);
+  }
+  const delta = path.join(root, "delta");
+  fs.mkdirSync(delta);
+  const entry = path.join(delta, "loop-companion.mjs");
+  const checkDelta = () => validateStagedUpdateTree({
+    copySrc: delta, copyDest: path.join(copyDest, "gemini-loop"), targetRoot: copyDest,
+  });
+  fs.writeFileSync(entry, 'import { companionPort } from "./companion-http.mjs";');
+  assert.equal((await checkDelta()).ok, true);
+  fs.writeFileSync(entry, 'import { missing } from "./not-in-package.mjs";');
+  assert.match((await checkDelta()).errors.join(" "), /missing module/);
+});
+
+test("offline Dev and Stable deltas verify blobs and leave large unchanged media alone", async t => {
+  const root = temporary(t);
+  const origin = process.env.NO_PROXY;
+  process.env.NO_PROXY = "*";
+  t.after(() => {
+    if (origin === undefined) delete process.env.NO_PROXY;
+    else process.env.NO_PROXY = origin;
+  });
+  const commits = { main: "1".repeat(40), dev: "2".repeat(40) };
+  const media = Buffer.alloc(5 * 1024 * 1024, 13);
+  const assets = { "themes/custom/bg.mp4": media, "themes/custom/bg.jpg": Buffer.from("jpg"),
+    "gemini-loop/sheets/manifest.json": Buffer.from("{}") };
+  for (const [file, data] of Object.entries(assets)) {
+    const local = path.join(root, file);
+    fs.mkdirSync(path.dirname(local), { recursive: true });
+    fs.writeFileSync(local, data);
+  }
+  const module = "gemini-loop/companion-http.mjs";
+  const tree = data => Object.entries(data).map(([file, buf]) => ({
+    type: "blob", path: file, size: buf.length,
+    sha: createHash("sha1").update("blob " + buf.length + "\0").update(buf).digest("hex"),
+  }));
+  let current;
+  const downloads = [];
+  t.mock.method(https, "get", (url, _opts, callback) => {
+    let body;
+    if (url.pathname.endsWith("/info/refs")) {
+      body = Buffer.from(Object.entries(commits).map(([b, sha]) => sha + " refs/heads/" + b).join("\n"));
+    } else if (url.pathname.endsWith("/git/trees/" + commits[current])) {
+      body = Buffer.from(JSON.stringify({ tree: tree({ ...assets, [module]: Buffer.from("export default '" + current + "';") }) }));
+    } else if (url.pathname.endsWith("/" + commits[current] + "/" + module)) {
+      downloads.push(current);
+      body = Buffer.from("export default '" + current + "';");
+    } else {
+      throw Error("Unexpected offline request: " + url.pathname);
+    }
+    const res = Object.assign(Readable.from([body]), { statusCode: 200, complete: true, headers: {} });
+    queueMicrotask(() => callback(res));
+    return Object.assign(new EventEmitter(), { setTimeout() {} });
+  });
+  for (current of ["dev", "main", "main"]) {
+    const result = await applyUpdateFromUrl({
+      branch: current, targetRoot: root, zipUrl: "https://github.com/" + DEFAULT_REPO + "/archive/refs/heads/" + current + ".zip",
+    });
+    assert.equal(result.method, "delta");
+    assert.equal(result.commitSha, commits[current]);
+    assert.equal(fs.readFileSync(path.join(root, module), "utf8"), "export default '" + current + "';");
+  }
+  assert.deepEqual(downloads, ["dev", "main"]);
+});
+
+// Run the real entry point only from a disposable copy. Block all OS probes
+// and child launches before importing it. No real CDP, pet or updater traffic.
+function isolatedCompanion(t, port, extra = {}, args = []) {
+  const dir = temporary(t, async () => {
+    if (child.exitCode === null && !child.signalCode) child.kill();
+    await closed;
+  });
+  for (const name of fs.readdirSync(source).filter(n => /\.(m?js)$/.test(n) || n === "version.json")) {
+    fs.copyFileSync(path.join(source, name), path.join(dir, name));
+  }
+  fs.writeFileSync(path.join(dir, "prefs.json"), '{"autoAttachTheme":false,"petVisible":true}');
+  fs.writeFileSync(path.join(dir, ".companion-shutdown"), JSON.stringify({ ts: Date.now() }));
+  fs.writeFileSync(path.join(dir, "guard.mjs"), [
+    'import cp from "node:child_process";',
+    'import { syncBuiltinESMExports } from "node:module";',
+    'import { EventEmitter } from "node:events";',
+    'import { promisify } from "node:util";',
+    'cp.execFile = cp.execFileSync = cp.spawn = () => { console.error("blocked subprocess"); throw Error("blocked"); };',
+    ...(extra.PET_HOST_MODE === "native" ? [
+      'import fs from "node:fs";',
+      'const exists = fs.existsSync;',
+      'fs.existsSync = file => String(file).endsWith("floating-pet-win.exe") || exists(file);',
+      'cp.execFile[promisify.custom] = async () => ({ stdout: "" });',
+      'let pet, launches = 0;',
+      'cp.spawn = exe => {',
+      '  if (!exe.endsWith("floating-pet-win.exe")) throw Error("blocked");',
+      '  console.log("mock pet spawn", ++launches);',
+      '  return pet = Object.assign(new EventEmitter(), { pid: 10, exitCode: null, signalCode: null, unref() {} });',
+      '};',
+      'process.on("message", code => { pet.emit("exit", code, null); process.send("exited"); });',
+      'const interval = globalThis.setInterval;',
+      'globalThis.setInterval = (fn, ms, ...args) => interval(fn, ms === 15000 ? 100 : ms, ...args);',
+    ] : []),
+    'syncBuiltinESMExports();',
+    'globalThis.fetch = async () => { throw Error("no remote traffic"); };',
+    'globalThis.WebSocket = class { constructor() { throw Error("no CDP"); } };',
+  ].join("\n"));
+  const child = spawn(process.execPath, ["--import", "./guard.mjs", "loop-companion.mjs", ...args], {
+    cwd: dir, windowsHide: true, timeout: 12000,
+    stdio: ["ignore", "pipe", "pipe", "ipc"],
+    env: { ...process.env, APPDATA: dir, LOCALAPPDATA: dir, USERPROFILE: dir, HOME: dir, XDG_CONFIG_HOME: dir,
+      HAKIMI_PORT: String(port), PET_HOST_MODE: "embedded", HAKIMI_WIN_WATCHDOG: "", HAKIMI_RESTART_PID: "", ...extra },
+  });
+  let errors = "";
+  child.stderr.on("data", d => { errors += d; });
+  const closed = once(child, "close").then(([code]) => code);
+  return { child, closed, dir, errors: () => errors };
+}
+
+test("check-injection does not clear markers, write logs, or start OS probes", async t => {
+  const run = isolatedCompanion(t, 1, {}, ["--check-injection"]);
+  let out = "";
+  run.child.stdout.on("data", d => { out += d; });
+  assert.equal(await run.closed, 0, run.errors());
+  assert.match(out, /OK \(5\/5/);
+  assert.equal(run.errors(), "");
+  assert.ok(fs.existsSync(path.join(run.dir, ".companion-shutdown")));
+  assert.ok(!fs.readdirSync(run.dir).some(n => n.endsWith(".log")));
+});
+
+test("EADDRINUSE starts no worker and distinguishes a companion from arbitrary 200", async t => {
+  const health = { ok: true, pid: process.pid, platform: process.platform, version: "test", petHostMode: "native", cdpConnected: true };
+  const servers = await Promise.all([health, { ok: true }].map(value =>
+    listen(t, (req, res) => res.end(JSON.stringify(value)))));
+  const runs = servers.map(server => isolatedCompanion(t, server.address().port));
+  assert.deepEqual(await Promise.all(runs.map(r => r.closed)), [0, 1]);
+  for (const run of runs) {
+    assert.doesNotMatch(run.errors(), /blocked subprocess/);
+    assert.ok(fs.existsSync(path.join(run.dir, ".companion-shutdown")));
+  }
+});
+
+test("isolated listener serves health, SSE and JSON without toggling prefs on invalid input", async t => {
+  const reserved = await listen(t, (_, res) => res.end());
+  const { port } = reserved.address();
+  reserved.close();
+  await once(reserved, "close");
+  const cancelled = isolatedCompanion(t, port, { HAKIMI_WIN_WATCHDOG: "1" });
+  assert.equal(await cancelled.closed, 0);
+  assert.ok(fs.existsSync(path.join(cancelled.dir, ".companion-shutdown")));
+  const run = isolatedCompanion(t, port);
+  const base = "http://127.0.0.1:" + port;
+  let health;
+  for (let attempt = 0; attempt < 100 && !health; attempt++) {
+    await delay(40);
+    health = await probeCompanion(port);
+  }
+  assert.equal(health?.pid, run.child.pid, run.errors());
+  assert.equal(health.sseClients, 0);
+  assert.ok(!fs.existsSync(path.join(run.dir, ".companion-shutdown")));
+  const post = (body, headers = {}) => fetch(base + "/api/pet-toggle", { method: "POST", headers, body });
+  assert.equal((await post("{")).status, 400);
+  assert.equal((await post("null")).status, 400);
+  assert.equal((await post("汉".repeat(12000))).status, 413);
+  assert.equal((await post("{}", { Origin: "https://example.invalid" })).status, 403);
+  assert.equal((await post("{}", { Origin: "null" })).status, 403);
+  assert.equal((await probeCompanion(port)).petVisible, true);
+  const config = async (apiUrl, apiKey) => (await (await fetch(base + "/api/quota-config", {
+    method: "POST", body: JSON.stringify({ apiUrl, apiKey }),
+  })).json()).quotaConfig;
+  assert.equal((await config("https://one.invalid/api", "test-secret")).hasApiKey, true);
+  assert.equal((await config("https://one.invalid/daily", "__KEEP__")).hasApiKey, true);
+  assert.equal((await config("https://two.invalid/api", "__KEEP__")).hasApiKey, false);
+  const res = await fetch(base + "/api/events", { signal: AbortSignal.timeout(5000) });
+  assert.match(res.headers.get("content-type"), /text\/event-stream/);
+  const reader = res.body.getReader();
+  let snapshot = "";
+  while (!snapshot.includes("event: update-status")) {
+    const { done, value } = await reader.read();
+    assert.ok(!done);
+    snapshot += Buffer.from(value).toString();
+  }
+  assert.match(snapshot, /^event: cdp-status\ndata: {"connected":false}\n\nevent: visibility/);
+  assert.equal((await probeCompanion(port)).sseClients, 1);
+  assert.equal((await post('{"visible":false,"quitHost":true}')).status, 200);
+  assert.equal((await probeCompanion(port)).petVisible, false);
+  await reader.cancel();
+  for (let i = 0; i < 30 && (await probeCompanion(port)).sseClients; i++) await delay(20);
+  assert.equal((await probeCompanion(port)).sseClients, 0);
+  assert.doesNotMatch(run.errors(), /Uncaught exception/);
+});
+
+test("Windows native watchdog handles crashes, rate limits and explicit quit", {
+  skip: process.platform !== "win32",
+}, async t => {
+  const reserved = await listen(t, (_, res) => res.end());
+  const { port } = reserved.address();
+  reserved.close();
+  await once(reserved, "close");
+  const run = isolatedCompanion(t, port, { PET_HOST_MODE: "native" });
+  let output = "";
+  run.child.stdout.on("data", d => { output += d; });
+  const launches = () => (output.match(/mock pet spawn/g) || []).length;
+  async function waitForLaunch(n) {
+    for (let i = 0; i < 80 && launches() < n; i++) await delay(40);
+    assert.equal(launches(), n, run.errors());
+  }
+  async function exit(code) {
+    const message = once(run.child, "message", { signal: AbortSignal.timeout(1500) });
+    run.child.send(code);
+    await message;
+  }
+  const toggle = async visible => {
+    const res = await fetch("http://127.0.0.1:" + port + "/api/pet-toggle",
+      { method: "POST", body: JSON.stringify({ visible }) });
+    assert.equal(res.status, 200);
+  };
+  await waitForLaunch(1);
+  await exit(3);
+  await waitForLaunch(2);
+  await exit(4);
+  await delay(350);
+  assert.equal(launches(), 2);
+  assert.equal((await probeCompanion(port)).petVisible, true);
+  await Promise.all([toggle(true), toggle(true)]);
+  await waitForLaunch(3);
+  await toggle(false);
+  await exit(0);
+  await delay(350);
+  assert.equal(launches(), 3);
+  await toggle(true);
+  await waitForLaunch(4);
+  await exit(11);
+  assert.equal((await probeCompanion(port)).petVisible, true);
+});

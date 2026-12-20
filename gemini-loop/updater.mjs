@@ -77,9 +77,9 @@ export function compareVersions(a, b) {
 export function archiveUrlMatchesVersion(urlStr, targetVersion) {
   const cleanUrl = typeof urlStr === "string" ? urlStr.trim() : "";
   if (!cleanUrl || !isAllowedArchiveUrl(cleanUrl)) return false;
-  const m = cleanUrl.match(/\/releases\/download\/([^/?#]+)\//i);
+  const m = new URL(cleanUrl).pathname.match(/\/releases\/download\/([^/?#]+)\//i);
   if (!m || !m[1]) return true;
-  const urlTagVer = decodeURIComponent(m[1]).trim().replace(/^[vV]/, "");
+  const urlTagVer = safeDecodeUriComponent(m[1]).trim().replace(/^[vV]/, "");
   const wantVer = String(targetVersion || "").trim().replace(/^[vV]/, "");
   if (!wantVer) return true;
   return urlTagVer.toLowerCase() === wantVer.toLowerCase();
@@ -88,6 +88,7 @@ export function archiveUrlMatchesVersion(urlStr, targetVersion) {
 export function isAllowedArchiveUrl(urlStr) {
   try {
     const u = new URL(urlStr);
+    if (u.username || u.password) return false;
     if (u.protocol === "https:") {
       if (u.hostname === "github.com" || u.hostname === "raw.githubusercontent.com" || u.hostname === "codeload.github.com") {
         return u.pathname.startsWith(`/${DEFAULT_REPO}/`);
@@ -103,7 +104,7 @@ export function isAllowedArchiveUrl(urlStr) {
   }
 }
 
-export function readLocalVersionMeta(versionJsonPath, fallbackVersion = "11.30-dev.5") {
+export function readLocalVersionMeta(versionJsonPath, fallbackVersion = "11.30-dev.6") {
   let meta = {
     version: fallbackVersion,
     repo: DEFAULT_REPO,
@@ -116,7 +117,7 @@ export function readLocalVersionMeta(versionJsonPath, fallbackVersion = "11.30-d
   };
   try {
     if (versionJsonPath && fs.existsSync(versionJsonPath)) {
-      const parsed = JSON.parse(fs.readFileSync(versionJsonPath, "utf8"));
+      const parsed = JSON.parse(fs.readFileSync(versionJsonPath, "utf8").replace(/^\uFEFF/, ""));
       if (parsed && typeof parsed === "object") {
         meta = { ...meta, ...parsed };
       }
@@ -890,10 +891,11 @@ export async function requestWithRedirects(urlStr, opts = {}, redirectsLeft = 8)
       throw new Error(`Blocked redirect to untrusted URL: ${nextUrl}`);
     }
     let nextOpts = opts;
-    if (nextParsed.hostname.toLowerCase() !== parsed.hostname.toLowerCase() && opts.headers) {
+    if (nextParsed.origin !== parsed.origin && opts.headers) {
       const stripped = { ...opts.headers };
-      delete stripped.Authorization;
-      delete stripped.authorization;
+      for (const key of Object.keys(stripped)) {
+        if (/^(?:authorization|proxy-authorization|cookie)$/i.test(key)) delete stripped[key];
+      }
       nextOpts = { ...opts, headers: stripped };
     }
     return requestWithRedirects(nextUrl, nextOpts, redirectsLeft - 1);
@@ -949,6 +951,8 @@ export async function httpDownloadFile(urlStr, destPath, opts = {}) {
   const totalBytes = Number(res.headers["content-length"] || 0);
   const maxBytes = Number(opts.maxBytes) || 260 * 1024 * 1024;
   const minBytes = Number(opts.minBytes) || 0;
+  const expectedBlob = opts.expectedGitBlob;
+  const blobHash = expectedBlob && createGitBlobHash(expectedBlob.size);
   const idleTimeoutMs = Number(opts.stallTimeoutMs || opts.idleTimeoutMs) || 25000;
   const onProgress = typeof opts.onProgress === "function" ? opts.onProgress : null;
   return new Promise((resolve, reject) => {
@@ -968,9 +972,14 @@ export async function httpDownloadFile(urlStr, destPath, opts = {}) {
       settled = true;
       clearIdle();
       try { res.destroy(); } catch {}
-      try { out.destroy(); } catch {}
-      try { if (fs.existsSync(destPath)) fs.unlinkSync(destPath); } catch {}
-      reject(err);
+      // The response may fail before the asynchronous file open has even completed.
+      const cleanup = () => {
+        try { fs.unlinkSync(destPath); } catch {}
+        reject(err);
+      };
+      if (out.closed) return cleanup();
+      out.once("close", cleanup);
+      out.destroy();
     };
     const armIdle = () => {
       clearIdle();
@@ -983,10 +992,11 @@ export async function httpDownloadFile(urlStr, destPath, opts = {}) {
     res.on("data", (chunk) => {
       received += chunk.length;
       armIdle();
-      if (received > maxBytes) {
+      if (received > maxBytes || (expectedBlob && received > expectedBlob.size)) {
         fail(new Error("Archive exceeds maximum size limit"));
         return;
       }
+      blobHash?.update(chunk);
       if (onProgress) {
         const now = Date.now();
         if (now - lastEmitAt >= 120) {
@@ -1004,15 +1014,19 @@ export async function httpDownloadFile(urlStr, destPath, opts = {}) {
     });
     res.on("error", fail);
     out.on("error", fail);
-    out.on("finish", () => {
+    out.on("close", () => {
       if (settled) return;
       clearIdle();
-      if (!res.complete || (totalBytes > 0 && received < totalBytes)) {
+      if (!out.writableFinished || !res.complete || (totalBytes > 0 && received < totalBytes)) {
         fail(new Error(`Incomplete download (${received}/${totalBytes || "?"} bytes)`));
         return;
       }
       if (minBytes > 0 && received < minBytes) {
         fail(new Error(`Downloaded file too small (${received} bytes)`));
+        return;
+      }
+      if (expectedBlob && (received !== expectedBlob.size || blobHash.digest("hex") !== expectedBlob.sha)) {
+        fail(new Error(`Git blob mismatch: ${expectedBlob.relPosix}`));
         return;
       }
       settled = true;
@@ -1029,17 +1043,27 @@ function estimateChunkedProgressPct(receivedBytes) {
   return Math.max(6, Math.min(66, Math.round(6 + est * 60)));
 }
 
-function computeGitBlobShaFromBuffer(buf) {
-  return crypto
-    .createHash("sha1")
-    .update(`blob ${buf.length}\0`)
-    .update(buf)
-    .digest("hex");
+function createGitBlobHash(size) {
+  return crypto.createHash("sha1").update(`blob ${size}\0`);
 }
 
-function localFileMatchesGitSha(filePath, targetSha) {
+function computeGitBlobShaFromBuffer(buf) {
+  return createGitBlobHash(buf.length).update(buf).digest("hex");
+}
+
+async function localFileMatchesGitSha(filePath, targetSha, expectedSize) {
   try {
-    const buf = fs.readFileSync(filePath);
+    // Large media are binary. Do not allocate an entire wallpaper video or
+    // block /health while comparing the installed tree with the Git manifest.
+    const stat = await fs.promises.stat(filePath);
+    if (!stat.isFile()) return false;
+    if (stat.size >= 4 * 1024 * 1024) {
+      if (stat.size !== expectedSize) return false;
+      const hash = createGitBlobHash(stat.size);
+      for await (const chunk of fs.createReadStream(filePath)) hash.update(chunk);
+      return hash.digest("hex") === targetSha;
+    }
+    const buf = await fs.promises.readFile(filePath);
     if (computeGitBlobShaFromBuffer(buf) === targetSha) return true;
     // On Windows with core.autocrlf=true or UTF-8 BOM normalized .ps1 files, compare CRLF/LF and optional BOM variants
     if (buf.length < 4 * 1024 * 1024 && !buf.includes(0x00)) {
@@ -1092,7 +1116,6 @@ export async function fetchLiveGitHubRefs({
     proxyOpts,
   });
   let branchSha = "";
-  let headSha = "";
   let highestTagVer = "";
   let highestTagRaw = "";
   const wantRef = `refs/heads/${branch}`;
@@ -1103,8 +1126,6 @@ export async function fetchLiveGitHubRefs({
     const ref = m[2];
     if (ref === wantRef) {
       branchSha = sha;
-    } else if (ref === "HEAD" && !headSha) {
-      headSha = sha;
     } else if (ref.startsWith("refs/tags/")) {
       const cleanTag = ref.slice("refs/tags/".length).replace(/\^\{\}$/, "");
       if (/^[vV]?\d+(?:\.\d+)+$/.test(cleanTag)) {
@@ -1117,7 +1138,8 @@ export async function fetchLiveGitHubRefs({
     }
   }
   return {
-    branchSha: branchSha || headSha || "",
+    // HEAD can point at a different channel. Let the branch-specific API handle a missing ref.
+    branchSha,
     highestTagVer,
     highestTagRaw,
   };
@@ -1143,7 +1165,7 @@ export async function fetchLatestReleaseRedirectTag({
   res.resume();
   const m = loc.match(/\/releases\/tag\/([^/?#]+)/i);
   if (!m || !m[1]) return null;
-  const tagRaw = decodeURIComponent(m[1]).trim();
+  const tagRaw = safeDecodeUriComponent(m[1]).trim();
   if (!/^[vV]?\d+(?:\.\d+)+$/.test(tagRaw)) return null;
   return {
     tagRaw,
@@ -1203,12 +1225,16 @@ async function tryFastDeltaSync({
 
   const changed = [];
   for (const item of treeJson.tree) {
-    if (!item || item.type !== "blob" || typeof item.path !== "string" || !item.sha) continue;
-    const relPosix = item.path.replace(/^\/+/, "");
-    const destPath = path.join(targetRoot, relPosix.split("/").join(path.sep));
-    if (shouldPreserveRelPath(relPosix, destPath, preserveCustomWallpaper)) continue;
-    if (!fs.existsSync(destPath) || !localFileMatchesGitSha(destPath, item.sha)) {
-      changed.push({ relPosix, sha: item.sha, size: Number(item.size) || 0 });
+    if (item?.type !== "blob") continue;
+    if (item.mode === "120000" || !/^[0-9a-f]{40}$/i.test(item.sha) || !Number.isSafeInteger(item.size) || item.size < 0) {
+      throw new Error("Invalid Git tree entry");
+    }
+    const relPosix = item.path;
+    const destPath = checkedUpdatePath(targetRoot, relPosix, preserveCustomWallpaper);
+    if (destPath === null) continue;
+    const sha = item.sha.toLowerCase();
+    if (!await localFileMatchesGitSha(destPath, sha, item.size)) {
+      changed.push({ relPosix, sha, size: item.size });
     }
   }
 
@@ -1260,6 +1286,7 @@ async function tryFastDeltaSync({
       inFlightBytes.set(idx, 0);
       await httpDownloadFile(rawUrl, stagePath, {
         userAgent,
+        expectedGitBlob: item,
         timeoutMs: 25000,
         idleTimeoutMs: 25000,
         validateRedirect: isAllowedArchiveUrl,
@@ -1275,7 +1302,13 @@ async function tryFastDeltaSync({
     }
   };
 
-  await Promise.all(Array.from({ length: concurrency }, () => worker()));
+  // Stop scheduling on failure and drain active writes before ZIP fallback or cleanup.
+  let failure;
+  await Promise.all(Array.from({ length: concurrency }, () => worker().catch((err) => {
+    cursor = changed.length;
+    failure ??= err;
+  })));
+  if (failure) throw failure;
   return { srcRoot: deltaRoot, changedCount: changed.length, totalBytes, commitSha };
 }
 
@@ -1293,20 +1326,20 @@ export async function checkRemoteVersion({
   const cleanBranch = String(branch || DEFAULT_BRANCH).trim() || DEFAULT_BRANCH;
   const encBranch = encodeURIComponent(cleanBranch);
   const effDefaultZipUrl = defaultZipUrl || `https://github.com/${repo}/archive/refs/heads/${encBranch}.zip`;
-  const effVersionApiUrl =
-    versionApiUrl || `https://api.github.com/repos/${repo}/contents/gemini-loop/version.json?ref=${encBranch}`;
-  const effVersionJsonUrl =
-    versionJsonUrl || `https://raw.githubusercontent.com/${repo}/${encBranch}/gemini-loop/version.json`;
-  const effCompanionRawUrl =
-    companionRawUrl || `https://raw.githubusercontent.com/${repo}/${encBranch}/gemini-loop/loop-companion.mjs`;
+  const apiUrl = `https://api.github.com/repos/${repo}/contents/gemini-loop/version.json?ref=${encBranch}`;
+  const rawBase = `https://raw.githubusercontent.com/${repo}/${encBranch}/gemini-loop`;
+  const effVersionApiUrl = versionApiUrl || apiUrl;
+  const effVersionJsonUrl = versionJsonUrl || `${rawBase}/version.json`;
+  const effCompanionRawUrl = companionRawUrl || `${rawBase}/loop-companion.mjs`;
 
   const bust = `t=${Date.now()}`;
   const sep = (u) => (u.includes("?") ? "&" : "?");
-  const ghHeaders = getOptionalGitHubAuthHeaders();
+  const ghHeaders = effVersionApiUrl === apiUrl ? getOptionalGitHubAuthHeaders() : {};
   const isOfficialGitHubSource =
     repo === DEFAULT_REPO &&
-    (!versionJsonUrl || versionJsonUrl === DEFAULT_VERSION_JSON_URL || versionJsonUrl === effVersionJsonUrl) &&
-    (!versionApiUrl || versionApiUrl === DEFAULT_VERSION_API_URL || versionApiUrl === effVersionApiUrl);
+    effVersionApiUrl === apiUrl &&
+    effVersionJsonUrl === `${rawBase}/version.json` &&
+    effCompanionRawUrl === `${rawBase}/loop-companion.mjs`;
 
   let best = null;
   const adoptCandidate = (cand) => {
@@ -1339,7 +1372,7 @@ export async function checkRemoteVersion({
       userAgent,
       timeoutMs: 10000,
     });
-    const j = JSON.parse(raw);
+    const j = JSON.parse(raw.replace(/^\uFEFF/, ""));
     if (j && typeof j.version === "string" && j.version.trim()) {
       const candVer = j.version.trim().replace(/^[vV]/, "");
       let candZipUrl = typeof j.zipUrl === "string" && isAllowedArchiveUrl(j.zipUrl) ? j.zipUrl.trim() : effDefaultZipUrl;
@@ -1481,8 +1514,8 @@ export async function checkRemoteVersion({
   const curClean = String(currentVersion || "0").trim().replace(/^[vV]/, "");
   const channelSwitch =
     cleanBranch === DEFAULT_BRANCH &&
-    /-/.test(curClean) &&
-    !/-/.test(best.remoteVersion) &&
+    parseSemverParts(curClean).pre.length > 0 &&
+    parseSemverParts(best.remoteVersion).pre.length === 0 &&
     curClean.toLowerCase() !== best.remoteVersion.toLowerCase();
   const cleanCurSha = String(currentCommitSha || "").trim().toLowerCase();
   const devCommitUpdated =
@@ -1567,15 +1600,32 @@ export function findExtractedPackageRoot(extractDir) {
   throw new Error("Invalid update archive: loop-companion.mjs not found inside archive");
 }
 
+// Git and ZIP paths must name ordinary entries beneath the install root on both platforms.
+function checkedUpdatePath(root, relPosix, preserveCustomWallpaper) {
+  if (typeof relPosix !== "string" || !relPosix) throw new Error("Missing update path");
+  let current = root || "";
+  const parts = relPosix.split("/");
+  for (const [i, part] of parts.entries()) {
+    if (!part || /[\\:\0]|[. ]$/.test(part) || /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part)) {
+      throw new Error(`Invalid update path: ${relPosix}`);
+    }
+    if (current) current = path.join(current, part);
+    // An existing custom wallpaper may itself be a link. Leave preserved entries untouched.
+    if (i === parts.length - 1 && shouldPreserveRelPath(relPosix, current, preserveCustomWallpaper)) return null;
+    if (current && fs.lstatSync(current, { throwIfNoEntry: false })?.isSymbolicLink()) {
+      throw new Error(`Refusing to follow update symlink: ${relPosix}`);
+    }
+  }
+  return current;
+}
+
 export function shouldPreserveRelPath(relPosix, destPath, preserveCustomWallpaper) {
   if (!relPosix) return true;
-  if (relPosix === ".git" || relPosix.startsWith(".git/")) return true;
-  if (relPosix === "node_modules" || relPosix.startsWith("node_modules/")) return true;
-  if (relPosix === "__MACOSX" || relPosix.startsWith("__MACOSX/")) return true;
-  if (relPosix.includes("/__MACOSX/") || relPosix.endsWith("/__MACOSX")) return true;
+  relPosix = relPosix.toLowerCase();
+  if (/(?:^|\/)(?:\.git|node_modules|__macosx)(?:\/|$)/.test(relPosix)) return true;
   if (relPosix === "gemini-loop/docs/index.bleve" || relPosix.startsWith("gemini-loop/docs/index.bleve/")) return true;
   const base = path.posix.basename(relPosix);
-  if (base === ".DS_Store" || base === "Thumbs.db" || base === "desktop.ini" || base.startsWith("._")) return true;
+  if (base === ".ds_store" || base === "thumbs.db" || base === "desktop.ini" || base.startsWith("._")) return true;
   if (base.endsWith(".bleve")) return true;
   if (
     base === "prefs.json" ||
@@ -1645,12 +1695,12 @@ function writeFileAtomicallyRobust(srcPath, destPath, relPosix) {
     if (isPosixShell) {
       const txt = fs.readFileSync(srcPath, "utf8").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
       fs.writeFileSync(target, txt, "utf8");
-    } else if (isPowerShell) {
+    } else if (isPowerShell || /\.(?:bat|cmd|vbs)$/i.test(relPosix)) {
       // PowerShell 5.1 on Chinese/CJK Windows (GBK/CP936) requires UTF-8 BOM + CRLF to parse non-ASCII strings cleanly
       let txt = fs.readFileSync(srcPath, "utf8");
       if (txt.charCodeAt(0) === 0xfeff) txt = txt.slice(1);
       txt = txt.replace(/\r\n/g, "\n").replace(/\r/g, "\n").replace(/\n/g, "\r\n");
-      fs.writeFileSync(target, "\uFEFF" + txt, "utf8");
+      fs.writeFileSync(target, (isPowerShell ? "\uFEFF" : "") + txt, "utf8");
     } else {
       fs.copyFileSync(srcPath, target);
     }
@@ -1660,12 +1710,8 @@ function writeFileAtomicallyRobust(srcPath, destPath, relPosix) {
   for (let attempt = 0; attempt < 5; attempt++) {
     try {
       copyInto(tmpDest);
-      try {
-        fs.renameSync(tmpDest, destPath);
-      } catch (renErr) {
-        try { if (fs.existsSync(tmpDest)) fs.unlinkSync(tmpDest); } catch {}
-        copyInto(destPath);
-      }
+      // A direct write on rename failure can truncate the live file. Retry the atomic swap instead.
+      fs.renameSync(tmpDest, destPath);
       lastErr = null;
       break;
     } catch (err) {
@@ -1690,56 +1736,64 @@ function writeFileAtomicallyRobust(srcPath, destPath, relPosix) {
   } catch {}
 }
 
-export function copyTreeSafe(srcRoot, destRoot, { preserveCustomWallpaper = false } = {}) {
-  const stats = { copied: 0, skipped: 0, copiedFiles: [], skippedFiles: [] };
-
-  const walk = (curSrc, relDir) => {
-    const entries = fs.readdirSync(curSrc, { withFileTypes: true });
-    for (const ent of entries) {
+function collectUpdateTree(srcRoot, destRoot, preserveCustomWallpaper = false) {
+  const files = [];
+  const directories = [];
+  const skippedFiles = [];
+  if (!fs.lstatSync(srcRoot).isDirectory() || (destRoot && fs.lstatSync(destRoot, { throwIfNoEntry: false })?.isSymbolicLink())) {
+    throw new Error("Invalid update directory or symlink");
+  }
+  const walk = (dir, relDir) => {
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
       const relPosix = relDir ? `${relDir}/${ent.name}` : ent.name;
-      const srcPath = path.join(curSrc, ent.name);
-      const destPath = path.join(destRoot, relPosix.split("/").join(path.sep));
-      if (shouldPreserveRelPath(relPosix, destPath, preserveCustomWallpaper)) {
-        stats.skipped += 1;
-        stats.skippedFiles.push(relPosix);
+      const full = path.join(dir, ent.name);
+      const destPath = checkedUpdatePath(destRoot, relPosix, preserveCustomWallpaper);
+      if (destPath === null) {
+        skippedFiles.push(relPosix);
         continue;
       }
       if (ent.isDirectory()) {
-        fs.mkdirSync(destPath, { recursive: true });
-        walk(srcPath, relPosix);
+        directories.push(destPath);
+        walk(full, relPosix);
       } else if (ent.isFile()) {
-        fs.mkdirSync(path.dirname(destPath), { recursive: true });
-        writeFileAtomicallyRobust(srcPath, destPath, relPosix);
-        stats.copied += 1;
-        stats.copiedFiles.push(relPosix);
+        files.push({ full, relPosix, destPath });
+      } else {
+        throw new Error(`Unsupported update entry: ${relPosix}`);
       }
     }
   };
-
   walk(srcRoot, "");
-  return stats;
+  return { files, directories, skippedFiles };
 }
 
-export async function validateStagedUpdateTree({ copySrc, copyDest, targetRoot } = {}) {
+export function copyTreeSafe(srcRoot, destRoot, { preserveCustomWallpaper = false } = {}) {
+  const { files, directories, skippedFiles } = collectUpdateTree(srcRoot, destRoot, preserveCustomWallpaper);
+  fs.mkdirSync(destRoot, { recursive: true });
+  for (const dir of directories) fs.mkdirSync(dir, { recursive: true });
+  // Publish the entry point and version only after their dependencies are in place.
+  const priority = ({ relPosix }) => {
+    if (/^(?:gemini-loop\/)?version\.json$/i.test(relPosix)) return 2;
+    if (/^(?:gemini-loop\/)?loop-companion\.mjs$/i.test(relPosix)) return 1;
+    return 0;
+  };
+  files.sort((a, b) => priority(a) - priority(b));
+  for (const { full, destPath, relPosix } of files) {
+    writeFileAtomicallyRobust(full, destPath, relPosix);
+  }
+  return { copied: files.length, skipped: skippedFiles.length, copiedFiles: files.map((f) => f.relPosix), skippedFiles };
+}
+
+export async function validateStagedUpdateTree({ copySrc, copyDest, targetRoot, preserveCustomWallpaper } = {}) {
   const errors = [];
   if (!copySrc || !fs.existsSync(copySrc)) {
     return { ok: false, errors: ["Missing staged update directory"] };
   }
-  const files = [];
-  const walk = (dir, rel) => {
-    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
-      const relPosix = rel ? `${rel}/${ent.name}` : ent.name;
-      const full = path.join(dir, ent.name);
-      if (ent.isDirectory()) {
-        if (ent.name === ".git" || ent.name === "node_modules" || ent.name === "__MACOSX") continue;
-        walk(full, relPosix);
-      } else if (ent.isFile()) {
-        if (shouldPreserveRelPath(relPosix, "", false)) continue;
-        files.push({ full, relPosix });
-      }
-    }
-  };
-  walk(copySrc, "");
+  let files;
+  try {
+    files = collectUpdateTree(copySrc, copyDest, preserveCustomWallpaper).files;
+  } catch (err) {
+    return { ok: false, errors: [err.message] };
+  }
 
   for (const f of files) {
     const lower = f.relPosix.toLowerCase();
@@ -1747,6 +1801,17 @@ export async function validateStagedUpdateTree({ copySrc, copyDest, targetRoot }
     if (lower.endsWith(".mjs")) {
       try {
         await execFileAsync(process.execPath, ["--check", f.full], { windowsHide: true, timeout: 15000 });
+        // --check alone accepts missing imports. Check the companion's static
+        // sibling imports against the staged + installed files without running it.
+        if (copyDest && /^(?:gemini-loop\/)?[^/]+\.mjs$/.test(lower)) {
+          const source = fs.readFileSync(f.full, "utf8");
+          const sibling = /^import\s+(?:[^;"']*?\s+from\s+)?["']\.\/([^/"'\\:]+\.mjs)["']/gm;
+          for (const [, name] of source.matchAll(sibling)) {
+            const hasModule = [f.full, f.destPath].some(entry =>
+              fs.lstatSync(path.join(path.dirname(entry), name), { throwIfNoEntry: false })?.isFile());
+            if (!hasModule) errors.push(f.relPosix + ": missing module " + name);
+          }
+        }
       } catch (err) {
         errors.push(`${f.relPosix}: ${String(err?.stderr || err?.message || err).trim().slice(0, 400)}`);
       }
@@ -1777,7 +1842,7 @@ export async function validateStagedUpdateTree({ copySrc, copyDest, targetRoot }
           const lo = ent.name.toLowerCase();
           if (!lo.endsWith(".mjs") && !lo.endsWith(".js") && !lo.endsWith(".json")) continue;
           if (lo === "prefs.json" || lo === "prefs.json.bak") continue;
-          try { fs.copyFileSync(path.join(dir, ent.name), path.join(probeDir, ent.name)); } catch {}
+          fs.copyFileSync(path.join(dir, ent.name), path.join(probeDir, ent.name));
         }
       };
       if (targetRoot) overlay(path.join(targetRoot, "gemini-loop"));
@@ -2006,7 +2071,7 @@ export async function applyUpdateFromUrl({
     }
 
     emit({ stage: "extracting", progressPct: 83, updateMethod: method });
-    const stageValidation = await validateStagedUpdateTree({ copySrc, copyDest, targetRoot });
+    const stageValidation = await validateStagedUpdateTree({ copySrc, copyDest, targetRoot, preserveCustomWallpaper });
     if (!stageValidation.ok) {
       throw new Error(`Staged update validation failed: ${stageValidation.errors.join(" | ")}`);
     }

@@ -1965,7 +1965,7 @@ function run() {
             } else if (type === "quit") {
               try {
                 applyVisibility(false, false, false);
-                postCompanionJsonSync("/api/pet-toggle", { visible: false }, 0.65);
+                postCompanionJsonSync("/api/pet-toggle", { visible: false, quitHost: true }, 0.65);
               } catch (e) {}
               app.terminate(null);
             }
