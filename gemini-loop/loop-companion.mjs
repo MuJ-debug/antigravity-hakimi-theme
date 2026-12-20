@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import crypto from "node:crypto";
+import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
@@ -28,6 +29,7 @@ if (typeof globalThis.WebSocket !== "function" || typeof globalThis.fetch !== "f
 
 const IS_MAC = process.platform === "darwin";
 const IS_WIN = process.platform === "win32";
+const CHECK_INJECTION_ONLY = process.argv.includes("--check-injection");
 
 // Guarantee loopback CDP & local HTTP calls never route through external HTTP_PROXY / HTTPS_PROXY
 (() => {
@@ -43,7 +45,7 @@ const IS_WIN = process.platform === "win32";
   process.env.no_proxy = merged;
 })();
 
-const VERSION = "11.30-dev.3";
+const VERSION = "11.30-dev.4";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -2147,16 +2149,18 @@ function emitPack106Status() {
 }
 
 const PACK106_HD_STAMP = path.join(SHEETS_DIR, ".pack106-esrgan5.stamp");
-setTimeout(() => {
-  try {
-    if (uninstallingPauseTick || updateRuntime.installing || pack106Runtime.installing) return;
-    const dyn = buildDynamicSheetsManifest();
-    if (dyn.pack106Installed && !fs.existsSync(PACK106_HD_STAMP)) {
-      console.log("[loop-companion] Refreshing installed 106-action pack to Neural Studio HD (wide-3x2-esrgan5)...");
-      installPack106Archive().catch(() => {});
-    }
-  } catch {}
-}, 9000);
+if (!CHECK_INJECTION_ONLY) {
+  setTimeout(() => {
+    try {
+      if (uninstallingPauseTick || updateRuntime.installing || pack106Runtime.installing) return;
+      const dyn = buildDynamicSheetsManifest();
+      if (dyn.pack106Installed && !fs.existsSync(PACK106_HD_STAMP)) {
+        console.log("[loop-companion] Refreshing installed 106-action pack to Neural Studio HD (wide-3x2-esrgan5)...");
+        installPack106Archive().catch(() => {});
+      }
+    } catch {}
+  }, 9000);
+}
 
 async function installPack106Archive() {
   if (pack106Runtime.installing) return publicPack106Status();
@@ -19447,6 +19451,16 @@ function scheduleIdleScriptCacheTrim() {
     splashSourceCache = { mtimeMs: 0, code: "" };
   }, 45000);
 }
+function validateInjectionScriptSyntax(code, label = "hakimi-injection.js") {
+  try {
+    new vm.Script(code, { filename: label });
+    return { ok: true };
+  } catch (err) {
+    const msg = String(err?.stack || err?.message || err).slice(0, 400);
+    return { ok: false, error: msg };
+  }
+}
+
 function getCachedInjectionScript(assetVersion, hasBgVideo, allowEmb) {
   scheduleIdleScriptCacheTrim();
   let splashMtime = 0;
@@ -19478,7 +19492,7 @@ function getCachedInjectionScript(assetVersion, hasBgVideo, allowEmb) {
   ].join("|");
   if (allowEmb) {
     if (cachedScriptsByMode.embKey !== sig || !cachedScriptsByMode.embCode) {
-      cachedScriptsByMode.embCode = buildInjectionScript(
+      const generated = buildInjectionScript(
         assetVersion,
         hasBgVideo,
         currentPrefs.bgDim,
@@ -19489,12 +19503,18 @@ function getCachedInjectionScript(assetVersion, hasBgVideo, allowEmb) {
         currentPrefs.specularGlow,
         true
       );
+      const syntaxCheck = validateInjectionScriptSyntax(generated, "hakimi-injection-emb.js");
+      if (!syntaxCheck.ok) {
+        recordRuntimeError("companion:injection-syntax", syntaxCheck.error);
+        console.error(`[loop-companion] Injection script syntax check failed (emb): ${syntaxCheck.error}`);
+      }
+      cachedScriptsByMode.embCode = generated;
       cachedScriptsByMode.embKey = sig;
     }
     return cachedScriptsByMode.embCode;
   }
   if (cachedScriptsByMode.natKey !== sig || !cachedScriptsByMode.natCode) {
-    cachedScriptsByMode.natCode = buildInjectionScript(
+    const generated = buildInjectionScript(
       assetVersion,
       hasBgVideo,
       currentPrefs.bgDim,
@@ -19505,6 +19525,12 @@ function getCachedInjectionScript(assetVersion, hasBgVideo, allowEmb) {
       currentPrefs.specularGlow,
       false
     );
+    const syntaxCheck = validateInjectionScriptSyntax(generated, "hakimi-injection-nat.js");
+    if (!syntaxCheck.ok) {
+      recordRuntimeError("companion:injection-syntax", syntaxCheck.error);
+      console.error(`[loop-companion] Injection script syntax check failed (nat): ${syntaxCheck.error}`);
+    }
+    cachedScriptsByMode.natCode = generated;
     cachedScriptsByMode.natKey = sig;
   }
   return cachedScriptsByMode.natCode;
@@ -20263,6 +20289,48 @@ function pollTranscriptTaskState() {
   }
 
   lastWatchedStepKey = stepKey;
+}
+
+if (CHECK_INJECTION_ONLY) {
+  const savedPrefs = { ...currentPrefs };
+  const matrix = [
+    { language: "zh-CN", bgEnabled: true, hasBgVideo: true, allowEmb: false, themePreset: "crystal", petDockMode: "desktop" },
+    { language: "en", bgEnabled: true, hasBgVideo: true, allowEmb: true, themePreset: "velvet", petDockMode: "composer" },
+    { language: "zh-TW", bgEnabled: true, hasBgVideo: false, allowEmb: false, themePreset: "aurora", petDockMode: "desktop" },
+    { language: "ja", bgEnabled: false, hasBgVideo: false, allowEmb: true, themePreset: "crystal", petDockMode: "desktop" },
+    { language: "ko", bgEnabled: true, hasBgVideo: true, allowEmb: false, themePreset: "velvet", petDockMode: "composer" },
+  ];
+  let failed = 0;
+  for (const cfg of matrix) {
+    currentPrefs = {
+      ...savedPrefs,
+      language: cfg.language,
+      bgEnabled: cfg.bgEnabled,
+      themePreset: cfg.themePreset,
+      petDockMode: cfg.petDockMode,
+    };
+    const code = buildInjectionScript(
+      "check",
+      cfg.hasBgVideo,
+      currentPrefs.bgDim,
+      cfg.bgEnabled,
+      currentPrefs.bgBlur,
+      cfg.themePreset,
+      currentPrefs.textureEnabled,
+      currentPrefs.specularGlow,
+      cfg.allowEmb
+    );
+    const label = `injection:${cfg.language}:${cfg.allowEmb ? "emb" : "nat"}:${cfg.themePreset}:${cfg.petDockMode}`;
+    const res = validateInjectionScriptSyntax(code, label);
+    if (!res.ok) {
+      failed++;
+      console.error(`[check-injection] FAIL ${label}: ${res.error}`);
+    }
+  }
+  currentPrefs = savedPrefs;
+  if (failed > 0) process.exit(1);
+  console.log(`[check-injection] OK (${matrix.length}/${matrix.length} variants compiled via vm.Script, v${VERSION})`);
+  process.exit(0);
 }
 
 createHttpServer();
