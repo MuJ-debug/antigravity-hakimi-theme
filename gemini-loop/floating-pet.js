@@ -166,6 +166,7 @@ function run() {
   var isPanelOpen = false;
   var isShowingOnScreen = false;
   var soundsDirPath = String(ObjC.unwrap($.NSString.stringWithString("~/.agent-theme/gemini-loop/sounds").stringByExpandingTildeInPath));
+  var nativeFileDataCache = {};
   var nativeWavDataCache = {};
   var nativeWavCacheKeys = [];
   var nativeActiveSounds = [];
@@ -184,7 +185,7 @@ function run() {
           try { if (nativeActiveSounds[i].isPlaying) alive.push(nativeActiveSounds[i]); } catch (e) {}
         }
         alive.push(snd);
-        if (alive.length > 12) alive = alive.slice(alive.length - 12);
+        if (alive.length > 16) alive = alive.slice(alive.length - 16);
         nativeActiveSounds = alive;
       }
       return ok;
@@ -192,26 +193,25 @@ function run() {
       return false;
     }
   }
-  function cacheNativeSoundData(key, nsData) {
+  function cacheNativeSynthData(key, nsData) {
     if (!key || !nsData) return;
     if (!nativeWavDataCache[key]) {
       nativeWavCacheKeys.push(key);
-      if (nativeWavCacheKeys.length > 48) {
+      if (nativeWavCacheKeys.length > 192) {
         var oldK = nativeWavCacheKeys.shift();
-        if (oldK && oldK.indexOf("file:") !== 0) delete nativeWavDataCache[oldK];
+        if (oldK) delete nativeWavDataCache[oldK];
       }
     }
     nativeWavDataCache[key] = nsData;
   }
   function playNativeSoundFile(name, vol) {
     if (!name || !/^[a-z0-9_]+$/.test(name)) return false;
-    var key = "file:" + name;
-    var cached = nativeWavDataCache[key];
+    var cached = nativeFileDataCache[name];
     if (!cached) {
       var fullPath = soundsDirPath + "/" + name + ".wav";
       cached = $.NSData.dataWithContentsOfFile(fullPath);
       if (!cached) return false;
-      cacheNativeSoundData(key, cached);
+      nativeFileDataCache[name] = cached;
     }
     return playNativeSoundData(cached, vol);
   }
@@ -221,7 +221,7 @@ function run() {
     if (!data && b64 && typeof b64 === "string" && b64.length < 1800000) {
       try {
         data = $.NSData.alloc.initWithBase64EncodedStringOptions(b64, 0);
-        if (data && cacheKey) cacheNativeSoundData(cacheKey, data);
+        if (data && cacheKey) cacheNativeSynthData(cacheKey, data);
       } catch (e) {
         data = null;
       }

@@ -3149,16 +3149,19 @@
       });
     }
 
-    // --- Sound + Procedural WebAudio Crystal Synthesizer (macOS WKWebView & CoreAudio hardened) ---
+    // --- Sound + Procedural WebAudio Crystal Synthesizer (macOS AppKit NSSound + Perched Parent Relay + CoreAudio Watchdog) ---
     const soundBuffers = new Map();
     const soundRawBuffers = new Map();
     const soundInflight = new Map();
     const lastSoundAt = new Map();
     const lastSynthAt = new Map();
     const HAS_MAC_NATIVE_AUDIO = Boolean(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.pet);
+    const HAS_PEEK_PARENT_AUDIO = IS_PEEK_PANEL_HOST && IS_EMBEDDED_HOST;
     const nativeSynthSentKeys = new Set();
     let audioCtx = null;
     let audioResumePromise = null;
+    let lastAudioClockVal = -1;
+    let lastAudioClockWallMs = 0;
 
     function resetAudioCtx() {
       if (audioCtx) {
@@ -3166,12 +3169,26 @@
       }
       audioCtx = null;
       audioResumePromise = null;
+      lastAudioClockVal = -1;
+      lastAudioClockWallMs = 0;
       soundBuffers.clear();
       soundInflight.clear();
     }
 
     function getAudioCtx() {
+      if (HAS_MAC_NATIVE_AUDIO || HAS_PEEK_PARENT_AUDIO) return null;
       if (audioCtx && audioCtx.state === "closed") resetAudioCtx();
+      if (audioCtx && audioCtx.state === "running") {
+        const wallNow = performance.now();
+        const curT = audioCtx.currentTime;
+        if (lastAudioClockVal >= 0 && wallNow - lastAudioClockWallMs > 1100 && Math.abs(curT - lastAudioClockVal) < 0.0005) {
+          // AudioContext reports "running" but its hardware clock froze (sleep/wake or Bluetooth switch) -> recreate cleanly
+          resetAudioCtx();
+        } else {
+          lastAudioClockVal = curT;
+          lastAudioClockWallMs = wallNow;
+        }
+      }
       if (!audioCtx) {
         const Ctx = window.AudioContext || window.webkitAudioContext;
         if (Ctx) {
@@ -3182,6 +3199,8 @@
               if (audioCtx.state === "closed") {
                 resetAudioCtx();
               } else if (audioCtx.state === "running") {
+                lastAudioClockVal = audioCtx.currentTime;
+                lastAudioClockWallMs = performance.now();
                 predecodeLoadedSounds(audioCtx);
               }
             });
@@ -3250,7 +3269,7 @@
         const gain = ac.createGain();
         src.buffer = buf;
         const t0 = ac.currentTime + 0.01;
-        gain.gain.setValueAtTime(0.28, t0);
+        gain.gain.setValueAtTime(0.34, t0);
         src.connect(gain);
         gain.connect(ac.destination);
         src.start(t0);
@@ -3295,14 +3314,17 @@
     function playSound(name) {
       if (!prefs.soundEnabled || !name) return;
       const now = performance.now();
-      if (now - (lastSoundAt.get(name) || 0) < 90) return;
+      const prevAt = lastSoundAt.get(name);
+      if (typeof prevAt === "number" && now - prevAt < 90) return;
       lastSoundAt.set(name, now);
-      const ac = getAudioCtx();
-      // On macOS WKWebView, if WebAudio AudioContext is suspended/interrupted (no gesture inside this view),
-      // route immediately to native AppKit NSSound (0 autoplay blocks, 0 stale queue blasts!).
-      if (HAS_MAC_NATIVE_AUDIO && (!ac || ac.state !== "running")) {
-        postNative({ type: "playSound", name, volume: 0.28 });
-        ensureAudioUnlocked();
+      // On macOS WKWebView, ALWAYS route through AppKit NSSound: immune to WKWebView WebAudio stalls on orderOut/sleep/AirPods switch!
+      if (HAS_MAC_NATIVE_AUDIO) {
+        postNative({ type: "playSound", name, volume: 0.34 });
+        return;
+      }
+      // In perched mode cross-origin iframe, relay to parent Antigravity window (already gesture-unlocked, with native fallback)!
+      if (HAS_PEEK_PARENT_AUDIO) {
+        postNative({ type: "peekAudio", kind: "wav", name, volume: 0.34 });
         return;
       }
       withReadyAudioCtx((readyAc) => {
@@ -3320,8 +3342,8 @@
       });
     }
 
-    if (!IS_PANEL_VIEW || IS_PEEK_PANEL_HOST) {
-      // Pre-fetch the 7 tiny SFX wav bytes (202KB total) quickly after startup so first macOS trigger has 0ms lag
+    if (!IS_PANEL_VIEW && !HAS_MAC_NATIVE_AUDIO && !HAS_PEEK_PARENT_AUDIO) {
+      // Pre-fetch the 7 tiny SFX wav bytes (202KB total) quickly after startup for Windows/Linux WebAudio
       setTimeout(() => {
         const ac = getAudioCtx();
         for (const s of ["land", "nya", "bonk", "hiss", "nom", "palm", "alert"]) {
@@ -3353,8 +3375,9 @@
       osc.type = type;
       osc.frequency.setValueAtTime(freq, t0);
       if (freqEnd) osc.frequency.exponentialRampToValueAtTime(freqEnd, t0 + dur);
+      const scaledPeak = Math.min(0.16, gainPeak * 1.45);
       gain.gain.setValueAtTime(0.0001, t0);
-      gain.gain.linearRampToValueAtTime(gainPeak, t0 + 0.015);
+      gain.gain.linearRampToValueAtTime(scaledPeak, t0 + 0.015);
       gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
       osc.connect(gain);
       gain.connect(ac.destination);
@@ -3591,24 +3614,28 @@
       if (!prefs.soundEnabled || !kind) return;
       const now = performance.now();
       const minGap = kind === "purrNote" ? 35 : 75;
-      if (now - (lastSynthAt.get(kind) || 0) < minGap) return;
+      const prevAt = lastSynthAt.get(kind);
+      if (typeof prevAt === "number" && now - prevAt < minGap) return;
       lastSynthAt.set(kind, now);
       const tones = buildSynthTones(kind, arg);
       if (!tones.length) return;
-      const ac = getAudioCtx();
-      // On macOS WKWebView when AudioContext is suspended/interrupted, synthesize & play via native AppKit NSSound!
-      if (HAS_MAC_NATIVE_AUDIO && (!ac || ac.state !== "running")) {
+      // On macOS WKWebView, ALWAYS synthesize & play via native AppKit NSSound (zero WebAudio stalls or volume collapse)!
+      if (HAS_MAC_NATIVE_AUDIO) {
         const cacheKey = kind === "purrNote" ? `${kind}:${Math.abs(arg) % PURR_SCALE.length}` : kind;
         if (nativeSynthSentKeys.has(cacheKey)) {
-          postNative({ type: "playWav", key: cacheKey, volume: 0.72 });
+          postNative({ type: "playWav", key: cacheKey, volume: 0.78 });
         } else {
           const b64 = renderTonesToWavBase64(tones);
           if (b64) {
             nativeSynthSentKeys.add(cacheKey);
-            postNative({ type: "playWav", key: cacheKey, b64, volume: 0.72 });
+            postNative({ type: "playWav", key: cacheKey, b64, volume: 0.78 });
           }
         }
-        ensureAudioUnlocked();
+        return;
+      }
+      // In perched mode cross-origin iframe, relay tones to parent Antigravity window (with native fallback)!
+      if (HAS_PEEK_PARENT_AUDIO) {
+        postNative({ type: "peekAudio", kind: "tones", synthKind: kind, arg, tones, volume: 0.78 });
         return;
       }
       withReadyAudioCtx((readyAc) => {
@@ -4919,67 +4946,67 @@
       click_tickle:   { cat: "clicks",  icon: "😆", label: "挠痒咯咯", en: "Tickled Giggle", sound: "bonk",  fallback: "click_tickle", randomEligible: true,  lines: ["好痒哈哈，住手啦~", "再挠尾巴就要反击了哦~"] },
       click_tsundere: { cat: "clicks",  icon: "💢", label: "傲娇生气", en: "Tsundere Hmph",  sound: "hiss",  fallback: "click_tsundere", randomEligible: false, lines: ["哼，连戳四下本喵要炸毛了！", "再戳就要吃掉你的 Token 了哦~"] },
       click_wave:     { cat: "clicks",  icon: "👋", label: "元气挥手", en: "Cheerful Wave",  sound: "nya",   fallback: "click_wave",   randomEligible: true,  lines: ["哈基米随时待命~", "今天要写什么新功能？"] },
-      drag:           { cat: "clicks",  icon: "🖐️", label: "悬空晃脚", en: "Dangling",       sound: null,    fallback: "drag",         randomEligible: false, lines: ["哇，被拎起来了~"] },
+      drag:           { cat: "clicks",  icon: "🖐️", label: "悬空晃脚", en: "Dangling",       sound: "nya",   fallback: "drag",         randomEligible: false, lines: ["哇，被拎起来了~"] },
       eat_token:      { cat: "eat",     icon: "⭐", label: "吃 Token", en: "Munch Tokens",   sound: "nom",   fallback: "eat_token",    randomEligible: true,  lines: ["嚼嚼嚼… 能量补充满满~", "Token 真香，干活更有力气了~"] },
-      move_step:      { cat: "moves",   icon: "👣", label: "漂浮踏步", en: "Bouncy Step",    sound: null,    fallback: "move_step",    randomEligible: false, lines: ["反重力漫步中~"] },
-      move_crab:      { cat: "moves",   icon: "🦀", label: "螃蟹横走", en: "Crab Walk",      sound: null,    fallback: "move_step",    randomEligible: false, lines: ["横着走也很优雅喵🦀"] },
-      move_run:       { cat: "moves",   icon: "🏃", label: "元气疾跑", en: "Sprint Dash",    sound: null,    fallback: "move_step",    randomEligible: false, lines: ["全速反重力冲刺⚡"] },
-      turn:           { cat: "moves",   icon: "👀", label: "东张西望", en: "Look Around",    sound: null,    fallback: "turn",         randomEligible: true,  lines: ["看看有没有新任务~"] },
-      work_think:     { cat: "work",    icon: "🧠", label: "深度思考", en: "Thinking",       sound: null,    fallback: "work_think",   randomEligible: false, lines: ["思考中…"] },
-      work_tool:      { cat: "work",    icon: "🔧", label: "工具执行", en: "Running Tool",   sound: null,    fallback: "work_tool",    randomEligible: false, lines: ["正在执行工具…"] },
+      move_step:      { cat: "moves",   icon: "👣", label: "漂浮踏步", en: "Bouncy Step",    sound: null, sfx: "purrNote",    fallback: "move_step",    randomEligible: false, lines: ["反重力漫步中~"] },
+      move_crab:      { cat: "moves",   icon: "🦀", label: "螃蟹横走", en: "Crab Walk",      sound: null, sfx: "lobsterSnap", fallback: "move_step",    randomEligible: false, lines: ["横着走也很优雅喵🦀"] },
+      move_run:       { cat: "moves",   icon: "🏃", label: "元气疾跑", en: "Sprint Dash",    sound: null, sfx: "flashZip",    fallback: "move_step",    randomEligible: false, lines: ["全速反重力冲刺⚡"] },
+      turn:           { cat: "moves",   icon: "👀", label: "东张西望", en: "Look Around",    sound: null, sfx: "radarPing",   fallback: "turn",         randomEligible: true,  lines: ["看看有没有新任务~"] },
+      work_think:     { cat: "work",    icon: "🧠", label: "深度思考", en: "Thinking",       sound: null, sfx: "radarPing",   fallback: "work_think",   randomEligible: false, lines: ["思考中…"] },
+      work_tool:      { cat: "work",    icon: "🔧", label: "工具执行", en: "Running Tool",   sound: null, sfx: "matrixPulse", fallback: "work_tool",    randomEligible: false, lines: ["正在执行工具…"] },
       work_wait:      { cat: "work",    icon: "⏳", label: "等待确认", en: "Waiting",        sound: "alert", fallback: "work_wait",    randomEligible: false, lines: ["等待你的确认…"] },
-      work_result:    { cat: "work",    icon: "📋", label: "清点归档", en: "Archiving",      sound: null,    fallback: "work_result",  randomEligible: false, lines: ["整理结果中…"] },
+      work_result:    { cat: "work",    icon: "📋", label: "清点归档", en: "Archiving",      sound: null, sfx: "helloChime",  fallback: "work_result",  randomEligible: false, lines: ["整理结果中…"] },
       work_success:   { cat: "work",    icon: "🏆", label: "任务完成", en: "Task Done",      sound: "palm",  fallback: "work_success", randomEligible: false, lines: ["任务完成，一切顺利~"] },
       work_error:     { cat: "work",    icon: "🌧️", label: "遇到异常", en: "Error Alert",    sound: "hiss",  fallback: "work_error",   randomEligible: false, lines: ["遇到一点异常，我来看看~"] },
 
       // Daily Small Actions (18)
-      act_hum:         { cat: "daily", icon: "🎵", label: "悠闲哼歌", en: "Humming",        sound: null,    fallback: "click_happy",    randomEligible: true, lines: ["哼哼~ 啦啦啦♪ 写代码也要有 BGM~"] },
-      act_stretch:     { cat: "daily", icon: "🙆", label: "大伸懒腰", en: "Big Stretch",    sound: null,    fallback: "idle",           randomEligible: true, lines: ["唔——大伸一个反重力懒腰，肩颈放松一下吧！"] },
+      act_hum:         { cat: "daily", icon: "🎵", label: "悠闲哼歌", en: "Humming",        sound: null, sfx: "musicBoxMelody", fallback: "click_happy",    randomEligible: true, lines: ["哼哼~ 啦啦啦♪ 写代码也要有 BGM~"] },
+      act_stretch:     { cat: "daily", icon: "🙆", label: "大伸懒腰", en: "Big Stretch",    sound: null, sfx: "helloChime",     fallback: "idle",           randomEligible: true, lines: ["唔——大伸一个反重力懒腰，肩颈放松一下吧！"] },
       act_knock:       { cat: "daily", icon: "✊", label: "敲敲屏幕", en: "Knock Screen",   sound: "bonk",  fallback: "click_wave",     randomEligible: true, lines: ["咚咚咚！主人还在吗？记得喝口水哦~"] },
-      act_squish:      { cat: "daily", icon: "🍡", label: "Q弹下蹲",  en: "Squish Bounce",  sound: null,    fallback: "click_tickle",   randomEligible: true, lines: ["Duang~ 猫猫弹性物理测试 100 分🍡"] },
-      act_yawn:        { cat: "daily", icon: "🥱", label: "哈欠连天", en: "Sleepy Yawn",    sound: null,    fallback: "idle",           randomEligible: false, lines: ["哈啊… 有点困了喵，要不要小憩一会儿？"] },
-      act_nap:         { cat: "daily", icon: "💤", label: "原地小憩", en: "Cozy Catnap",    sound: null,    fallback: "idle",           randomEligible: false, lines: ["Zzz… 咪一会儿充充电，梦里没有 Bug…"] },
+      act_squish:      { cat: "daily", icon: "🍡", label: "Q弹下蹲",  en: "Squish Bounce",  sound: "nya",   fallback: "click_tickle",   randomEligible: true, lines: ["Duang~ 猫猫弹性物理测试 100 分🍡"] },
+      act_yawn:        { cat: "daily", icon: "🥱", label: "哈欠连天", en: "Sleepy Yawn",    sound: null, sfx: "midnightChime",  fallback: "idle",           randomEligible: false, lines: ["哈啊… 有点困了喵，要不要小憩一会儿？"] },
+      act_nap:         { cat: "daily", icon: "💤", label: "原地小憩", en: "Cozy Catnap",    sound: null, sfx: "zenBowl",        fallback: "idle",           randomEligible: false, lines: ["Zzz… 咪一会儿充充电，梦里没有 Bug…"] },
       act_curtsy:      { cat: "daily", icon: "🎀", label: "星光屈膝礼", en: "Curtsy Bow",   sound: "nya",   fallback: "click_wave",     randomEligible: true, lines: ["贵安~ 星海猫娘向您致以优雅的屈膝礼🎀"] },
       act_startled:    { cat: "daily", icon: "❗", label: "被吓一跳", en: "Startled Jump",  sound: "hiss",  fallback: "click_shy",      randomEligible: false, lines: ["呜哇！！吓本喵一跳，耳朵都炸毛了❗"] },
       act_spin:        { cat: "daily", icon: "🌀", label: "360°转圈", en: "360 Twirl",      sound: "nya",   fallback: "click_happy",    randomEligible: true, lines: ["转个圈圈展示星光裙摆✨ 好看吗？"] },
       act_sneak_snack: { cat: "daily", icon: "🍪", label: "偷吃被抓", en: "Caught Snacking", sound: "nom",  fallback: "eat_token",      randomEligible: true, lines: ["呜哇被发现了！就、就偷吃了一小口饼干🍪"] },
-      act_tail_pat:    { cat: "daily", icon: "🐾", label: "猫尾拍地", en: "Tail Thump",     sound: null,    fallback: "click_tickle",   randomEligible: true, lines: ["啪嗒啪嗒~ 毛绒尾巴帮你打节拍🐾"] },
+      act_tail_pat:    { cat: "daily", icon: "🐾", label: "猫尾拍地", en: "Tail Thump",     sound: "nya",   fallback: "click_tickle",   randomEligible: true, lines: ["啪嗒啪嗒~ 毛绒尾巴帮你打节拍🐾"] },
       act_doze_wake:   { cat: "daily", icon: "⚡", label: "瞌睡惊醒", en: "Startled Awake", sound: "nya",   fallback: "click_shy",      randomEligible: false, lines: ["诶？！我才没有打瞌睡！一直在认真盯编译呢⚡"] },
-      act_mirror:      { cat: "daily", icon: "🪞", label: "照照镜子", en: "Hand Mirror",    sound: null,    fallback: "click_shy",      randomEligible: true, lines: ["整理一下星芒发夹和刘海~ 今天颜值也在线🪞"] },
+      act_mirror:      { cat: "daily", icon: "🪞", label: "照照镜子", en: "Hand Mirror",    sound: null, sfx: "starChime",      fallback: "click_shy",      randomEligible: true, lines: ["整理一下星芒发夹和刘海~ 今天颜值也在线🪞"] },
       act_outfit_try:  { cat: "daily", icon: "👗", label: "换装试色", en: "Outfit Shimmer", sound: "nya",   fallback: "click_wave",     randomEligible: true, lines: ["星尘换装魔法✦ 这一套星光配色怎么样？"] },
-      act_note:        { cat: "daily", icon: "📝", label: "轻快笔记", en: "Quick Notes",    sound: null,    fallback: "work_result",    randomEligible: true, lines: ["唰唰唰~ 把主人的好点子全都记进小本本📝"] },
-      act_code:        { cat: "daily", icon: "💻", label: "全息写码", en: "Coding Hologram", sound: null,   fallback: "work_tool",      randomEligible: false, lines: ["全息键盘展开！敲下零报错的优雅代码💻✨"] },
-      act_fan:         { cat: "daily", icon: "🪭", label: "摇扇纳凉", en: "Folding Fan",    sound: null,    fallback: "idle",           randomEligible: false, lines: ["摇摇小扇子，给发烫的 CPU 和主人降降温🪭"] },
-      act_brush_teeth: { cat: "daily", icon: "🪥", label: "晨间刷牙", en: "Brush Teeth",    sound: null,    fallback: "click_happy",    randomEligible: false, lines: ["刷呀刷~ 保持清爽好心情，开启元气一天🪥"] },
+      act_note:        { cat: "daily", icon: "📝", label: "轻快笔记", en: "Quick Notes",    sound: null, sfx: "purrNote",       fallback: "work_result",    randomEligible: true, lines: ["唰唰唰~ 把主人的好点子全都记进小本本📝"] },
+      act_code:        { cat: "daily", icon: "💻", label: "全息写码", en: "Coding Hologram", sound: null, sfx: "matrixPulse",   fallback: "work_tool",      randomEligible: false, lines: ["全息键盘展开！敲下零报错的优雅代码💻✨"] },
+      act_fan:         { cat: "daily", icon: "🪭", label: "摇扇纳凉", en: "Folding Fan",    sound: null, sfx: "zeroGWoosh",     fallback: "idle",           randomEligible: false, lines: ["摇摇小扇子，给发烫的 CPU 和主人降降温🪭"] },
+      act_brush_teeth: { cat: "daily", icon: "🪥", label: "晨间刷牙", en: "Brush Teeth",    sound: null, sfx: "prismHarp",      fallback: "click_happy",    randomEligible: false, lines: ["刷呀刷~ 保持清爽好心情，开启元气一天🪥"] },
 
       // Play & Talents (27)
-      play_cube:          { cat: "play", icon: "🧊", label: "专心魔方", en: "Rubik Cube",      sound: null,    fallback: "work_think",    randomEligible: true, lines: ["咔嗒咔嗒… 17 步还原三阶星光魔方🧊"] },
-      play_car:           { cat: "play", icon: "🏎️", label: "玩具赛车", en: "Toy Car",         sound: null,    fallback: "click_happy",   randomEligible: true, lines: ["咻——反重力小赛车全速漂移过弯🏎️"] },
-      play_bubbles:       { cat: "play", icon: "🫧", label: "星光泡泡", en: "Star Bubbles",    sound: null,    fallback: "click_happy",   randomEligible: true, lines: ["呼~ 吹出一串折射彩虹的反重力泡泡🫧"] },
+      play_cube:          { cat: "play", icon: "🧊", label: "专心魔方", en: "Rubik Cube",      sound: null, sfx: "matrixPulse",      fallback: "work_think",    randomEligible: true, lines: ["咔嗒咔嗒… 17 步还原三阶星光魔方🧊"] },
+      play_car:           { cat: "play", icon: "🏎️", label: "玩具赛车", en: "Toy Car",         sound: null, sfx: "wheelchairDrift",  fallback: "click_happy",   randomEligible: true, lines: ["咻——反重力小赛车全速漂移过弯🏎️"] },
+      play_bubbles:       { cat: "play", icon: "🫧", label: "星光泡泡", en: "Star Bubbles",    sound: null, sfx: "starChime",        fallback: "click_happy",   randomEligible: true, lines: ["呼~ 吹出一串折射彩虹的反重力泡泡🫧"] },
       play_pop_orb:       { cat: "play", icon: "⭐", label: "跃起抓星", en: "Pop Star Orb",    sound: "palm",  fallback: "click_happy",   randomEligible: true, lines: ["嘿咻！一爪精准抓爆头顶的调皮星珠⭐"] },
       play_gamer_rage:    { cat: "play", icon: "🎮", label: "游戏红温", en: "Gamer Rage",      sound: "hiss",  fallback: "work_error",    randomEligible: false, lines: ["啊啊啊就差一滴血！这局不算重新来🎮💢"] },
-      play_watergun:      { cat: "play", icon: "🔫", label: "滋滋水枪", en: "Water Gun",       sound: null,    fallback: "click_tickle",  randomEligible: true, lines: ["biubiubiu~ 清凉星光水枪射向所有 Bug🔫"] },
-      play_violin:        { cat: "play", icon: "🎻", label: "小提琴",   en: "Violin Recital",  sound: null,    fallback: "click_wave",    randomEligible: true, lines: ["拉一曲星海小夜曲，祝你心流不断🎻✨"] },
+      play_watergun:      { cat: "play", icon: "🔫", label: "滋滋水枪", en: "Water Gun",       sound: null, sfx: "whaleSplash",      fallback: "click_tickle",  randomEligible: true, lines: ["biubiubiu~ 清凉星光水枪射向所有 Bug🔫"] },
+      play_violin:        { cat: "play", icon: "🎻", label: "小提琴",   en: "Violin Recital",  sound: null, sfx: "haruhikageMelody", fallback: "click_wave",    randomEligible: true, lines: ["拉一曲星海小夜曲，祝你心流不断🎻✨"] },
       play_gemini_stars:  { cat: "play", icon: "🌠", label: "双子星召", en: "Twin Stars",      sound: "palm",  fallback: "work_success",  randomEligible: true, lines: ["双子星辰响应召唤！粉金星辉全开🌠✦"] },
-      play_waltz:         { cat: "play", icon: "💃", label: "星光华尔兹", en: "Star Waltz",    sound: null,    fallback: "click_happy",   randomEligible: true, lines: ["哒-哒-哒~ 邀你共舞一曲零重力华尔兹💃"] },
-      play_swing_dance:   { cat: "play", icon: "🕺", label: "摇摆舞",   en: "Swing Dance",     sound: null,    fallback: "click_happy",   randomEligible: true, lines: ["跟着节拍左右摇摆~ 写代码也要开心🕺"] },
+      play_waltz:         { cat: "play", icon: "💃", label: "星光华尔兹", en: "Star Waltz",    sound: null, sfx: "royalTea",         fallback: "click_happy",   randomEligible: true, lines: ["哒-哒-哒~ 邀你共舞一曲零重力华尔兹💃"] },
+      play_swing_dance:   { cat: "play", icon: "🕺", label: "摇摆舞",   en: "Swing Dance",     sound: null, sfx: "hakimiMambo",      fallback: "click_happy",   randomEligible: true, lines: ["跟着节拍左右摇摆~ 写代码也要开心🕺"] },
       play_idol_dance:    { cat: "play", icon: "🎤", label: "可爱宅舞", en: "Idol Dance",      sound: "nya",   fallback: "click_happy",   randomEligible: true, lines: ["闪耀登台！星海偶像哈基米为您应援🎤♥"] },
-      play_balloon:       { cat: "play", icon: "🎈", label: "吹大气球", en: "Blow Balloon",    sound: null,    fallback: "click_shy",     randomEligible: true, lines: ["呼——吹个超圆的星光气球，别吹爆啦🎈"] },
+      play_balloon:       { cat: "play", icon: "🎈", label: "吹大气球", en: "Blow Balloon",    sound: null, sfx: "zeroGWoosh",       fallback: "click_shy",     randomEligible: true, lines: ["呼——吹个超圆的星光气球，别吹爆啦🎈"] },
       play_animals:       { cat: "play", icon: "🐰", label: "动物环绕", en: "Cute Critters",   sound: "nya",   fallback: "click_happy",   randomEligible: true, lines: ["小兔小鸟全围过来贴贴啦！迪士尼猫娘形态🐰"] },
-      play_kite:          { cat: "play", icon: "🪁", label: "放星风筝", en: "Flying Kite",     sound: null,    fallback: "click_wave",    randomEligible: true, lines: ["迎着反重力微风，把烦恼随风筝放飞🪁"] },
+      play_kite:          { cat: "play", icon: "🪁", label: "放星风筝", en: "Flying Kite",     sound: null, sfx: "wishCascade",      fallback: "click_wave",    randomEligible: true, lines: ["迎着反重力微风，把烦恼随风筝放飞🪁"] },
       play_gift:          { cat: "play", icon: "🎁", label: "拆大礼物", en: "Unwrap Gift",     sound: "palm",  fallback: "work_success",  randomEligible: true, lines: ["拆开神秘礼盒——里面装满零报错好运🎁✨"] },
       play_dove:          { cat: "play", icon: "🕊️", label: "魔术变鸽", en: "Magician Dove",   sound: "nya",   fallback: "click_wave",    randomEligible: true, lines: ["见证奇迹的时刻！咻——变出一只星光白鸽🕊️"] },
-      play_cards:         { cat: "play", icon: "🃏", label: "扑克魔术", en: "Card Magic",      sound: null,    fallback: "click_wave",    randomEligible: true, lines: ["抽一张幸运牌~ 猜猜是不是红桃 Ace🃏"] },
-      play_top:           { cat: "play", icon: "🪀", label: "抽大陀螺", en: "Spinning Top",    sound: null,    fallback: "turn",          randomEligible: true, lines: ["咻——永不停转的反重力陀螺启动🪀"] },
-      play_flute:         { cat: "play", icon: "🪈", label: "吹水晶笛", en: "Crystal Flute",   sound: null,    fallback: "click_wave",    randomEligible: true, lines: ["吹奏一曲悠扬竹笛，帮大脑清清缓存🪈"] },
-      play_butterflies:   { cat: "play", icon: "🦋", label: "蝶舞花开", en: "Butterflies",     sound: null,    fallback: "click_happy",   randomEligible: true, lines: ["哇~ 蝴蝶环绕着头顶开出小花来啦🦋🌸"] },
+      play_cards:         { cat: "play", icon: "🃏", label: "扑克魔术", en: "Card Magic",      sound: null, sfx: "fortuneChime",     fallback: "click_wave",    randomEligible: true, lines: ["抽一张幸运牌~ 猜猜是不是红桃 Ace🃏"] },
+      play_top:           { cat: "play", icon: "🪀", label: "抽大陀螺", en: "Spinning Top",    sound: null, sfx: "dizzyWhirl",       fallback: "turn",          randomEligible: true, lines: ["咻——永不停转的反重力陀螺启动🪀"] },
+      play_flute:         { cat: "play", icon: "🪈", label: "吹水晶笛", en: "Crystal Flute",   sound: null, sfx: "musicBoxMelody",   fallback: "click_wave",    randomEligible: true, lines: ["吹奏一曲悠扬竹笛，帮大脑清清缓存🪈"] },
+      play_butterflies:   { cat: "play", icon: "🦋", label: "蝶舞花开", en: "Butterflies",     sound: null, sfx: "prismHarp",        fallback: "click_happy",   randomEligible: true, lines: ["哇~ 蝴蝶环绕着头顶开出小花来啦🦋🌸"] },
       play_pet_cat:       { cat: "play", icon: "🐱", label: "快乐撸猫", en: "Petting Kitty",   sound: "nya",   fallback: "click_happy",   randomEligible: true, lines: ["猫娘也在撸小猫！呼噜呼噜双倍治愈🐱♥"] },
       play_magic_flower:  { cat: "play", icon: "🌸", label: "凭空生花", en: "Magic Flower",    sound: "nya",   fallback: "click_wave",    randomEligible: true, lines: ["指尖轻点，为你凭空绽放一朵星光花🌸✦"] },
-      play_rocking_horse: { cat: "play", icon: "🐴", label: "骑小木马", en: "Rocking Horse",   sound: null,    fallback: "click_happy",   randomEligible: true, lines: ["摇呀摇~ 骑着星光小木马巡游桌面🐴"] },
-      play_juggle:        { cat: "play", icon: "🤹", label: "三球杂耍", en: "Juggling",        sound: null,    fallback: "click_happy",   randomEligible: true, lines: ["三颗星光球同时抛接！多任务并发 0 丢帧🤹"] },
-      play_shuttlecock:   { cat: "play", icon: "🪶", label: "踢花毽子", en: "Shuttlecock",     sound: null,    fallback: "move_step",     randomEligible: true, lines: ["一二三四五！花式踢毽子保持活力🪶"] },
-      play_gomoku:        { cat: "play", icon: "⚫", label: "下五子棋", en: "Gomoku",          sound: null,    fallback: "work_think",    randomEligible: true, lines: ["落子无悔~ 这一手天元定胜负⚫⚪"] },
-      play_swing:         { cat: "play", icon: "🌙", label: "月下秋千", en: "Star Swing",      sound: null,    fallback: "idle",          randomEligible: true, lines: ["坐在星月秋千上轻轻晃呀晃🌙✨"] },
+      play_rocking_horse: { cat: "play", icon: "🐴", label: "骑小木马", en: "Rocking Horse",   sound: null, sfx: "meowTriple",       fallback: "click_happy",   randomEligible: true, lines: ["摇呀摇~ 骑着星光小木马巡游桌面🐴"] },
+      play_juggle:        { cat: "play", icon: "🤹", label: "三球杂耍", en: "Juggling",        sound: null, sfx: "penguinCoin",      fallback: "click_happy",   randomEligible: true, lines: ["三颗星光球同时抛接！多任务并发 0 丢帧🤹"] },
+      play_shuttlecock:   { cat: "play", icon: "🪶", label: "踢花毽子", en: "Shuttlecock",     sound: null, sfx: "flashZip",         fallback: "move_step",     randomEligible: true, lines: ["一二三四五！花式踢毽子保持活力🪶"] },
+      play_gomoku:        { cat: "play", icon: "⚫", label: "下五子棋", en: "Gomoku",          sound: null, sfx: "zenBowl",          fallback: "work_think",    randomEligible: true, lines: ["落子无悔~ 这一手天元定胜负⚫⚪"] },
+      play_swing:         { cat: "play", icon: "🌙", label: "月下秋千", en: "Star Swing",      sound: null, sfx: "twinStarChord",    fallback: "idle",          randomEligible: true, lines: ["坐在星月秋千上轻轻晃呀晃🌙✨"] },
 
       // Food & Meals (11 + eat_token = 12)
       eat_breakfast:  { cat: "eat", icon: "🍳", label: "吃元气早", en: "Breakfast",    sound: "nom", fallback: "eat_token", randomEligible: false, lines: ["早安早餐时间！太阳蛋配烤吐司元气满满🍳"] },
@@ -4998,39 +5025,39 @@
       fireworks:         { cat: "season", icon: "🎆", label: "璀璨烟花", en: "Fireworks",       sound: "palm", fallback: "work_success", randomEligible: false, lines: ["砰——绽放漫天星光烟花！值得庆祝的一刻🎆✨"] },
       sea_lion_dance:    { cat: "season", icon: "🦁", label: "新春舞狮", en: "Lion Dance",      sound: "palm", fallback: "click_happy",  randomEligible: false, lines: ["咚咚锵~ 祥瑞小舞狮为你赶跑全年 Bug🦁🧧"] },
       sea_hongbao:       { cat: "season", icon: "🧧", label: "欢喜红包", en: "Red Envelope",    sound: "nya",  fallback: "click_happy",  randomEligible: false, lines: ["恭喜发财！收下这份满载好运的星光大红包🧧✨"] },
-      sea_fu:            { cat: "season", icon: "🖌️", label: "挥毫写福", en: "Calligraphy Fu",  sound: null,   fallback: "click_wave",   randomEligible: false, lines: ["研墨挥毫写一个大大的福字，福气贴满桌面🖌️"] },
+      sea_fu:            { cat: "season", icon: "🖌️", label: "挥毫写福", en: "Calligraphy Fu",  sound: null, sfx: "fortuneChime",  fallback: "click_wave",   randomEligible: false, lines: ["研墨挥毫写一个大大的福字，福气贴满桌面🖌️"] },
       sea_niangao:       { cat: "season", icon: "🍘", label: "软糯年糕", en: "New Year Cake",   sound: "nom",  fallback: "eat_token",    randomEligible: false, lines: ["年年高升！软糯香甜的贺岁年糕来一口🍘"] },
       sea_tangyuan:      { cat: "season", icon: "🥣", label: "元宵汤圆", en: "Tangyuan",        sound: "nom",  fallback: "eat_token",    randomEligible: false, lines: ["黑芝麻流心大汤圆！愿你团圆又甜蜜🥣🏮"] },
-      sea_sky_lantern:   { cat: "season", icon: "🏮", label: "放孔明灯", en: "Sky Lantern",     sound: null,   fallback: "click_wave",   randomEligible: false, lines: ["写下心愿，把暖黄孔明灯放飞进星海夜空🏮✨"] },
+      sea_sky_lantern:   { cat: "season", icon: "🏮", label: "放孔明灯", en: "Sky Lantern",     sound: null, sfx: "wishCascade",   fallback: "click_wave",   randomEligible: false, lines: ["写下心愿，把暖黄孔明灯放飞进星海夜空🏮✨"] },
       sea_qingtuan:      { cat: "season", icon: "🍡", label: "春日青团", en: "Spring Qingtuan", sound: "nom",  fallback: "eat_token",    randomEligible: false, lines: ["艾草清香的春日青团，咬一口满嘴春天🍡🌱"] },
       sea_zongzi:        { cat: "season", icon: "🥟", label: "端午粽子", en: "Zongzi",          sound: "nom",  fallback: "eat_token",    randomEligible: false, lines: ["端午安康！剥一颗竹叶飘香的星光粽子🥟🐉"] },
-      sea_qixi:          { cat: "season", icon: "🪡", label: "七夕乞巧", en: "Qixi Needle",     sound: null,   fallback: "click_shy",    randomEligible: false, lines: ["星河鹊桥相会~ 七夕穿针乞巧，灵感巧手满格🪡💖"] },
-      sea_river_lantern: { cat: "season", icon: "🪷", label: "放莲河灯", en: "River Lantern",   sound: null,   fallback: "click_wave",   randomEligible: false, lines: ["把微光莲花河灯轻放水中，静静祈愿一切安好🪷"] },
+      sea_qixi:          { cat: "season", icon: "🪡", label: "七夕乞巧", en: "Qixi Needle",     sound: null, sfx: "twinStarChord", fallback: "click_shy",    randomEligible: false, lines: ["星河鹊桥相会~ 七夕穿针乞巧，灵感巧手满格🪡💖"] },
+      sea_river_lantern: { cat: "season", icon: "🪷", label: "放莲河灯", en: "River Lantern",   sound: null, sfx: "zenBowl",       fallback: "click_wave",   randomEligible: false, lines: ["把微光莲花河灯轻放水中，静静祈愿一切安好🪷"] },
       sea_mooncake:      { cat: "season", icon: "🥮", label: "中秋月饼", en: "Mooncake",        sound: "nom",  fallback: "eat_token",    randomEligible: false, lines: ["明月几时有~ 分你一半星光流心月饼吧🥮🌕"] },
       sea_chongyang:     { cat: "season", icon: "🍰", label: "重阳花糕", en: "Chongyang Cake",  sound: "nom",  fallback: "eat_token",    randomEligible: false, lines: ["登高望远赏秋色，来一块香甜重阳糕🍰"] },
-      sea_chrysanthemum: { cat: "season", icon: "🌼", label: "茱萸赏菊", en: "Chrysanthemum",   sound: null,   fallback: "click_wave",   randomEligible: false, lines: ["秋风送爽，插上茱萸赏一簇金灿灿的秋菊🌼"] },
-      sea_leaves:        { cat: "season", icon: "🍁", label: "落叶纷飞", en: "Autumn Leaves",   sound: null,   fallback: "click_happy",  randomEligible: false, lines: ["哇哈哈~ 被漫天金红枫叶轻轻埋起来啦🍁"] },
+      sea_chrysanthemum: { cat: "season", icon: "🌼", label: "茱萸赏菊", en: "Chrysanthemum",   sound: null, sfx: "prismHarp",     fallback: "click_wave",   randomEligible: false, lines: ["秋风送爽，插上茱萸赏一簇金灿灿的秋菊🌼"] },
+      sea_leaves:        { cat: "season", icon: "🍁", label: "落叶纷飞", en: "Autumn Leaves",   sound: null, sfx: "midnightChime", fallback: "click_happy",  randomEligible: false, lines: ["哇哈哈~ 被漫天金红枫叶轻轻埋起来啦🍁"] },
       sea_pumpkin:       { cat: "season", icon: "🎃", label: "万圣南瓜", en: "Pumpkin Treat",   sound: "nya",  fallback: "click_happy",  randomEligible: false, lines: ["不给 Token 就捣蛋！星空小魔女提着南瓜灯来啦🎃"] },
-      sea_ghost:         { cat: "season", icon: "👻", label: "萌小幽灵", en: "Chibi Ghost",     sound: null,   fallback: "click_shy",    randomEligible: false, lines: ["Boo~ 软萌小幽灵帮你把报错全都吓跑👻"] },
+      sea_ghost:         { cat: "season", icon: "👻", label: "萌小幽灵", en: "Chibi Ghost",     sound: null, sfx: "glitchZap",     fallback: "click_shy",    randomEligible: false, lines: ["Boo~ 软萌小幽灵帮你把报错全都吓跑👻"] },
       sea_dumpling:      { cat: "season", icon: "🥟", label: "冬至饺子", en: "Dumplings",       sound: "nom",  fallback: "eat_token",    randomEligible: false, lines: ["热气腾腾的大饺子！冬至不冻耳朵喵🥟"] },
       sea_christmas:     { cat: "season", icon: "🎄", label: "圣诞星树", en: "Christmas Tree",  sound: "nya",  fallback: "click_wave",   randomEligible: false, lines: ["叮叮当~ 点亮星光圣诞树，圣诞快乐🎄✨"] },
-      sea_snowman:       { cat: "season", icon: "⛄", label: "堆小雪人", en: "Snowman",         sound: null,   fallback: "click_happy",  randomEligible: false, lines: ["滚个大雪球，给雪人戴上围巾和胡萝卜鼻子⛄❄️"] },
+      sea_snowman:       { cat: "season", icon: "⛄", label: "堆小雪人", en: "Snowman",         sound: null, sfx: "starChime",     fallback: "click_happy",  randomEligible: false, lines: ["滚个大雪球，给雪人戴上围巾和胡萝卜鼻子⛄❄️"] },
       sea_laba:          { cat: "season", icon: "🥣", label: "暖腊八粥", en: "Laba Porridge",   sound: "nom",  fallback: "eat_token",    randomEligible: false, lines: ["过了腊八就是年~ 喝一碗暖心甜糯腊八粥🥣"] },
 
       // 6-Tier Quota / Balance Reactions (6)
       bal_full:     { cat: "balance", icon: "💰", label: "余额满溢", en: "Quota Full",     sound: "palm",  fallback: "work_success",   randomEligible: false, lines: ["💰 额度满到溢出来啦！今天可以放肆思考随便问~"] },
       bal_jingling: { cat: "balance", icon: "🪙", label: "金袋叮当", en: "Quota Plenty",   sound: "nya",   fallback: "click_happy",    randomEligible: false, lines: ["🪙 钱袋叮当作响，额度还非常充裕哦！"] },
-      bal_normal:   { cat: "balance", icon: "👛", label: "钱袋如常", en: "Quota Steady",   sound: null,    fallback: "click_wave",     randomEligible: false, lines: ["👛 额度稳健在线，按正常节奏继续推进吧~"] },
-      bal_frown:    { cat: "balance", icon: "🤨", label: "数金皱眉", en: "Quota Low-ish",  sound: null,    fallback: "work_think",     randomEligible: false, lines: ["🤨 唔… 数了数额度快见半了，挑重点问题问哦"] },
+      bal_normal:   { cat: "balance", icon: "👛", label: "钱袋如常", en: "Quota Steady",   sound: null, sfx: "penguinCoin", fallback: "click_wave",     randomEligible: false, lines: ["👛 额度稳健在线，按正常节奏继续推进吧~"] },
+      bal_frown:    { cat: "balance", icon: "🤨", label: "数金皱眉", en: "Quota Low-ish",  sound: null, sfx: "dizzyWhirl",  fallback: "work_think",     randomEligible: false, lines: ["🤨 唔… 数了数额度快见半了，挑重点问题问哦"] },
       bal_empty:    { cat: "balance", icon: "💨", label: "袋空如洗", en: "Quota Critical", sound: "alert", fallback: "work_error",     randomEligible: false, lines: ["💨 袋子快见底啦！精打细算等刷新吧~"] },
       bal_zero:     { cat: "balance", icon: "👻", label: "分文不剩", en: "Quota Zero",     sound: "hiss",  fallback: "work_error",     randomEligible: false, lines: ["👻 额度彻底清零魂都要飘出来了… 等 CD 恢复吧！"] },
 
       // Whispers & Bubble Thoughts (5)
-      whisper_wipe:     { cat: "whisper", icon: "🧹", label: "擦擦屏幕", en: "Wipe Screen",    sound: null, fallback: "idle",       randomEligible: true, lines: ["擦擦擦~ 帮你把屏幕里的灰尘和警告都擦干净🧹"] },
-      whisper_daydream: { cat: "whisper", icon: "☁️", label: "放空发呆", en: "Daydream",       sound: null, fallback: "idle",       randomEligible: true, lines: ["放空发呆中… 在想云朵吃起来是不是棉花糖味☁️"] },
-      whisper_screen:   { cat: "whisper", icon: "🗣️", label: "贴屏唠嗑", en: "Screen Chat",    sound: null, fallback: "click_wave", randomEligible: true, lines: ["凑近屏幕悄悄看你写代码… 这一段写得超稳！"] },
-      txt_what_eat:     { cat: "whisper", icon: "🍽️", label: "吃什么呀", en: "What To Eat?",   sound: null, fallback: "eat_token",  randomEligible: true, lines: ["是啊，今天到底吃什么好呢… 火锅还是拉面🍽️"] },
-      txt_deep_think:   { cat: "whisper", icon: "🌌", label: "深思宇宙", en: "Deep Thought",   sound: null, fallback: "work_think", randomEligible: true, lines: ["陷入哲学级深度思考… 宇宙的尽头是不是猫爬架🌌"] },
+      whisper_wipe:     { cat: "whisper", icon: "🧹", label: "擦擦屏幕", en: "Wipe Screen",    sound: null, sfx: "prismHarp",     fallback: "idle",       randomEligible: true, lines: ["擦擦擦~ 帮你把屏幕里的灰尘和警告都擦干净🧹"] },
+      whisper_daydream: { cat: "whisper", icon: "☁️", label: "放空发呆", en: "Daydream",       sound: null, sfx: "midnightChime", fallback: "idle",       randomEligible: true, lines: ["放空发呆中… 在想云朵吃起来是不是棉花糖味☁️"] },
+      whisper_screen:   { cat: "whisper", icon: "🗣️", label: "贴屏唠嗑", en: "Screen Chat",    sound: "nya", fallback: "click_wave", randomEligible: true, lines: ["凑近屏幕悄悄看你写代码… 这一段写得超稳！"] },
+      txt_what_eat:     { cat: "whisper", icon: "🍽️", label: "吃什么呀", en: "What To Eat?",   sound: "nom", fallback: "eat_token",  randomEligible: true, lines: ["是啊，今天到底吃什么好呢… 火锅还是拉面🍽️"] },
+      txt_deep_think:   { cat: "whisper", icon: "🌌", label: "深思宇宙", en: "Deep Thought",   sound: null, sfx: "twinStarChord", fallback: "work_think", randomEligible: true, lines: ["陷入哲学级深度思考… 宇宙的尽头是不是猫爬架🌌"] },
     };
 
     const ALL_CATALOG_CLIP_KEYS = Object.keys(CLIP_META);
@@ -5672,8 +5699,11 @@
         syncNativeStrollMotion();
       }
       lastAmbientAt = performance.now();
-      const snd = CLIP_META[resolved]?.sound || CLIP_META[name]?.sound;
-      if (!opts.silentSound && snd) playSound(snd);
+      const clipMeta = CLIP_META[resolved] || CLIP_META[name] || null;
+      if (!opts.silentSound && clipMeta) {
+        if (clipMeta.sound) playSound(clipMeta.sound);
+        if (clipMeta.sfx) synthPlay(clipMeta.sfx);
+      }
       if (opts.bubble !== false) {
         const msg = typeof opts.bubble === "string" ? opts.bubble : (pickLine(resolved) || pickLine(name));
         if (msg) showBubble(msg, opts.tone || "", opts.durationMs || 3800);
@@ -5846,6 +5876,7 @@
         facingLeft: nextFacing,
         onCommit: (t) => syncNativeStrollMotion(t),
       });
+      if (manual) synthPlay("flashZip");
       broadcastPetUiState();
       showBubble(DB ? DB.pickAction("strollStart") : "反重力全屏漫步中~ 碰到边框会自动弹射拐弯✦", "", 2800);
     }
@@ -5905,7 +5936,7 @@
       if (!cfg) return;
       const workLabel = tt("work." + state) || cfg.label;
       if (cfg.mode === "workloop") {
-        if (cfg.sound && prev !== state) playSound(cfg.sound);
+        if (cfg.sound && prev !== state && desktopFloatingActive) playSound(cfg.sound);
         showBubble(workLabel, cfg.tone, 0);
         let loopClip = cfg.clip;
         if (state === "tool" && prev !== "tool" && Math.random() < 0.38 && manifest?.clips?.act_code) {
@@ -5917,7 +5948,7 @@
         }
         playWorkLoop(loopClip);
       } else {
-        if (cfg.sound) playSound(cfg.sound);
+        if (cfg.sound && desktopFloatingActive) playSound(cfg.sound);
         if (state === "success") {
           const W = canvasBox.clientWidth || Math.round(prefs.sizePx * 1.5);
           const H = canvasBox.clientHeight || prefs.sizePx;
@@ -7912,7 +7943,7 @@
           synthPlay("zeroGWoosh");
         } else if (it.buffKind === "resonance") {
           synthPlay("twinStarChord");
-        } else {
+        } else if (it.clip !== "play_music") {
           synthPlay("prismHarp");
         }
         spawnBurst(W / 2, H * 0.46, 18, it.colors, it.stat === "mood" ? "heart" : "star4");
@@ -8155,6 +8186,7 @@
     }
 
     function whisperRandomHint() {
+      synthPlay("starChime");
       const unlockedSet = new Set(prefs.unlockedEggs || []);
       const locked = EASTER_EGGS.filter((e) => !unlockedSet.has(e.id));
       if (!locked.length) {
@@ -10452,6 +10484,17 @@
               }
             })
             .catch(() => {});
+        });
+        es.addEventListener("native-audio", (ev) => {
+          try {
+            if (!prefs.soundEnabled) return;
+            const d = JSON.parse(ev.data);
+            if (d?.kind === "wav" && typeof d.name === "string" && d.name) {
+              playSound(d.name);
+            } else if (d?.kind === "synth" && typeof d.synthKind === "string" && d.synthKind) {
+              synthPlay(d.synthKind, Number(d.arg) || 0);
+            }
+          } catch {}
         });
         es.addEventListener("easter-egg", (ev) => {
           try {

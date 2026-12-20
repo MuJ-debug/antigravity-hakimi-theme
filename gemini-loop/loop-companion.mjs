@@ -43,7 +43,7 @@ const IS_WIN = process.platform === "win32";
   process.env.no_proxy = merged;
 })();
 
-const VERSION = "11.29";
+const VERSION = "11.30-dev";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -3606,7 +3606,13 @@ function setWorkState(nextState, source = "api", windowId = "") {
 
   currentWorkState = resolvedState;
   workStateSeq += 1;
-  broadcastEvent("work-state", { state: currentWorkState, source, seq: workStateSeq, ts: now });
+  broadcastEvent("work-state", {
+    state: currentWorkState,
+    source,
+    seq: workStateSeq,
+    activeWindowId: latestAgyWindowRect?.windowId || "",
+    ts: now,
+  });
 
   if (transientResetTimer) {
     clearTimeout(transientResetTimer);
@@ -3619,7 +3625,13 @@ function setWorkState(nextState, source = "api", windowId = "") {
         const otherActive = pruneAndPickDomWorkState(Date.now());
         currentWorkState = otherActive || "idle";
         workStateSeq += 1;
-        broadcastEvent("work-state", { state: currentWorkState, source: "auto-reset", seq: workStateSeq, ts: Date.now() });
+        broadcastEvent("work-state", {
+          state: currentWorkState,
+          source: "auto-reset",
+          seq: workStateSeq,
+          activeWindowId: latestAgyWindowRect?.windowId || "",
+          ts: Date.now(),
+        });
       }
     }, 8500);
   }
@@ -4952,6 +4964,24 @@ function createHttpServer() {
               : (latestAgyWindowRect?.windowId || ""),
           ts: Date.now(),
         });
+      }
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ ok: true }));
+      return;
+    }
+
+    if (reqUrl.pathname === "/api/peek-audio") {
+      if (req.method === "POST") {
+        const body = await readJsonBody(req);
+        if (currentPrefs.soundEnabled !== false) {
+          const kind = body?.kind === "synth" ? "synth" : body?.kind === "wav" ? "wav" : "";
+          const name = typeof body?.name === "string" && /^[a-z0-9_]+$/.test(body.name) ? body.name : "";
+          const synthKind = typeof body?.synthKind === "string" && /^[a-zA-Z0-9_]+$/.test(body.synthKind) ? body.synthKind : "";
+          const arg = Number.isFinite(Number(body?.arg)) ? Math.round(Number(body.arg)) : 0;
+          if ((kind === "wav" && name) || (kind === "synth" && synthKind)) {
+            broadcastEvent("native-audio", { kind, name, synthKind, arg, ts: Date.now() });
+          }
+        }
       }
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ ok: true }));
@@ -13146,21 +13176,219 @@ function buildInjectionScript(
     if (im.complete && im.naturalWidth > 0) startWith(im);
   }
 
-  function applyPeekWorkState(state) {
+  // Parent-window WebAudio player for perched Hakimi (avoids cross-origin iframe autoplay blocks on Win/Mac/Linux)
+  let peekSoundEnabled = ${currentPrefs.soundEnabled !== false ? "true" : "false"};
+  let peekAudioCtx = null;
+  let peekAudioClockVal = -1;
+  let peekAudioClockWall = 0;
+  let lastPeekWorkSeq = 0;
+  const peekWavRawCache = new Map();
+  const peekWavBufCache = new Map();
+  const peekWavInflight = new Map();
+  const peekLastAudioAt = new Map();
+
+  function resetPeekAudioCtx() {
+    if (peekAudioCtx) {
+      try { peekAudioCtx.close(); } catch {}
+    }
+    peekAudioCtx = null;
+    peekAudioClockVal = -1;
+    peekAudioClockWall = 0;
+    peekWavBufCache.clear();
+    peekWavInflight.clear();
+  }
+
+  function getPeekAudioCtx() {
+    if (peekAudioCtx && peekAudioCtx.state === "closed") resetPeekAudioCtx();
+    if (peekAudioCtx && peekAudioCtx.state === "running") {
+      const wNow = performance.now();
+      const curT = peekAudioCtx.currentTime;
+      if (peekAudioClockVal >= 0 && wNow - peekAudioClockWall > 1100 && Math.abs(curT - peekAudioClockVal) < 0.0005) {
+        resetPeekAudioCtx();
+      } else {
+        peekAudioClockVal = curT;
+        peekAudioClockWall = wNow;
+      }
+    }
+    if (!peekAudioCtx) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (Ctx) {
+        try {
+          peekAudioCtx = new Ctx();
+          peekAudioCtx.addEventListener?.("statechange", () => {
+            if (!peekAudioCtx) return;
+            if (peekAudioCtx.state === "closed") resetPeekAudioCtx();
+            else if (peekAudioCtx.state === "running") {
+              peekAudioClockVal = peekAudioCtx.currentTime;
+              peekAudioClockWall = performance.now();
+            }
+          });
+        } catch {
+          peekAudioCtx = null;
+        }
+      }
+    }
+    return peekAudioCtx;
+  }
+
+  const onPeekAudioUnlock = () => {
+    if (!peekSoundEnabled || petDockMode !== "composer") return;
+    const ac = getPeekAudioCtx();
+    if (ac && ac.state !== "running") {
+      try { ac.resume().catch(() => {}); } catch {}
+    }
+  };
+  document.addEventListener("pointerdown", onPeekAudioUnlock, { capture: true, passive: true });
+  document.addEventListener("keydown", onPeekAudioUnlock, { capture: true, passive: true });
+
+  function fallbackPeekAudioToNative(payload) {
+    if (!peekSoundEnabled || !payload) return;
+    fetch("http://127.0.0.1:${PORT}/api/peek-audio", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }).catch(() => {});
+  }
+
+  function loadPeekWavBuf(name, ac) {
+    if (peekWavBufCache.has(name)) return Promise.resolve(peekWavBufCache.get(name));
+    if (peekWavInflight.has(name)) return peekWavInflight.get(name);
+    const p = (async () => {
+      try {
+        let raw = peekWavRawCache.get(name);
+        if (!raw) {
+          const r = await fetch("http://127.0.0.1:${PORT}/sounds/" + encodeURIComponent(name) + ".wav");
+          if (!r.ok) return null;
+          raw = await r.arrayBuffer();
+          peekWavRawCache.set(name, raw);
+        }
+        if (!ac || ac.state === "closed") return null;
+        const decoded = await ac.decodeAudioData(raw.slice(0));
+        peekWavBufCache.set(name, decoded);
+        return decoded;
+      } catch {
+        return null;
+      } finally {
+        peekWavInflight.delete(name);
+      }
+    })();
+    peekWavInflight.set(name, p);
+    return p;
+  }
+
+  function playPeekWav(name, vol = 0.34) {
+    if (!peekSoundEnabled || !name || !/^[a-z0-9_]+$/.test(name)) return;
+    const now = performance.now();
+    const k = "w:" + name;
+    const prevAt = peekLastAudioAt.get(k);
+    if (typeof prevAt === "number" && now - prevAt < 85) return;
+    peekLastAudioAt.set(k, now);
+    const ac = getPeekAudioCtx();
+    if (!ac || ac.state !== "running") {
+      try { ac?.resume?.().catch(() => {}); } catch {}
+      fallbackPeekAudioToNative({ kind: "wav", name });
+      return;
+    }
+    const playBuf = (buf) => {
+      if (!buf || !ac || ac.state !== "running") return;
+      try {
+        const src = ac.createBufferSource();
+        const gain = ac.createGain();
+        src.buffer = buf;
+        const t0 = ac.currentTime + 0.01;
+        gain.gain.setValueAtTime(Math.max(0.05, Math.min(0.9, Number(vol) || 0.34)), t0);
+        src.connect(gain);
+        gain.connect(ac.destination);
+        src.start(t0);
+      } catch {}
+    };
+    const cached = peekWavBufCache.get(name);
+    if (cached) {
+      playBuf(cached);
+      return;
+    }
+    const tReq = performance.now();
+    loadPeekWavBuf(name, ac).then((buf) => {
+      if (buf && peekSoundEnabled && ac.state === "running" && performance.now() - tReq < 650) {
+        playBuf(buf);
+      }
+    });
+  }
+
+  function playPeekTones(tones, synthKind = "", arg = 0) {
+    if (!peekSoundEnabled || !Array.isArray(tones) || !tones.length) return;
+    const now = performance.now();
+    const k = "s:" + (synthKind || "tones");
+    const minGap = synthKind === "purrNote" ? 35 : 70;
+    const prevAt = peekLastAudioAt.get(k);
+    if (typeof prevAt === "number" && now - prevAt < minGap) return;
+    peekLastAudioAt.set(k, now);
+    const ac = getPeekAudioCtx();
+    if (!ac || ac.state !== "running") {
+      try { ac?.resume?.().catch(() => {}); } catch {}
+      if (synthKind) fallbackPeekAudioToNative({ kind: "synth", synthKind, arg });
+      return;
+    }
+    try {
+      const baseT0 = ac.currentTime + 0.014;
+      for (const item of tones) {
+        if (!Array.isArray(item) || item.length < 3) continue;
+        const freq = Number(item[0]);
+        const off = Number(item[1]) || 0;
+        const dur = Number(item[2]) || 0.18;
+        const peak = Math.min(0.16, (Number(item[3]) || 0.055) * 1.45);
+        const wave = typeof item[4] === "string" ? item[4] : "sine";
+        const freqEnd = Number(item[5]) || 0;
+        if (!(freq > 20) || !(dur > 0.005)) continue;
+        const t0 = Math.max(ac.currentTime + 0.004, baseT0 + off);
+        const osc = ac.createOscillator();
+        const gain = ac.createGain();
+        osc.type = wave;
+        osc.frequency.setValueAtTime(freq, t0);
+        if (freqEnd > 20) osc.frequency.exponentialRampToValueAtTime(freqEnd, t0 + dur);
+        gain.gain.setValueAtTime(0.0001, t0);
+        gain.gain.linearRampToValueAtTime(peak, t0 + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+        osc.connect(gain);
+        gain.connect(ac.destination);
+        osc.start(t0);
+        osc.stop(t0 + dur + 0.025);
+      }
+    } catch {}
+  }
+
+  function applyPeekWorkState(state, meta = null) {
+    const prevState = peekWorkState;
+    const seq = Number(meta?.seq) || 0;
+    const isDup = seq > 0 && seq <= lastPeekWorkSeq;
+    if (seq > lastPeekWorkSeq) lastPeekWorkSeq = seq;
     peekWorkState = state || "idle";
     if (!document.getElementById(COMPOSER_PEEK_ID)) return;
     const map = {
       think: { clip: "work_think", loop: true },
       tool: { clip: "work_tool", loop: true },
-      wait: { clip: "work_wait", loop: true },
+      wait: { clip: "work_wait", loop: true, sound: "alert" },
       result: { clip: "work_result", loop: true },
-      success: { clip: "work_success", loop: false },
-      error: { clip: "work_error", loop: false },
+      success: { clip: "work_success", loop: false, sound: "palm" },
+      error: { clip: "work_error", loop: false, sound: "hiss" },
     };
     const cfg = map[peekWorkState];
     if (cfg) {
       if (!peekActiveClip || peekActiveClip.name !== cfg.clip) {
         playPeekClip(cfg.clip, cfg.loop);
+      }
+      if (
+        cfg.sound &&
+        meta &&
+        !meta.initial &&
+        !isDup &&
+        petDockMode === "composer" &&
+        sidebarVisible
+      ) {
+        const isOwnerWin = meta.activeWindowId ? meta.activeWindowId === WINDOW_ID : Boolean(document.hasFocus && document.hasFocus());
+        if (isOwnerWin && (peekWorkState !== "wait" || prevState !== "wait")) {
+          playPeekWav(cfg.sound, 0.34);
+        }
       }
     } else if (peekActiveClip && peekActiveClip.name.startsWith("work_")) {
       stopPeekClip(true);
@@ -13427,6 +13655,14 @@ function buildInjectionScript(
     }
     if (type === "peekFx") {
       applyPeekFx(d.payload);
+      return;
+    }
+    if (type === "peekAudio") {
+      if (d.payload.kind === "wav" && typeof d.payload.name === "string") {
+        playPeekWav(d.payload.name, Number(d.payload.volume) || 0.34);
+      } else if (d.payload.kind === "tones" && Array.isArray(d.payload.tones)) {
+        playPeekTones(d.payload.tones, String(d.payload.synthKind || ""), Number(d.payload.arg) || 0);
+      }
       return;
     }
     if ((type === "panel" && !d.payload.open) || type === "close" || type === "quit" || type === "hide") {
@@ -14712,7 +14948,7 @@ function buildInjectionScript(
       sidebarEs.addEventListener("work-state", (ev) => {
         try {
           const d = JSON.parse(ev.data);
-          if (typeof d?.state === "string") applyPeekWorkState(d.state);
+          if (typeof d?.state === "string") applyPeekWorkState(d.state, d);
         } catch {}
       });
       sidebarEs.addEventListener("quota", (ev) => {
@@ -14766,6 +15002,9 @@ function buildInjectionScript(
           }
           if (typeof p?.petShadow === "boolean") {
             document.documentElement.dataset.ghPetShadow = p.petShadow ? "1" : "0";
+          }
+          if (typeof p?.soundEnabled === "boolean") {
+            peekSoundEnabled = p.soundEnabled;
           }
           if (Number.isFinite(Number(p?.sizePx))) {
             peekSizePx = Math.max(180, Math.min(340, Math.round(Number(p.sizePx))));
@@ -18385,6 +18624,9 @@ ${getSplashScriptSource()}
     window.removeEventListener("message", onPeekPanelMessage);
     document.removeEventListener("keydown", onPeekPanelKeyDown, true);
     window.removeEventListener("resize", onPeekPanelResize);
+    document.removeEventListener("pointerdown", onPeekAudioUnlock, true);
+    document.removeEventListener("keydown", onPeekAudioUnlock, true);
+    resetPeekAudioCtx();
     cleanupComposerPeek();
     if (!window.__ghKeepPeekPanelOnRemount) {
       closePeekPanel(true);
