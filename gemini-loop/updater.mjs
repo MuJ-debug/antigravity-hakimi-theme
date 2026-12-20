@@ -104,7 +104,7 @@ export function isAllowedArchiveUrl(urlStr) {
   }
 }
 
-export function readLocalVersionMeta(versionJsonPath, fallbackVersion = "11.30-dev.7") {
+export function readLocalVersionMeta(versionJsonPath, fallbackVersion = "11.30-dev.8") {
   let meta = {
     version: fallbackVersion,
     repo: DEFAULT_REPO,

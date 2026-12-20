@@ -12,6 +12,7 @@ import https from "node:https";
 import { createHash } from "node:crypto";
 import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
+import i18n from "../gemini-loop/i18n.js";
 import { acceptStartup, readShutdownMarker, trimAppendLog } from "../gemini-loop/companion-lifecycle.mjs";
 import { createEventStreamHub, localRequestUrl, probeCompanion } from "../gemini-loop/companion-http.mjs";
 import { listTargets, cdpSend, cdpProbeAndMount } from "../gemini-loop/companion-cdp.mjs";
@@ -34,6 +35,14 @@ async function listen(t, handler) {
   await once(server, "listening");
   t.after(() => { server.closeAllConnections(); server.close(); });
   return server;
+}
+
+async function unusedPort(t) {
+  const reserved = await listen(t, (_, res) => res.end());
+  const { port } = reserved.address();
+  reserved.close();
+  await once(reserved, "close");
+  return port;
 }
 
 test("manual startup, watchdog, interrupted writes and restart ownership", t => {
@@ -292,12 +301,31 @@ function isolatedCompanion(t, port, extra = {}, args = []) {
   return { child, closed, dir, errors: () => errors };
 }
 
+test("all five languages name the four material presets in the picker, toast and sidebar", () => {
+  const daylight = {
+    "zh-CN": ["星昼", "星昼浅瓷"],
+    "zh-TW": ["星晝", "星晝淺瓷"],
+    en: ["Daylight", "Daylight Porcelain"],
+    ja: ["星昼", "星昼ポーセリン"],
+    ko: ["별낮", "별낮 포슬린"],
+  };
+  for (const [lang, [short, full]] of Object.entries(daylight)) {
+    const { wp, sidebar } = i18n.getPack(lang);
+    assert.equal(wp.presets.daylight, short);
+    assert.equal(wp.presetsFull.daylight, full);
+    assert.ok(i18n.t(lang, "toast.presetToast", { name: full }).includes(full), lang);
+    for (const id of ["crystal", "velvet", "aurora", "daylight"]) {
+      assert.ok(wp.presets[id] && wp.presetsFull[id] && sidebar.matTitle.includes(wp.presets[id]), lang + "/" + id);
+    }
+  }
+});
+
 test("check-injection does not clear markers, write logs, or start OS probes", async t => {
   const run = isolatedCompanion(t, 1, {}, ["--check-injection"]);
   let out = "";
   run.child.stdout.on("data", d => { out += d; });
   assert.equal(await run.closed, 0, run.errors());
-  assert.match(out, /OK \(5\/5/);
+  assert.match(out, /OK \(6\/6 variants compiled/);
   assert.equal(run.errors(), "");
   assert.ok(fs.existsSync(path.join(run.dir, ".companion-shutdown")));
   assert.ok(!fs.readdirSync(run.dir).some(n => n.endsWith(".log")));
@@ -315,14 +343,7 @@ test("EADDRINUSE starts no worker and distinguishes a companion from arbitrary 2
   }
 });
 
-test("isolated listener serves health, SSE and JSON without toggling prefs on invalid input", async t => {
-  const reserved = await listen(t, (_, res) => res.end());
-  const { port } = reserved.address();
-  reserved.close();
-  await once(reserved, "close");
-  const cancelled = isolatedCompanion(t, port, { HAKIMI_WIN_WATCHDOG: "1" });
-  assert.equal(await cancelled.closed, 0);
-  assert.ok(fs.existsSync(path.join(cancelled.dir, ".companion-shutdown")));
+async function readyCompanion(t, port) {
   const run = isolatedCompanion(t, port);
   const base = "http://127.0.0.1:" + port;
   let health;
@@ -331,6 +352,43 @@ test("isolated listener serves health, SSE and JSON without toggling prefs on in
     health = await probeCompanion(port);
   }
   assert.equal(health?.pid, run.child.pid, run.errors());
+  return { run, base, health };
+}
+
+test("wallpaper and theme-preset share Daylight, persist it and cycle back to Crystal", async t => {
+  const { run, base, health } = await readyCompanion(t, await unusedPort(t));
+  assert.equal(health.themePreset, "crystal");
+  const post = async (endpoint, body) => {
+    const res = await fetch(base + "/api/" + endpoint, { method: "POST", body: JSON.stringify(body) });
+    assert.equal(res.status, 200, endpoint);
+    return res.json();
+  };
+  const events = await fetch(base + "/api/events", { signal: AbortSignal.timeout(5000) });
+  const wallpaper = await post("wallpaper", { themePreset: "daylight" });
+  assert.equal(wallpaper.themePreset, "daylight");
+  assert.equal((await (await fetch(base + "/api/theme-preset")).json()).themePreset, "daylight");
+  assert.equal(JSON.parse(fs.readFileSync(path.join(run.dir, "prefs.json"), "utf8")).themePreset, "daylight");
+  await post("splash-preview");
+  let stream = "";
+  for await (const text of events.body.pipeThrough(new TextDecoderStream())) {
+    stream += text;
+    if (/event: splash\ndata: .*\n\n/.test(stream)) break;
+  }
+  assert.match(stream, /event: prefs\ndata: .*"themePreset":"daylight"/);
+  assert.match(stream, /event: splash\ndata: .*"preset":"daylight"/);
+  for (const expected of ["crystal", "velvet", "aurora", "daylight", "crystal"]) {
+    assert.equal((await post("theme-preset")).themePreset, expected);
+  }
+  assert.equal((await post("theme-preset", { themePreset: "daylight" })).themePreset, "daylight");
+  assert.equal((await (await fetch(base + "/api/wallpaper")).json()).themePreset, "daylight");
+});
+
+test("isolated listener serves health, SSE and JSON without toggling prefs on invalid input", async t => {
+  const port = await unusedPort(t);
+  const cancelled = isolatedCompanion(t, port, { HAKIMI_WIN_WATCHDOG: "1" });
+  assert.equal(await cancelled.closed, 0);
+  assert.ok(fs.existsSync(path.join(cancelled.dir, ".companion-shutdown")));
+  const { run, base, health } = await readyCompanion(t, port);
   assert.equal(health.sseClients, 0);
   assert.ok(!fs.existsSync(path.join(run.dir, ".companion-shutdown")));
   const post = (body, headers = {}) => fetch(base + "/api/pet-toggle", { method: "POST", headers, body });
@@ -368,10 +426,7 @@ test("isolated listener serves health, SSE and JSON without toggling prefs on in
 test("Windows native watchdog handles crashes, rate limits and explicit quit", {
   skip: process.platform !== "win32",
 }, async t => {
-  const reserved = await listen(t, (_, res) => res.end());
-  const { port } = reserved.address();
-  reserved.close();
-  await once(reserved, "close");
+  const port = await unusedPort(t);
   const run = isolatedCompanion(t, port, { PET_HOST_MODE: "native" });
   let output = "";
   run.child.stdout.on("data", d => { output += d; });

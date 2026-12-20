@@ -73,6 +73,33 @@
       obsB: [10, 11, 32],
       tag: "AURORA · TECTONIC",
     },
+    daylight: {
+      light: true,
+      bg0: "#f8f6ff",
+      bg1: "#eef3ff",
+      bg2: "#fdf0fa",
+      pearl: [34, 30, 76],
+      peri: [78, 118, 224],
+      cyan: [42, 146, 222],
+      lav: [130, 96, 218],
+      sakura: [212, 92, 172],
+      // Porcelain uses dark lettering, colored linework and white reflections independently.
+      ink: {
+        peri: [44, 70, 155],
+        cyan: [16, 85, 139],
+        lav: [94, 51, 157],
+        sakura: [151, 45, 112],
+        muted: [79, 80, 130],
+      },
+      specular: [255, 255, 255],
+      line: [68, 75, 170],
+      slate: [153, 167, 226],
+      cliffLit: [157, 179, 245],
+      cliffDark: [74, 77, 157],
+      obsA: [164, 182, 246],
+      obsB: [87, 94, 188],
+      tag: "DAYLIGHT · PORCELAIN",
+    },
   };
 
   const UI_I18N = {
@@ -589,6 +616,12 @@
     return `http://127.0.0.1:${p}/theme/plates/grain-tile.png`;
   }
 
+  function themeColor(tone, ly, mix = 0) {
+    const k = clamp01((ly + 0.85) / 1.7);
+    const base = k < 0.52 ? lerpRgb(tone.peri, tone.lav, k / 0.52) : lerpRgb(tone.lav, tone.sakura, (k - 0.52) / 0.48);
+    return mix ? lerpRgb(base, tone.line || tone.pearl, mix) : base;
+  }
+
   function getBakedMistCanvas(presetKey, tone, mono) {
     if (mistCache.has(presetKey)) return mistCache.get(presetKey);
     // 128x128 offscreen mist + zero ctx.filter (avoids Windows D3D11 software filter readback stall;
@@ -601,14 +634,12 @@
     const img = mc.createImageData(MW, MH);
     const d = img.data;
     const sm = 50.6;
-    const themeCol = (ly, mixP) => {
-      const k = clamp01((ly + 0.85) / 1.7);
-      const base = k < 0.52 ? lerpRgb(tone.peri, tone.lav, k / 0.52) : lerpRgb(tone.lav, tone.sakura, (k - 0.52) / 0.48);
-      return mixP ? lerpRgb(base, tone.pearl, mixP) : base;
-    };
+    const isLight = tone.light === true;
     for (let y = 0; y < MH; y++) {
       const ly = (y - MH * 0.5) / sm;
-      const bCol = themeCol(ly, 0);
+      const bCol = themeColor(tone, ly);
+      // Feather the baked tile on porcelain so the mist never ends in a visible rectangle.
+      const edgeY = isLight ? clamp01(Math.min(y, MH - 1 - y) / 14) : 1;
       const faultX = -0.02 + ly * 0.068;
       for (let x = 0; x < MW; x++) {
         const lx = (x - MW * 0.5) / sm;
@@ -627,7 +658,10 @@
         d[o] = col[0];
         d[o + 1] = col[1];
         d[o + 2] = col[2];
-        d[o + 3] = Math.round(Math.min(0.35, density * 0.45) * 255);
+        const opacity = isLight
+          ? Math.min(0.21, density * 0.30) * edgeY * clamp01(Math.min(x, MW - 1 - x) / 14)
+          : Math.min(0.35, density * 0.45);
+        d[o + 3] = Math.round(opacity * 255);
       }
     }
     mc.putImageData(img, 0, 0);
@@ -637,7 +671,7 @@
     const weights = [0.26, 0.44, 0.30];
     for (let i = 0; i < mono.bgShards.length; i++) {
       const sh = mono.bgShards[i];
-      const col = themeCol(sh.cy, 0.12);
+      const col = themeColor(tone, sh.cy, isLight ? 0 : 0.12);
       let cx0 = 0, cy0 = 0;
       for (let k = 0; k < sh.pts.length; k++) {
         cx0 += sh.pts[k][0];
@@ -1000,6 +1034,12 @@
         ['import { SolarWind, Magnetosphere } from "@agy/sky";', ""],
         ['await SolarWind.deflect({ kpIndex: 6.4 });', "KP 6.4"],
         ['await Magnetosphere.lock(arch, { nm: 557.7 });', "0.00G LOCK"],
+      ] },
+      daylight_lore: { file: "DAYLIGHT.PORCELAIN.TS", preset: "daylight", lines: [
+        ["// kaolin glaze \u00b7 morning periwinkle & sakura refraction", ""],
+        ['import { Porcelain, Prism } from "@agy/daylight";', ""],
+        [`const arch = Porcelain.glaze("A", { facets: ${N} });`, "DAYLIGHT"],
+        ['await Prism.lock(arch, { luminance: 0.98 });', "0.00G LOCK"],
       ] },
 
       // Contemporary AI & Silicon Culture (restrained precision nods)
@@ -2219,22 +2259,33 @@
       }
     };
 
-    const themeCol = (ly, mixP) => {
-      const k = clamp01((ly + 0.85) / 1.7);
-      const base = k < 0.52 ? lerpRgb(tone.peri, tone.lav, k / 0.52) : lerpRgb(tone.lav, tone.sakura, (k - 0.52) / 0.48);
-      return mixP ? lerpRgb(base, tone.pearl, mixP) : base;
-    };
+    const isLight = tone.light === true;
+    const ink = tone.ink || tone;
+    const line = tone.line || tone.pearl;
+    const specular = tone.specular || tone.pearl;
+    const glowOp = isLight ? "source-over" : "lighter";
+    const themeCol = (ly, mix) => themeColor(tone, ly, mix);
 
     // Precompute slab theme colors for this preset so renderFrame does zero redundant color lerps per plate
-    const plateBaseCols = mono.plates.map((P) => ({
-      tCol: themeCol(P.cy, 0),
-      hiCol: themeCol(P.cy, 0.58),
-    }));
+    const plateBaseCols = mono.plates.map((P) => {
+      const tCol = themeCol(P.cy);
+      return {
+        tCol,
+        hiCol: lerpRgb(tCol, specular, 0.58),
+        rim: isLight ? lerpRgb(tCol, tone.cliffDark, 0.48) : tCol,
+        shade: isLight ? lerpRgb(tCol, tone.obsB, 0.62) : tone.obsB,
+      };
+    });
 
     const periCss = `rgb(${tone.peri.join(",")})`;
     const lavCss = `rgb(${tone.lav.join(",")})`;
     const sakuraCss = `rgb(${tone.sakura.join(",")})`;
     const pearlCss = `rgb(${tone.pearl.join(",")})`;
+    const periText = `rgb(${ink.peri.join(",")})`;
+    const lavText = `rgb(${ink.lav.join(",")})`;
+    const sakuraText = `rgb(${ink.sakura.join(",")})`;
+    const mutedText = isLight ? `rgb(${ink.muted.join(",")})` : "";
+    const statText = isLight ? lavText : rgbaStr(tone.lav, 0.76);
 
     const shadowHost = ensureSplashShadowHost();
     const shadow = shadowHost.shadowRoot;
@@ -2265,9 +2316,9 @@
         -webkit-user-select: none;
         font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", "PingFang SC", sans-serif;
         background:
-          radial-gradient(ellipse 68% 72% at 52% 45%, rgba(${tone.lav.join(",")}, 0.10), transparent 68%),
-          radial-gradient(ellipse 85% 70% at 22% 84%, rgba(${tone.peri.join(",")}, 0.068), transparent 64%),
-          radial-gradient(ellipse 80% 68% at 82% 20%, rgba(${tone.sakura.join(",")}, 0.068), transparent 64%),
+          radial-gradient(ellipse 68% 72% at 52% 45%, rgba(${tone.lav.join(",")}, ${isLight ? 0.14 : 0.10}), transparent 68%),
+          radial-gradient(ellipse 85% 70% at 22% 84%, rgba(${tone.peri.join(",")}, ${isLight ? 0.12 : 0.068}), transparent 64%),
+          radial-gradient(ellipse 80% 68% at 82% 20%, rgba(${tone.sakura.join(",")}, ${isLight ? 0.12 : 0.068}), transparent 64%),
           linear-gradient(160deg, ${tone.bg0} 0%, ${tone.bg1} 54%, ${tone.bg2} 100%);
         opacity: 1;
         will-change: opacity, transform;
@@ -2311,7 +2362,7 @@
         font-family: "JetBrains Mono", "Cascadia Code", "SF Mono", Consolas, ui-monospace, Menlo, monospace;
         font-size: 10px;
         letter-spacing: 0.22em;
-        color: rgba(${tone.pearl.join(",")}, 0.46);
+        color: ${mutedText || rgbaStr(tone.pearl, 0.46)};
         pointer-events: none;
       }
       #${OVERLAY_ID} .ghs-meta-right {
@@ -2337,7 +2388,7 @@
         will-change: transform;
       }
       #${OVERLAY_ID} .ghs-gvec {
-        color: rgba(${tone.peri.join(",")}, 0.72);
+        color: ${isLight ? periText : rgbaStr(tone.peri, 0.72)};
         letter-spacing: 0.16em;
       }
       #${OVERLAY_ID} .ghs-rail {
@@ -2347,11 +2398,11 @@
         width: min(492px, calc(100vw - 64px));
         padding-left: 14px;
         padding-bottom: 8px;
-        border-left: 1px solid rgba(${tone.peri.join(",")}, 0.28);
+        border-left: 1px solid rgba(${tone.peri.join(",")}, ${isLight ? 0.52 : 0.28});
         font-family: "JetBrains Mono", "Cascadia Code", "SF Mono", Consolas, ui-monospace, Menlo, monospace;
         font-size: 11.2px;
         line-height: 1.76;
-        color: rgba(${tone.pearl.join(",")}, 0.84);
+        color: rgba(${tone.pearl.join(",")}, ${isLight ? 0.94 : 0.84});
         pointer-events: none;
         will-change: opacity, transform;
       }
@@ -2365,12 +2416,12 @@
         transform: scaleX(0);
         will-change: transform;
         background: linear-gradient(90deg, ${periCss}, ${lavCss} 55%, ${sakuraCss});
-        box-shadow: 0 0 8px rgba(${tone.peri.join(",")}, 0.60);
+        box-shadow: 0 0 8px rgba(${tone.peri.join(",")}, ${isLight ? 0.28 : 0.60});
       }
       #${OVERLAY_ID} .ghs-rail-head {
         font-size: 9.5px;
         letter-spacing: 0.20em;
-        color: rgba(${tone.peri.join(",")}, 0.60);
+        color: ${isLight ? periText : rgbaStr(tone.peri, 0.60)};
         margin-bottom: 6px;
         display: flex;
         align-items: center;
@@ -2392,7 +2443,7 @@
         opacity: 0;
       }
       #${OVERLAY_ID} .ghs-rln {
-        color: rgba(${tone.peri.join(",")}, 0.32);
+        color: ${mutedText || rgbaStr(tone.peri, 0.32)};
         font-size: 9.8px;
         width: 14px;
         flex: none;
@@ -2406,14 +2457,14 @@
         flex: none;
         font-size: 9.5px;
         letter-spacing: 0.10em;
-        color: rgba(${tone.lav.join(",")}, 0.76);
+        color: ${statText};
       }
       #${OVERLAY_ID} .ghs-rstat.flash {
         animation: ghsStatFlash 0.6s ease-out 1;
       }
       @keyframes ghsStatFlash {
-        0% { color: ${pearlCss}; text-shadow: 0 0 8px rgba(${tone.peri.join(",")}, 0.95); transform: translateX(-4px); }
-        100% { color: rgba(${tone.lav.join(",")}, 0.76); text-shadow: none; transform: translateX(0); }
+        0% { color: ${pearlCss}; text-shadow: 0 0 8px rgba(${tone.peri.join(",")}, ${isLight ? 0.24 : 0.95}); transform: translateX(-4px); }
+        100% { color: ${statText}; text-shadow: none; transform: translateX(0); }
       }
       #${OVERLAY_ID} .ghs-rstat.flash { display: inline-block; }
       #${OVERLAY_ID} .ghs-timeline {
@@ -2423,7 +2474,7 @@
         right: 36px;
         height: 1px;
         pointer-events: none;
-        background: rgba(${tone.peri.join(",")}, 0.07);
+        background: rgba(${tone.peri.join(",")}, ${isLight ? 0.16 : 0.07});
       }
       #${OVERLAY_ID} .ghs-timeline > i {
         position: absolute;
@@ -2437,7 +2488,7 @@
         position: absolute;
         inset: 0;
         pointer-events: none;
-        background: radial-gradient(ellipse 78% 74% at 50% 46%, transparent 58%, rgba(4, 3, 12, 0.42) 100%);
+        background: radial-gradient(ellipse 78% 74% at 50% 46%, transparent 58%, ${isLight ? "rgba(154, 162, 224, 0.22)" : "rgba(4, 3, 12, 0.42)"} 100%);
       }
       #${OVERLAY_ID} .ghs-caret {
         display: none;
@@ -2446,14 +2497,14 @@
         margin-left: 2px;
         vertical-align: -1.5px;
         background: ${pearlCss};
-        box-shadow: 0 0 8px rgba(${tone.peri.join(",")}, 0.85);
+        box-shadow: 0 0 8px rgba(${tone.peri.join(",")}, ${isLight ? 0.36 : 0.85});
       }
-      #${OVERLAY_ID} .ghs-cm { color: rgba(${tone.peri.join(",")}, 0.38); }
-      #${OVERLAY_ID} .ghs-kw { color: ${lavCss}; }
+      #${OVERLAY_ID} .ghs-cm { color: ${mutedText || rgbaStr(tone.peri, 0.38)}; }
+      #${OVERLAY_ID} .ghs-kw { color: ${lavText}; }
       #${OVERLAY_ID} .ghs-ty { color: ${pearlCss}; font-weight: 500; }
-      #${OVERLAY_ID} .ghs-fn { color: ${periCss}; }
-      #${OVERLAY_ID} .ghs-str { color: ${sakuraCss}; }
-      #${OVERLAY_ID} .ghs-num { color: rgba(${tone.pearl.join(",")}, 0.92); }
+      #${OVERLAY_ID} .ghs-fn { color: ${periText}; }
+      #${OVERLAY_ID} .ghs-str { color: ${sakuraText}; }
+      #${OVERLAY_ID} .ghs-num { color: ${isLight ? `rgb(${ink.cyan.join(",")})` : rgbaStr(tone.pearl, 0.92)}; }
 
       #${OVERLAY_ID} .ghs-title {
         position: absolute;
@@ -2470,15 +2521,17 @@
         align-items: center;
         justify-content: center;
         font-size: clamp(19px, 2.5vw, 30px);
-        font-weight: 300;
+        font-weight: ${isLight ? 400 : 300};
         letter-spacing: 0.58em;
         padding-left: 0.58em;
       }
       #${OVERLAY_ID} .ghs-ch {
         display: inline-block;
         background:
-          linear-gradient(100deg, transparent 34%, rgba(255, 255, 255, 0.55) 44%, rgba(255, 255, 255, 1) 50%, rgba(255, 255, 255, 0.55) 56%, transparent 66%) no-repeat,
-          linear-gradient(180deg, #ffffff 0%, ${periCss} 60%, ${sakuraCss} 100%);
+          ${isLight
+            ? `linear-gradient(100deg, transparent 34%, ${lavText} 44%, ${periText} 50%, ${sakuraText} 56%, transparent 66%)`
+            : "linear-gradient(100deg, transparent 34%, rgba(255, 255, 255, 0.55) 44%, rgba(255, 255, 255, 1) 50%, rgba(255, 255, 255, 0.55) 56%, transparent 66%)"} no-repeat,
+          linear-gradient(180deg, ${isLight ? pearlCss : "#ffffff"} 0%, ${periText} 60%, ${sakuraText} 100%);
         background-size: 400% 100%, 100% 100%;
         background-position: 100% 0, 0 0;
         -webkit-background-clip: text;
@@ -2500,7 +2553,7 @@
         color: ${pearlCss};
         opacity: 0;
         pointer-events: none;
-        text-shadow: 0 0 6px rgba(${tone.cyan.join(",")}, 0.90), 0 0 14px rgba(${tone.peri.join(",")}, 0.50);
+        text-shadow: 0 0 6px rgba(${tone.cyan.join(",")}, ${isLight ? 0.26 : 0.90}), 0 0 14px rgba(${tone.peri.join(",")}, ${isLight ? 0.16 : 0.50});
         will-change: opacity;
       }
       #${OVERLAY_ID} .ghs-hz-spark {
@@ -2522,7 +2575,7 @@
         margin: 0 1px;
         vertical-align: -1px;
         background: ${periCss};
-        box-shadow: 0 0 6px rgba(${tone.peri.join(",")}, 0.80);
+        box-shadow: 0 0 6px rgba(${tone.peri.join(",")}, ${isLight ? 0.32 : 0.80});
         opacity: 0;
       }
       #${OVERLAY_ID} .ghs-horizon {
@@ -2539,7 +2592,8 @@
         font-size: 9.5px;
         letter-spacing: 0.34em;
         padding-left: 0.34em;
-        color: rgba(${tone.peri.join(",")}, 0.54);
+        color: ${mutedText || rgbaStr(tone.peri, 0.54)};
+        ${isLight ? "white-space: nowrap;" : ""}
       }
       #${OVERLAY_ID} .ghs-actions {
         position: absolute;
@@ -2553,9 +2607,9 @@
       #${OVERLAY_ID} .ghs-btn {
         appearance: none;
         margin: 0;
-        border: 1px solid rgba(${tone.peri.join(",")}, 0.24);
-        background: rgba(14, 13, 34, 0.78);
-        color: rgba(${tone.pearl.join(",")}, 0.72);
+        border: 1px solid rgba(${tone.peri.join(",")}, ${isLight ? 0.50 : 0.24});
+        background: ${isLight ? "linear-gradient(140deg, rgba(255,255,255,.94), rgba(239,243,255,.88), rgba(253,240,251,.88))" : "rgba(14, 13, 34, 0.78)"};
+        color: rgba(${tone.pearl.join(",")}, ${isLight ? 0.92 : 0.72});
         font-family: "JetBrains Mono", "Cascadia Code", "SF Mono", Consolas, ui-monospace, Menlo, monospace;
         font-size: 9.8px;
         line-height: 1.4;
@@ -2566,9 +2620,9 @@
         transition: border-color 0.16s ease, color 0.16s ease, background 0.16s ease;
       }
       #${OVERLAY_ID} .ghs-btn:hover {
-        border-color: rgba(${tone.pearl.join(",")}, 0.56);
+        border-color: rgba(${(isLight ? ink.peri : tone.pearl).join(",")}, 0.56);
         color: ${pearlCss};
-        background: rgba(28, 24, 62, 0.72);
+        background: ${isLight ? "linear-gradient(140deg, #e0ebff, #ece9ff, #ffe4f6)" : "rgba(28, 24, 62, 0.72)"};
       }
       @media (max-width: 820px) {
         #${OVERLAY_ID} .ghs-rail {
@@ -2580,6 +2634,10 @@
         }
         #${OVERLAY_ID} .ghs-gvec, #${OVERLAY_ID} .ghs-eq { display: none; }
       }
+      ${isLight ? `@media (max-width: 620px) {
+        #${OVERLAY_ID} .ghs-meta-top { font-size: 9.5px; letter-spacing: 0.08em; }
+        #${OVERLAY_ID} .ghs-sub { font-size: clamp(7px, 2.4vw, 9.5px); }
+      }` : ""}
     `;
 
     const WORD_STR = "ANTIGRAVITY";
@@ -2993,7 +3051,9 @@
       }
     }
     const GHOST_GLYPHS = "ΔΣΛΞΠΩΦΨΘΓ".split("");
-    const HUD_FONT = '500 8px "JetBrains Mono", "SF Mono", Consolas, monospace';
+    const HUD_FONT = isLight
+      ? '500 9px "JetBrains Mono", "SF Mono", Consolas, monospace'
+      : '500 8px "JetBrains Mono", "SF Mono", Consolas, monospace';
     const signed3 = (v) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(3)}`;
 
     // Deep-space parallax starfield (fixed screen-fraction positions, 3 depth bands)
@@ -3308,7 +3368,7 @@
               gn.idx = gi;
               gn.el.textContent = GHOST_GLYPHS[gi];
             }
-            gn.el.style.opacity = (ga * 0.6).toFixed(3);
+            gn.el.style.opacity = (ga * (isLight ? 0.8 : 0.6)).toFixed(3);
             gn.shown = true;
           } else if (gn.shown) {
             gn.shown = false;
@@ -3356,7 +3416,7 @@
             charEls[ci].style.backgroundPosition = `${((1 - easeInOutCubic(u)) * 100).toFixed(1)}% 0, 0 0`;
             const gw = glintState === 2 ? 0 : Math.sin(u * Math.PI);
             // (background-clip:text swallows text-shadow in Chromium -> use a short-lived per-letter filter instead)
-            charEls[ci].style.filter = gw > 0.03
+            charEls[ci].style.filter = !isLight && gw > 0.03
               ? `brightness(${(1 + gw * 0.6).toFixed(3)}) drop-shadow(0 0 ${(3 + gw * 5).toFixed(1)}px rgba(${tone.peri.join(",")}, ${(gw * 0.7).toFixed(3)}))`
               : "none";
           }
@@ -3389,10 +3449,14 @@
         shakeY = Math.cos(lockAgeS * 71) * 1.3 * sk;
       }
       const cx = W * 0.50 + shakeX;
-      const cy = H * 0.450 + shakeY;
       // Subtle cinema anamorphic camera dolly push-in (0.945 -> 1.00 -> 1.028)
       const camDolly = 0.945 + 0.055 * easeOutCubic(clamp01(norm / 0.58)) + 0.028 * clamp01((norm - 0.58) / 0.42);
-      const S = Math.min(W * 0.34, H * 0.37) * camDolly;
+      // In short windows leave room for the top ruler and the four-line code rail.
+      const compact = isLight && H < 560;
+      const stage = Math.min(W * 0.34, H * 0.37);
+      const span = compact ? Math.min(stage, Math.max(64, (H - 234) / 1.34)) : stage;
+      const cy = (compact ? Math.max(62 + span * 0.65, H - 175 - span * 0.66) : H * 0.450) + shakeY;
+      const S = span * camDolly;
 
       const traceDrawProg = easeOutCubic(clamp01((norm - 0.03) / 0.34));
       const mistIn = easeOutCubic(clamp01((norm - 0.05) / 0.32));
@@ -3424,11 +3488,11 @@
             const tw = 0.55 + 0.45 * Math.sin(elapsed * st.twS + st.tw);
             const a = stIn * tw * (0.20 + st.d * 0.11) * (1 + lockPulse * 0.6);
             if (a < 0.02) continue;
-            c.fillStyle = rgbaStr(st.warm ? tone.sakura : tone.pearl, a);
+            c.fillStyle = rgbaStr(st.warm ? tone.sakura : line, a);
             c.fillRect(sx - st.r * 0.5, sy - st.r * 0.5, st.r, st.r);
             if (st.cross && tw > 0.7) {
               const arm = 2.5 + st.r * 2.2;
-              c.fillStyle = rgbaStr(tone.pearl, a * 0.5);
+              c.fillStyle = rgbaStr(line, a * 0.5);
               c.fillRect(sx - arm, sy - 0.3, arm * 2, 0.6);
               c.fillRect(sx - 0.3, sy - arm, 0.6, arm * 2);
             }
@@ -3453,7 +3517,7 @@
           if (alpha < 0.008) continue;
           const fg = c.createLinearGradient(pTop.x, pTop.y, pBot.x, pBot.y);
           const col = themeCol(cyc, 0.35);
-          fg.addColorStop(0, rgbaStr(tone.pearl, alpha));
+          fg.addColorStop(0, rgbaStr(line, alpha));
           fg.addColorStop(0.45, rgbaStr(col, alpha * 0.65));
           fg.addColorStop(1, rgbaStr(col, 0));
           c.strokeStyle = fg;
@@ -3492,9 +3556,10 @@
           if (s === 0) c.moveTo(sx, sy);
           else c.lineTo(sx, sy);
         }
-        const baseAlpha = orbitIn * (isBackHalf ? 0.16 : 0.34) * (1 + bloom * 0.45);
-        c.strokeStyle = rgbaStr(isBackHalf ? tone.peri : tone.pearl, Math.min(0.78, baseAlpha));
-        c.lineWidth = isBackHalf ? 0.5 : 0.75;
+        const orbitOpacity = isLight ? (isBackHalf ? 0.34 : 0.58) : (isBackHalf ? 0.16 : 0.34);
+        const baseAlpha = orbitIn * orbitOpacity * (1 + bloom * 0.45);
+        c.strokeStyle = rgbaStr(isBackHalf ? tone.peri : line, Math.min(0.78, baseAlpha));
+        c.lineWidth = isLight ? (isBackHalf ? 0.7 : 1) : (isBackHalf ? 0.5 : 0.75);
         c.stroke();
 
         // Secondary dashed inner vernier ring
@@ -3509,8 +3574,8 @@
           if (s === 0) c.moveTo(sx, sy);
           else c.lineTo(sx, sy);
         }
-        c.strokeStyle = rgbaStr(tone.lav, baseAlpha * 0.65);
-        c.lineWidth = 0.45;
+        c.strokeStyle = rgbaStr(ink.lav, baseAlpha * 0.65);
+        c.lineWidth = isLight ? 0.6 : 0.45;
         c.stroke();
         c.setLineDash([]);
 
@@ -3529,7 +3594,7 @@
               if (isBackHalf ? am < Math.PI : am >= Math.PI) continue;
               const exA = Math.cos(aA) * rx, eyA = Math.sin(aA) * ry;
               const exB = Math.cos(aB) * rx, eyB = Math.sin(aB) * ry;
-              c.strokeStyle = rgbaStr(tone.pearl, Math.min(0.7, baseAlpha * 1.5 * Math.pow((tsg + 1) / 12, 2)));
+              c.strokeStyle = rgbaStr(isLight ? ink.peri : tone.pearl, Math.min(0.7, baseAlpha * 1.5 * Math.pow((tsg + 1) / 12, 2)));
               c.beginPath();
               c.moveTo(oxCenter + exA * cosT - eyA * sinT, oyCenter + exA * sinT + eyA * cosT);
               c.lineTo(oxCenter + exB * cosT - eyB * sinT, oyCenter + exB * sinT + eyB * cosT);
@@ -3542,7 +3607,7 @@
           const sx = oxCenter + ex * cosT - ey * sinT;
           const sy = oyCenter + ex * sinT + ey * cosT;
           const r = isBackHalf ? 2.0 : 2.9;
-          c.fillStyle = rgbaStr(tone.pearl, Math.min(0.95, baseAlpha * 2.2));
+          c.fillStyle = rgbaStr(isLight ? ink.peri : tone.pearl, Math.min(0.95, baseAlpha * 2.2));
           c.beginPath();
           c.moveTo(sx, sy - r);
           c.lineTo(sx + r, sy);
@@ -3607,7 +3672,7 @@
           }
 
           if (T.ticks && localProg > 0.62 && scr.length >= 6) {
-            c.strokeStyle = rgbaStr(tone.pearl, Math.min(0.82, 0.34 * gl * clamp01((localProg - 0.62) * 3)));
+            c.strokeStyle = rgbaStr(line, Math.min(0.82, 0.34 * gl * clamp01((localProg - 0.62) * 3)));
             c.lineWidth = 0.50;
             c.beginPath();
             const a = scr[4], b = scr[5];
@@ -3636,12 +3701,12 @@
             c.fill();
             c.stroke();
             if (bloom > 0.12) {
-              c.fillStyle = rgbaStr(tone.pearl, Math.min(0.92, bloom * 0.7));
+              c.fillStyle = rgbaStr(line, Math.min(0.92, bloom * 0.7));
               c.fillRect(jPt.x - 0.7, jPt.y - 0.7, 1.4, 1.4);
             }
             // Micro-etched aerospace coordinate callout beside key diamond nodes (routed cleanly outside vertical traces!)
             if (T.tag && localProg > 0.85 && W >= 760) {
-              const tagAlpha = clamp01((localProg - 0.85) * 6) * 0.30 * gl;
+              const tagAlpha = clamp01((localProg - 0.85) * 6) * (isLight ? 0.84 : 0.30) * gl;
               const dir = T.tagDir || (T.pts[T.diamondIdx][0] >= 0 ? 1 : -1);
               const reach = Math.abs(T.tagOffX || 22);
               c.strokeStyle = rgbaStr(tone.peri, tagAlpha * 0.75);
@@ -3651,8 +3716,8 @@
               c.lineTo(jPt.x + dir * (dR + 9), jPt.y - 5);
               c.lineTo(jPt.x + dir * (dR + reach), jPt.y - 5);
               c.stroke();
-              c.font = '500 8px "JetBrains Mono", "SF Mono", Consolas, monospace';
-              c.fillStyle = rgbaStr(tone.pearl, Math.min(0.46, tagAlpha));
+              c.font = HUD_FONT;
+              c.fillStyle = rgbaStr(tone.pearl, Math.min(isLight ? 0.86 : 0.46, tagAlpha));
               c.textAlign = dir > 0 ? "left" : "right";
               c.fillText(T.tag, jPt.x + dir * (dR + reach + 4), jPt.y - 2.5);
             }
@@ -3665,7 +3730,7 @@
             const dist1 = Math.min(maxDist, ph * T.total + 0.035);
             if (dist1 > dist0) {
               const fade = Math.sin(ph * Math.PI);
-              c.strokeStyle = rgbaStr(tone.pearl, Math.min(0.95, (0.58 + bloom * 0.36) * fade));
+              c.strokeStyle = rgbaStr(line, Math.min(0.95, (0.58 + bloom * 0.36) * fade));
               c.lineWidth = T.w + 0.55;
               c.beginPath();
               let started = false;
@@ -3709,9 +3774,9 @@
           c.save();
           const tg = c.createLinearGradient(sx0, sy0, faultTarget.x, faultTarget.y);
           tg.addColorStop(0, rgbaStr(tone.peri, 0));
-          tg.addColorStop(0.25, rgbaStr(tone.peri, 0.26 * railAlpha));
-          tg.addColorStop(0.85, rgbaStr(tone.lav, 0.38 * railAlpha));
-          tg.addColorStop(1, rgbaStr(tone.pearl, 0.52 * railAlpha));
+          tg.addColorStop(0.25, rgbaStr(ink.peri, 0.26 * railAlpha));
+          tg.addColorStop(0.85, rgbaStr(ink.lav, 0.38 * railAlpha));
+          tg.addColorStop(1, rgbaStr(line, 0.52 * railAlpha));
           c.strokeStyle = tg;
           c.lineWidth = 0.6;
           c.beginPath();
@@ -3736,7 +3801,7 @@
             px = j2x;
             py = j2y + (faultTarget.y - j2y) * u;
           }
-          c.fillStyle = rgbaStr(tone.pearl, 0.88 * railAlpha);
+          c.fillStyle = rgbaStr(line, 0.88 * railAlpha);
           c.beginPath();
           c.arc(px, py, 1.5, 0, Math.PI * 2);
           c.fill();
@@ -3784,7 +3849,7 @@
         const hw = S * 1.05;
         const hg = c.createLinearGradient(floorX - hw, 0, floorX + hw, 0);
         hg.addColorStop(0, rgbaStr(tone.peri, 0));
-        hg.addColorStop(0.5, rgbaStr(tone.pearl, 0.30 * flIn));
+        hg.addColorStop(0.5, rgbaStr(line, (isLight ? 0.54 : 0.30) * flIn));
         hg.addColorStop(1, rgbaStr(tone.sakura, 0));
         c.save();
         c.strokeStyle = hg;
@@ -3801,9 +3866,10 @@
         c.stroke();
         if (W >= 760) {
           c.font = HUD_FONT;
-          c.textAlign = "left";
-          c.fillStyle = rgbaStr(tone.peri, 0.38 * flIn);
-          c.fillText(`ALT ${signed3(lift * 0.42 + lockPulse * 0.012)} · LIFT`, floorX - hw * 0.94, floorY - 5);
+          c.textAlign = isLight ? "right" : "left";
+          c.fillStyle = rgbaStr(ink.peri, (isLight ? 0.92 : 0.38) * flIn);
+          const altX = floorX - (isLight ? Math.max(182, hw * 0.94) : hw * 0.94);
+          c.fillText(`ALT ${signed3(lift * 0.42 + lockPulse * 0.012)} · LIFT`, altX, floorY - 5);
         }
         c.restore();
       }
@@ -3812,7 +3878,7 @@
       if (norm > 0.03 && norm < 0.46) {
         const bpIn = easeOutCubic(clamp01((norm - 0.03) / 0.14));
         const bpOut = 1 - easeInOutCubic(clamp01((norm - 0.24) / 0.22));
-        const bpAlpha = bpIn * bpOut * 0.34;
+        const bpAlpha = bpIn * bpOut * (isLight ? 0.58 : 0.34);
         if (bpAlpha > 0.008) {
           c.save();
           c.strokeStyle = rgbaStr(tone.cyan, bpAlpha);
@@ -3840,16 +3906,16 @@
           const armV = S * 0.09 * (1 - igT * 0.7);
           const gr = Math.max(10, S * 0.07);
           c.save();
-          c.globalCompositeOperation = "lighter";
+          c.globalCompositeOperation = glowOp;
           const ig = c.createRadialGradient(ip.x, ip.y, 0, ip.x, ip.y, gr);
-          ig.addColorStop(0, rgbaStr(tone.pearl, 0.85 * igA));
+          ig.addColorStop(0, rgbaStr(specular, 0.85 * igA));
           ig.addColorStop(0.3, rgbaStr(tone.cyan, 0.28 * igA));
           ig.addColorStop(1, rgbaStr(tone.peri, 0));
           c.fillStyle = ig;
           c.fillRect(ip.x - gr, ip.y - gr, gr * 2, gr * 2);
           const hgI = c.createLinearGradient(ip.x - armH, 0, ip.x + armH, 0);
           hgI.addColorStop(0, rgbaStr(tone.cyan, 0));
-          hgI.addColorStop(0.5, rgbaStr(tone.pearl, 0.9 * igA));
+          hgI.addColorStop(0.5, rgbaStr(line, 0.9 * igA));
           hgI.addColorStop(1, rgbaStr(tone.sakura, 0));
           c.strokeStyle = hgI;
           c.lineWidth = 0.9;
@@ -3858,9 +3924,9 @@
           c.lineTo(ip.x + armH, ip.y);
           c.stroke();
           const vgI = c.createLinearGradient(0, ip.y - armV, 0, ip.y + armV);
-          vgI.addColorStop(0, rgbaStr(tone.pearl, 0));
-          vgI.addColorStop(0.5, rgbaStr(tone.pearl, 0.75 * igA));
-          vgI.addColorStop(1, rgbaStr(tone.pearl, 0));
+          vgI.addColorStop(0, rgbaStr(line, 0));
+          vgI.addColorStop(0.5, rgbaStr(line, 0.75 * igA));
+          vgI.addColorStop(1, rgbaStr(line, 0));
           c.strokeStyle = vgI;
           c.lineWidth = 0.7;
           c.beginPath();
@@ -3892,7 +3958,7 @@
           const lg = c.createLinearGradient(cx - half, 0, cx + half, 0);
           lg.addColorStop(0, rgbaStr(tone.cyan, 0));
           lg.addColorStop(0.2, rgbaStr(tone.cyan, 0.42 * sa));
-          lg.addColorStop(0.5, rgbaStr(tone.pearl, 0.82 * sa));
+          lg.addColorStop(0.5, rgbaStr(line, 0.82 * sa));
           lg.addColorStop(0.8, rgbaStr(tone.sakura, 0.42 * sa));
           lg.addColorStop(1, rgbaStr(tone.sakura, 0));
           c.strokeStyle = lg;
@@ -3901,7 +3967,7 @@
           c.moveTo(cx - half, sy);
           c.lineTo(cx + half, sy);
           c.stroke();
-          c.strokeStyle = rgbaStr(tone.pearl, 0.5 * sa);
+          c.strokeStyle = rgbaStr(line, 0.5 * sa);
           c.lineWidth = 0.6;
           c.beginPath();
           c.moveTo(cx - half * 0.86, sy - 3.5);
@@ -3911,9 +3977,11 @@
           c.stroke();
           if (W >= 760) {
             c.font = HUD_FONT;
-            c.textAlign = "left";
-            c.fillStyle = rgbaStr(tone.cyan, 0.5 * sa);
-            c.fillText(`SCAN Y ${signed3(yLocal)}`, cx + half * 0.86 + 6, sy + 3);
+            // Keep the scan readout opposite the fixed SYNC callout as the laser passes it.
+            c.textAlign = isLight ? "right" : "left";
+            c.fillStyle = rgbaStr(ink.cyan, (isLight ? 0.96 : 0.5) * sa);
+            const scanX = isLight ? cx - Math.max(90, half * 0.86) - 6 : cx + half * 0.86 + 6;
+            c.fillText(`SCAN Y ${signed3(yLocal)}`, scanX, sy + 3);
           }
           c.restore();
         }
@@ -3923,7 +3991,7 @@
       if (norm > 0.15) {
         const seamIn = easeOutCubic(clamp01((norm - 0.15) / 0.30));
         const rg = c.createRadialGradient(cx - 0.02 * S, cy - 0.04 * S, 0, cx - 0.02 * S, cy - 0.04 * S, 0.65 * S);
-        rg.addColorStop(0, rgbaStr(tone.lav, (0.16 + bloom * 0.14) * seamIn));
+        rg.addColorStop(0, rgbaStr(tone.lav, (isLight ? 0.07 + bloom * 0.06 : 0.16 + bloom * 0.14) * seamIn));
         rg.addColorStop(0.48, rgbaStr(tone.peri, (0.058 + lockPulse * 0.07) * seamIn));
         rg.addColorStop(1, rgbaStr(tone.peri, 0));
         c.fillStyle = rg;
@@ -3934,7 +4002,7 @@
         const fg = c.createLinearGradient(fTop.x, fTop.y, fBot.x, fBot.y);
         const fAlpha = seamIn * (0.20 + bloom * 0.38 + lockPulse * 0.38);
         fg.addColorStop(0, rgbaStr(tone.peri, 0));
-        fg.addColorStop(0.24, rgbaStr(tone.pearl, Math.min(1, fAlpha * 0.92)));
+        fg.addColorStop(0.24, rgbaStr(line, Math.min(1, fAlpha * 0.92)));
         fg.addColorStop(0.54, rgbaStr(tone.lav, Math.min(1, fAlpha)));
         fg.addColorStop(0.82, rgbaStr(tone.sakura, Math.min(1, fAlpha * 0.70)));
         fg.addColorStop(1, rgbaStr(tone.sakura, 0));
@@ -3951,7 +4019,7 @@
         const pkIn = easeOutCubic(clamp01((norm - 0.585) / 0.08));
         if (pkIn > 0.01) {
           c.save();
-          c.globalCompositeOperation = "lighter";
+          c.globalCompositeOperation = glowOp;
           c.lineCap = "round";
           c.lineWidth = Math.max(1.0, S * 0.0042);
           for (let pi = 0; pi < 3; pi++) {
@@ -3962,7 +4030,7 @@
             const pA = pXY(-0.02 + ly * 0.068, ly, 0.01);
             const pB = pXY(-0.02 + (ly + 0.045) * 0.068, ly + 0.045, 0.01);
             const pg = c.createLinearGradient(pA.x, pA.y, pB.x, pB.y);
-            pg.addColorStop(0, rgbaStr(tone.pearl, a));
+            pg.addColorStop(0, rgbaStr(specular, a));
             pg.addColorStop(1, rgbaStr(tone.lav, 0));
             c.strokeStyle = pg;
             c.beginPath();
@@ -4036,7 +4104,7 @@
           if (!P.isMicro && P.z > 0.015 && p > 0.4) {
             const shOffX = 2.6 + P.z * 36;
             const shOffY = 4.2 + P.z * 48;
-            c.fillStyle = rgbaStr(tone.cliffDark, 0.34 * p);
+            c.fillStyle = rgbaStr(tone.cliffDark, (isLight ? 0.16 : 0.34) * p);
             c.beginPath();
             for (let k = 0; k < nPts; k++) {
               const sx = sPtsBuf[k * 2] + shOffX;
@@ -4088,9 +4156,25 @@
           c.closePath();
 
           if (P.isMicro) {
-            c.fillStyle = P.isLit
-              ? rgbaStr(hiCol, Math.min(0.84, (P.bright * 1.15 + bloom * 0.14 + glint * 0.24) * gl))
-              : rgbaStr(tone.obsA, Math.min(0.90, P.bright + 0.08));
+            c.fillStyle = isLight
+              ? rgbaStr(P.isLit ? tCol : baseC.shade, Math.min(0.90, 0.42 + P.bright * 0.55 + glint * 0.14))
+              : P.isLit
+                ? rgbaStr(hiCol, Math.min(0.84, (P.bright * 1.15 + bloom * 0.14 + glint * 0.24) * gl))
+                : rgbaStr(tone.obsA, Math.min(0.90, P.bright + 0.08));
+            c.fill();
+          } else if (isLight) {
+            // Preserve the cool shadow planes through the sweep. Only the bevel catches pure white.
+            const g = c.createLinearGradient(minX, minY, maxX, maxY);
+            if (P.isLit) {
+              g.addColorStop(0, rgbaStr(hiCol, 0.86 + glint * 0.12));
+              g.addColorStop(0.55, rgbaStr(tCol, 0.32 + P.bright * 0.88 + bloom * 0.07));
+              g.addColorStop(1, rgbaStr(baseC.rim, 0.62 + P.bright * 0.50));
+            } else {
+              g.addColorStop(0, rgbaStr(tone.obsA, 0.82 + glint * 0.16));
+              g.addColorStop(0.54, rgbaStr(baseC.shade, P.bright - glint * 0.18));
+              g.addColorStop(1, rgbaStr(tone.cliffDark, 0.70 + P.bright * 0.30));
+            }
+            c.fillStyle = g;
             c.fill();
           } else if (P.isLit) {
             const g = c.createLinearGradient(minX, minY, maxX, maxY);
@@ -4112,7 +4196,8 @@
           if (P.causticSegs && p > 0.5) {
             const segs = P.causticSegs;
             c.lineWidth = 0.55;
-            c.strokeStyle = rgbaStr(tone.cyan, Math.min(0.45, (0.14 + glint * 0.24 + bloom * 0.08) * p));
+            const rayAlpha = ((isLight ? 0.38 : 0.14) + glint * 0.24 + bloom * 0.08) * p;
+            c.strokeStyle = rgbaStr(isLight ? specular : tone.cyan, Math.min(isLight ? 0.72 : 0.45, rayAlpha));
             c.beginPath();
             for (let j = 0; j < segs.length; j += 4) {
               const dx0 = (segs[j] - P.cx) * S * scale3DX, dy0 = (segs[j + 1] - P.cy) * S * scale3DY;
@@ -4122,7 +4207,7 @@
             }
             c.stroke();
 
-            c.strokeStyle = rgbaStr(tone.sakura, Math.min(0.40, (0.11 + glint * 0.20 + bloom * 0.07) * p));
+            c.strokeStyle = rgbaStr(ink.sakura, Math.min(0.40, ((isLight ? 0.19 : 0.11) + glint * 0.20 + bloom * 0.07) * p));
             c.beginPath();
             for (let j = 0; j < segs.length; j += 4) {
               const dx0 = (segs[j] - P.cx) * S * scale3DX, dy0 = (segs[j + 1] - P.cy) * S * scale3DY;
@@ -4137,7 +4222,7 @@
           if (P.hatchSegs && p > 0.45) {
             const segs = P.hatchSegs;
             const hatchAlpha = (P.louverDense ? 0.22 : P.isLit ? 0.165 : 0.14) * gl + glint * 0.16;
-            c.strokeStyle = rgbaStr(hiCol, Math.min(0.60, hatchAlpha));
+            c.strokeStyle = rgbaStr(isLight && P.isLit ? baseC.rim : hiCol, Math.min(0.60, hatchAlpha));
             c.lineWidth = Math.max(0.45, S * (P.louverDense ? 0.0022 : 0.0019));
             c.beginPath();
             for (let j = 0; j < segs.length; j += 4) {
@@ -4157,14 +4242,14 @@
           }
           c.closePath();
           c.lineWidth = P.isMicro ? 0.40 : Math.max(0.46, S * 0.0020);
-          c.strokeStyle = rgbaStr(tCol, Math.min(0.76, (P.isLit ? 0.30 : 0.25) * gl + glint * 0.22));
+          c.strokeStyle = rgbaStr(baseC.rim, Math.min(0.76, (isLight ? 0.44 : P.isLit ? 0.30 : 0.25) * gl + glint * 0.22));
           c.stroke();
 
           // 4e. Directional Upper-Left Key-Lit Pearl Specular Bevel Highlight + Vertex Star-Glint
           if (!P.isMicro) {
             c.lineWidth = Math.max(0.82, S * (0.0033 + glint * 0.0013));
             c.strokeStyle = rgbaStr(
-              tone.pearl,
+              specular,
               Math.min(0.98, ((P.isLit ? 0.62 : 0.42) + bloom * 0.22 + glint * 0.36) * gl)
             );
             let bestVx = 0, bestVy = 0, hasLitEdge = false;
@@ -4191,7 +4276,7 @@
             if (hasLitEdge && glint > 0.48 && P.area > 0.0085) {
               const gA = (glint - 0.48) * 1.48;
               const arm = Math.max(3.8, S * 0.020) * gA;
-              c.strokeStyle = rgbaStr(tone.pearl, Math.min(0.88, gA));
+              c.strokeStyle = rgbaStr(specular, Math.min(0.88, gA));
               c.lineWidth = 0.68;
               c.beginPath();
               c.moveTo(bestVx - arm, bestVy);
@@ -4215,7 +4300,7 @@
             }
             c.closePath();
             c.lineWidth = Math.max(0.42, S * 0.00175);
-            c.strokeStyle = rgbaStr(hiCol, Math.min(0.66, (P.isLit ? 0.24 : 0.18) * gl + glint * 0.18));
+            c.strokeStyle = rgbaStr(isLight ? specular : hiCol, Math.min(0.66, (P.isLit ? 0.24 : 0.18) * gl + glint * 0.18));
             c.stroke();
           }
         }
@@ -4235,7 +4320,7 @@
           const travel = easeInOutCubic(cmT) * perimTotal * 0.5;
           const tail = perimTotal * 0.13;
           c.save();
-          c.globalCompositeOperation = "lighter";
+          c.globalCompositeOperation = glowOp;
           c.lineCap = "round";
           c.lineJoin = "round";
           for (let dir = -1; dir <= 1; dir += 2) {
@@ -4250,7 +4335,7 @@
               c.strokeStyle = rgbaStr(glowCol, 0.34 * a);
               c.lineWidth = 4.6;
               c.stroke();
-              c.strokeStyle = rgbaStr(tone.pearl, Math.min(1, 1.05 * a));
+              c.strokeStyle = rgbaStr(specular, Math.min(1, 1.05 * a));
               c.lineWidth = 1.3;
               c.stroke();
             }
@@ -4258,12 +4343,12 @@
             const arm = Math.max(4.5, S * 0.024) * env;
             const hR = Math.max(6, S * 0.03);
             const hg2 = c.createRadialGradient(hp[0], hp[1], 0, hp[0], hp[1], hR);
-            hg2.addColorStop(0, rgbaStr(tone.pearl, 0.75 * env));
+            hg2.addColorStop(0, rgbaStr(specular, 0.75 * env));
             hg2.addColorStop(0.4, rgbaStr(glowCol, 0.30 * env));
             hg2.addColorStop(1, rgbaStr(glowCol, 0));
             c.fillStyle = hg2;
             c.fillRect(hp[0] - hR, hp[1] - hR, hR * 2, hR * 2);
-            c.strokeStyle = rgbaStr(tone.pearl, 0.95 * env);
+            c.strokeStyle = rgbaStr(specular, 0.95 * env);
             c.lineWidth = 0.7;
             c.beginPath();
             c.moveTo(hp[0] - arm, hp[1]);
@@ -4297,7 +4382,7 @@
         const a = brIn * brOut * blink * (locked ? 0.62 + 0.30 * Math.exp(-lockAgeS * 6) : 0.40);
         if (a > 0.01 && rx - lx > arm * 2.5 && botY - topY > arm * 2.5) {
           c.save();
-          c.strokeStyle = rgbaStr(locked ? tone.pearl : tone.peri, a);
+          c.strokeStyle = rgbaStr(locked ? line : tone.peri, a);
           c.lineWidth = locked ? 1.0 : 0.8;
           c.beginPath();
           c.moveTo(lx, topY + arm); c.lineTo(lx, topY); c.lineTo(lx + arm, topY);
@@ -4315,19 +4400,21 @@
           c.stroke();
           if (W >= 760) {
             c.font = HUD_FONT;
-            c.textAlign = "left";
-            c.fillStyle = rgbaStr(locked ? tone.pearl : tone.peri, Math.min(0.62, a * 1.05));
+            // The brighter lock label needs its own space outside the FAULT and ΔZ leaders.
+            c.textAlign = isLight ? "right" : "left";
+            c.fillStyle = rgbaStr(locked ? tone.pearl : ink.peri, isLight ? brIn * brOut * 0.94 : Math.min(0.62, a * 1.05));
             const lbl = locked
               ? "◆ TARGET LOCKED · 0.000G"
               : `◇ ACQUIRING · ${String(Math.round(conv * 100)).padStart(2, "0")}%`;
-            c.fillText(lbl, lx + 2, topY - 6);
+            const labelX = isLight ? Math.min(lx - 8, cx - 128) : lx + 2;
+            c.fillText(lbl, labelX, isLight ? topY + 8 : topY - 6);
             const jit = locked ? 0 : 1 - conv;
-            c.textAlign = "right";
-            c.fillStyle = rgbaStr(tone.lav, Math.min(0.5, a * 0.85));
+            c.textAlign = isLight ? "left" : "right";
+            c.fillStyle = rgbaStr(ink.lav, isLight ? brIn * brOut * 0.92 : Math.min(0.5, a * 0.85));
             c.fillText(
               `X ${signed3(Math.sin(elapsed * 31) * 0.08 * jit)}  Y ${signed3(Math.cos(elapsed * 27) * 0.06 * jit)}`,
-              rx - 2,
-              botY + 12
+              isLight ? rx + 8 : rx - 2,
+              isLight ? botY - 2 : botY + 12
             );
           }
           c.restore();
@@ -4363,7 +4450,7 @@
           if (tickA > 0.01) {
             const ecx = cx - 0.01 * S, ecy = cy - 0.02 * S;
             const cr = Math.cos(-0.15), sr = Math.sin(-0.15);
-            c.strokeStyle = rgbaStr(tone.pearl, tickA);
+            c.strokeStyle = rgbaStr(line, tickA);
             c.lineWidth = 0.5;
             c.beginPath();
             for (let ti = 0; ti < 48; ti++) {
@@ -4384,7 +4471,7 @@
         const flG = c.createLinearGradient(cx - flareW, cy - 0.12 * S, cx + flareW, cy - 0.12 * S);
         flG.addColorStop(0, rgbaStr(tone.peri, 0));
         flG.addColorStop(0.35, rgbaStr(tone.cyan, 0.32 * swFade));
-        flG.addColorStop(0.50, rgbaStr(tone.pearl, 0.78 * swFade));
+        flG.addColorStop(0.50, rgbaStr(specular, 0.78 * swFade));
         flG.addColorStop(0.65, rgbaStr(tone.sakura, 0.32 * swFade));
         flG.addColorStop(1, rgbaStr(tone.sakura, 0));
         c.strokeStyle = flG;
@@ -4400,7 +4487,7 @@
       if (lockAgeS > 0 && lockAgeS < 1.0) {
         const ox = cx - 0.01 * S, oy = cy - 0.02 * S;
         c.save();
-        c.globalCompositeOperation = "lighter";
+        c.globalCompositeOperation = glowOp;
         c.lineCap = "round";
         for (let i = 0; i < lockSparks.length; i++) {
           const sp = lockSparks[i];
@@ -4417,7 +4504,7 @@
           c.moveTo(ox + ca * r0, oy + sa * r0);
           c.lineTo(ox + ca * r1, oy + sa * r1);
           c.stroke();
-          c.strokeStyle = rgbaStr(tone.pearl, a);
+          c.strokeStyle = rgbaStr(specular, a);
           c.lineWidth = sp.w;
           c.stroke();
         }
@@ -4436,8 +4523,8 @@
           const edgesF = drawT * CAT_SEGS;
           c.save();
           c.lineCap = "round";
-          c.strokeStyle = rgbaStr(tone.peri, 0.24 * cA);
-          c.lineWidth = 0.55;
+          c.strokeStyle = rgbaStr(isLight ? line : tone.peri, (isLight ? 0.56 : 0.24) * cA);
+          c.lineWidth = isLight ? 0.75 : 0.55;
           c.beginPath();
           for (let e = 0; e < CAT_SEGS; e++) {
             const f = clamp01(edgesF - e);
@@ -4449,14 +4536,14 @@
           c.stroke();
           // (whiskers intentionally omitted — restraint: the chart only hints at the cat)
           // Vertex stars pop as the chart reaches them
-          c.globalCompositeOperation = "lighter";
+          c.globalCompositeOperation = glowOp;
           for (let k = 0; k < CAT_SEGS; k++) {
             const pop = clamp01((edgesF - k + 0.4) * 2.2);
             if (pop <= 0) break;
             const p = cP(k);
             const tw = 0.7 + 0.3 * Math.sin(elapsed * 3.1 + k * 1.7);
             const rr = (k === 1 || k === 7 ? 1.7 : 1.15) * (1 + (1 - pop) * 1.6);
-            c.fillStyle = rgbaStr(tone.pearl, 0.55 * pop * tw * cA);
+            c.fillStyle = rgbaStr(isLight ? ink.lav : tone.pearl, (isLight ? 0.86 : 0.55) * pop * tw * cA);
             c.fillRect(p[0] - rr * 0.5, p[1] - rr * 0.5, rr, rr);
           }
           // Eyes: two slightly brighter stars — the only hint that this chart is a cat
@@ -4467,8 +4554,8 @@
               const gr = Math.max(4, R * 0.12);
               const tw = 0.8 + 0.2 * Math.sin(elapsed * 2.2 + ei * 2.4);
               const eg = c.createRadialGradient(ex, ey, 0, ex, ey, gr);
-              eg.addColorStop(0, rgbaStr(tone.pearl, 0.6 * eyeA * tw));
-              eg.addColorStop(0.35, rgbaStr(tone.cyan, 0.16 * eyeA * tw));
+              eg.addColorStop(0, rgbaStr(isLight ? ink.peri : tone.pearl, (isLight ? 0.96 : 0.6) * eyeA * tw));
+              eg.addColorStop(0.35, rgbaStr(tone.cyan, (isLight ? 0.34 : 0.16) * eyeA * tw));
               eg.addColorStop(1, rgbaStr(tone.cyan, 0));
               c.fillStyle = eg;
               c.fillRect(ex - gr, ey - gr, gr * 2, gr * 2);
@@ -4478,8 +4565,8 @@
           if (drawT > 0.6) {
             c.font = HUD_FONT;
             c.textAlign = "center";
-            c.fillStyle = rgbaStr(tone.peri, 0.26 * clamp01((drawT - 0.6) / 0.3) * cA);
-            c.fillText("α FELIS", ccx, ccy + R * 1.12);
+            c.fillStyle = rgbaStr(ink.peri, (isLight ? 0.88 : 0.26) * clamp01((drawT - 0.6) / 0.3) * cA);
+            c.fillText("α FELIS", ccx, ccy + (isLight ? Math.max(R * 1.12, R * 0.76 + 11) : R * 1.12));
           }
           c.restore();
         }
@@ -4489,7 +4576,7 @@
       if (norm > 0.10) {
         const dustIn = easeOutCubic(clamp01((norm - 0.10) / 0.25));
         c.save();
-        c.globalCompositeOperation = "lighter";
+        c.globalCompositeOperation = glowOp;
         for (let i = 0; i < mono.dust.length; i++) {
           const m = mono.dust[i];
           const mx = m.x + m.vx * elapsed;
@@ -4498,7 +4585,7 @@
           const pt = pXY(mx, my, m.z);
           const tw = 0.45 + 0.55 * Math.sin(elapsed * 2.2 + m.tw);
           const edgeFade = Math.sin(clamp01((my + 1.18) / 2.36) * Math.PI);
-          const a = (0.28 + bloom * 0.24) * tw * edgeFade * dustIn;
+          const a = ((isLight ? 0.42 : 0.28) + bloom * 0.24) * tw * edgeFade * dustIn;
           if (a < 0.015) continue;
           const col = themeCol(my, m.isDiamond ? 0.68 : 0.42);
           c.fillStyle = rgbaStr(col, a);
@@ -4525,11 +4612,11 @@
           const fx0 = cx - 0.01 * S, fy0 = cy - 0.06 * S;
           const fr = Math.max(W, H) * 0.75;
           const flg = c.createRadialGradient(fx0, fy0, 0, fx0, fy0, fr);
-          flg.addColorStop(0, rgbaStr(tone.pearl, fa));
-          flg.addColorStop(0.35, rgbaStr(tone.lav, fa * 0.45));
+          flg.addColorStop(0, rgbaStr(specular, fa));
+          flg.addColorStop(0.35, rgbaStr(tone.lav, fa * (isLight ? 0.20 : 0.45)));
           flg.addColorStop(1, rgbaStr(tone.peri, 0));
           c.save();
-          c.globalCompositeOperation = "lighter";
+          c.globalCompositeOperation = glowOp;
           c.fillStyle = flg;
           c.fillRect(0, 0, W, H);
           c.restore();

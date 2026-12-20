@@ -20,7 +20,7 @@ C:\Users\<你的用户名>\.agent-theme\
 - **`start-windows.bat`**
   - 自动在后台静默启动 `loop-companion.mjs`（端口 `19829`）
   - 自动以 CDP 主题模式启动 / 重启 `Antigravity.exe`
-  - 自动挂载 4K 动态壁纸、晶曜/丝绒/极光玻璃质感、侧边栏几何装饰与哈基米桌宠
+  - 自动挂载 4K 动态壁纸、晶曜/丝绒/极光/星昼浅瓷玻璃质感、侧边栏几何装饰与哈基米桌宠
 
 ## 4. （可选）安装开机静默自启（单图标模式，无重复桌面图标）
 在 `gemini-loop` 目录直接**双击 `install-windows-autostart.bat`**（或在终端执行 `powershell -ExecutionPolicy Bypass -File .\install-windows-autostart.ps1`）：

@@ -24,6 +24,35 @@
       --gold: #f4d898;
       --sakura: #f5a6d8;
       --sapphire: #8fb8ff;
+      --accent-blue: #93c5fd;
+      --accent-green: #6ee7b7;
+      --accent-rose: #fda4af;
+      --accent-violet: #c4b5fd;
+      --accent-amber: #fde68a;
+      --accent-orange: #fbbf24;
+      --accent-yellow: #fef08a;
+      --accent-pink: #f9a8d4;
+      --accent-sky: #bae6fd;
+      --accent-cyan: #67e8f9;
+      --stage-ink: #f8fafc;
+      --clip-link: #a6c4ff;
+      --wp-label: rgba(226, 232, 255, 0.86);
+      --wp-hint: rgba(226, 232, 255, 0.76);
+      --notes-ink: #e6ecff;
+      --input-ink: #eef2ff;
+      --bug-label: #dbe4ff;
+      --progress-download: linear-gradient(90deg, #60a5fa, #f5a6d8, #fde68a);
+      --progress-ready: linear-gradient(90deg, #34d399, #60a5fa, #fde68a);
+      --progress-high: linear-gradient(90deg, #6ee7b7, #93c5fd);
+      --progress-mid: linear-gradient(90deg, #fde68a, #fbbf24);
+      --progress-low: linear-gradient(90deg, #fda4af, #fb7185);
+      --progress-info: linear-gradient(90deg, #93c5fd, #f5a6d8);
+      --progress-pending: linear-gradient(90deg, rgba(147, 197, 253, 0.55), rgba(245, 166, 216, 0.55));
+      --fortune-ink: #f6e8c8;
+      --input-bg: rgba(8, 10, 24, 0.58);
+      --sub-card-bg: rgba(12, 16, 38, 0.44);
+      --pre-bg: rgba(6, 8, 20, 0.68);
+      --pre-ink: #cbd5ff;
     }
     html[data-gh-preset="velvet"] {
       --gh-grain-img: url("/theme/plates/silk-weave-tile.png?v=10.0");
@@ -44,6 +73,54 @@
       --panel-b: rgba(34, 24, 72, 0.64);
       --panel-c: rgba(62, 24, 72, 0.66);
       --line: rgba(214, 228, 255, 0.34);
+    }
+    html[data-gh-preset="daylight"] {
+      --gh-grain-img: url("/theme/plates/grain-tile.png?v=10.0");
+      --gh-grain-size: 128px 128px;
+      --gh-spec-core: rgba(255, 255, 255, 0.78);
+      --gh-spec-mid: rgba(244, 174, 226, 0.22);
+      --panel-a: rgba(240, 246, 255, 0.90);
+      --panel-b: rgba(249, 246, 255, 0.88);
+      --panel-c: rgba(255, 240, 250, 0.90);
+      --surface-soft: linear-gradient(145deg, rgba(122, 168, 252, 0.12) 0%, rgba(176, 146, 246, 0.10) 52%, rgba(238, 148, 212, 0.12) 100%);
+      --surface-hover: linear-gradient(135deg, rgba(114, 162, 252, 0.22) 0%, rgba(170, 140, 246, 0.18) 55%, rgba(236, 142, 208, 0.22) 100%);
+      --surface-active: linear-gradient(135deg, rgba(108, 156, 252, 0.30) 0%, rgba(166, 134, 246, 0.26) 52%, rgba(236, 134, 204, 0.30) 100%);
+      --line: rgba(132, 148, 226, 0.36);
+      --line-soft: rgba(132, 148, 226, 0.22);
+      --ink: #211f48;
+      --ink-muted: #4a426f;
+      --gold: #714008;
+      --sakura: #9e246c;
+      --sapphire: #154698;
+      --accent-blue: var(--sapphire);
+      --accent-green: #065438;
+      --accent-rose: #971638;
+      --accent-violet: #5235a5;
+      --accent-amber: var(--gold);
+      --accent-orange: #964305;
+      --accent-yellow: var(--gold);
+      --accent-pink: var(--sakura);
+      --accent-sky: #146082;
+      --accent-cyan: #09708d;
+      --stage-ink: var(--ink);
+      --clip-link: var(--sapphire);
+      --wp-label: var(--ink);
+      --wp-hint: var(--ink-muted);
+      --notes-ink: var(--ink);
+      --input-ink: var(--ink);
+      --bug-label: var(--ink);
+      --progress-download: linear-gradient(90deg, #376bd0, #8950bf 48%, #b53e86 78%, #ad6a07);
+      --progress-ready: linear-gradient(90deg, #087b59, #376bd0, #ad6a07);
+      --progress-high: linear-gradient(90deg, #087b59, #376bd0);
+      --progress-mid: linear-gradient(90deg, #ad6a07, #b15306);
+      --progress-low: linear-gradient(90deg, #b9325a, #c13648);
+      --progress-info: linear-gradient(90deg, #376bd0, #b53e86);
+      --progress-pending: var(--progress-info);
+      --fortune-ink: #7a4b0b;
+      --input-bg: rgba(255, 255, 255, 0.86);
+      --sub-card-bg: rgba(238, 240, 254, 0.72);
+      --pre-bg: rgba(236, 236, 252, 0.90);
+      --pre-ink: #2a2556;
     }
     html[data-gh-texture="0"] {
       --gh-grain-img: linear-gradient(transparent, transparent);
@@ -244,12 +321,12 @@
       display: block;
       height: 100%;
       width: 100%;
-      background: linear-gradient(90deg, #6ee7b7, #93c5fd);
+      background: var(--progress-high);
       transition: width 0.35s ease;
     }
-    #quota-pill[data-level="mid"] .q-bar-fill { background: linear-gradient(90deg, #fde68a, #fbbf24); }
-    #quota-pill[data-level="low"] .q-bar-fill { background: linear-gradient(90deg, #fda4af, #fb7185); }
-    #quota-pill[data-level="info"] .q-bar-fill { background: linear-gradient(90deg, #93c5fd, #f5a6d8); }
+    #quota-pill[data-level="mid"] .q-bar-fill { background: var(--progress-mid); }
+    #quota-pill[data-level="low"] .q-bar-fill { background: var(--progress-low); }
+    #quota-pill[data-level="info"] .q-bar-fill { background: var(--progress-info); }
     .q-inp {
       width: 100%;
       box-sizing: border-box;
@@ -729,6 +806,9 @@
       border: 1px solid rgba(242, 222, 174, 0.72);
       pointer-events: none;
     }
+    #qp-emblem rect { stroke: rgba(164, 202, 255, 0.75); }
+    #qp-emblem circle { fill: rgba(244, 222, 174, 0.94); }
+    #qp-emblem path { stroke: rgba(246, 168, 220, 0.65); }
     .qp-meta {
       display: inline-flex;
       align-items: center;
@@ -783,6 +863,9 @@
     .vital-top { display: flex; justify-content: space-between; align-items: center; font-size: 10px; color: var(--ink-muted); }
     .vital-bar { height: 4px; border-radius: 99px; background: rgba(255,255,255,0.09); overflow: hidden; margin-top: 4px; }
     .vital-bar > span { display: block; height: 100%; border-radius: 99px; transition: width 0.25s ease; }
+    .vital-card[data-vital="hunger"] .vital-bar > span { background: linear-gradient(90deg, #fbbf24, #fde68a); }
+    .vital-card[data-vital="energy"] .vital-bar > span { background: linear-gradient(90deg, #60a5fa, #67e8f9); }
+    .vital-card[data-vital="mood"] .vital-bar > span { background: linear-gradient(90deg, #f472b6, #fbcfe8); }
 
     .buff-banner {
       display: flex;
@@ -807,6 +890,11 @@
       transition: border-color 0.14s ease, background 0.14s ease;
     }
     .sup-card:hover:not(.locked) { border-color: rgba(220, 230, 255, 0.28); background: rgba(18, 24, 54, 0.58); }
+    .sup-card.sup-legend, .sup-card.sup-legend:hover:not(.locked) {
+      grid-column: 1 / -1;
+      background: linear-gradient(135deg, rgba(46, 24, 62, 0.56), rgba(18, 24, 56, 0.56));
+      border-color: rgba(253, 230, 138, 0.28);
+    }
     .sup-card.locked { opacity: 0.58; }
     .sup-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; font-size: 10.5px; font-weight: 500; color: var(--ink); }
     .sup-bag { font-size: 9px; padding: 0.5px 5px; border-radius: 99px; background: rgba(110, 231, 183, 0.18); color: #6ee7b7; border: 1px solid rgba(110, 231, 183, 0.30); flex: none; }
@@ -1007,6 +1095,11 @@
       box-shadow: inset 0 1px 0 rgba(236, 244, 255, 0.22), 0 4px 14px rgba(2, 4, 14, 0.42);
     }
     .qp-card-sub { font-size: 9.5px; color: rgba(224, 228, 252, 0.62); }
+    .snack-dot { width: 7px; height: 7px; border-radius: 99px; background: currentColor; box-shadow: 0 0 8px; }
+    [data-snack="token"] .snack-dot { color: var(--accent-amber); }
+    [data-snack="matcha"] .snack-dot { color: var(--accent-green); }
+    [data-snack="espresso"] .snack-dot { color: var(--accent-cyan); }
+    [data-snack="marshmallow"] .snack-dot { color: var(--accent-pink); }
 
     .qp-strip { display: flex; gap: 4px; flex-wrap: wrap; }
     .qp-seg {
@@ -1037,6 +1130,16 @@
     .qp-chip.active { background: var(--surface-active); border-color: rgba(226, 232, 255, 0.30); color: #ffffff; font-weight: 500; }
     .qp-seg .qp-chip { border: none; background: transparent; box-shadow: none; padding: 3px 7.5px; border-radius: 5px; font-size: 10.5px; }
     .qp-seg .qp-chip.active { background: linear-gradient(135deg, rgba(128, 170, 255, 0.34), rgba(244, 162, 216, 0.30)); box-shadow: inset 0 1px 0 rgba(236, 244, 255, 0.22); }
+    .qp-chip[data-cmd="uninstall-purge"] {
+      border-color: rgba(251, 113, 133, 0.35);
+      color: var(--accent-rose);
+      background: rgba(225, 29, 72, 0.10);
+    }
+    .qp-chip[data-cmd="uninstall-purge"][data-armed="1"] {
+      border-color: rgba(251, 113, 133, 0.75);
+      color: #fecdd3;
+      background: rgba(225, 29, 72, 0.28);
+    }
 
     .qp-row {
       display: flex;
@@ -1054,6 +1157,16 @@
       border: 1px solid rgba(208, 218, 255, 0.14);
       box-shadow: inset 0 1px 0 rgba(236, 242, 255, 0.10), inset 0 -1px 0 rgba(8, 10, 26, 0.32);
     }
+    .qp-glass-box.ready-restart {
+      border-color: rgba(110, 231, 183, 0.52);
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.12), rgba(59, 130, 246, 0.08));
+    }
+    .qp-dev-tag {
+      color: var(--accent-violet);
+      background: rgba(139, 92, 246, 0.22);
+      border: 1px solid rgba(167, 139, 250, 0.45);
+    }
+    .qp-glass-box.qp-uninstall { border-color: rgba(251, 113, 133, 0.22); }
     .wp-picker-card {
       border-radius: 9px;
       padding: 7px 9px;
@@ -1472,6 +1585,520 @@
       opacity: 0.14;
       pointer-events: none;
     }
+
+    /* =========================================================================
+       Hakimi Daylight Porcelain (星昼浅瓷) — Bright Frosted Pet Panel & Widgets
+       (Pet sprite canvas #pet-canvas remains 100% original!)
+       ========================================================================= */
+    html[data-gh-preset="daylight"] #quick-panel {
+      color-scheme: light;
+      background-image:
+        radial-gradient(280px circle at var(--gh-mx, -999px) var(--gh-my, -999px), var(--gh-spec-core), var(--gh-spec-mid) 44%, transparent 72%),
+        var(--gh-grain-img),
+        linear-gradient(90deg, transparent 8%, rgba(114, 166, 252, 0.48) 34%, rgba(232, 184, 96, 0.52) 50%, rgba(236, 138, 206, 0.46) 66%, transparent 92%),
+        linear-gradient(180deg, rgba(255, 255, 255, 0.78) 0%, transparent 24%),
+        radial-gradient(ellipse 68% 52% at 6% 0%, rgba(132, 184, 255, 0.24), transparent 70%),
+        radial-gradient(ellipse 64% 52% at 94% 100%, rgba(244, 156, 218, 0.24), transparent 70%),
+        linear-gradient(145deg, var(--panel-a) 0%, var(--panel-b) 54%, var(--panel-c) 100%);
+      background-size: 100% 100%, var(--gh-grain-size), 100% 1px, 100% 100%, 100% 100%, 100% 100%, 100% 100%;
+      background-repeat: no-repeat, repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat;
+      background-position: 0 0, 0 0, top center, 0 0, 0 0, 0 0, 0 0;
+      box-shadow:
+        0 4px 12px -1px rgba(84, 96, 172, 0.18),
+        0 10px 24px -3px rgba(96, 98, 176, 0.16),
+        inset 0 0 0 3px rgba(132, 146, 224, 0.12),
+        inset 0 0 0 4px rgba(255, 255, 255, 0.80),
+        inset 0 -12px 22px rgba(138, 144, 216, 0.08),
+        inset 0 -1px 0 rgba(236, 150, 210, 0.22);
+    }
+    html[data-gh-preset="daylight"][data-gh-pet-shadow="0"] #quick-panel {
+      box-shadow:
+        inset 0 0 0 3px rgba(132, 146, 224, 0.14),
+        inset 0 0 0 4px rgba(255, 255, 255, 0.82),
+        inset 0 -1px 0 rgba(236, 150, 210, 0.22) !important;
+    }
+    html[data-gh-preset="daylight"] #quick-panel::before {
+      background: linear-gradient(132deg, rgba(114, 166, 252, 0.64) 0%, rgba(234, 186, 96, 0.48) 28%, rgba(176, 146, 246, 0.46) 56%, rgba(238, 140, 208, 0.62) 90%, rgba(124, 154, 232, 0.36) 100%);
+    }
+    html[data-gh-preset="daylight"] .qp-head::before {
+      background: #faf8ff;
+      border-color: rgba(224, 172, 74, 0.78);
+    }
+    html[data-gh-preset="daylight"] #qp-emblem rect { stroke: var(--sapphire); }
+    html[data-gh-preset="daylight"] #qp-emblem circle { fill: var(--gold); }
+    html[data-gh-preset="daylight"] #qp-emblem path { stroke: var(--sakura); }
+    html[data-gh-preset="daylight"] .qp-meta {
+      background: rgba(255, 255, 255, 0.74);
+      border-color: rgba(132, 148, 226, 0.28);
+      color: var(--ink-muted);
+    }
+    html[data-gh-preset="daylight"] .qp-meta:hover { border-color: rgba(190, 64, 132, 0.52); }
+    html[data-gh-preset="daylight"] .qp-rank-tag {
+      background: linear-gradient(135deg, rgba(116, 164, 252, 0.20), rgba(238, 146, 212, 0.20));
+      border-color: rgba(132, 148, 226, 0.32);
+      color: #362e6e;
+    }
+    html[data-gh-preset="daylight"] .qp-tabs,
+    html[data-gh-preset="daylight"] .qp-seg {
+      background: rgba(228, 232, 250, 0.66);
+      border-color: rgba(132, 148, 226, 0.24);
+      box-shadow: inset 0 1px 3px rgba(108, 118, 188, 0.12);
+    }
+    html[data-gh-preset="daylight"] .qp-tab.active {
+      background: linear-gradient(135deg, rgba(255, 255, 255, 0.94) 0%, rgba(244, 242, 255, 0.92) 55%, rgba(255, 238, 250, 0.94) 100%);
+      color: #211f48;
+      box-shadow: 0 2px 6px rgba(96, 108, 184, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.96);
+    }
+    html[data-gh-preset="daylight"] .qp-tab.active::after {
+      background: linear-gradient(90deg, #4d82d9, #c99232, #c44794);
+    }
+    /* The panel-only WebView has a fixed height. Scroll the page before collapsing its nested scrollers. */
+    html[data-gh-preset="daylight"] .qp-body > .egg-cat-bar,
+    html[data-gh-preset="daylight"] .qp-body > .qp-actions-grid { flex-shrink: 0; }
+    html[data-gh-preset="daylight"] .qp-actions-grid::-webkit-scrollbar,
+    html[data-gh-preset="daylight"] .wp-dd-menu::-webkit-scrollbar { width: 4px; }
+    html[data-gh-preset="daylight"] .qp-actions-grid::-webkit-scrollbar-thumb,
+    html[data-gh-preset="daylight"] .wp-dd-menu::-webkit-scrollbar-thumb,
+    html[data-gh-preset="daylight"] .qp-body::-webkit-scrollbar-thumb {
+      background: rgba(94, 110, 186, 0.65);
+    }
+    html[data-gh-preset="daylight"] .qp-sec-title {
+      color: var(--ink-muted);
+    }
+    html[data-gh-preset="daylight"] .qp-row {
+      color: #24214c;
+    }
+    html[data-gh-preset="daylight"] .qp-glass-box,
+    html[data-gh-preset="daylight"] .wp-picker-card,
+    html[data-gh-preset="daylight"] .vital-card,
+    html[data-gh-preset="daylight"] .sup-card,
+    html[data-gh-preset="daylight"] .stage-row,
+    html[data-gh-preset="daylight"] .quest-row,
+    html[data-gh-preset="daylight"] .egg-item {
+      background: rgba(255, 255, 255, 0.72);
+      border-color: rgba(132, 148, 226, 0.24);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88), 0 1px 4px rgba(96, 108, 184, 0.06);
+      color: var(--ink);
+    }
+    html[data-gh-preset="daylight"] .sup-card.sup-legend,
+    html[data-gh-preset="daylight"] .sup-card.sup-legend:hover:not(.locked) {
+      background: linear-gradient(135deg, rgba(255, 246, 232, 0.88), rgba(246, 238, 255, 0.88));
+      border-color: rgba(224, 174, 78, 0.48);
+    }
+    html[data-gh-preset="daylight"] .vital-card:hover,
+    html[data-gh-preset="daylight"] .sup-card:hover:not(.locked),
+    html[data-gh-preset="daylight"] .stage-row:hover {
+      background: rgba(242, 245, 255, 0.92);
+      border-color: rgba(118, 146, 234, 0.42);
+    }
+    html[data-gh-preset="daylight"] .vital-card[data-low="1"] {
+      border-color: rgba(234, 114, 52, 0.50);
+      background: linear-gradient(145deg, rgba(255, 240, 236, 0.88), rgba(255, 246, 242, 0.84));
+    }
+    html[data-gh-preset="daylight"] .vital-card[data-peak="1"] {
+      border-color: rgba(16, 163, 118, 0.42);
+    }
+    html[data-gh-preset="daylight"] .vital-bar,
+    html[data-gh-preset="daylight"] .bond-bar {
+      background: rgba(132, 146, 224, 0.18);
+    }
+    html[data-gh-preset="daylight"] .bond-bar > span {
+      background: var(--progress-download);
+      box-shadow: 0 0 6px rgba(107, 82, 194, 0.26);
+    }
+    html[data-gh-preset="daylight"] .vital-card[data-vital="hunger"] .vital-bar > span { background: var(--progress-mid); }
+    html[data-gh-preset="daylight"] .vital-card[data-vital="energy"] .vital-bar > span { background: linear-gradient(90deg, #376bd0, #097c96); }
+    html[data-gh-preset="daylight"] .vital-card[data-vital="mood"] .vital-bar > span { background: linear-gradient(90deg, #b53e86, #b052a1); }
+    html[data-gh-preset="daylight"] .buff-banner {
+      color: #6b4208;
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(139, 92, 246, 0.14) 55%, rgba(244, 114, 182, 0.14));
+      border-color: rgba(220, 168, 68, 0.44);
+    }
+    html[data-gh-preset="daylight"] .sup-bag {
+      background: rgba(16, 163, 118, 0.14);
+      color: var(--accent-green);
+      border-color: rgba(16, 163, 118, 0.32);
+    }
+    html[data-gh-preset="daylight"] .sup-bag.empty {
+      background: rgba(226, 174, 74, 0.15);
+      color: var(--gold);
+      border-color: rgba(220, 166, 68, 0.34);
+    }
+    html[data-gh-preset="daylight"] .sup-eff,
+    html[data-gh-preset="daylight"] .egg-desc,
+    html[data-gh-preset="daylight"] .qp-card-sub {
+      color: var(--ink-muted);
+    }
+    html[data-gh-preset="daylight"] .sup-btn {
+      border-color: rgba(132, 148, 226, 0.30);
+      background: rgba(238, 242, 255, 0.76);
+      color: #24214c;
+    }
+    html[data-gh-preset="daylight"] .sup-btn:hover:not(:disabled) {
+      background: rgba(120, 166, 252, 0.24);
+      border-color: rgba(114, 146, 236, 0.48);
+      color: #191642;
+    }
+    html[data-gh-preset="daylight"] .sup-btn.has-bag {
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.18), rgba(96, 165, 250, 0.18));
+      border-color: rgba(16, 163, 118, 0.40);
+      color: var(--accent-green);
+    }
+    html[data-gh-preset="daylight"] .sup-btn.stock {
+      color: var(--gold);
+      border-color: rgba(220, 166, 68, 0.38);
+      background: rgba(254, 243, 199, 0.54);
+    }
+    html[data-gh-preset="daylight"] .stage-row.active-aura {
+      background: linear-gradient(135deg, rgba(118, 166, 252, 0.18), rgba(238, 148, 212, 0.18));
+      border-color: rgba(220, 168, 68, 0.50);
+    }
+    html[data-gh-preset="daylight"] .stage-lv {
+      background: rgba(96, 148, 246, 0.16);
+      color: var(--sapphire);
+    }
+    html[data-gh-preset="daylight"] .stage-row.active-aura .stage-lv {
+      background: rgba(240, 190, 82, 0.24);
+      color: var(--gold);
+    }
+    html[data-gh-preset="daylight"] .acc-btn,
+    html[data-gh-preset="daylight"] .qp-card-btn,
+    html[data-gh-preset="daylight"] .qp-chip,
+    html[data-gh-preset="daylight"] .qp-act-btn {
+      border-color: rgba(132, 148, 226, 0.26);
+      color: #24214c;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.84), 0 1px 3px rgba(96, 108, 184, 0.08);
+    }
+    html[data-gh-preset="daylight"] .acc-btn:hover,
+    html[data-gh-preset="daylight"] .qp-card-btn:hover,
+    html[data-gh-preset="daylight"] .qp-chip:hover,
+    html[data-gh-preset="daylight"] .qp-act-btn:hover {
+      border-color: rgba(118, 148, 236, 0.48);
+      color: #17143a;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 3px 10px rgba(96, 108, 184, 0.14);
+    }
+    html[data-gh-preset="daylight"] .stage-row.active-aura,
+    html[data-gh-preset="daylight"] .acc-btn.equipped { background-color: rgba(255, 255, 255, 0.42); }
+    html[data-gh-preset="daylight"] .acc-btn.equipped,
+    html[data-gh-preset="daylight"] .qp-chip.active {
+      border-color: rgba(122, 146, 234, 0.52);
+      color: #191642;
+    }
+    html[data-gh-preset="daylight"] .sup-card.locked,
+    html[data-gh-preset="daylight"] .stage-row.locked,
+    html[data-gh-preset="daylight"] .acc-btn.locked,
+    html[data-gh-preset="daylight"] .qp-act-btn.locked {
+      opacity: 1;
+      background: rgba(241, 242, 253, 0.82);
+      border-style: dashed;
+      color: var(--ink-muted);
+    }
+    html[data-gh-preset="daylight"] .sup-btn:disabled { opacity: 1; color: var(--ink-muted); }
+    html[data-gh-preset="daylight"] .qp-chip[data-cmd="uninstall-purge"] {
+      border-color: rgba(191, 32, 74, 0.38);
+      color: var(--accent-rose);
+    }
+    html[data-gh-preset="daylight"] .qp-chip[data-cmd="uninstall-purge"][data-armed="1"] {
+      border-color: rgba(191, 32, 74, 0.75);
+      color: #841331;
+      background: rgba(225, 29, 72, 0.18);
+    }
+    html[data-gh-preset="daylight"] .qp-seg .qp-chip {
+      border: none;
+      box-shadow: none;
+      background: transparent;
+      color: var(--ink-muted);
+    }
+    html[data-gh-preset="daylight"] .qp-seg .qp-chip:hover:not(.active) { color: var(--ink); background: rgba(255, 255, 255, 0.52); }
+    html[data-gh-preset="daylight"] .qp-seg .qp-chip.active {
+      background: linear-gradient(135deg, rgba(255, 255, 255, 0.94), rgba(250, 240, 254, 0.92));
+      color: #1f1c46;
+      box-shadow: 0 1px 4px rgba(96, 108, 184, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.96);
+    }
+    html[data-gh-preset="daylight"] .qp-glass-box.ready-restart {
+      background: linear-gradient(135deg, rgba(229, 251, 243, 0.88), rgba(236, 242, 255, 0.88));
+      border-color: rgba(16, 143, 106, 0.42);
+    }
+    html[data-gh-preset="daylight"] .qp-dev-tag {
+      background: rgba(139, 92, 246, 0.13);
+      border-color: rgba(116, 80, 204, 0.38);
+    }
+    html[data-gh-preset="daylight"] .qp-glass-box.qp-uninstall { border-color: rgba(191, 32, 74, 0.32); }
+    html[data-gh-preset="daylight"] .qp-update-banner {
+      color: var(--gold);
+      background: linear-gradient(135deg, rgba(116, 166, 252, 0.16), rgba(180, 148, 248, 0.14) 55%, rgba(240, 146, 212, 0.16));
+      border-color: rgba(224, 174, 78, 0.48);
+      box-shadow: 0 2px 8px rgba(96, 108, 184, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.86);
+    }
+    html[data-gh-preset="daylight"] .qp-update-banner.ready-restart {
+      color: var(--accent-green);
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.18), rgba(96, 165, 250, 0.15) 58%, rgba(250, 204, 21, 0.14));
+      border-color: rgba(16, 163, 118, 0.46);
+    }
+    html[data-gh-preset="daylight"] .qp-chip.restart-cta,
+    html[data-gh-preset="daylight"] #pet-update-dialog.ready-restart .pud-act {
+      background: linear-gradient(135deg, #c1f1dc, #cedfff);
+      border-color: rgba(16, 143, 106, 0.56);
+      color: #084733;
+    }
+    html[data-gh-preset="daylight"] .qp-chip.restart-cta:hover:not(:disabled) {
+      background: linear-gradient(135deg, #aaeacf, #bed4ff);
+      border-color: rgba(16, 143, 106, 0.76);
+    }
+    html[data-gh-preset="daylight"] .wp-dd-trigger {
+      border-color: rgba(132, 148, 226, 0.32);
+      background: rgba(255, 255, 255, 0.88);
+      color: #211f48;
+    }
+    html[data-gh-preset="daylight"] .wp-dd-trigger:hover {
+      background: rgba(242, 246, 255, 0.96);
+      border-color: rgba(114, 148, 236, 0.52);
+    }
+    html[data-gh-preset="daylight"] .wp-roll-btn {
+      border-color: rgba(132, 148, 226, 0.34);
+      background: linear-gradient(135deg, rgba(124, 168, 252, 0.18), rgba(238, 148, 212, 0.16));
+      color: #24214c;
+    }
+    html[data-gh-preset="daylight"] .wp-roll-btn:hover {
+      border-color: rgba(114, 148, 236, 0.52);
+      background: var(--surface-active);
+    }
+    html[data-gh-preset="daylight"] .wp-roll-btn.muted {
+      background: rgba(236, 238, 252, 0.72);
+    }
+    html[data-gh-preset="daylight"] .wp-rot-box {
+      border-top-color: rgba(132, 148, 226, 0.22);
+    }
+    html[data-gh-preset="daylight"] .wp-rot-hint {
+      color: var(--ink-muted);
+    }
+    html[data-gh-preset="daylight"] .wp-rot-hint.warn {
+      color: var(--gold);
+    }
+    html[data-gh-preset="daylight"] .wp-dd-menu {
+      background: rgba(248, 247, 255, 0.95);
+      border-color: rgba(132, 148, 226, 0.30);
+    }
+    html[data-gh-preset="daylight"] .wp-dd-item {
+      background: rgba(255, 255, 255, 0.76);
+      color: #24214c;
+    }
+    html[data-gh-preset="daylight"] .wp-dd-item:hover {
+      background: rgba(232, 240, 255, 0.94);
+      border-color: rgba(122, 150, 236, 0.42);
+    }
+    html[data-gh-preset="daylight"] .wp-dd-item.active {
+      background: linear-gradient(135deg, rgba(122, 168, 252, 0.22), rgba(238, 148, 212, 0.20));
+      border-color: rgba(122, 148, 236, 0.48);
+    }
+    html[data-gh-preset="daylight"] .wp-pill.ready { background: rgba(16, 163, 118, 0.14); color: var(--accent-green); border-color: rgba(16, 163, 118, 0.34); }
+    html[data-gh-preset="daylight"] .wp-pill.live { background: rgba(59, 130, 246, 0.14); color: var(--sapphire); border-color: rgba(59, 130, 246, 0.34); }
+    html[data-gh-preset="daylight"] .wp-pill.needdl { background: rgba(234, 154, 34, 0.16); color: var(--gold); border-color: rgba(226, 156, 38, 0.38); }
+    html[data-gh-preset="daylight"] .wp-dd-thumb,
+    html[data-gh-preset="daylight"] .wp-preview-box { background: var(--surface-soft); border-color: var(--line); }
+    html[data-gh-preset="daylight"] .wp-preview-box .wp-pill.ready { background: #d4f8e9; }
+    html[data-gh-preset="daylight"] .wp-preview-box .wp-pill.live { background: #e0ebff; }
+    html[data-gh-preset="daylight"] .wp-preview-box .wp-pill.needdl { background: #fff1d1; }
+    html[data-gh-preset="daylight"] .wp-preview-overlay {
+      top: auto;
+      background: linear-gradient(110deg, rgba(242, 247, 255, 0.92), rgba(255, 241, 251, 0.92));
+      -webkit-backdrop-filter: blur(8px);
+      backdrop-filter: blur(8px);
+    }
+    html[data-gh-preset="daylight"] .wp-preview-title { color: var(--ink); text-shadow: none; }
+    html[data-gh-preset="daylight"] .wp-preview-desc { color: var(--ink-muted); text-shadow: none; }
+    html[data-gh-preset="daylight"] .egg-cat-pill,
+    html[data-gh-preset="daylight"] .fest-pill {
+      border-color: rgba(132, 148, 226, 0.26);
+      background: rgba(255, 255, 255, 0.72);
+      color: #403968;
+    }
+    html[data-gh-preset="daylight"] .egg-cat-pill:hover,
+    html[data-gh-preset="daylight"] .fest-pill:hover {
+      color: #1f1c46;
+      border-color: rgba(118, 148, 236, 0.48);
+    }
+    html[data-gh-preset="daylight"] .egg-cat-pill.active,
+    html[data-gh-preset="daylight"] .fest-pill.active {
+      background: linear-gradient(135deg, rgba(118, 166, 252, 0.26), rgba(238, 148, 212, 0.24));
+      border-color: rgba(132, 148, 232, 0.50);
+      color: #1f1c46;
+    }
+    html[data-gh-preset="daylight"] .spell-input,
+    html[data-gh-preset="daylight"] .q-inp {
+      border-color: rgba(132, 148, 226, 0.32);
+      background: rgba(255, 255, 255, 0.88);
+      color: #211f48;
+    }
+    html[data-gh-preset="daylight"] #quick-panel input::placeholder,
+    html[data-gh-preset="daylight"] #quick-panel textarea::placeholder {
+      color: #5e5682;
+      opacity: 1;
+    }
+    html[data-gh-preset="daylight"] #quick-panel input:focus,
+    html[data-gh-preset="daylight"] #quick-panel textarea:focus,
+    html[data-gh-preset="daylight"] .mac-switch input:focus-visible + .mac-slider {
+      box-shadow: 0 0 0 2px rgba(57, 95, 198, 0.65);
+    }
+    html[data-gh-preset="daylight"] .egg-item.unlocked {
+      background: linear-gradient(135deg, rgba(232, 241, 255, 0.84) 0%, rgba(246, 239, 255, 0.84) 55%, rgba(255, 236, 249, 0.84) 100%);
+      border-color: rgba(224, 174, 78, 0.44);
+    }
+    html[data-gh-preset="daylight"] .egg-item:not(.unlocked) .egg-title {
+      color: var(--ink-muted);
+    }
+    html[data-gh-preset="daylight"] .egg-rar.r-common { background: rgba(96, 148, 246, 0.16); color: var(--sapphire); }
+    html[data-gh-preset="daylight"] .egg-rar.r-rare { background: rgba(139, 92, 246, 0.16); color: var(--accent-violet); }
+    html[data-gh-preset="daylight"] .egg-rar.r-epic { background: rgba(236, 72, 153, 0.16); color: var(--sakura); }
+    html[data-gh-preset="daylight"] .egg-rar.r-legend { background: linear-gradient(135deg, rgba(245, 180, 56, 0.24), rgba(236, 118, 188, 0.22)); color: var(--gold); border-color: rgba(224, 164, 52, 0.46); }
+    html[data-gh-preset="daylight"] .egg-badge {
+      border-color: rgba(220, 166, 68, 0.44);
+      background: linear-gradient(135deg, rgba(254, 240, 198, 0.72), rgba(252, 228, 246, 0.68));
+      color: var(--gold);
+    }
+    html[data-gh-preset="daylight"] .egg-badge:hover {
+      background: linear-gradient(135deg, rgba(252, 228, 166, 0.88), rgba(250, 210, 238, 0.86));
+      color: #543004;
+    }
+    html[data-gh-preset="daylight"] .egg-lock { color: var(--ink-muted); }
+    html[data-gh-preset="daylight"] .mac-slider { background: rgba(128, 142, 212, 0.36); box-shadow: inset 0 0 0 1px #777cac; }
+    html[data-gh-preset="daylight"] .mac-slider::before { background: #ffffff; box-shadow: 0 1px 3px rgba(68, 76, 134, 0.26); }
+    html[data-gh-preset="daylight"] .mac-switch input:checked + .mac-slider {
+      background: linear-gradient(90deg, #376bd0, #8950bf 55%, #b53e86);
+      box-shadow: none;
+    }
+
+    /* Daylight Floating Pet Micro-Widgets (Bubbles, Pills, Controls, Update Dialog, Restore Orb, Tip) */
+    html[data-gh-preset="daylight"] #pet-bubble,
+    html[data-gh-preset="daylight"] #quota-pill,
+    html[data-gh-preset="daylight"] #pet-controls {
+      box-shadow:
+        0 3px 10px -1px rgba(84, 96, 172, 0.18),
+        0 6px 16px -2px rgba(96, 98, 176, 0.14),
+        inset 0 1px 0 rgba(255, 255, 255, 0.90),
+        inset 0 -1px 0 rgba(236, 150, 210, 0.18);
+    }
+    html[data-gh-preset="daylight"] #pet-bubble[data-tone="work"],
+    html[data-gh-preset="daylight"] #quota-pill[data-level="info"],
+    html[data-gh-preset="daylight"] #pomo-pill { --dot: #316bcf; }
+    html[data-gh-preset="daylight"] #pet-bubble[data-tone="success"],
+    html[data-gh-preset="daylight"] #quota-pill,
+    html[data-gh-preset="daylight"] .s-dot.on { --dot: #07815c; }
+    html[data-gh-preset="daylight"] #pet-bubble[data-tone="error"],
+    html[data-gh-preset="daylight"] #quota-pill[data-level="low"] { --dot: #c33154; }
+    html[data-gh-preset="daylight"] #pet-bubble[data-tone="egg"],
+    html[data-gh-preset="daylight"] #quota-pill[data-level="mid"],
+    html[data-gh-preset="daylight"] .s-dot.off { --dot: #a86409; }
+    html[data-gh-preset="daylight"] #pet-bubble {
+      background-image:
+        var(--gh-grain-img),
+        linear-gradient(90deg, transparent 8%, #79a4f4 32%, #d7a246 50%, #dd86bf 68%, transparent 92%),
+        linear-gradient(180deg, rgba(255, 255, 255, 0.72), transparent 40%),
+        radial-gradient(ellipse 70% 75% at 10% 0%, rgba(128, 178, 255, 0.18), transparent 72%),
+        radial-gradient(ellipse 70% 75% at 92% 100%, rgba(248, 160, 218, 0.16), transparent 72%),
+        linear-gradient(135deg, var(--panel-a), var(--panel-b) 55%, var(--panel-c));
+    }
+    html[data-gh-preset="daylight"] #pet-bubble:is([data-tone="work"], [data-tone="success"], [data-tone="error"], [data-tone="egg"]) {
+      border-color: color-mix(in srgb, var(--dot) 56%, transparent);
+    }
+    html[data-gh-preset="daylight"] #pet-bubble .b-dot,
+    html[data-gh-preset="daylight"] #quota-pill .q-dot,
+    html[data-gh-preset="daylight"] #pomo-pill .p-dot,
+    html[data-gh-preset="daylight"] .s-dot {
+      background: var(--dot);
+      box-shadow: 0 0 5px var(--dot);
+    }
+    html[data-gh-preset="daylight"] .snack-dot { box-shadow: 0 0 4px; }
+    html[data-gh-preset="daylight"] #pomo-pill {
+      background-image: var(--gh-grain-img), linear-gradient(135deg, rgba(242, 247, 255, 0.94), rgba(255, 241, 250, 0.92));
+      border-color: rgba(132, 148, 226, 0.40);
+      box-shadow: 0 4px 12px -1px rgba(84, 96, 172, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+      color: var(--gold);
+    }
+    html[data-gh-preset="daylight"] .gh-btn {
+      color: rgba(38, 34, 82, 0.84);
+    }
+    html[data-gh-preset="daylight"] .gh-btn:hover,
+    html[data-gh-preset="daylight"] .gh-btn.is-hovered {
+      background: linear-gradient(135deg, rgba(118, 166, 252, 0.24), rgba(238, 148, 212, 0.24));
+      color: #17143a;
+    }
+    html[data-gh-preset="daylight"] .gh-btn.active-on {
+      background: linear-gradient(135deg, rgba(108, 158, 252, 0.34), rgba(236, 138, 206, 0.32));
+      color: #1f1c46;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.84), 0 0 8px rgba(128, 164, 248, 0.24);
+    }
+    html[data-gh-preset="daylight"] #pet-update-dialog {
+      background-image:
+        var(--gh-grain-img),
+        linear-gradient(90deg, transparent 8%, rgba(232, 184, 92, 0.56) 32%, rgba(236, 142, 208, 0.50) 68%, transparent 92%),
+        radial-gradient(ellipse 70% 80% at 12% 0%, rgba(132, 182, 255, 0.22), transparent 72%),
+        radial-gradient(ellipse 70% 80% at 92% 100%, rgba(244, 156, 218, 0.22), transparent 72%),
+        linear-gradient(135deg, rgba(248, 250, 255, 0.97) 0%, rgba(252, 248, 255, 0.96) 55%, rgba(255, 243, 252, 0.97) 100%);
+      --dialog-line: rgba(198, 138, 37, 0.56);
+      --dialog-accent: var(--gold);
+      border-color: var(--dialog-line);
+      box-shadow: 0 6px 18px rgba(84, 96, 172, 0.20), inset 0 1px 0 rgba(255, 255, 255, 0.94);
+    }
+    html[data-gh-preset="daylight"] #pet-update-dialog.ready-restart {
+      --dialog-line: rgba(16, 143, 106, 0.54);
+      --dialog-accent: var(--accent-green);
+    }
+    html[data-gh-preset="daylight"] #pet-update-dialog.has-error {
+      --dialog-line: rgba(195, 49, 84, 0.58);
+      --dialog-accent: var(--accent-rose);
+    }
+    html[data-gh-preset="daylight"] #pet-update-dialog.wp-announce {
+      --dialog-line: rgba(126, 87, 196, 0.54);
+      --dialog-accent: var(--accent-violet);
+    }
+    html[data-gh-preset="daylight"] #pet-update-dialog::after {
+      background: rgba(252, 248, 255, 0.97);
+      border-color: var(--dialog-line);
+    }
+    html[data-gh-preset="daylight"] #pet-update-dialog .pud-dot {
+      background: var(--dialog-accent);
+      box-shadow: 0 0 5px var(--dialog-line);
+    }
+    html[data-gh-preset="daylight"] #pet-update-dialog #pud-title { color: var(--dialog-accent); }
+    html[data-gh-preset="daylight"] #pet-update-dialog .pud-sub { color: var(--ink-muted); }
+    html[data-gh-preset="daylight"] #pet-update-dialog .pud-close { color: var(--ink-muted); }
+    html[data-gh-preset="daylight"] #pet-update-dialog .pud-close:hover { background: rgba(124, 146, 228, 0.14); color: #191642; }
+    html[data-gh-preset="daylight"] #pet-update-dialog .pud-act {
+      background: var(--surface-active);
+      border-color: var(--dialog-line);
+      box-shadow: 0 2px 6px rgba(96, 108, 184, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.82);
+      color: var(--ink);
+    }
+    html[data-gh-preset="daylight"] #pet-update-dialog .pud-act:hover:not(:disabled) { filter: brightness(0.96); }
+    html[data-gh-preset="daylight"] #pet-update-dialog .pud-act:disabled { opacity: 0.9; }
+    html[data-gh-preset="daylight"] #pet-update-dialog .pud-bar { background: rgba(132, 146, 224, 0.20); }
+    html[data-gh-preset="daylight"] #pet-update-dialog .pud-bar-fill { background: var(--progress-download); }
+    html[data-gh-preset="daylight"] #btn-relaunch {
+      border-color: rgba(132, 148, 226, 0.42);
+      background: linear-gradient(135deg, rgba(246, 249, 255, 0.96), rgba(255, 242, 251, 0.95));
+      color: #211f48;
+      box-shadow: 0 4px 12px rgba(84, 96, 172, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.94);
+    }
+    html[data-gh-preset="daylight"] #restore-orb {
+      border-color: rgba(126, 148, 232, 0.54);
+      background-image: var(--gh-grain-img), linear-gradient(135deg, rgba(242, 247, 255, 0.96), rgba(255, 238, 250, 0.94));
+      color: #362e6e;
+      box-shadow: 0 4px 12px -1px rgba(84, 96, 172, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.94);
+    }
+    html[data-gh-preset="daylight"] #restore-orb:hover { border-color: var(--sapphire); }
+    html[data-gh-preset="daylight"][data-gh-pet-shadow="0"] #restore-orb {
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92) !important;
+    }
+    html[data-gh-preset="daylight"] #pet-ctrl-tip {
+      border-color: rgba(132, 148, 226, 0.42);
+      background: linear-gradient(145deg, rgba(248, 250, 255, 0.97), rgba(255, 243, 252, 0.96));
+      box-shadow: 0 6px 16px -1px rgba(84, 96, 172, 0.20), inset 0 1px 0 rgba(255, 255, 255, 0.94);
+      color: #211f48;
+    }
+    html[data-gh-preset="daylight"] #quota-pill .q-bar {
+      background: rgba(132, 146, 224, 0.18);
+    }
   </style>
 </head>
 <body>
@@ -1483,12 +2110,12 @@
   <div id="quick-panel">
     <div class="qp-head">
       <span style="display:flex;align-items:center;gap:6px;">
-        <svg id="qp-emblem" width="13" height="13" viewBox="0 0 16 16" fill="none" style="flex:none;opacity:0.92;cursor:pointer;" title="双子星徽章"><rect x="3.5" y="3.5" width="9" height="9" transform="rotate(45 8 8)" stroke="rgba(164,202,255,0.75)" stroke-width="0.9"/><circle cx="8" cy="8" r="1.5" fill="rgba(244,222,174,0.94)"/><path d="M8 1V3.2M8 12.8V15M1 8H3.2M12.8 8H15" stroke="rgba(246,168,220,0.65)" stroke-width="0.85"/></svg>
+        <svg id="qp-emblem" width="13" height="13" viewBox="0 0 16 16" fill="none" style="flex:none;opacity:0.92;cursor:pointer;" title="双子星徽章"><rect x="3.5" y="3.5" width="9" height="9" transform="rotate(45 8 8)" stroke-width="0.9"/><circle cx="8" cy="8" r="1.5"/><path d="M8 1V3.2M8 12.8V15M1 8H3.2M12.8 8H15" stroke-width="0.85"/></svg>
         <span id="qp-name">哈基米</span>
         <span id="qp-rank" class="qp-rank-tag">Lv.1</span>
         <span id="qp-aff-pill" class="qp-meta" title="亲密度（连点三下有惊喜♪）">
-          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#f5a6d8" stroke-width="1.9"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
-          <span id="qp-aff" style="color:#f4d898;">0</span>
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="var(--sakura)" stroke-width="1.9"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+          <span id="qp-aff" style="color:var(--gold);">0</span>
         </span>
       </span>
       <button id="qp-close" class="gh-btn" type="button" style="width:20px;height:20px;" title="关闭">
@@ -2086,7 +2713,7 @@
 
       // 4. 主题联动机关 (6)
       { id: "midnight", cat: "theme", rarity: "rare", title: "午夜星辰守护", hint: "凌晨 00:00–05:00 互动，或连点月亮亮度按钮 5 次", desc: "召唤静谧弦月与星空摇篮，温柔守护深夜的你", themeFx: "midnight", bonus: 8, clip: "idle", sfx: "midnightChime", fxKind: "midnight", fxDur: 6800, popup: "🌙 深夜守护中", line: "夜深星沉，写完这段早点休息哦，我一直都在🌙" },
-      { id: "prism_trinity", cat: "theme", rarity: "rare", title: "三材质共鸣·光学大师", hint: "依次切换体验「晶曜」「丝绒」「极光」全部三种质感…", desc: "三棱镜分光折射，见证三种玻璃工艺之美", themeFx: "prism_trinity", bonus: 10, clip: "click_wave", sfx: "prismHarp", fxKind: "prism", fxDur: 5600, popup: "💎 光学美学满级", line: "晶曜、丝绒、极光全览完毕！你的品味直通满级💎" },
+      { id: "prism_trinity", cat: "theme", rarity: "rare", title: "三材质共鸣·光学大师", hint: "体验任意三种不同的玻璃质感…", desc: "三棱镜分光折射，见证三种玻璃工艺之美", themeFx: "prism_trinity", bonus: 10, clip: "click_wave", sfx: "prismHarp", fxKind: "prism", fxDur: 5600, popup: "💎 光学美学满级", line: "三种玻璃质感都体验过啦！你的品味直通满级💎" },
       { id: "fog_dream", cat: "theme", rarity: "common", title: "星雾梦境", hint: "在「主题」页将背景模糊调至最深档「深模糊」…", desc: "柔焦星雾漫起，整个工作区化作水彩梦境", themeFx: "zerog", bonus: 6, clip: "idle", sfx: "zenBowl", fxKind: "fog", fxDur: 5400, popup: "🌫 水彩星雾境", line: "哇，整个宇宙都变成温柔的柔焦水彩梦境了🌫" },
       { id: "size_shift", cat: "theme", rarity: "common", title: "大小伸缩魔术", hint: "在「设置」里连续切换体验不同桌宠尺寸…", desc: "发动反重力空间折叠术，随心缩放体型", themeFx: "", bonus: 6, clip: "click_happy", sfx: "starChime", fxKind: "prism", fxDur: 4000, popup: "✨ 空间折叠术", line: "变大变小！反重力空间折叠魔术大成功✨" },
       { id: "orb_rebirth", cat: "theme", rarity: "common", title: "星核归来", hint: "把哈基米隐藏起来，然后再重新召唤回来…", desc: "穿过星门重返桌面，带来久别重逢的拥抱", themeFx: "zerog", bonus: 6, clip: "click_wave", sfx: "zeroGWoosh", fxKind: "zerog", fxDur: 4500, popup: "🌟 星门归来", line: "刚躲进星核里打了个盹，想我了吗？我回来啦🌟" },
@@ -2794,18 +3421,18 @@
 
     function getMoodStatus(care) {
       const c = care || {};
-      if (Date.now() < napUntil) return { key: "tired", label: `💤 ${tt("moods.tired")}`, color: "#93c5fd" };
+      if (Date.now() < napUntil) return { key: "tired", label: `💤 ${tt("moods.tired")}`, color: "var(--accent-blue)" };
       if ((c.energy ?? 85) < 30) {
         return isNightSleepHours()
-          ? { key: "tired", label: `💤 ${tt("moods.tired")}`, color: "#c4b5fd" }
-          : { key: "tired", label: `☕ ${tt("moods.tired")}`, color: "#93c5fd" };
+          ? { key: "tired", label: `💤 ${tt("moods.tired")}`, color: "var(--accent-violet)" }
+          : { key: "tired", label: `☕ ${tt("moods.tired")}`, color: "var(--accent-blue)" };
       }
-      if ((c.hunger ?? 80) < 35) return { key: "hungry", label: `🍪 ${tt("moods.hungry")}`, color: "#fbbf24" };
-      if ((c.mood ?? 85) < 35) return { key: "lonely", label: `💧 ${tt("moods.lonely")}`, color: "#fda4af" };
-      if (isPeakResonance(c)) return { key: "resonance", label: `🌟 ${tt("moods.resonance")}`, color: "#fde68a" };
-      if ((c.mood ?? 85) >= 80 && (c.energy ?? 85) >= 65) return { key: "full", label: `✨ ${tt("moods.full")}`, color: "#6ee7b7" };
-      if ((c.mood ?? 85) >= 60) return { key: "happy", label: `♥ ${tt("moods.happy")}`, color: "#f9a8d4" };
-      return { key: "calm", label: `☁ ${tt("moods.calm")}`, color: "#bae6fd" };
+      if ((c.hunger ?? 80) < 35) return { key: "hungry", label: `🍪 ${tt("moods.hungry")}`, color: "var(--accent-orange)" };
+      if ((c.mood ?? 85) < 35) return { key: "lonely", label: `💧 ${tt("moods.lonely")}`, color: "var(--accent-rose)" };
+      if (isPeakResonance(c)) return { key: "resonance", label: `🌟 ${tt("moods.resonance")}`, color: "var(--accent-amber)" };
+      if ((c.mood ?? 85) >= 80 && (c.energy ?? 85) >= 65) return { key: "full", label: `✨ ${tt("moods.full")}`, color: "var(--accent-green)" };
+      if ((c.mood ?? 85) >= 60) return { key: "happy", label: `♥ ${tt("moods.happy")}`, color: "var(--accent-pink)" };
+      return { key: "calm", label: `☁ ${tt("moods.calm")}`, color: "var(--accent-sky)" };
     }
 
     function todayKey() {
@@ -2985,6 +3612,7 @@
 
     const tastedSnacks = new Set();
     const recentFeedsAt = [];
+    const MATERIAL_PRESETS = ["crystal", "velvet", "aurora", "daylight"];
     const seenPresets = new Set();
     const seenSizes = new Set();
     const seenEfforts = new Set();
@@ -2999,7 +3627,7 @@
     let floatOffsetCur = 0;
 
     function applyMaterialAttrs(p) {
-      const preset = ["crystal", "velvet", "aurora"].includes(p?.themePreset) ? p.themePreset : "crystal";
+      const preset = MATERIAL_PRESETS.includes(p?.themePreset) ? p.themePreset : "crystal";
       document.documentElement.dataset.ghPreset = preset;
       document.documentElement.dataset.ghTexture = p?.textureEnabled !== false ? "1" : "0";
       document.documentElement.dataset.ghSpecular = p?.specularGlow !== false ? "1" : "0";
@@ -8797,8 +9425,8 @@
         qpBody.innerHTML = `
           <div class="qp-glass-box" style="padding:6px 9px;">
             <div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;">
-              <span>Lv.${g.lv}${g.isMax ? ' <span style="font-size:9px;color:#fef08a;">MAX</span>' : ""} <strong style="color:#f4d898;font-weight:550;">${g.stage.name}</strong> <span style="font-size:10px;color:${moodSt.color};margin-left:4px;">${moodSt.label}</span></span>
-              <span style="font-size:10.5px;color:#fde68a;font-weight:550;">✦ ${c.starCoins || 0} ${tt("care.coinsUnit")}</span>
+              <span>Lv.${g.lv}${g.isMax ? ' <span style="font-size:9px;color:var(--accent-yellow);">MAX</span>' : ""} <strong style="color:var(--gold);font-weight:550;">${g.stage.name}</strong> <span style="font-size:10px;color:${moodSt.color};margin-left:4px;">${moodSt.label}</span></span>
+              <span style="font-size:10.5px;color:var(--accent-amber);font-weight:550;">✦ ${c.starCoins || 0} ${tt("care.coinsUnit")}</span>
             </div>
             <div class="bond-bar"><span style="width:${g.pct}%;"></span></div>
             <div style="display:flex;justify-content:space-between;font-size:9.5px;color:var(--ink-muted);margin-top:3px;gap:6px;">
@@ -8809,16 +9437,16 @@
           ${buffBannerHtml}
           <div class="vital-grid">
             <div class="vital-card" data-vital="hunger" data-low="${(c.hunger ?? 82) < 35 ? "1" : "0"}" data-peak="${peakNow ? "1" : "0"}" title="${tt("care.vitalClickTip")}">
-              <div class="vital-top"><span>🐟 ${tt("care.hunger")}</span><span style="color:#fde68a;">${c.hunger ?? 82}</span></div>
-              <div class="vital-bar"><span style="width:${c.hunger ?? 82}%;background:linear-gradient(90deg,#fbbf24,#fde68a);"></span></div>
+              <div class="vital-top"><span>🐟 ${tt("care.hunger")}</span><span style="color:var(--accent-amber);">${c.hunger ?? 82}</span></div>
+              <div class="vital-bar"><span style="width:${c.hunger ?? 82}%;"></span></div>
             </div>
             <div class="vital-card" data-vital="energy" data-low="${(c.energy ?? 88) < 30 ? "1" : "0"}" data-peak="${peakNow ? "1" : "0"}" title="${tt("care.vitalClickTip")}">
-              <div class="vital-top"><span>⚡ ${tt("care.energy")}</span><span style="color:#93c5fd;">${c.energy ?? 88}</span></div>
-              <div class="vital-bar"><span style="width:${c.energy ?? 88}%;background:linear-gradient(90deg,#60a5fa,#67e8f9);"></span></div>
+              <div class="vital-top"><span>⚡ ${tt("care.energy")}</span><span style="color:var(--accent-blue);">${c.energy ?? 88}</span></div>
+              <div class="vital-bar"><span style="width:${c.energy ?? 88}%;"></span></div>
             </div>
             <div class="vital-card" data-vital="mood" data-low="${(c.mood ?? 86) < 35 ? "1" : "0"}" data-peak="${peakNow ? "1" : "0"}" title="${tt("care.vitalClickTip")}">
-              <div class="vital-top"><span>♥ ${tt("care.mood")}</span><span style="color:#f9a8d4;">${c.mood ?? 86}</span></div>
-              <div class="vital-bar"><span style="width:${c.mood ?? 86}%;background:linear-gradient(90deg,#f472b6,#fbcfe8);"></span></div>
+              <div class="vital-top"><span>♥ ${tt("care.mood")}</span><span style="color:var(--accent-pink);">${c.mood ?? 86}</span></div>
+              <div class="vital-bar"><span style="width:${c.mood ?? 86}%;"></span></div>
             </div>
           </div>
           <div class="qp-strip">
@@ -8835,7 +9463,7 @@
               const itName = tt("items." + it.id + ".name") || it.id;
               const itEff = tt("items." + it.id + ".eff") || "";
               return `
-                <div class="sup-card ${locked ? "locked" : ""}" ${it.fullSpan ? 'style="grid-column:1 / -1;background:linear-gradient(135deg,rgba(46,24,62,0.56),rgba(18,24,56,0.56));border-color:rgba(253,230,138,0.28);"' : ""}>
+                <div class="sup-card ${locked ? "locked" : ""} ${it.fullSpan ? "sup-legend" : ""}">
                   <div class="sup-top">
                     <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${it.icon} ${itName}</span>
                     <span class="sup-bag ${bagN > 0 ? "" : "empty"}">${locked ? tt("care.lockedLv", { lv: it.minLv }) : tt("care.bagTag", { n: bagN })}</span>
@@ -8869,10 +9497,10 @@
                   <div class="stage-head">
                     <span style="display:inline-flex;align-items:center;gap:5px;min-width:0;">
                       <span class="stage-lv">Lv.${st.minLv}</span>
-                      <strong style="font-weight:550;color:${unlocked ? "#f8fafc" : "var(--ink-muted)"};">${loc.name || st.name}</strong>
-                      <span style="color:#93c5fd;">[${loc.auraName || st.auraName}]</span>
+                      <strong style="font-weight:550;color:${unlocked ? "var(--stage-ink)" : "var(--ink-muted)"};">${loc.name || st.name}</strong>
+                      <span style="color:var(--accent-blue);">[${loc.auraName || st.auraName}]</span>
                     </span>
-                    <span style="font-size:9.2px;flex:none;color:${isCurAura ? "#fde68a" : unlocked ? "#6ee7b7" : "var(--ink-muted)"};">
+                    <span style="font-size:9.2px;flex:none;color:${isCurAura ? "var(--accent-amber)" : unlocked ? "var(--accent-green)" : "var(--ink-muted)"};">
                       ${isCurAura ? `✦ ${tt("care.auraEquipped")}` : unlocked ? "✓" : `🔒 ${needExp >= 1000 ? (needExp / 1000).toFixed(1) + "k" : needExp} EXP`}
                     </span>
                   </div>
@@ -8891,7 +9519,7 @@
                 <div class="quest-row">
                   <span>${tt("quests." + q.id) || q.label} <span style="color:var(--ink-muted);">(${cur}/${q.target})</span></span>
                   ${claimed
-                    ? `<span style="font-size:10px;color:#6ee7b7;">${tt("care.claimed")}</span>`
+                    ? `<span style="font-size:10px;color:var(--accent-green);">${tt("care.claimed")}</span>`
                     : ready
                       ? `<button class="egg-badge" data-quest="${q.id}" type="button">${tt("care.claimBtn", { n: q.coins })}</button>`
                       : `<span style="font-size:10px;color:var(--ink-muted);">+${q.coins}</span>`}
@@ -8908,7 +9536,7 @@
               return `
                 <button class="acc-btn ${isEq ? "equipped" : ""} ${lvLocked ? "locked" : ""}" data-acc="${a.id}" type="button">
                   <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;">${tt("accs." + a.id + ".name") || a.name}</span>
-                  <span style="font-size:9px;color:${isEq ? "#fde68a" : isOwned ? "#93c5fd" : lvLocked ? "#fda4af" : "var(--ink-muted)"};">
+                  <span style="font-size:9px;color:${isEq ? "var(--accent-amber)" : isOwned ? "var(--accent-blue)" : lvLocked ? "var(--accent-rose)" : "var(--ink-muted)"};">
                     ${isEq ? tt("care.equipped") : isOwned ? tt("care.clickEquip") : (a.minLv > 1 ? tt("care.unlockLvCoins", { lv: a.minLv, n: a.cost }) : tt("care.unlockCoins", { n: a.cost }))}
                   </span>
                 </button>
@@ -8942,7 +9570,7 @@
           <div class="qp-glass-box" style="display:flex;align-items:center;justify-content:space-between;font-size:10.5px;">
             <span>${tt("sc.eggStats", { e: eggCount, t: totalEggs, l: DB ? DB.totalLines : 780 })}</span>
           ${isEmbeddedOnlyHost()
-              ? `<span style="color:#f4d898;font-weight:500;">${tt("sc.embeddedBadge")}</span>`
+              ? `<span style="color:var(--gold);font-weight:500;">${tt("sc.embeddedBadge")}</span>`
               : `<button class="qp-chip ${prefs.boundToAgy === false ? "active" : ""}" data-cmd="toggle-detach" style="padding:2px 8px;font-size:10px;">${prefs.boundToAgy === false ? tt("sc.freeDesktopOn") : tt("sc.freeDesktopOff")}</button>`}
           </div>
           <div class="qp-status">
@@ -8976,7 +9604,7 @@
           <div class="qp-grid-4">
             ${Object.entries(SNACKS).map(([k, s]) => `
               <button class="qp-card-btn" data-snack="${k}" style="padding:5px 2px;">
-                <span style="width:7px;height:7px;border-radius:99px;background:${s.dotColor};box-shadow:0 0 8px ${s.dotColor};"></span>
+                <span class="snack-dot"></span>
                 <span style="font-size:10.5px;">${tt("snacks." + k + ".short") || s.name}</span>
                 <span class="qp-card-sub">${tt("snacks." + k + ".sub") || s.sub}</span>
               </button>
@@ -8999,7 +9627,7 @@
               ${pomoRunning ? `<button class="qp-chip active" data-pomo="0">${tt("play.pomoStop")}</button>` : ""}
             </div>
           </div>
-          ${prefs.lastFortuneText ? `<div class="qp-glass-box" style="font-size:10.5px;color:#f6e8c8;line-height:1.35;">${curLang() === "zh-TW" && I18N ? I18N.toTradZh(prefs.lastFortuneText) : prefs.lastFortuneText}</div>` : ""}
+          ${prefs.lastFortuneText ? `<div class="qp-glass-box" style="font-size:10.5px;color:var(--fortune-ink);line-height:1.35;">${curLang() === "zh-TW" && I18N ? I18N.toTradZh(prefs.lastFortuneText) : prefs.lastFortuneText}</div>` : ""}
           <div class="qp-glass-box" style="display:flex;flex-direction:column;gap:4px;padding:6px 8px;">
             <div style="display:flex;align-items:center;justify-content:space-between;font-size:10.5px;gap:6px;">
               <span>${packReady ? `✦ ${tt("play.packUnlocked", { n: installedN, t: totalN })}` : `📦 ${tt("play.packTitle", { n: installedN, t: totalN })}`}</span>
@@ -9008,8 +9636,8 @@
                 ${!packReady ? `<button class="qp-chip active" data-cmd="install-pack106" type="button" style="padding:2px 7px;font-size:9.8px;" ${pack106State.installing ? "disabled" : ""}>${pack106State.installing ? `${pack106State.progressPct || 0}%` : tt("play.packDownloadBtn")}</button>` : ""}
               </span>
             </div>
-            ${!packReady ? `<div style="font-size:9.5px;color:${pack106State.error ? "#fda4af" : "var(--ink-muted)"};">${p106StageTxt}</div>` : ""}
-            ${pack106State.installing ? `<div class="bond-bar" style="height:4px;"><span style="width:${Math.max(4, pack106State.progressPct || 4)}%;background:linear-gradient(90deg,#60a5fa,#f5a6d8,#fde68a);"></span></div>` : ""}
+            ${!packReady ? `<div style="font-size:9.5px;color:${pack106State.error ? "var(--accent-rose)" : "var(--ink-muted)"};">${p106StageTxt}</div>` : ""}
+            ${pack106State.installing ? `<div class="bond-bar" style="height:4px;"><span style="width:${Math.max(4, pack106State.progressPct || 4)}%;background:var(--progress-download);"></span></div>` : ""}
             <div style="display:flex;align-items:center;gap:5px;margin-top:1px;">
               <span style="font-size:9.5px;color:var(--ink-muted);flex:none;">${tt("play.festLabel")}</span>
               <div class="fest-bar">
@@ -9023,7 +9651,7 @@
           </div>
           <div class="qp-sec-title" style="cursor:pointer;" data-cmd="toggle-clips">
             <span>${tt("play.theaterTitle", { n: `${installedN}/${totalN}` })}</span>
-            <span style="color:#a6c4ff;">${showClipsDrawer ? tt("play.collapse") : tt("play.expand")}</span>
+            <span style="color:var(--clip-link);">${showClipsDrawer ? tt("play.collapse") : tt("play.expand")}</span>
           </div>
           ${showClipsDrawer ? `
             <div class="egg-cat-bar" style="margin-bottom:4px;">
@@ -9049,7 +9677,7 @@
         qpBody.innerHTML = `
           <div class="qp-glass-box" style="padding:6px 9px;">
             <div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;">
-              <span>${tt("eggs.title")} <strong style="color:#f4d898;font-weight:550;">${eggCount} / ${totalEggs}</strong> <span style="font-size:10px;color:var(--ink-muted);">(${pct}%)</span></span>
+              <span>${tt("eggs.title")} <strong style="color:var(--gold);font-weight:550;">${eggCount} / ${totalEggs}</strong> <span style="font-size:10px;color:var(--ink-muted);">(${pct}%)</span></span>
               <button class="egg-badge" data-cmd="hint" type="button">${tt("eggs.hintBtn")}</button>
             </div>
             <div class="bond-bar"><span style="width:${pct}%;"></span></div>
@@ -9094,7 +9722,7 @@
           </div>
         `;
       } else if (activeTab === "wallpaper") {
-        const presetOpts = [["crystal", tt("wp.presets.crystal")], ["velvet", tt("wp.presets.velvet")], ["aurora", tt("wp.presets.aurora")]];
+        const presetOpts = MATERIAL_PRESETS.map((id) => [id, tt("wp.presets." + id)]);
         const dimOpts = [[0.38, tt("wp.dims.0.38")], [0.52, tt("wp.dims.0.52")], [0.68, tt("wp.dims.0.68")], [0.78, tt("wp.dims.0.78")]];
         const blurOpts = [[0, tt("wp.blurs.0")], [6, tt("wp.blurs.6")], [14, tt("wp.blurs.14")], [24, tt("wp.blurs.24")]];
         const curBlur = Number(prefs.bgBlur) || 0;
@@ -9151,7 +9779,7 @@
         const wpPickerHtml = curWp ? `
           <div class="wp-picker-card">
             <div class="qp-row" style="gap:6px;padding:0;">
-              <span style="white-space:nowrap;font-size:11px;color:rgba(226,232,255,0.86);">${tt("wp.selectLabel")}</span>
+              <span style="white-space:nowrap;font-size:11px;color:var(--wp-label);">${tt("wp.selectLabel")}</span>
               <button class="wp-dd-trigger ${wpDropdownOpen ? "open" : ""}" data-wp-dd-toggle="1" type="button">
                 <span class="wp-dd-label">${escapeHtmlText(getWallpaperLocalized(curWp, "names"))}</span>
                 <span class="wp-dd-caret">▾</span>
@@ -9182,7 +9810,7 @@
               </div>
             </div>
             <div class="qp-row" style="padding:1px 0 0;">
-              <span style="font-size:11px;color:rgba(226,232,255,0.86);">${tt("wp.specLabel")}</span>
+              <span style="font-size:11px;color:var(--wp-label);">${tt("wp.specLabel")}</span>
               <div class="qp-seg">
                 <button class="qp-chip ${isVideoMode ? "active" : ""}" data-wpmode="video">${tt("wp.modeVideo")}</button>
                 <button class="qp-chip ${isImageMode ? "active" : ""}" data-wpmode="image">${tt("wp.modeImage")}</button>
@@ -9191,14 +9819,14 @@
             </div>
             ${showDlBar ? `
               <div class="wp-dl-box">
-                <div style="font-size:9.6px;color:${curDl.error ? "#fda4af" : "rgba(226,232,255,0.76)"};line-height:1.35;">
+                <div style="font-size:9.6px;color:${curDl.error ? "var(--accent-rose)" : "var(--wp-hint)"};line-height:1.35;">
                   ${curDl.downloading
                     ? tt("wp.dlLoading", { pct: Math.max(1, curDl.progressPct || 1), mb: `${dlDoneMB}/${dlTotMB}` })
                     : curDl.error
                       ? tt("wp.dlFail", { err: escapeHtmlText(curDl.error.slice(0, 64)) })
                       : tt("wp.dlPackHint")}
                 </div>
-                ${curDl.downloading ? `<div class="bond-bar" style="height:4px;margin-top:0;"><span style="width:${Math.max(4, curDl.progressPct || 4)}%;background:linear-gradient(90deg,#60a5fa,#f5a6d8,#fde68a);"></span></div>` : ""}
+                ${curDl.downloading ? `<div class="bond-bar" style="height:4px;margin-top:0;"><span style="width:${Math.max(4, curDl.progressPct || 4)}%;background:var(--progress-download);"></span></div>` : ""}
                 <div style="display:flex;gap:5px;">
                   ${curWp.canDownloadVideo && !curWp.hasVideo ? `
                     <button class="qp-chip active" data-wp-download="${escapeHtmlText(curWp.id)}" data-wp-scope="full" type="button" style="flex:1.5;padding:4px 6px;font-size:10px;" ${curDl.downloading ? "disabled" : ""}>
@@ -9215,7 +9843,7 @@
             ` : ""}
             <div class="wp-rot-box">
               <div class="qp-row" style="padding:0;">
-                <span style="font-size:11px;color:rgba(226,232,255,0.86);">${tt("wp.rotateLabel")}</span>
+                <span style="font-size:11px;color:var(--wp-label);">${tt("wp.rotateLabel")}</span>
                 <div class="qp-seg">
                   ${rotModeOpts.map(([v, lbl]) => `<button class="qp-chip ${curRotMode === v ? "active" : ""}" data-wp-rot-mode="${v}" type="button">${lbl}</button>`).join("")}
                 </div>
@@ -9265,7 +9893,7 @@
           <div class="qp-row">
             <span>${tt("wp.presetLabel")}</span>
             <div class="qp-seg">
-              ${presetOpts.map(([v, lbl]) => `<button class="qp-chip ${(prefs.themePreset || "crystal") === v ? "active" : ""}" data-preset="${v}">${lbl}</button>`).join("")}
+              ${presetOpts.map(([v, lbl]) => `<button class="qp-chip ${document.documentElement.dataset.ghPreset === v ? "active" : ""}" data-preset="${v}">${lbl}</button>`).join("")}
             </div>
           </div>
           <div class="qp-row"><span>${tt("wp.textureLabel")}</span>${switchHtml('data-mat="textureEnabled"', prefs.textureEnabled !== false)}</div>
@@ -9298,14 +9926,8 @@
           ? Math.max(0, Math.min(100, Math.round(q.remainingPct)))
           : null;
         const qModels = Array.isArray(q.models) ? q.models : [];
-        const qColorFor = (p) =>
-          p === null
-            ? "linear-gradient(90deg,rgba(147,197,253,0.55),rgba(245,166,216,0.55))"
-            : p < 20
-              ? "linear-gradient(90deg,#fda4af,#fb7185)"
-              : p < 50
-                ? "linear-gradient(90deg,#fde68a,#fbbf24)"
-                : "linear-gradient(90deg,#6ee7b7,#93c5fd)";
+        const qColorFor = (p) => p === null ? "var(--progress-pending)"
+          : p < 20 ? "var(--progress-low)" : p < 50 ? "var(--progress-mid)" : "var(--progress-high)";
         const qBarColor = qColorFor(qPct);
         const langButtons = I18N?.LANG_BUTTONS || [
           { id: "zh-CN", label: "简中" },
@@ -9332,10 +9954,10 @@
               ${langButtons.map((b) => `<button class="qp-chip ${activeL === b.id ? "active" : ""}" data-lang="${b.id}" style="padding:2.5px 6px;font-size:10px;">${b.label}</button>`).join("")}
             </div>
           </div>
-          <div class="qp-glass-box" style="display:flex;flex-direction:column;gap:5px;${updReadyRestart ? "border-color:rgba(110,231,183,0.52);background:linear-gradient(135deg,rgba(16,185,129,0.12),rgba(59,130,246,0.08));" : ""}">
+          <div class="qp-glass-box${updReadyRestart ? " ready-restart" : ""}" style="display:flex;flex-direction:column;gap:5px;">
             <div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;gap:6px;">
-              <span style="font-weight:500;">🚀 ${tt("set.updateTitle")}${updChannel === "dev" ? ` <span style="display:inline-block;padding:0 5px;border-radius:999px;font-size:9px;font-weight:600;color:#c4b5fd;background:rgba(139,92,246,0.22);border:1px solid rgba(167,139,250,0.45);vertical-align:1px;">DEV</span>` : ""}</span>
-              <span style="font-size:10px;color:${upd.error ? "#fda4af" : updReadyRestart ? "#6ee7b7" : upd.hasUpdate ? "#fde68a" : "#6ee7b7"};">v${upd.currentVersion || "10.99"}${(upd.hasUpdate || updReadyRestart || updRestarting) && updTargetVer ? ` → v${updTargetVer}${updReadyRestart ? " ✓" : ""}` : ""}</span>
+              <span style="font-weight:500;">🚀 ${tt("set.updateTitle")}${updChannel === "dev" ? ` <span class="qp-dev-tag" style="display:inline-block;padding:0 5px;border-radius:999px;font-size:9px;font-weight:600;vertical-align:1px;">DEV</span>` : ""}</span>
+              <span style="font-size:10px;color:${upd.error ? "var(--accent-rose)" : updReadyRestart ? "var(--accent-green)" : upd.hasUpdate ? "var(--accent-amber)" : "var(--accent-green)"};">v${upd.currentVersion || "10.99"}${(upd.hasUpdate || updReadyRestart || updRestarting) && updTargetVer ? ` → v${updTargetVer}${updReadyRestart ? " ✓" : ""}` : ""}</span>
             </div>
             <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:10px;">
               <span style="color:var(--ink-muted);white-space:nowrap;">${tt("set.channelLabel")}</span>
@@ -9345,8 +9967,8 @@
               </div>
             </div>
             <div style="font-size:9.5px;color:var(--ink-muted);line-height:1.3;">${updChannel === "dev" ? tt("set.channelHintDev") : tt("set.channelHintStable")}</div>
-            <div style="font-size:10px;color:var(--ink-muted);line-height:1.35;">${formatUpdateStageLine()}${(upd.hasUpdate || upd.installing || updReadyRestart) ? `<br/><span style="color:#e6ecff;">${getUpdateNotesText()}</span>` : ""}</div>
-            ${(upd.installing || updReadyRestart || updRestarting) ? `<div class="bond-bar" style="height:4px;"><span style="width:${(updReadyRestart || updRestarting) ? 100 : Math.max(8, upd.progressPct || (upd.stage === "extracting" ? 72 : upd.stage === "overwriting" ? 86 : 15))}%;background:${(updReadyRestart || updRestarting) ? "linear-gradient(90deg,#34d399,#60a5fa,#fde68a)" : "linear-gradient(90deg,#60a5fa,#f5a6d8,#fde68a)"};"></span></div>` : ""}
+            <div style="font-size:10px;color:var(--ink-muted);line-height:1.35;">${formatUpdateStageLine()}${(upd.hasUpdate || upd.installing || updReadyRestart) ? `<br/><span style="color:var(--notes-ink);">${getUpdateNotesText()}</span>` : ""}</div>
+            ${(upd.installing || updReadyRestart || updRestarting) ? `<div class="bond-bar" style="height:4px;"><span style="width:${(updReadyRestart || updRestarting) ? 100 : Math.max(8, upd.progressPct || (upd.stage === "extracting" ? 72 : upd.stage === "overwriting" ? 86 : 15))}%;background:${(updReadyRestart || updRestarting) ? "var(--progress-ready)" : "var(--progress-download)"};"></span></div>` : ""}
             <div style="display:flex;gap:5px;">
               ${(updReadyRestart || updRestarting)
                 ? `<button class="qp-chip restart-cta" data-cmd="restart-update" style="flex:2;padding:4px 8px;" ${updRestarting ? "disabled" : ""}>${updRestarting ? tt("set.restartingBtn") : tt("set.restartBtn")}</button><button class="qp-chip" data-cmd="dismiss-restart-banner" style="flex:1;padding:4px 6px;" ${updRestarting ? "disabled" : ""}>${tt("set.laterBtn")}</button>`
@@ -9370,17 +9992,17 @@
                     ["feature", tt("set.bugCatFeat")],
                   ].map(([cid, clbl]) => `<button class="qp-chip ${bugReportDraft.category === cid ? "active" : ""}" data-bug-cat="${cid}" style="padding:2px 6px;font-size:10px;">${clbl}</button>`).join("")}
                 </div>
-                <input id="bug-title-inp" type="text" placeholder="${escapeHtmlText(tt("set.bugTitlePh"))}" value="${escapeHtmlText(bugReportDraft.title)}" style="padding:5px 7px;border-radius:7px;border:1px solid var(--line-soft);background:rgba(8,10,24,0.58);color:#eef2ff;font-size:10.5px;outline:none;" />
-                <textarea id="bug-desc-inp" rows="2" placeholder="${escapeHtmlText(tt("set.bugDescPh"))}" style="padding:5px 7px;border-radius:7px;border:1px solid var(--line-soft);background:rgba(8,10,24,0.58);color:#eef2ff;font-size:10.5px;outline:none;resize:vertical;font-family:inherit;line-height:1.35;">${escapeHtmlText(bugReportDraft.description)}</textarea>
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:10px;color:#dbe4ff;flex-wrap:wrap;">
+                <input id="bug-title-inp" type="text" placeholder="${escapeHtmlText(tt("set.bugTitlePh"))}" value="${escapeHtmlText(bugReportDraft.title)}" style="padding:5px 7px;border-radius:7px;border:1px solid var(--line-soft);background:var(--input-bg);color:var(--input-ink);font-size:10.5px;outline:none;" />
+                <textarea id="bug-desc-inp" rows="2" placeholder="${escapeHtmlText(tt("set.bugDescPh"))}" style="padding:5px 7px;border-radius:7px;border:1px solid var(--line-soft);background:var(--input-bg);color:var(--input-ink);font-size:10.5px;outline:none;resize:vertical;font-family:inherit;line-height:1.35;">${escapeHtmlText(bugReportDraft.description)}</textarea>
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:10px;color:var(--bug-label);flex-wrap:wrap;">
                   <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;"><input id="bug-inc-cfg" type="checkbox" ${bugReportDraft.includeConfig ? "checked" : ""} /><span>${tt("set.bugIncCfg")}</span></label>
                   <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;"><input id="bug-inc-logs" type="checkbox" ${bugReportDraft.includeLogs ? "checked" : ""} /><span id="bug-logs-lbl">${tt("set.bugIncLogs", { n: bugReportDraft.errorCount || 0 })}</span></label>
                 </div>
                 <details style="font-size:9.8px;color:var(--ink-muted);">
-                  <summary style="cursor:pointer;color:#93c5fd;">${tt("set.bugPreview")}</summary>
-                  <pre id="bug-preview-pre" style="margin:4px 0 0;padding:6px;border-radius:6px;background:rgba(6,8,20,0.68);border:1px solid var(--line-soft);color:#cbd5ff;font-size:9.2px;line-height:1.3;max-height:110px;overflow:auto;white-space:pre-wrap;word-break:break-all;">${escapeHtmlText(bugReportDraft.previewText || "Loading…")}</pre>
+                  <summary style="cursor:pointer;color:var(--accent-blue);">${tt("set.bugPreview")}</summary>
+                  <pre id="bug-preview-pre" style="margin:4px 0 0;padding:6px;border-radius:6px;background:var(--pre-bg);border:1px solid var(--line-soft);color:var(--pre-ink);font-size:9.2px;line-height:1.3;max-height:110px;overflow:auto;white-space:pre-wrap;word-break:break-all;">${escapeHtmlText(bugReportDraft.previewText || "Loading…")}</pre>
                 </details>
-                ${bugReportDraft.statusMsg ? `<div style="font-size:10px;color:${bugReportDraft.statusTone === "err" ? "#fda4af" : "#6ee7b7"};line-height:1.35;">${escapeHtmlText(bugReportDraft.statusMsg)}</div>` : ""}
+                ${bugReportDraft.statusMsg ? `<div style="font-size:10px;color:${bugReportDraft.statusTone === "err" ? "var(--accent-rose)" : "var(--accent-green)"};line-height:1.35;">${escapeHtmlText(bugReportDraft.statusMsg)}</div>` : ""}
                 <div style="display:flex;gap:4px;flex-wrap:wrap;">
                   <button class="qp-chip active" id="bug-submit-gh" style="flex:2;padding:4px 7px;" ${bugReportDraft.busy ? "disabled" : ""}>🚀 ${tt("set.bugSubmitGh")}</button>
                   <button class="qp-chip" id="bug-copy-btn" style="flex:1;padding:4px 6px;" ${bugReportDraft.busy ? "disabled" : ""}>📋 ${tt("set.bugCopyBtn")}</button>
@@ -9391,7 +10013,7 @@
           </div>
           <div class="qp-glass-box">
             <div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;">
-              <span>${tt("bondPrefix")} Lv.${rank.lv} · <strong style="color:#f4d898;font-weight:500;">${rank.name}</strong></span>
+              <span>${tt("bondPrefix")} Lv.${rank.lv} · <strong style="color:var(--gold);font-weight:500;">${rank.name}</strong></span>
               <span style="font-size:10px;color:var(--ink-muted);">${tt("affPillTitle")} ${prefs.affinity || 0} · ${eggCount}/${totalEggs}</span>
             </div>
             <div class="bond-bar"><span style="width:${rank.pct}%;"></span></div>
@@ -9399,15 +10021,15 @@
           <div class="qp-glass-box" style="display:flex;flex-direction:column;gap:6px;">
             <div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;gap:6px;">
               <span style="font-weight:500;">${tt("set.quotaTitle")}</span>
-              <span style="font-size:10px;font-variant-numeric:tabular-nums;color:${qPct !== null ? "#6ee7b7" : "var(--ink-muted)"};">${qPct !== null ? tt("set.remaining", { n: qPct }) : tt("set.pendingSync")}</span>
+              <span style="font-size:10px;font-variant-numeric:tabular-nums;color:${qPct !== null ? "var(--accent-green)" : "var(--ink-muted)"};">${qPct !== null ? tt("set.remaining", { n: qPct }) : tt("set.pendingSync")}</span>
             </div>
             ${qModels.length > 0 ? `
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
                 ${qModels.slice(0, 4).map((m) => `
-                  <div style="padding:5px 7px;border-radius:7px;background:rgba(12,16,38,0.44);border:1px solid var(--line-soft);display:flex;flex-direction:column;gap:3px;">
+                  <div style="padding:5px 7px;border-radius:7px;background:var(--sub-card-bg);border:1px solid var(--line-soft);display:flex;flex-direction:column;gap:3px;">
                     <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:10px;">
                       <span style="color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${m.name}</span>
-                      <strong style="font-variant-numeric:tabular-nums;font-weight:600;color:${m.pct < 20 ? "#fda4af" : m.pct < 50 ? "#fde68a" : "#6ee7b7"};">${m.pct}%</strong>
+                      <strong style="font-variant-numeric:tabular-nums;font-weight:600;color:${m.pct < 20 ? "var(--accent-rose)" : m.pct < 50 ? "var(--accent-amber)" : "var(--accent-green)"};">${m.pct}%</strong>
                     </div>
                     <div class="bond-bar" style="height:3px;margin:0;"><span style="width:${m.pct}%;background:${qColorFor(m.pct)};"></span></div>
                     <div style="font-size:9px;color:var(--ink-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${m.reset || tt("set.currentFull")}</div>
@@ -9456,7 +10078,7 @@
           </div>
           <div class="qp-row"><span>${tt("set.codexSliderLabel")}</span>${switchHtml('data-opt="codexEffortSlider"', prefs.codexEffortSlider !== false)}</div>
           ${isEmbeddedOnlyHost()
-            ? `<div class="qp-row"><span>${tt("set.hostModeLabel")}</span><span style="font-size:10.5px;color:#93c5fd;">${tt("set.hostModeVal")}</span></div>`
+            ? `<div class="qp-row"><span>${tt("set.hostModeLabel")}</span><span style="font-size:10.5px;color:var(--accent-blue);">${tt("set.hostModeVal")}</span></div>`
             : `<div class="qp-row"><span>${tt("set.freeDesktopLabel")}</span>${switchHtml('data-opt="freeDesktop"', prefs.boundToAgy === false)}</div>`}
           <div class="qp-row"><span>${tt("set.autoStrollLabel")}</span>${switchHtml('data-opt="autoStroll"', Boolean(prefs.autoStroll))}</div>
           <div class="qp-row"><span>${tt("set.composerPetLabel")}</span>${switchHtml('data-opt="perchComposer"', prefs.petDockMode === "composer")}</div>
@@ -9469,7 +10091,7 @@
               ${[200, 240, 280].map((sz) => `<button class="qp-chip ${prefs.sizePx === sz ? "active" : ""}" data-size="${sz}">${sz === 200 ? tt("set.sizeS") : sz === 240 ? tt("set.sizeM") : tt("set.sizeL")}</button>`).join("")}
             </div>
           </div>
-          <div class="qp-glass-box" style="display:flex;flex-direction:column;gap:5px;border-color:rgba(251,113,133,0.22);">
+          <div class="qp-glass-box qp-uninstall" style="display:flex;flex-direction:column;gap:5px;">
             <div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;gap:6px;">
               <span style="font-weight:500;">${tt("set.uninstTitle")}</span>
               <button class="qp-chip ${showUninstallDrawer ? "active" : ""}" data-cmd="toggle-uninst-drawer" style="padding:2px 8px;font-size:10px;" ${uninstallRunning ? "disabled" : ""}>${showUninstallDrawer ? tt("set.uninstClose") : tt("set.uninstOpen")}</button>
@@ -9478,7 +10100,7 @@
               <div style="font-size:9.8px;color:var(--ink-muted);line-height:1.35;">${uninstallRunning ? tt("set.uninstRunning") : tt("set.uninstHint")}</div>
               <div style="display:flex;flex-direction:column;gap:5px;padding-top:2px;">
                 <button class="qp-chip" data-cmd="uninstall-keep" style="padding:4px 8px;text-align:center;" ${uninstallRunning ? "disabled" : ""}>${tt("set.uninstKeepBtn")}</button>
-                <button class="qp-chip" data-cmd="uninstall-purge" style="padding:4px 8px;text-align:center;border-color:rgba(251,113,133,${uninstallPurgeArmed ? "0.75" : "0.35"});color:${uninstallPurgeArmed ? "#fecdd3" : "#fda4af"};background:${uninstallPurgeArmed ? "rgba(225,29,72,0.28)" : "rgba(225,29,72,0.10)"};" ${uninstallRunning ? "disabled" : ""}>${uninstallPurgeArmed ? tt("set.uninstPurgeConfirm") : tt("set.uninstPurgeAsk")}</button>
+                <button class="qp-chip" data-cmd="uninstall-purge" data-armed="${uninstallPurgeArmed ? "1" : "0"}" style="padding:4px 8px;text-align:center;" ${uninstallRunning ? "disabled" : ""}>${uninstallPurgeArmed ? tt("set.uninstPurgeConfirm") : tt("set.uninstPurgeAsk")}</button>
               </div>
             ` : ""}
           </div>
@@ -10372,14 +10994,13 @@
     let prefsHydratedOnce = false;
     function applyPrefsFromServer(p) {
       if (!p) return;
-      const oldPreset = prefs.themePreset;
       const oldSize = prefs.sizePx;
       Object.assign(prefs, p);
       applyMaterialAttrs(prefs);
       updateStaticChromeLang();
 
       if (!IS_PANEL_VIEW) {
-        if (prefs.themePreset) seenPresets.add(prefs.themePreset);
+        if (MATERIAL_PRESETS.includes(prefs.themePreset)) seenPresets.add(prefs.themePreset);
         if (prefs.sizePx) seenSizes.add(prefs.sizePx);
         if (prefsHydratedOnce) {
           if (seenPresets.size >= 3 && !(prefs.unlockedEggs || []).includes("prism_trinity")) {

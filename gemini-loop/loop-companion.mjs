@@ -51,7 +51,7 @@ const CHECK_INJECTION_ONLY = process.argv.includes("--check-injection");
   process.env.no_proxy = merged;
 })();
 
-const VERSION = "11.30-dev.7";
+const VERSION = "11.30-dev.8";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -668,7 +668,7 @@ const ALLOWED_WAV_RE = /^[a-z0-9_]+\.wav$/;
 const ALLOWED_PLATE_RE = /^[a-z0-9-]+\.png$/;
 const DIM_LEVELS = [0.38, 0.52, 0.68, 0.78];
 const BLUR_LEVELS = [0, 6, 14, 24];
-const THEME_PRESETS = ["crystal", "velvet", "aurora"];
+const THEME_PRESETS = ["crystal", "velvet", "aurora", "daylight"];
 const VALID_SPLASH_MODES = ["full", "fast", "off"];
 const VALID_FESTIVAL_MODES = [
   "auto",
@@ -6685,6 +6685,8 @@ function buildInjectionScript(
   const CTX_SUBROW_ID = "gh-ctx-subrow";
   const FILE_CTX_MENU_ID = "gh-file-ctx-menu";
   const HOVER_TIP_ID = "gh-hover-tip";
+  const SIDEBAR_CTRL_ID = "gemini-hakimi-sidebar-ctrl";
+  const MAC_UPD_TOAST_ID = "gh-mac-agy-update-toast";
   let splashMode = ${JSON.stringify(VALID_SPLASH_MODES.includes(currentPrefs.splashMode) ? currentPrefs.splashMode : (currentPrefs.splashEnabled === false ? "off" : "full"))};
   let codexEffortSliderEnabled = ${currentPrefs.codexEffortSlider !== false ? "true" : "false"};
 
@@ -6745,35 +6747,38 @@ function buildInjectionScript(
   document.documentElement.dataset.ghSpecular = "${specularGlow ? "1" : "0"}";
   document.documentElement.dataset.ghPetShadow = "${currentPrefs.petShadow !== false ? "1" : "0"}";
 
+  // Sample the host before its body is made transparent by the wallpaper.
+  let nativeBodyDark = null;
   function detectNativeDarkTheme() {
     const htmlCl = document.documentElement.classList;
-    const bodyCl = document.body ? document.body.classList : null;
-    const agyTheme =
-      (document.documentElement.dataset && document.documentElement.dataset.agyTheme) ||
-      (document.body && document.body.dataset && document.body.dataset.agyTheme) ||
-      "";
+    const bodyCl = document.body?.classList;
+    const agyTheme = document.documentElement.dataset.agyTheme || document.body?.dataset.agyTheme ||
+      document.querySelector("#root[data-agy-theme], #root > [data-agy-theme]")?.dataset.agyTheme || "";
+    if (/light/i.test(agyTheme)) return false;
+    if (/dark/i.test(agyTheme)) return true;
     const hasExplicitLight =
       htmlCl.contains("light") ||
       htmlCl.contains("light-theme") ||
       htmlCl.contains("theme-light") ||
-      Boolean(bodyCl && (bodyCl.contains("light") || bodyCl.contains("light-theme") || bodyCl.contains("theme-light"))) ||
-      /light/i.test(agyTheme);
+      Boolean(bodyCl && (bodyCl.contains("light") || bodyCl.contains("light-theme") || bodyCl.contains("theme-light")));
     const hasExplicitDark =
       htmlCl.contains("dark") ||
       htmlCl.contains("dark-theme") ||
       htmlCl.contains("theme-dark") ||
-      Boolean(bodyCl && (bodyCl.contains("dark") || bodyCl.contains("dark-theme") || bodyCl.contains("theme-dark"))) ||
-      /dark/i.test(agyTheme);
+      Boolean(bodyCl && (bodyCl.contains("dark") || bodyCl.contains("dark-theme") || bodyCl.contains("theme-dark")));
     if (hasExplicitDark) return true;
     if (hasExplicitLight) return false;
+    const wrapper = document.querySelector("#root:is(.dark,.light,.theme-dark,.theme-light), #root > :is(.dark,.light,.theme-dark,.theme-light)");
+    if (wrapper) return wrapper.matches(".dark, .theme-dark");
     try {
       const bg = getComputedStyle(document.body || document.documentElement).backgroundColor || "";
       const m = bg.match(/rgba?\\(\\s*(\\d+)\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)(?:\\s*,\\s*([\\d.]+))?/i);
       if (m && (m[4] === undefined || Number(m[4]) > 0.1)) {
         const lum = Number(m[1]) * 0.299 + Number(m[2]) * 0.587 + Number(m[3]) * 0.114;
-        return lum < 128;
+        nativeBodyDark = lum < 128;
       }
     } catch {}
+    if (nativeBodyDark !== null) return nativeBodyDark;
     try {
       if (window.matchMedia) return window.matchMedia("(prefers-color-scheme: dark)").matches;
     } catch {}
@@ -6793,7 +6798,7 @@ function buildInjectionScript(
   const themeStyle = document.createElement("style");
   themeStyle.id = THEME_STYLE_ID;
   themeStyle.textContent = \`
-    /* --- v9.0 Tactile Material Presets (Crystal / Velvet / Aurora) --- */
+    /* Tactile material presets (Crystal / Velvet / Aurora / Daylight) */
     :root, html[data-gh-preset="crystal"] {
       --gh-grain-img: url("${GRAIN_TILE_URL}");
       --gh-grain-size: 128px 128px;
@@ -6949,6 +6954,62 @@ function buildInjectionScript(
       --gh-code-glow: rgba(132, 222, 255, 0.30);
       --gh-inline-code-bg: linear-gradient(135deg, rgba(14, 32, 74, 0.72) 0%, rgba(48, 24, 72, 0.66) 100%);
       --gh-inline-code-border: rgba(164, 226, 255, 0.38);
+    }
+    html[data-gh-preset="daylight"] {
+      /* Hakimi Daylight Porcelain (星昼浅瓷):
+         Extracted from Hakimi's pearl-white ruffle dress (#faf8ff), iridescent periwinkle-lavender hair (#7c76e8),
+         ice-sky hair highlights (#6ec4ff), sakura-rose tips (#e690d8), warm amber-gold eyes (#e6ae44),
+         and midnight-indigo bodice ink (#211f48). Preserves signature 3-stop gradient + frosted crystal grain. */
+      --gh-grain-img: url("${GRAIN_TILE_URL}");
+      --gh-grain-size: 128px 128px;
+      --gh-spec-core: rgba(255, 255, 255, 0.78);
+      --gh-spec-mid: rgba(244, 174, 226, 0.22);
+      --gh-blur-panel: 28px;
+      --gh-sat-panel: 168%;
+      --gh-blur-card: 22px;
+      --gh-sat-card: 158%;
+      --gh-top-sheen: rgba(255, 255, 255, 0.72);
+      --gh-rim-cool: rgba(116, 166, 248, 0.62);
+      --gh-rim-gold: rgba(232, 184, 92, 0.50);
+      --gh-rim-warm: rgba(236, 134, 202, 0.58);
+      --gh-bevel-border: rgba(132, 146, 224, 0.30);
+      --gh-bevel-inner-dark: rgba(128, 138, 206, 0.14);
+      --gh-bevel-inner-light: rgba(255, 255, 255, 0.78);
+      --gh-glass-a: rgba(240, 246, 255, 0.86);
+      --gh-glass-b: rgba(249, 246, 255, 0.84);
+      --gh-glass-c: rgba(255, 240, 250, 0.86);
+      --gh-sidebar-a: rgba(238, 244, 255, 0.88);
+      --gh-sidebar-b: rgba(248, 245, 255, 0.85);
+      --gh-sidebar-c: rgba(255, 240, 250, 0.88);
+      --gh-bubble-a: rgba(234, 243, 255, 0.86);
+      --gh-bubble-b: rgba(246, 242, 255, 0.84);
+      --gh-bubble-c: rgba(255, 236, 248, 0.84);
+      --gh-code-bg: rgba(238, 236, 252, 0.90);
+      --gh-backdrop-bg: rgba(230, 232, 248, 0.56);
+      --gh-modal-a: rgba(246, 249, 255, 0.97);
+      --gh-modal-b: rgba(252, 249, 255, 0.96);
+      --gh-modal-c: rgba(255, 244, 252, 0.96);
+      --gh-modal-solid: rgba(251, 249, 255, 0.97);
+      --gh-modal-card: rgba(242, 240, 253, 0.92);
+      --gh-link-ink: #194799;
+      --gh-link-hover-ink: #1746a2;
+      --gh-link-line: rgba(52, 118, 224, 0.42);
+      --gh-link-hover-line: rgba(29, 78, 216, 0.84);
+      --gh-link-glow: rgba(114, 168, 255, 0.24);
+      --gh-link-hover-glow: rgba(114, 168, 255, 0.36);
+      --gh-pill-bg: linear-gradient(135deg, rgba(226, 239, 255, 0.90) 0%, rgba(243, 234, 255, 0.88) 100%);
+      --gh-pill-hover-bg: linear-gradient(135deg, rgba(212, 231, 255, 0.96) 0%, rgba(250, 228, 246, 0.94) 100%);
+      --gh-pill-border: rgba(110, 154, 236, 0.40);
+      --gh-pill-hover-border: rgba(196, 118, 206, 0.62);
+      --gh-pill-glow: rgba(118, 162, 246, 0.16);
+      --gh-strong-ink: #342466;
+      --gh-strong-glow: rgba(232, 184, 92, 0.20);
+      --gh-strong-aura: rgba(236, 134, 202, 0.12);
+      --gh-heading-glow: rgba(118, 152, 236, 0.18);
+      --gh-code-ink: #3a2b76;
+      --gh-code-glow: rgba(132, 154, 238, 0.14);
+      --gh-inline-code-bg: linear-gradient(135deg, rgba(232, 240, 255, 0.90) 0%, rgba(248, 236, 250, 0.88) 100%);
+      --gh-inline-code-border: rgba(132, 150, 226, 0.34);
     }
     html[data-gh-texture="0"] {
       --gh-grain-img: linear-gradient(transparent, transparent);
@@ -7306,7 +7367,12 @@ function buildInjectionScript(
 
     /* Keep ALL structural containers transparent even when browser split pane or Windows light theme is open */
     body, body.theme-dark, body.theme-light,
-    #root, #root > div, #root > div > div,
+    #root,
+    :where(html:not([data-gh-preset="daylight"])) #root > div,
+    :where(html:not([data-gh-preset="daylight"])) #root > div > div,
+    /* First- and second-level divs can themselves be a sidebar, card or header.
+       Let their material win over the generic reset, including grain sizing. */
+    html:where([data-gh-preset="daylight"]) :where(#root > div, #root > div > div, #root .bg-background, #root .agy-sheet),
     html body .agy-shell,
     html body .agy-inset-shell,
     html body.dark .agy-shell,
@@ -7320,8 +7386,8 @@ function buildInjectionScript(
     html body [data-testid="pane-titlebar-toolbar"],
     html body [class*="bg-[var(--shell-canvas)]"],
     .agy-inset-shell,
-    #root .agy-sheet:not([role="dialog"]):not([role="alertdialog"]),
-    #root .bg-background:not([role="dialog"]):not([role="alertdialog"]):not([role="menu"]):not([role="listbox"]):not(.agy-dialog):not(.aux-drawer-popup):not([data-modal-shell]):not([data-hover-card-popup]),
+    :where(html:not([data-gh-preset="daylight"])) #root .agy-sheet:not([role="dialog"]):not([role="alertdialog"]),
+    :where(html:not([data-gh-preset="daylight"])) #root .bg-background:not([role="dialog"]):not([role="alertdialog"]):not([role="menu"]):not([role="listbox"]):not(.agy-dialog):not(.aux-drawer-popup):not([data-modal-shell]):not([data-hover-card-popup]),
     [data-main-content-body], [class*="group/pane"],
     body .browser-hole-opaque,
     body[data-has-browser-hole="true"] .browser-hole-opaque,
@@ -7538,11 +7604,14 @@ function buildInjectionScript(
     /* Composer: Flagship Crystal Deck + Micro-Grain + Cursor Specular + Double-Bezel Chamfer + Breathing Focus Prism */
     html .surface-composer {
       background: linear-gradient(128deg, var(--gh-rim-cool) 0%, var(--gh-rim-gold) 32%, rgba(202, 166, 255, 0.42) 62%, var(--gh-rim-warm) 100%) !important;
+      transition: box-shadow 0.24s ease, background 0.24s ease;
+    }
+    /* An important shadow would also override the Daylight focus keyframes. */
+    html:where(:not([data-gh-preset="daylight"])) .surface-composer {
       box-shadow:
         0 4px 12px rgba(4, 6, 20, 0.52),
         0 24px 56px rgba(6, 8, 28, 0.58),
         0 0 0 1px rgba(14, 18, 42, 0.46) !important;
-      transition: box-shadow 0.24s ease, background 0.24s ease;
     }
     html .surface-composer:focus-within {
       background: linear-gradient(128deg, rgba(168, 210, 255, 0.80) 0%, rgba(248, 226, 178, 0.56) 32%, rgba(216, 178, 255, 0.58) 62%, rgba(254, 176, 228, 0.78) 100%) !important;
@@ -8098,6 +8167,619 @@ function buildInjectionScript(
     }
     html ::-webkit-scrollbar-thumb:hover {
       background: linear-gradient(180deg, rgba(156, 198, 255, 0.62), rgba(250, 172, 224, 0.62));
+    }
+
+    /* =========================================================================
+       Hakimi Daylight Porcelain (星昼浅瓷) — Complete Bright Frosted UI Override
+       ========================================================================= */
+    @keyframes ghComposerBreatheLight {
+      0%, 100% {
+        box-shadow:
+          0 4px 14px rgba(84, 96, 172, 0.16),
+          0 18px 42px rgba(96, 92, 168, 0.14),
+          0 0 24px rgba(124, 172, 255, 0.24);
+      }
+      50% {
+        box-shadow:
+          0 4px 16px rgba(92, 90, 174, 0.18),
+          0 18px 44px rgba(122, 88, 168, 0.16),
+          0 0 30px rgba(236, 146, 212, 0.28);
+      }
+    }
+    html[data-gh-preset="daylight"],
+    html[data-gh-preset="daylight"].dark,
+    html[data-gh-preset="daylight"] body,
+    html[data-gh-preset="daylight"] body.dark,
+    html[data-gh-preset="daylight"] body.theme-dark,
+    html[data-gh-preset="daylight"] body.theme-light {
+      --cl-ink: #211f48;
+      --cl-ink-2: rgba(38, 34, 82, 0.86);
+      --cl-ink-3: #48436f;
+      --cl-accent: #4456be;
+      --cl-accent-soft: #a02f79;
+      --cl-gold: #844807;
+
+      --background: #f6f4fd !important;
+      --color-background: #f6f4fd !important;
+      --shell: #f2f0fb !important;
+      --shell-canvas: #f2f0fb !important;
+      --foreground: #211f48 !important;
+      --card: #faf8ff !important;
+      --card-foreground: #211f48 !important;
+      --card-border: rgba(132, 144, 218, 0.26) !important;
+      --popover: rgba(252, 250, 255, 0.97) !important;
+      --popover-foreground: #211f48 !important;
+      --secondary: rgba(120, 148, 240, 0.13) !important;
+      --secondary-foreground: #282458 !important;
+      --muted: rgba(132, 144, 224, 0.12) !important;
+      --muted-foreground: #48436f !important;
+      --accent: rgba(154, 136, 238, 0.15) !important;
+      --accent-foreground: #211f48 !important;
+      --border: rgba(132, 144, 218, 0.24) !important;
+      --input: rgba(255, 255, 255, 0.86) !important;
+      --ring: rgba(114, 152, 244, 0.48) !important;
+      --link: var(--gh-link-ink, #2463c6) !important;
+      --color-link: var(--gh-link-ink, #2463c6) !important;
+      --color-code: var(--gh-code-ink, #3a2b76) !important;
+      --sidebar: rgba(244, 243, 254, 0.86) !important;
+      --sidebar-foreground: #23204c !important;
+      --sidebar-border: rgba(132, 146, 224, 0.24) !important;
+      --sidebar-secondary: rgba(120, 154, 244, 0.14) !important;
+      --sidebar-secondary-foreground: #211f48 !important;
+      --sidebar-accent: rgba(154, 136, 238, 0.15) !important;
+      --sidebar-accent-foreground: #211f48 !important;
+
+      --vscode-foreground: #211f48 !important;
+      --vscode-editor-background: #f6f4fd !important;
+      --vscode-sideBar-background: #f2f1fc !important;
+      --vscode-panel-background: #f6f4fd !important;
+      --vscode-editorWidget-background: #faf8ff !important;
+      --vscode-sideBarSectionHeader-background: transparent !important;
+      --vscode-input-background: rgba(255, 255, 255, 0.88) !important;
+      --vscode-editor-foreground: #211f48 !important;
+      --vscode-input-foreground: #211f48 !important;
+      --vscode-input-placeholderForeground: #514d7b !important;
+      --vscode-dropdown-foreground: #211f48 !important;
+      --vscode-menu-foreground: #211f48 !important;
+      --vscode-quickInput-foreground: #211f48 !important;
+      --vscode-dropdown-background: rgba(252, 250, 255, 0.97) !important;
+      --vscode-menu-background: rgba(252, 250, 255, 0.97) !important;
+      --vscode-quickInput-background: rgba(252, 250, 255, 0.97) !important;
+      --vscode-titleBar-activeBackground: transparent !important;
+      --vscode-titleBar-inactiveBackground: transparent !important;
+      --vscode-titleBar-activeForeground: #211f48 !important;
+      --vscode-titleBar-inactiveForeground: rgba(74, 68, 126, 0.72) !important;
+      color: #211f48;
+    }
+    html[data-gh-preset="daylight"] {
+      background: #f4f2fc !important;
+      color-scheme: light !important;
+    }
+    html[data-gh-preset="daylight"][data-gh-browser-hole="1"] {
+      background: transparent !important;
+      background-color: transparent !important;
+    }
+    html[data-gh-preset="daylight"] #root,
+    html[data-gh-preset="daylight"] #root > .dark,
+    html[data-gh-preset="daylight"] #root > .light,
+    html[data-gh-preset="daylight"] #root .dark:not(.agy-dialog):not(.aux-drawer-popup):not([role="dialog"]):not([role="alertdialog"]):not([data-modal-shell]),
+    html[data-gh-preset="daylight"] #root .theme-dark,
+    html[data-gh-preset="daylight"] #root .theme-light,
+    html[data-gh-preset="daylight"] #root [data-agy-theme] {
+      --background: transparent !important;
+      --color-background: transparent !important;
+      --shell: transparent !important;
+      --shell-canvas: transparent !important;
+      --foreground: #211f48 !important;
+      --card: rgba(250, 248, 255, 0.80) !important;
+      --card-foreground: #211f48 !important;
+      --popover: rgba(252, 250, 255, 0.97) !important;
+      --popover-foreground: #211f48 !important;
+      --muted: rgba(132, 144, 224, 0.12) !important;
+      --muted-foreground: #48436f !important;
+      --secondary: rgba(120, 148, 240, 0.13) !important;
+      --secondary-foreground: #282458 !important;
+      --accent: rgba(154, 136, 238, 0.15) !important;
+      --accent-foreground: #211f48 !important;
+      --border: rgba(132, 144, 218, 0.24) !important;
+      --input: rgba(255, 255, 255, 0.84) !important;
+      --sidebar-foreground: #23204c !important;
+      --vscode-foreground: #211f48 !important;
+      --vscode-editor-background: transparent !important;
+      --vscode-sideBar-background: rgba(244, 243, 254, 0.84) !important;
+      color: #211f48;
+    }
+    html[data-gh-preset="daylight"] body > :not(#root):not(#gemini-hakimi-bg-layer):not(#gemini-hakimi-fx-veil):not(#gemini-hakimi-splash),
+    html[data-gh-preset="daylight"] body > :not(#root):not(#gemini-hakimi-bg-layer):not(#gemini-hakimi-fx-veil):not(#gemini-hakimi-splash) .dark,
+    html[data-gh-preset="daylight"] :is(#ag-usage-monitor-portal, #ag-usage-monitor-capsule, .wm-portal-host, .wm-capsule-host, .wm-zone-satellite, [data-ag-overlay-host="1"]) {
+      --background: #f6f4fd !important;
+      --color-background: #f6f4fd !important;
+      --shell: #f2f0fb !important;
+      --shell-canvas: #f2f0fb !important;
+      --foreground: #211f48 !important;
+      --card: #faf8ff !important;
+      --card-foreground: #211f48 !important;
+      --popover: rgba(252, 250, 255, 0.97) !important;
+      --popover-foreground: #211f48 !important;
+      --input: rgba(255, 255, 255, 0.92) !important;
+      --vscode-foreground: #211f48 !important;
+      --vscode-editor-background: #f6f4fd !important;
+      --vscode-sideBar-background: #f2f1fc !important;
+      --vscode-panel-background: #f6f4fd !important;
+      --vscode-editorWidget-background: #faf8ff !important;
+      --muted-foreground: #48436f !important;
+      --border: rgba(132, 144, 218, 0.24) !important;
+    }
+    /* Light-mode inverted bg-foreground / text-background pills keep crisp pearl-white ink */
+    html[data-gh-preset="daylight"] .text-background,
+    html[data-gh-preset="daylight"] [class~="hover:text-background"]:hover,
+    html[data-gh-preset="daylight"] [class~="focus:text-background"]:focus,
+    html[data-gh-preset="daylight"] [class~="focus-visible:text-background"]:focus-visible,
+    html[data-gh-preset="daylight"] [data-state="active"][class~="data-[state=active]:text-background"],
+    html[data-gh-preset="daylight"] [data-state="checked"][class~="data-[state=checked]:text-background"],
+    html[data-gh-preset="daylight"] [data-state="on"][class~="data-[state=on]:text-background"],
+    html[data-gh-preset="daylight"] [aria-selected="true"][class~="aria-selected:text-background"] {
+      color: #faf8ff !important;
+    }
+    html[data-gh-preset="daylight"] [data-testid="voice-live-pill"] {
+      background: linear-gradient(135deg, rgba(114, 162, 252, 0.24) 0%, rgba(164, 138, 246, 0.22) 54%, rgba(238, 146, 212, 0.24) 100%) !important;
+      color: #211f48 !important;
+      border: 1px solid rgba(128, 148, 232, 0.42) !important;
+      box-shadow: 0 2px 10px rgba(108, 128, 214, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.85) !important;
+    }
+    html[data-gh-preset="daylight"] button.agy-send-button,
+    html[data-gh-preset="daylight"] button:is([aria-label="Send message"], [aria-label="发送消息"], [aria-label="傳送訊息"], [aria-label="发送"], [aria-label="傳送"], [aria-label="メッセージを送信"], [aria-label="메시지 보내기"], [data-testid="send-button"], [data-testid="input-send-button"]) {
+      color: #191642 !important;
+      border-color: rgba(87, 96, 188, 0.48) !important;
+    }
+    html[data-gh-preset="daylight"] button.agy-send-button:disabled,
+    html[data-gh-preset="daylight"] button:is([aria-label="Send message"], [aria-label="发送消息"], [aria-label="傳送訊息"], [aria-label="发送"], [aria-label="傳送"], [aria-label="メッセージを送信"], [aria-label="메시지 보내기"], [data-testid="send-button"], [data-testid="input-send-button"]):disabled {
+      background: linear-gradient(135deg, rgba(132, 152, 224, 0.22) 0%, rgba(196, 156, 226, 0.22) 100%) !important;
+      border-color: rgba(140, 152, 224, 0.26) !important;
+      color: #625f88 !important;
+    }
+    html[data-gh-preset="daylight"] button.agy-stop-button,
+    html[data-gh-preset="daylight"] button[data-testid="input-cancel-button"] {
+      background: linear-gradient(135deg, rgba(255, 228, 242, 0.94) 0%, rgba(252, 214, 234, 0.92) 100%) !important;
+      border: 1px solid rgba(226, 98, 162, 0.48) !important;
+      box-shadow: 0 2px 10px rgba(226, 98, 162, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.86) !important;
+    }
+    html[data-gh-preset="daylight"] button.agy-stop-button > span,
+    html[data-gh-preset="daylight"] button[data-testid="input-cancel-button"] > span {
+      background: linear-gradient(135deg, #e11d74 0%, #db2777 60%, #c026d3 100%) !important;
+      box-shadow: 0 0 6px rgba(219, 39, 119, 0.34) !important;
+    }
+    html[data-gh-preset="daylight"] ::selection {
+      background: rgba(132, 156, 248, 0.28) !important;
+      color: #191642 !important;
+      text-shadow: none;
+    }
+
+    /* Bright Luminous Daylight Backdrop Veil — harmonizes both dark 4K cosmic wallpapers and light custom wallpapers */
+    html[data-gh-preset="daylight"]::before {
+      background-color: #f4f2fc;
+      background-image: \${CUSTOM_WALLPAPER && !CANVAS_FIT && !CANVAS_COVER ? \`url('\${BG_URL}')\` : "linear-gradient(125deg, #f3f6ff 0%, #f6f2ff 52%, #fef1fa 100%)"};
+      filter: brightness(calc(0.86 + var(--gh-bg-dim, 0.52) * 0.42)) contrast(0.98) saturate(1.06) blur(var(--gh-bg-blur, 0px));
+    }
+    html[data-gh-preset="daylight"] #\${BG_LAYER_ID} .gh-bg-media-stage {
+      background: linear-gradient(125deg, #f3f6ff 0%, #f6f2ff 52%, #fef1fa 100%);
+      filter: brightness(calc(0.86 + var(--gh-bg-dim, 0.52) * 0.42)) contrast(0.98) saturate(1.06) blur(var(--gh-bg-blur, 0px));
+    }
+    html[data-gh-preset="daylight"] #gemini-hakimi-bg-ambient {
+      filter: blur(38px) saturate(1.18) brightness(1.38);
+      opacity: 0.45;
+    }
+    html[data-gh-preset="daylight"] #\${BG_LAYER_ID}::before {
+      background: linear-gradient(96deg, rgba(250, 248, 255, 0.88) 0%, rgba(246, 247, 255, 0.81) 48%, rgba(254, 244, 252, 0.76) 100%) !important;
+    }
+    html[data-gh-preset="daylight"] #\${BG_LAYER_ID}::after {
+      background-image:
+        var(--gh-grain-img),
+        radial-gradient(ellipse 85% 90% at 74% 52%, rgba(255, 255, 255, 0.14) 32%, rgba(226, 232, 255, 0.36) 100%) !important;
+      opacity: 0.42;
+    }
+
+    /* Daylight Sidebar Frosted Porcelain Chassis */
+    html[data-gh-preset="daylight"] :is([role="navigation"].bg-sidebar, [role="navigation"][aria-label="Sidebar"], [role="navigation"][aria-label="侧边栏"], [role="navigation"][aria-label="側邊欄"], [role="navigation"][aria-label="サイドバー"], [role="navigation"][aria-label="사이드바"]) {
+      background-image:
+        radial-gradient(280px circle at var(--gh-mx, -999px) var(--gh-my, -999px), var(--gh-spec-core), var(--gh-spec-mid) 44%, transparent 72%),
+        var(--gh-grain-img),
+        linear-gradient(180deg, rgba(255, 255, 255, 0.64) 0%, transparent 18%),
+        radial-gradient(ellipse 90% 30% at 0% 0%, rgba(132, 184, 255, 0.24), transparent 72%),
+        radial-gradient(ellipse 90% 32% at 100% 100%, rgba(244, 158, 216, 0.24), transparent 72%),
+        linear-gradient(180deg, var(--gh-sidebar-a) 0%, var(--gh-sidebar-b) 52%, var(--gh-sidebar-c) 100%) !important;
+      border-right: 1px solid rgba(134, 148, 224, 0.28) !important;
+      box-shadow:
+        6px 0 24px rgba(96, 106, 178, 0.10),
+        inset -1px 0 0 rgba(255, 255, 255, 0.72),
+        inset 0 1px 0 rgba(255, 255, 255, 0.85) !important;
+    }
+    html[data-gh-preset="daylight"] :is([role="navigation"].bg-sidebar, [role="navigation"][aria-label="Sidebar"], [role="navigation"][aria-label="侧边栏"], [role="navigation"][aria-label="側邊欄"], [role="navigation"][aria-label="サイドバー"], [role="navigation"][aria-label="사이드바"]) .bg-sidebar {
+      background-color: rgba(244, 243, 254, 0.84) !important;
+      background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.52), transparent) !important;
+      box-shadow: inset 0 -1px 0 rgba(136, 148, 222, 0.18) !important;
+    }
+    html[data-gh-preset="daylight"] :is([role="navigation"].bg-sidebar, [role="navigation"][aria-label="Sidebar"], [role="navigation"][aria-label="侧边栏"], [role="navigation"][aria-label="側邊欄"], [role="navigation"][aria-label="サイドバー"], [role="navigation"][aria-label="사이드바"]) [aria-current="page"],
+    html[data-gh-preset="daylight"] :is([role="navigation"].bg-sidebar, [role="navigation"][aria-label="Sidebar"], [role="navigation"][aria-label="侧边栏"], [role="navigation"][aria-label="側邊欄"], [role="navigation"][aria-label="サイドバー"], [role="navigation"][aria-label="사이드바"]) [data-active="true"],
+    html[data-gh-preset="daylight"] :is([role="navigation"].bg-sidebar, [role="navigation"][aria-label="Sidebar"], [role="navigation"][aria-label="侧边栏"], [role="navigation"][aria-label="側邊欄"], [role="navigation"][aria-label="サイドバー"], [role="navigation"][aria-label="사이드바"]) .agy-sidebar-row[data-selected="true"],
+    html[data-gh-preset="daylight"] :is([role="navigation"].bg-sidebar, [role="navigation"][aria-label="Sidebar"], [role="navigation"][aria-label="侧边栏"], [role="navigation"][aria-label="側邊欄"], [role="navigation"][aria-label="サイドバー"], [role="navigation"][aria-label="사이드바"]) .bg-sidebar-accent {
+      background-image: linear-gradient(135deg, rgba(118, 166, 252, 0.22) 0%, rgba(164, 140, 246, 0.17) 55%, rgba(240, 148, 214, 0.20) 100%) !important;
+      box-shadow:
+        inset 2.5px 0 0 rgba(98, 126, 234, 0.85),
+        inset 0 1px 0 rgba(255, 255, 255, 0.78),
+        0 3px 10px rgba(96, 108, 184, 0.10) !important;
+    }
+    html[data-gh-preset="daylight"] body .agy-shortcut-keycap,
+    html[data-gh-preset="daylight"] body .agy-row-shortcut-badge .agy-shortcut-keycap,
+    html[data-gh-preset="daylight"] body .agy-sidebar-shortcut-hint.agy-shortcut-keycap {
+      background-image: linear-gradient(135deg, rgba(232, 241, 255, 0.90) 0%, rgba(245, 238, 255, 0.88) 54%, rgba(255, 236, 249, 0.88) 100%) !important;
+      border: 1px solid rgba(130, 148, 226, 0.36) !important;
+      color: #2f2a62 !important;
+      text-shadow: none !important;
+      box-shadow: 0 1px 4px rgba(96, 106, 178, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.86) !important;
+    }
+    html[data-gh-preset="daylight"] body [data-selected="true"] .agy-shortcut-keycap,
+    html[data-gh-preset="daylight"] body .agy-sidebar-row:hover .agy-shortcut-keycap,
+    html[data-gh-preset="daylight"] body [class*="sidebar-button"]:hover .agy-sidebar-shortcut-hint.agy-shortcut-keycap {
+      background-image: linear-gradient(135deg, rgba(214, 231, 255, 0.96) 0%, rgba(238, 226, 255, 0.94) 52%, rgba(255, 224, 245, 0.94) 100%) !important;
+      border-color: rgba(114, 142, 232, 0.56) !important;
+      color: #1e1a48 !important;
+      box-shadow: 0 2px 6px rgba(98, 114, 196, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.94) !important;
+    }
+    html[data-gh-preset="daylight"] body .agy-status-overflow {
+      background: linear-gradient(135deg, rgba(226, 238, 255, 0.86), rgba(252, 234, 248, 0.84)) !important;
+      border: 1px solid rgba(134, 148, 224, 0.34) !important;
+      color: #36306c !important;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.82) !important;
+    }
+
+    /* Daylight User Bubbles, Flagship Composer Deck & Overview Card */
+    html[data-gh-preset="daylight"] .agy-user-bubble-frame {
+      background: linear-gradient(132deg, rgba(114, 166, 252, 0.58) 0%, rgba(176, 146, 244, 0.44) 48%, rgba(238, 142, 208, 0.56) 100%) !important;
+      box-shadow:
+        0 2px 6px rgba(88, 98, 174, 0.12),
+        0 10px 26px rgba(96, 98, 176, 0.12),
+        0 0 14px rgba(136, 172, 252, 0.14) !important;
+    }
+    html[data-gh-preset="daylight"] .agy-user-bubble {
+      background-image:
+        radial-gradient(240px circle at var(--gh-mx, -999px) var(--gh-my, -999px), var(--gh-spec-core), var(--gh-spec-mid) 44%, transparent 72%),
+        var(--gh-grain-img),
+        linear-gradient(90deg, transparent 8%, rgba(120, 170, 252, 0.42) 34%, rgba(234, 186, 98, 0.42) 50%, rgba(236, 142, 206, 0.40) 68%, transparent 92%),
+        linear-gradient(180deg, rgba(255, 255, 255, 0.72) 0%, transparent 34%),
+        radial-gradient(ellipse 75% 80% at 8% 0%, rgba(132, 184, 255, 0.24), transparent 72%),
+        radial-gradient(ellipse 70% 80% at 96% 100%, rgba(244, 156, 218, 0.24), transparent 72%),
+        linear-gradient(135deg, var(--gh-bubble-a) 0%, var(--gh-bubble-b) 54%, var(--gh-bubble-c) 100%) !important;
+      background-size: 100% 100%, var(--gh-grain-size), 100% 1px, 100% 100%, 100% 100%, 100% 100%, 100% 100% !important;
+      background-repeat: no-repeat, repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat !important;
+      background-position: 0 0, 0 0, top center, 0 0, 0 0, 0 0, 0 0 !important;
+      box-shadow:
+        inset 0 -1px 0 rgba(232, 150, 208, 0.26),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.76),
+        inset 0 -8px 16px rgba(132, 140, 214, 0.08) !important;
+    }
+    html[data-gh-preset="daylight"] .surface-composer {
+      background: linear-gradient(128deg, rgba(112, 166, 252, 0.62) 0%, rgba(234, 186, 98, 0.48) 32%, rgba(176, 146, 246, 0.48) 62%, rgba(238, 142, 208, 0.62) 100%) !important;
+      box-shadow:
+        0 4px 12px rgba(88, 98, 174, 0.14),
+        0 18px 40px rgba(96, 96, 176, 0.14),
+      0 0 0 1px rgba(132, 146, 224, 0.24);
+    }
+    html[data-gh-preset="daylight"] .surface-composer:focus-within {
+      background: linear-gradient(128deg, rgba(98, 158, 255, 0.84) 0%, rgba(238, 188, 92, 0.64) 32%, rgba(166, 134, 246, 0.66) 62%, rgba(240, 128, 206, 0.82) 100%) !important;
+      animation: ghComposerBreatheLight 7s ease-in-out infinite;
+    }
+    html[data-gh-preset="daylight"] .surface-composer-card {
+      background-image:
+        radial-gradient(290px circle at var(--gh-mx, -999px) var(--gh-my, -999px), var(--gh-spec-core), var(--gh-spec-mid) 44%, transparent 72%),
+        var(--gh-grain-img),
+        linear-gradient(90deg, transparent 8%, rgba(114, 168, 252, 0.48) 34%, rgba(234, 186, 96, 0.50) 50%, rgba(236, 138, 204, 0.46) 66%, transparent 92%),
+        linear-gradient(180deg, rgba(255, 255, 255, 0.78) 0%, transparent 30%),
+        radial-gradient(ellipse 48% 95% at 6% 0%, rgba(132, 184, 255, 0.22), transparent 72%),
+        radial-gradient(ellipse 48% 95% at 94% 100%, rgba(244, 156, 218, 0.22), transparent 72%),
+        linear-gradient(135deg, var(--gh-glass-a) 0%, var(--gh-glass-b) 54%, var(--gh-glass-c) 100%) !important;
+      background-size: 100% 100%, var(--gh-grain-size), 100% 1px, 100% 100%, 100% 100%, 100% 100%, 100% 100% !important;
+      background-repeat: no-repeat, repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat !important;
+      background-position: 0 0, 0 0, top center, 0 0, 0 0, 0 0, 0 0 !important;
+      box-shadow:
+        inset 0 -10px 18px rgba(136, 144, 218, 0.08),
+        inset 0 -1px 0 rgba(236, 152, 210, 0.22),
+        inset 0 0 0 3px var(--gh-bevel-inner-dark),
+        inset 0 0 0 4px var(--gh-bevel-inner-light) !important;
+    }
+    html[data-gh-preset="daylight"] [data-testid="holiday-frost-overlay"] canvas {
+      filter: brightness(0.92) contrast(1.12) drop-shadow(0 1px 4px rgba(92, 128, 218, 0.32));
+    }
+    html[data-gh-preset="daylight"] .animate-overview-panel {
+      background-image:
+        radial-gradient(280px circle at var(--gh-mx, -999px) var(--gh-my, -999px), var(--gh-spec-core), var(--gh-spec-mid) 44%, transparent 72%),
+        var(--gh-grain-img),
+        linear-gradient(90deg, transparent 10%, rgba(114, 168, 252, 0.44) 36%, rgba(234, 186, 96, 0.46) 50%, rgba(236, 138, 204, 0.42) 66%, transparent 90%),
+        linear-gradient(180deg, rgba(255, 255, 255, 0.74) 0%, transparent 24%),
+        radial-gradient(ellipse 72% 55% at 6% 0%, rgba(132, 184, 255, 0.22), transparent 70%),
+        radial-gradient(ellipse 70% 55% at 94% 100%, rgba(244, 156, 218, 0.20), transparent 70%),
+        linear-gradient(148deg, var(--gh-glass-a) 0%, var(--gh-glass-b) 54%, var(--gh-glass-c) 100%) !important;
+      background-size: 100% 100%, var(--gh-grain-size), 100% 1px, 100% 100%, 100% 100%, 100% 100%, 100% 100% !important;
+      background-repeat: no-repeat, repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat !important;
+      background-position: 0 0, 0 0, top center, 0 0, 0 0, 0 0, 0 0 !important;
+      border: 1px solid rgba(134, 148, 224, 0.30) !important;
+      box-shadow:
+        0 4px 12px rgba(88, 98, 174, 0.12),
+        0 18px 42px rgba(96, 96, 176, 0.14),
+        inset 0 0 0 3px var(--gh-bevel-inner-dark),
+        inset 0 0 0 4px var(--gh-bevel-inner-light),
+        inset 0 -1px 0 rgba(236, 152, 210, 0.24) !important;
+    }
+
+    /* Daylight Generic Cards, Modals, Dialogs & Popovers */
+    html[data-gh-preset="daylight"] .bg-card:not(:is(.agy-user-bubble, .surface-composer-card, .animate-overview-panel, .agy-dialog, [role="dialog"], [role="alertdialog"], [data-modal-shell], .agy-overlay, [data-hover-card-popup], [data-select-popup], .compact-tooltip)) {
+      background-image:
+        radial-gradient(240px circle at var(--gh-mx, -999px) var(--gh-my, -999px), var(--gh-spec-core), var(--gh-spec-mid) 44%, transparent 72%),
+        var(--gh-grain-img),
+        linear-gradient(180deg, rgba(255, 255, 255, 0.72) 0%, transparent 32%),
+        linear-gradient(135deg, rgba(244, 247, 255, 0.84) 0%, rgba(251, 248, 255, 0.82) 56%, rgba(255, 242, 251, 0.82) 100%) !important;
+      border-color: rgba(134, 148, 224, 0.26) !important;
+      box-shadow:
+        0 2px 6px rgba(90, 100, 174, 0.08),
+        0 8px 20px rgba(98, 98, 176, 0.08),
+        inset 0 1px 0 rgba(255, 255, 255, 0.84),
+        inset 0 -1px 0 rgba(234, 152, 210, 0.16) !important;
+    }
+    html[data-gh-preset="daylight"] .bg-card:not(:is(.agy-user-bubble, .surface-composer-card, .animate-overview-panel, .agy-dialog, [role="dialog"], [role="alertdialog"], [data-modal-shell], .agy-overlay, [data-hover-card-popup], [data-select-popup], .compact-tooltip)):hover {
+      border-color: rgba(118, 146, 232, 0.42) !important;
+      box-shadow:
+        0 4px 10px rgba(90, 102, 182, 0.12),
+        0 12px 26px rgba(102, 100, 182, 0.11),
+        inset 0 1px 0 rgba(255, 255, 255, 0.92),
+        inset 0 -1px 0 rgba(236, 150, 210, 0.24) !important;
+    }
+    /* Important declarations in this layer also beat the #root transparent shell
+       and generic .bg-card styles on nested dialogs and portalled menus. */
+    @layer ghDaylightSurfaces {
+      html[data-gh-preset="daylight"] :is(
+        .agy-dialog, .bg-background.rounded-2xl.shadow-2xl, [data-modal-shell][role="dialog"],
+        [role="dialog"], [role="alertdialog"], .aux-drawer-popup, [data-testid="webview-prompt-card"],
+        [data-testid="webview-device-chooser-bubble"], [role="menu"], [role="listbox"], .bg-popover,
+        .agy-overlay, [data-hover-card-popup], [data-select-popup], [role="tooltip"].surface-glass,
+        .compact-tooltip, [popover]
+      ) {
+        --background: var(--gh-modal-solid) !important;
+        --color-background: var(--gh-modal-solid) !important;
+        --card: var(--gh-modal-card) !important;
+        color: #211f48 !important;
+        background-color: var(--gh-modal-solid) !important;
+        background-image:
+          var(--gh-grain-img),
+          linear-gradient(90deg, transparent 8%, var(--gh-rim-cool) 32%, var(--gh-rim-gold) 50%, var(--gh-rim-warm) 68%, transparent 92%),
+          radial-gradient(ellipse 60% 42% at 8% 0%, rgba(122, 174, 255, 0.14), transparent 72%),
+          radial-gradient(ellipse 60% 42% at 92% 100%, rgba(246, 156, 216, 0.12), transparent 72%),
+          linear-gradient(148deg, var(--gh-modal-a), var(--gh-modal-b) 54%, var(--gh-modal-c)) !important;
+        background-size: var(--gh-grain-size), 100% 1px, 100% 100%, 100% 100%, 100% 100% !important;
+        background-position: 0 0, top center, 0 0, 0 0, 0 0 !important;
+        background-repeat: repeat, no-repeat, no-repeat, no-repeat, no-repeat !important;
+        border-color: rgba(132, 148, 224, 0.34) !important;
+        backdrop-filter: blur(36px) saturate(165%) !important;
+        box-shadow:
+          0 8px 22px rgba(84, 94, 168, 0.16),
+          0 22px 54px rgba(90, 92, 168, 0.16),
+          inset 0 1px 0 rgba(255, 255, 255, 0.92),
+          inset 0 -1px 0 rgba(234, 152, 210, 0.18) !important;
+      }
+      html[data-gh-preset="daylight"] :is(.agy-dialog, [role="dialog"], [role="alertdialog"], .aux-drawer-popup)
+        :is(.bg-background, .agy-dialog-header, [data-slot="dialog-header"], header):not([role="dialog"], [role="menu"], .bg-popover) {
+        background: var(--gh-modal-solid) !important;
+        color: #211f48 !important;
+        border-color: var(--gh-bevel-border) !important;
+      }
+    }
+    html[data-gh-preset="daylight"] body :is(.agy-dialog, [role="dialog"]:not([data-hover-card-popup]), [role="alertdialog"], .aux-drawer-popup) .bg-card {
+      background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.72) 0%, transparent 45%) !important;
+      border-color: rgba(134, 148, 224, 0.24) !important;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88) !important;
+    }
+    html[data-gh-preset="daylight"] [class~="hover:bg-muted"]:hover,
+    html[data-gh-preset="daylight"] [class~="hover:bg-sidebar-muted"]:hover,
+    html[data-gh-preset="daylight"] [class~="hover:bg-secondary"]:hover,
+    html[data-gh-preset="daylight"] [class~="hover:bg-sidebar-secondary"]:hover,
+    html[data-gh-preset="daylight"] [class~="hover:bg-accent"]:hover,
+    html[data-gh-preset="daylight"] [class~="hover:bg-sidebar-accent"]:hover {
+      background: linear-gradient(135deg, rgba(120, 166, 252, 0.16), rgba(236, 148, 212, 0.15)) !important;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72);
+    }
+
+    /* Daylight Typography: Crisp Dark-Indigo Ink with ZERO muddy black drop-shadows */
+    html[data-gh-preset="daylight"] .text-foreground,
+    html[data-gh-preset="daylight"] .text-muted-foreground,
+    html[data-gh-preset="daylight"] [class*="placeholder"],
+    html[data-gh-preset="daylight"] :is(.md-divider-spacing, .agy-user-bubble, .markdown-alert) {
+      text-shadow: none !important;
+    }
+    html[data-gh-preset="daylight"] :is(input:not([type="button"], [type="submit"], [type="reset"]), textarea, [contenteditable="true"]) {
+      color: #211f48 !important;
+      caret-color: #5446ba;
+    }
+    html[data-gh-preset="daylight"] :is(input, textarea)::placeholder,
+    html[data-gh-preset="daylight"] .surface-composer-card [data-placeholder]::before,
+    html[data-gh-preset="daylight"] .surface-composer-card .placeholder,
+    html[data-gh-preset="daylight"] .surface-composer-card [data-lexical-placeholder] {
+      color: #514d7b !important;
+      opacity: 1 !important;
+      text-shadow: none !important;
+    }
+    html[data-gh-preset="daylight"] .markdown-alert {
+      --gh-alert-ink: #234c9d;
+      color: #24214c !important;
+      background: linear-gradient(125deg, #edf4ffeb, #f5f0ffeb 52%, #fff1f9eb) !important;
+      border-color: var(--gh-bevel-border) !important;
+      border-left-color: var(--gh-alert-ink) !important;
+    }
+    html[data-gh-preset="daylight"] .markdown-alert-tip { --gh-alert-ink: #09614c; }
+    html[data-gh-preset="daylight"] .markdown-alert-important { --gh-alert-ink: #5c3ca8; }
+    html[data-gh-preset="daylight"] .markdown-alert-warning { --gh-alert-ink: #854d08; }
+    html[data-gh-preset="daylight"] .markdown-alert-caution { --gh-alert-ink: #a61d45; }
+    html[data-gh-preset="daylight"] .markdown-alert .markdown-alert-title {
+      color: var(--gh-alert-ink) !important;
+    }
+
+    /* Daylight Header Bar & Windows/Linux Window Controls */
+    html[data-gh-preset="daylight"] body [data-main-content-header],
+    html[data-gh-preset="daylight"] body .agy-titlebar:where(:not([data-main-content-header] *)),
+    html[data-gh-preset="daylight"] body [data-testid="pane-title-bar"]:where(:not([data-main-content-header] *)),
+    html[data-gh-preset="daylight"] .monaco-workbench .part.titlebar {
+      background-image: linear-gradient(90deg, rgba(242, 246, 255, 0.82) 0%, rgba(250, 247, 255, 0.72) 58%, rgba(255, 241, 251, 0.66) 100%) !important;
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.86),
+        inset 0 -1px 0 rgba(134, 148, 224, 0.24),
+        inset 0 -2px 0 rgba(238, 152, 212, 0.12) !important;
+    }
+    html[data-gh-preset="daylight"] body [data-testid="window-controls-reserve"],
+    html[data-gh-preset="daylight"] body [data-testid="legacy-window-controls-reserve"],
+    html[data-gh-preset="daylight"] body .shrink-0.flex:has(> [data-testid="legacy-window-controls-reserve"]) > div:first-child,
+    html[data-gh-preset="daylight"] body [data-testid="custom-window-controls"],
+    html[data-gh-preset="daylight"] body [data-window-controls],
+    html[data-gh-preset="daylight"] .monaco-workbench .part.titlebar .window-controls-container {
+      color: #262250 !important;
+    }
+    html[data-gh-preset="daylight"] body [data-testid="custom-window-controls"] button,
+    html[data-gh-preset="daylight"] body [data-window-controls] button,
+    html[data-gh-preset="daylight"] body [data-testid="window-control-minimize"],
+    html[data-gh-preset="daylight"] body [data-testid="window-control-maximize"],
+    html[data-gh-preset="daylight"] body [data-testid="window-control-close"],
+    html[data-gh-preset="daylight"] .monaco-workbench .part.titlebar .window-controls-container .window-icon {
+      color: rgba(34, 30, 74, 0.84) !important;
+    }
+    html[data-gh-preset="daylight"] body [data-testid="custom-window-controls"] button:hover,
+    html[data-gh-preset="daylight"] body [data-window-controls] button:hover,
+    html[data-gh-preset="daylight"] body [data-testid="window-control-minimize"]:hover,
+    html[data-gh-preset="daylight"] body [data-testid="window-control-maximize"]:hover,
+    html[data-gh-preset="daylight"] .monaco-workbench .part.titlebar .window-controls-container .window-icon:hover {
+      color: #17143a !important;
+    }
+    html[data-gh-preset="daylight"] body [data-testid="custom-window-controls"] button:has(> :not(svg)):hover > :not(svg),
+    html[data-gh-preset="daylight"] body [data-window-controls] button:has(> :not(svg)):hover > :not(svg),
+    html[data-gh-preset="daylight"] body [data-testid="custom-window-controls"] button:not(:has(> :not(svg))):hover,
+    html[data-gh-preset="daylight"] body [data-window-controls] button:not(:has(> :not(svg))):hover {
+      background-image: linear-gradient(135deg, rgba(124, 170, 252, 0.22), rgba(238, 150, 214, 0.20)) !important;
+      color: #17143a !important;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.80) !important;
+    }
+    html[data-gh-preset="daylight"] body [data-testid="window-control-close"]:hover,
+    html[data-gh-preset="daylight"] body [data-testid="custom-window-controls"] [data-testid="window-control-close"]:has(> :not(svg)):hover > :not(svg),
+    html[data-gh-preset="daylight"] body [data-window-controls] [data-testid="window-control-close"]:has(> :not(svg)):hover > :not(svg),
+    html[data-gh-preset="daylight"] body [data-testid="window-control-close"]:has(> :not(svg)):hover > :not(svg),
+    html[data-gh-preset="daylight"] body [data-testid="custom-window-controls"] [data-testid="window-control-close"]:not(:has(> :not(svg))):hover,
+    html[data-gh-preset="daylight"] body [data-window-controls] [data-testid="window-control-close"]:not(:has(> :not(svg))):hover,
+    html[data-gh-preset="daylight"] body [data-testid="window-control-close"]:not(:has(> :not(svg))):hover {
+      color: #ffffff !important;
+    }
+    html[data-gh-preset="daylight"] body :is([data-window-controls], [data-testid="custom-window-controls"]) [data-testid="window-control-close"]:hover:not(:has(> :not(svg))),
+    html[data-gh-preset="daylight"] body :is([data-window-controls], [data-testid="custom-window-controls"]) [data-testid="window-control-close"]:hover > :not(svg),
+    html[data-gh-preset="daylight"] .monaco-workbench .part.titlebar .window-controls-container .window-close:hover {
+      background: linear-gradient(135deg, #c71e48, #b51e5b) !important;
+      color: #ffffff !important;
+    }
+
+    /* Daylight Recessed Porcelain Code Blocks, Blockquotes, Inline Code, Links & Tables */
+    html[data-gh-preset="daylight"] pre {
+      background-image:
+        var(--gh-grain-img),
+        linear-gradient(90deg, transparent 6%, rgba(114, 166, 250, 0.36) 32%, rgba(232, 184, 96, 0.34) 50%, rgba(236, 140, 206, 0.32) 70%, transparent 94%),
+        linear-gradient(160deg, var(--gh-code-bg) 0%, rgba(247, 240, 252, 0.90) 100%) !important;
+      border: 1px solid rgba(132, 146, 224, 0.28) !important;
+      box-shadow:
+        inset 0 2px 8px rgba(108, 116, 184, 0.10),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.80),
+        0 6px 18px rgba(96, 104, 176, 0.10) !important;
+      color: #24214c !important;
+    }
+    html[data-gh-preset="daylight"] pre .md-code-surface > div:first-child {
+      border-bottom: 1px solid rgba(132, 146, 224, 0.24) !important;
+      background: rgba(245, 244, 255, 0.82) !important;
+      color: #474075 !important;
+    }
+    html[data-gh-preset="daylight"] pre .md-code-surface > div:first-child :is(span, label):not(code *),
+    html[data-gh-preset="daylight"] pre .md-code-surface button {
+      color: #403869 !important;
+      text-shadow: none !important;
+    }
+    html[data-gh-preset="daylight"] pre .md-code-surface button {
+      background: transparent !important;
+      border-color: var(--gh-bevel-border) !important;
+    }
+    html[data-gh-preset="daylight"] pre .md-code-surface button:hover {
+      background: rgba(112, 142, 236, 0.18) !important;
+    }
+    /* Shiki supplies light ink only on a dark host. Avoid filtering nested tokens twice. */
+    html[data-gh-preset="daylight"][data-gh-native-theme="dark"] pre code span[style*="color"]:not(span[style*="color"] span) {
+      filter: brightness(0.43) saturate(1.3) contrast(1.1);
+    }
+    html[data-gh-preset="daylight"] blockquote {
+      background-image:
+        var(--gh-grain-img),
+        linear-gradient(135deg, rgba(234, 242, 255, 0.80), rgba(252, 238, 249, 0.78)) !important;
+      border-left: 2.5px solid rgba(102, 134, 234, 0.78) !important;
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.82),
+        inset 0 -1px 0 rgba(236, 152, 212, 0.18),
+        0 4px 14px rgba(96, 106, 178, 0.08) !important;
+    }
+    html[data-gh-preset="daylight"] hr {
+      background: linear-gradient(90deg, transparent 0%, rgba(114, 162, 248, 0.34) 28%, rgba(232, 184, 96, 0.44) 50%, rgba(236, 138, 204, 0.34) 72%, transparent 100%) !important;
+    }
+    html[data-gh-preset="daylight"] code:not(:where(pre code)) {
+      color: var(--gh-code-ink) !important;
+      background: var(--gh-inline-code-bg) !important;
+      border-color: var(--gh-inline-code-border) !important;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.84), 0 1px 3px rgba(96, 108, 180, 0.12) !important;
+      text-shadow: none !important;
+    }
+    html[data-gh-preset="daylight"] :is(#root, .agy-dialog, [role="dialog"], .aux-drawer-popup, [data-hover-card-popup]) .text-link:not(.inline-pill):not(.agy-button),
+    html[data-gh-preset="daylight"] :is(#root, .agy-dialog, [role="dialog"], .aux-drawer-popup, [data-hover-card-popup]) a:is([href^="http://"], [href^="https://"], [href^="mailto:"]):not(.agy-button):not(.inline-pill):not([role="button"]):not([role="tab"]):not([role="menuitem"]):not(:has(div, img)),
+    html[data-gh-preset="daylight"] :is(.md-divider-spacing, .agy-user-bubble, .markdown-alert, .md-table-host, .agy-md-table, blockquote) a[href]:not(.agy-button):not(.inline-pill):not([role="button"]):not([role="tab"]):not([role="menuitem"]) {
+      text-shadow: none !important;
+    }
+    html[data-gh-preset="daylight"] :is(.md-divider-spacing, .agy-user-bubble, .markdown-alert, .md-table-host, .agy-md-table, blockquote) a[href]:not(.agy-button) code,
+    html[data-gh-preset="daylight"] .text-link:not(.agy-button) code {
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.84), 0 1px 4px rgba(96,108,180,0.14) !important;
+      text-shadow: none !important;
+    }
+    html[data-gh-preset="daylight"] :is(#root, .agy-dialog, [role="dialog"], .aux-drawer-popup, [data-hover-card-popup]) :is(button.inline-pill.text-link, a.inline-pill, bdi.context-scope-mention .inline-pill) {
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88), 0 1px 4px rgba(96, 114, 192, 0.14) !important;
+      text-shadow: none !important;
+    }
+    html[data-gh-preset="daylight"] :is(#root, .agy-dialog, [role="dialog"], .aux-drawer-popup, [data-hover-card-popup]) :is(button.inline-pill.text-link, a.inline-pill, bdi.context-scope-mention .inline-pill) svg {
+      filter: none;
+    }
+    html[data-gh-preset="daylight"] :is(.md-divider-spacing, .agy-user-bubble, .markdown-alert, .md-table-host, .agy-md-table, blockquote) :is(strong, b) {
+      text-shadow: none !important;
+    }
+    html[data-gh-preset="daylight"] .md-divider-spacing :is(h1, h2, h3, h4):not(.sr-only) {
+      color: #1f1c46 !important;
+      text-shadow: none !important;
+    }
+    html[data-gh-preset="daylight"] :is(.md-divider-spacing, .agy-user-bubble, .markdown-alert, blockquote) mark {
+      color: #3d270c !important;
+      background: linear-gradient(135deg, rgba(252, 224, 152, 0.56) 0%, rgba(248, 196, 232, 0.46) 100%) !important;
+      border-color: rgba(226, 176, 86, 0.54) !important;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.78) !important;
+      text-shadow: none !important;
+    }
+    html[data-gh-preset="daylight"] :is(.md-table-frame, .agy-md-table) {
+      background-color: rgba(248, 246, 255, 0.86) !important;
+      border-color: rgba(134, 148, 224, 0.26) !important;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 4px 14px rgba(96, 106, 178, 0.08) !important;
+    }
+    html[data-gh-preset="daylight"] :is(.md-table-host, .agy-md-table) th {
+      color: #2b245c !important;
+      background-color: rgba(232, 238, 255, 0.82) !important;
+      text-shadow: none !important;
+    }
+    html[data-gh-preset="daylight"] ::-webkit-scrollbar-thumb {
+      background: linear-gradient(180deg, rgba(114, 158, 242, 0.44), rgba(228, 134, 198, 0.44));
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.60);
+    }
+    html[data-gh-preset="daylight"] ::-webkit-scrollbar-thumb:hover {
+      background: linear-gradient(180deg, rgba(96, 142, 236, 0.72), rgba(218, 114, 186, 0.72));
     }
   \`;
   if (BG_ENABLED) {
@@ -9849,6 +10531,440 @@ function buildInjectionScript(
       opacity: 0 !important;
       pointer-events: none !important;
     }
+
+    /* Keep switch and glyph colors in CSS so preset changes also apply while hovered. */
+    #\${SIDEBAR_CTRL_ID} {
+      --gh-ctrl-base: rgba(238,242,255,0.80);
+      --gh-ctrl-muted: rgba(243,244,246,0.52);
+      --gh-ctrl-accent: rgba(186,206,255,0.82);
+      --gh-ctrl-perched: rgba(246,198,236,0.88);
+      --gh-ctrl-hover: #fff;
+      --gh-ctrl-wash: rgba(255,255,255,0.06);
+    }
+    html[data-gh-bg="0"] #\${SIDEBAR_CTRL_ID} {
+      --gh-ctrl-base: var(--sidebar-foreground, currentColor);
+      --gh-ctrl-muted: var(--gh-ctrl-base);
+      --gh-ctrl-accent: var(--gh-ctrl-base);
+      --gh-ctrl-perched: #c026d3;
+      --gh-ctrl-hover: var(--gh-ctrl-base);
+      --gh-ctrl-wash: rgba(128,136,168,0.12);
+    }
+    #\${SIDEBAR_CTRL_ID} > button:not([data-gh-role="update"]) {
+      color: var(--gh-ctrl-muted);
+      background: transparent;
+    }
+    #\${SIDEBAR_CTRL_ID} > button[data-gh-role="toggle"] { color: var(--gh-ctrl-base); }
+    #\${SIDEBAR_CTRL_ID} > button[data-gh-role="wallpaper"] { color: var(--gh-ctrl-accent); }
+    #\${SIDEBAR_CTRL_ID} > button[data-perched="1"] { color: var(--gh-ctrl-perched); }
+    #\${SIDEBAR_CTRL_ID} > button:not([data-gh-role="update"]):hover {
+      color: var(--gh-ctrl-hover);
+      background: var(--gh-ctrl-wash);
+      opacity: 1 !important;
+    }
+    #\${SIDEBAR_CTRL_ID} [data-gh-sw-track] {
+      background: rgba(156,168,204,0.18);
+      box-shadow: inset 0 0 0 1px rgba(156,168,204,0.24);
+    }
+    #\${SIDEBAR_CTRL_ID} [data-gh-sw-knob] { background: rgba(198,208,236,0.68); }
+    #\${SIDEBAR_CTRL_ID} [aria-pressed="true"] [data-gh-sw-track] {
+      background: linear-gradient(90deg, rgba(114,158,255,0.56), rgba(176,148,244,0.52) 55%, rgba(238,156,210,0.58));
+      box-shadow: inset 0 0 0 1px rgba(214,228,255,0.28);
+    }
+    #\${SIDEBAR_CTRL_ID} [aria-pressed="true"] [data-gh-sw-knob] {
+      background: #fff;
+      transform: translateX(10px);
+    }
+    /* --- Hakimi Daylight Porcelain (星昼浅瓷) Overrides for Always-Mounted Widgets --- */
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${SIDEBAR_CTRL_ID} {
+      --gh-ctrl-base: #282450;
+      --gh-ctrl-muted: #534d83;
+      --gh-ctrl-accent: #3658bc;
+      --gh-ctrl-perched: #9b2877;
+      --gh-ctrl-hover: #191642;
+      --gh-ctrl-wash: rgba(116,146,238,0.14);
+      --gh-update-ink: #713e08;
+      --gh-ready-ink: #06513f;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${SIDEBAR_CTRL_ID} [data-gh-role="toggle"] svg rect { stroke: #496cc9; }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${SIDEBAR_CTRL_ID} [data-gh-role="toggle"] svg path { stroke: #bb448f; }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${SIDEBAR_CTRL_ID} [data-gh-role="toggle"] svg circle { fill: #a4610b; }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${SIDEBAR_CTRL_ID} [data-gh-sw-track] {
+      background: rgba(102,116,190,0.32);
+      box-shadow: inset 0 0 0 1px rgba(87,98,168,0.54);
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${SIDEBAR_CTRL_ID} [data-gh-sw-knob] { background: #fff; }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${SIDEBAR_CTRL_ID} [aria-pressed="true"] [data-gh-sw-track] {
+      background: linear-gradient(90deg, #4079dd, #805cce 55%, #bd479a);
+      box-shadow: inset 0 0 0 1px rgba(102,136,230,0.34);
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #gemini-hakimi-snap-zone .gh-snap-pill {
+      border-color: rgba(126, 146, 232, 0.50) !important;
+      background: linear-gradient(135deg, rgba(246, 249, 255, 0.96), rgba(255, 242, 251, 0.95)) !important;
+      color: #22204a !important;
+      box-shadow: 0 6px 18px rgba(88, 98, 174, 0.18), 0 0 10px rgba(132, 172, 252, 0.22) !important;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #gemini-hakimi-composer-peek .gh-peek-bubble,
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${MAC_UPD_TOAST_ID},
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${PEEK_TOAST_ID} {
+      border-color: rgba(130, 148, 228, 0.42) !important;
+      background: linear-gradient(135deg, rgba(246, 249, 255, 0.96), rgba(255, 242, 251, 0.95)) !important;
+      color: #211f48 !important;
+      box-shadow: 0 8px 22px rgba(84, 96, 172, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.92) !important;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #gemini-hakimi-composer-peek .gh-peek-bubble[data-tone="egg"],
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${PEEK_TOAST_ID}[data-tone="egg"] {
+      border-color: rgba(224, 172, 74, 0.62) !important;
+      background: linear-gradient(135deg, rgba(255, 250, 236, 0.97), rgba(255, 240, 250, 0.96)) !important;
+      color: #7c4d08 !important;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #gemini-hakimi-composer-peek .gh-peek-bubble[data-tone="success"],
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${MAC_UPD_TOAST_ID}[data-tone="ready"],
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${PEEK_TOAST_ID}[data-tone="success"] {
+      border-color: rgba(22, 163, 118, 0.46) !important;
+      color: #0b6e4f !important;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #gemini-hakimi-composer-peek .gh-peek-bubble[data-tone="warn"],
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${MAC_UPD_TOAST_ID}[data-tone="warn"],
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${PEEK_TOAST_ID}[data-tone="warn"] {
+      border-color: rgba(217, 152, 42, 0.50) !important;
+      color: #8a5308 !important;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #gemini-hakimi-composer-peek .gh-peek-bubble[data-tone="error"],
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${PEEK_TOAST_ID}[data-tone="error"] {
+      border-color: rgba(225, 68, 108, 0.50) !important;
+      color: #a61d45 !important;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #gemini-hakimi-composer-peek .gh-peek-bubble[data-tone="work"],
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${PEEK_TOAST_ID}[data-tone="work"] {
+      border-color: rgba(74, 134, 232, 0.48) !important;
+      color: #1f4f9c !important;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #gemini-hakimi-composer-peek .gh-peek-orb {
+      border-color: rgba(132, 148, 226, 0.44) !important;
+      background: radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.96), rgba(238, 238, 254, 0.94)) !important;
+      color: #2b275c !important;
+      box-shadow: 0 4px 12px rgba(88, 98, 174, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.94) !important;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #gemini-hakimi-composer-peek.gh-peek-open .gh-peek-orb:hover,
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #gemini-hakimi-composer-peek:focus-within .gh-peek-orb:hover {
+      border-color: rgba(214, 118, 196, 0.72) !important;
+      color: #1a1644 !important;
+      background: radial-gradient(circle at 32% 28%, rgba(236, 244, 255, 0.98), rgba(252, 232, 248, 0.96)) !important;
+      box-shadow: 0 0 12px rgba(126, 166, 252, 0.34), 0 4px 12px rgba(88, 98, 174, 0.20), inset 0 1px 0 rgba(255, 255, 255, 0.96) !important;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #gemini-hakimi-composer-peek .gh-peek-orb[data-gh-peek-role="panel"][data-panel-open="1"] {
+      color: #191642 !important;
+      border-color: rgba(102, 140, 238, 0.80) !important;
+      background: linear-gradient(135deg, #98c4ff, #b29af6 56%, #ee9cda) !important;
+      box-shadow: 0 0 14px rgba(124, 158, 246, 0.42), 0 4px 10px rgba(88, 98, 174, 0.22) !important;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #gemini-hakimi-composer-peek .gh-peek-orb[data-gh-peek-role="splash"][data-splash-off="1"] {
+      color: #6a6395 !important;
+      border-color: rgba(146, 154, 212, 0.28) !important;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #gemini-hakimi-composer-peek .gh-peek-upd-dialog {
+      border-color: rgba(226, 174, 78, 0.52) !important;
+      background: linear-gradient(135deg, rgba(248, 250, 255, 0.97), rgba(255, 244, 252, 0.96)) !important;
+      box-shadow: 0 8px 24px rgba(88, 98, 174, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.94) !important;
+      color: #211f48 !important;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #gemini-hakimi-composer-peek .gh-peek-upd-dialog::after {
+      background: rgba(252, 247, 255, 0.97) !important;
+      border-right-color: rgba(226, 174, 78, 0.48) !important;
+      border-bottom-color: rgba(226, 174, 78, 0.48) !important;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #gemini-hakimi-composer-peek .gh-peek-upd-title {
+      color: #8c560a !important;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #gemini-hakimi-composer-peek .gh-peek-upd-dialog.gh-upd-dlg-ready .gh-peek-upd-title {
+      color: #0b6e4f !important;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #gemini-hakimi-composer-peek .gh-peek-upd-sub {
+      color: #4b457b !important;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #gemini-hakimi-composer-peek .gh-peek-upd-close {
+      color: #575182 !important;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #gemini-hakimi-composer-peek .gh-peek-upd-close:hover {
+      background: rgba(124, 142, 224, 0.14) !important;
+      color: #1f1c46 !important;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #gemini-hakimi-composer-peek .gh-peek-upd-act {
+      background: linear-gradient(135deg, #d3e6ff, #e5ddff 54%, #ffdaef) !important;
+      border-color: rgba(120, 152, 240, 0.56) !important;
+      color: #262250 !important;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #gemini-hakimi-composer-peek .gh-peek-upd-act:hover:not(:disabled) {
+      filter: saturate(1.25) !important;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #gemini-hakimi-composer-peek .gh-peek-upd-dialog.gh-upd-dlg-ready,
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #gemini-hakimi-composer-peek .gh-peek-upd-dialog.gh-upd-dlg-ready::after {
+      border-color: rgba(22, 150, 114, 0.46) !important;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #gemini-hakimi-composer-peek .gh-peek-upd-dialog.gh-upd-dlg-ready .gh-peek-upd-act {
+      color: #085442 !important;
+      border-color: rgba(22, 150, 114, 0.46) !important;
+      background: linear-gradient(135deg, #c8f6e6, #d2e5ff) !important;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #gemini-hakimi-composer-peek .gh-peek-upd-bar {
+      background: rgba(132, 146, 224, 0.18) !important;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #gemini-hakimi-composer-peek .gh-peek-upd-bar-fill {
+      background: linear-gradient(90deg, #3767c4, #7355cb, #b94693) !important;
+    }
+
+    /* Daylight Starlight Effort Slider */
+    @keyframes ghCeDaylightFlash {
+      0% { box-shadow: 0 0 14px rgba(108, 116, 224, 0.42), inset 0 1px 0 #fff; }
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CODEX_SLIDER_ID}.gh-ce-settle {
+      animation-name: ghCeDaylightFlash;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CODEX_SLIDER_ID} {
+      border-color: rgba(132, 148, 226, 0.34);
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.78) 0%, transparent 65%),
+        linear-gradient(135deg, rgba(238, 244, 255, 0.88), rgba(253, 240, 250, 0.86));
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.90),
+        inset 0 -1px 0 rgba(232, 152, 210, 0.16),
+        0 2px 8px rgba(96, 106, 178, 0.10);
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CODEX_SLIDER_ID}:hover,
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CODEX_SLIDER_ID}[data-dragging="1"] {
+      border-color: rgba(122, 148, 238, 0.56);
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.88) 0%, transparent 65%),
+        linear-gradient(135deg, rgba(232, 241, 255, 0.95), rgba(255, 234, 249, 0.94));
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.96),
+        0 0 12px rgba(128, 166, 252, 0.22),
+        0 3px 10px rgba(96, 106, 178, 0.14);
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CODEX_SLIDER_ID} .gh-ce-icon {
+      color: #4f72de;
+      filter: none;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CODEX_SLIDER_ID}[data-tier="high"] .gh-ce-icon {
+      color: #c24b9c;
+      filter: none;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CODEX_SLIDER_ID}[data-tier="xhigh"] .gh-ce-icon,
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CODEX_SLIDER_ID}[data-tier="max"] .gh-ce-icon {
+      color: #b8730e;
+      filter: none;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CODEX_SLIDER_ID} .gh-ce-rail-bg {
+      background: rgba(126, 140, 214, 0.26);
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CODEX_SLIDER_ID} .gh-ce-rail-fill {
+      background: linear-gradient(90deg, #4f88f2 0%, #8b6ce8 52%, #dc6ab8 100%);
+      box-shadow: 0 0 5px rgba(128, 142, 236, 0.32);
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CODEX_SLIDER_ID} .gh-ce-node {
+      border-color: rgba(122, 138, 214, 0.48);
+      background: #faf8ff;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CODEX_SLIDER_ID} .gh-ce-node.lit {
+      border-color: #6b64db;
+      background: #8a78eb;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CODEX_SLIDER_ID} .gh-ce-thumb {
+      background: linear-gradient(135deg, #5d8ef6 0%, #9874ec 55%, #de74be 100%);
+      border-color: #ffffff;
+      box-shadow: 0 0 0 2px rgba(128, 152, 242, 0.22), 0 1px 5px rgba(84, 96, 172, 0.30);
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CODEX_SLIDER_ID} .gh-ce-val {
+      color: #36306c;
+      text-shadow: none;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CODEX_SLIDER_ID}[data-tier="minimal"] .gh-ce-val,
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CODEX_SLIDER_ID}[data-tier="low"] .gh-ce-val {
+      color: #234fae;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CODEX_SLIDER_ID}[data-tier="medium"] .gh-ce-val {
+      color: #5446ba;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CODEX_SLIDER_ID}[data-tier="high"] .gh-ce-val {
+      color: #96296f;
+      text-shadow: none;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CODEX_SLIDER_ID}[data-tier="xhigh"] .gh-ce-val,
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CODEX_SLIDER_ID}[data-tier="max"] .gh-ce-val {
+      color: #804705;
+      text-shadow: none;
+    }
+
+    /* Daylight Context Occupancy Dock & Popover */
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_SUBROW_ID} {
+      border-top-color: rgba(132, 146, 224, 0.18);
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_DOCK_ID} {
+      border-color: rgba(132, 148, 226, 0.34);
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.78) 0%, transparent 65%),
+        linear-gradient(135deg, rgba(238, 244, 255, 0.88), rgba(253, 240, 250, 0.86));
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.90),
+        0 2px 8px rgba(96, 106, 178, 0.10);
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_DOCK_ID}:hover,
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_DOCK_ID}[data-open="1"] {
+      border-color: rgba(122, 148, 238, 0.56);
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.88) 0%, transparent 65%),
+        linear-gradient(135deg, rgba(232, 241, 255, 0.95), rgba(255, 234, 249, 0.94));
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_DOCK_ID} .gh-ctx-ring-bg { stroke: rgba(126, 140, 214, 0.24); }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_DOCK_ID} .gh-ctx-ring-fg { stroke: #4e7ae6; }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_DOCK_ID}[data-level="warn"] .gh-ctx-ring-fg { stroke: #c47a14; }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_DOCK_ID}[data-level="crit"] .gh-ctx-ring-fg { stroke: #d43662; }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_DOCK_ID} .gh-ctx-pct { color: #24214c; }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_DOCK_ID}[data-level="warn"] .gh-ctx-pct { color: #804705; }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_DOCK_ID}[data-level="crit"] .gh-ctx-pct { color: #b8214c; }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_DOCK_ID} .gh-ctx-toks { color: #4c4678; }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_DOCK_ID} .gh-ctx-sep { background: rgba(132, 146, 224, 0.26); }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_DOCK_ID} .gh-ctx-cache { color: rgba(54, 48, 102, 0.80); }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_DOCK_ID}[data-cache="hot"] .gh-ctx-cache { color: #096449; }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_DOCK_ID}[data-cache="warm"] .gh-ctx-cache { color: #2b5ec4; }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_DOCK_ID}[data-cache="cold"] .gh-ctx-cache { color: #804705; }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_DOCK_ID} .gh-ctx-compact-btn {
+      border-color: rgba(132, 148, 226, 0.30);
+      background: rgba(124, 152, 240, 0.14);
+      color: #2b275c;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_DOCK_ID} .gh-ctx-compact-btn:hover {
+      background: rgba(124, 152, 240, 0.24);
+      border-color: rgba(188, 124, 214, 0.50);
+      color: #191642;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_DOCK_ID}[data-level="crit"] .gh-ctx-compact-btn {
+      border-color: rgba(218, 64, 106, 0.44);
+      background: rgba(244, 114, 156, 0.16);
+      color: #a61d45;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_DOCK_ID} .gh-ctx-compact-btn[data-flash="1"] {
+      background: #d6f5ec;
+      border-color: rgba(22, 150, 114, 0.46);
+      color: #085442;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_POPOVER_ID} {
+      border-color: rgba(132, 148, 226, 0.38);
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.80) 0%, transparent 45%),
+        linear-gradient(155deg, rgba(247, 250, 255, 0.97), rgba(255, 244, 252, 0.96));
+      box-shadow:
+        0 14px 34px rgba(84, 96, 172, 0.20),
+        0 0 18px rgba(132, 166, 252, 0.14),
+        inset 0 1px 0 rgba(255, 255, 255, 0.94);
+      color: #211f48;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_POPOVER_ID} .gh-cp-model,
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_POPOVER_ID} .gh-cp-nums,
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_POPOVER_ID} .gh-cp-tile-v {
+      color: #211f48;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_POPOVER_ID} .gh-cp-tile-v.hot { color: #096449; }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_POPOVER_ID} .gh-cp-tile-v.warm { color: #2b5ec4; }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_POPOVER_ID} .gh-cp-tile-v.cold { color: #804705; }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_POPOVER_ID} .gh-cp-sub,
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_POPOVER_ID} .gh-cp-tile-k,
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_POPOVER_ID} .gh-cp-tile-d,
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_POPOVER_ID} .gh-cp-sec-title,
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_POPOVER_ID} .gh-cp-limit-hint {
+      color: #4c4678;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_POPOVER_ID} .gh-cp-badge {
+      border-color: rgba(114, 152, 236, 0.34);
+      background: rgba(114, 160, 248, 0.14);
+      color: #2457b4;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_POPOVER_ID} .gh-cp-badge.cp {
+      border-color: rgba(218, 112, 188, 0.36);
+      background: rgba(236, 138, 206, 0.14);
+      color: #a63280;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_POPOVER_ID} .gh-cp-bar-wrap {
+      background: rgba(132, 146, 224, 0.18);
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_POPOVER_ID} .gh-cp-bar-fill {
+      background: linear-gradient(90deg, #3767c4, #7355cb, #b94693);
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_POPOVER_ID}[data-level="warn"] .gh-cp-bar-fill {
+      background: linear-gradient(90deg, #975806, #ba7010);
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_POPOVER_ID}[data-level="crit"] .gh-cp-bar-fill {
+      background: linear-gradient(90deg, #bc375b, #d22954);
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_POPOVER_ID} .gh-cp-bar-tick {
+      background: rgba(54, 48, 102, 0.30);
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_POPOVER_ID} .gh-cp-note {
+      background: rgba(246, 202, 108, 0.18);
+      border-color: rgba(214, 154, 48, 0.36);
+      color: #8c560a;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_POPOVER_ID} .gh-cp-cache-grid,
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_POPOVER_ID} .gh-cp-limit-sec,
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_POPOVER_ID} .gh-cp-actions {
+      border-top-color: rgba(132, 146, 224, 0.18);
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_POPOVER_ID} .gh-cp-tile,
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_POPOVER_ID} .gh-cp-seg {
+      border-color: rgba(132, 146, 224, 0.22);
+      background: rgba(236, 238, 254, 0.62);
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_POPOVER_ID} .gh-cp-seg-btn { color: #4c4678; }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_POPOVER_ID} .gh-cp-seg-btn:hover { background: rgba(124, 154, 240, 0.14); color: #211f48; }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_POPOVER_ID} .gh-cp-seg-btn.active {
+      background: linear-gradient(135deg, rgba(114, 162, 250, 0.28), rgba(236, 146, 210, 0.24));
+      border-color: rgba(122, 148, 234, 0.44);
+      color: #1f1c46;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.84);
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_POPOVER_ID} .gh-cp-btn {
+      border-color: rgba(124, 148, 232, 0.36);
+      background: linear-gradient(135deg, rgba(120, 166, 252, 0.20), rgba(236, 148, 212, 0.18));
+      color: #211f48;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_POPOVER_ID} .gh-cp-btn:hover {
+      background: linear-gradient(135deg, rgba(120, 166, 252, 0.30), rgba(236, 148, 212, 0.28));
+      border-color: rgba(188, 124, 214, 0.52);
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_POPOVER_ID} .gh-cp-btn.ghost {
+      background: rgba(236, 238, 254, 0.60);
+      border-color: rgba(132, 146, 224, 0.24);
+      color: rgba(54, 48, 102, 0.86);
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${CTX_POPOVER_ID} .gh-cp-btn.ghost:hover {
+      background: rgba(124, 152, 240, 0.16);
+      color: #1f1c46;
+    }
+
+    /* Daylight Hover Tip & File Context Menu */
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${HOVER_TIP_ID} {
+      border-color: rgba(132, 148, 226, 0.42);
+      background: linear-gradient(145deg, rgba(248, 250, 255, 0.97), rgba(255, 243, 252, 0.96));
+      box-shadow: 0 8px 22px rgba(84, 96, 172, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.94);
+      color: #211f48;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${FILE_CTX_MENU_ID} {
+      border-color: rgba(132, 148, 226, 0.40);
+      background: linear-gradient(155deg, rgba(248, 250, 255, 0.97), rgba(255, 243, 252, 0.96));
+      box-shadow: 0 14px 32px rgba(84, 96, 172, 0.20), inset 0 1px 0 rgba(255, 255, 255, 0.94);
+      color: #211f48;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${FILE_CTX_MENU_ID} .gh-fcm-head {
+      border-bottom-color: rgba(132, 146, 224, 0.20);
+      color: #4c4678;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${FILE_CTX_MENU_ID} .gh-fcm-item {
+      color: #24214c;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${FILE_CTX_MENU_ID} .gh-fcm-item:hover {
+      background: linear-gradient(90deg, rgba(120, 166, 252, 0.18), rgba(236, 148, 212, 0.18));
+      color: #17143a;
+    }
   \`;
   document.head.appendChild(peekStyle);
 
@@ -11220,17 +12336,20 @@ function buildInjectionScript(
       const en = window.electronNative;
       if (en && typeof en.setTitleBarOverlay === "function" && en.customWindowControls !== true) {
         if (BG_ENABLED) {
+          const light = isDaylightPreset();
+          const symbolColor = light ? "#262250" : "#eef2ff";
           Promise.resolve(
             en.setTitleBarOverlay({
               color: "#00000000",
-              symbolColor: "#eef2ff",
+              symbolColor,
             })
           ).catch(() => {
+            if (instanceDisposed || light !== isDaylightPreset()) return;
             try {
               Promise.resolve(
                 en.setTitleBarOverlay({
-                  color: "#0c1028",
-                  symbolColor: "#eef2ff",
+                  color: light ? "#f6f4fd" : "#0c1028",
+                  symbolColor,
                 })
               ).catch(() => {});
             } catch {}
@@ -11261,10 +12380,10 @@ function buildInjectionScript(
   const rootThemeObserver = new MutationObserver(() => scheduleTitleBarSync(40));
   rootThemeObserver.observe(document.documentElement, {
     attributes: true,
-    attributeFilter: ["class", "data-agy-theme"],
+    attributeFilter: ["class", "data-agy-theme", "data-gh-preset"],
   });
-  if (document.body) {
-    rootThemeObserver.observe(document.body, {
+  for (const host of document.querySelectorAll("body, #root, #root > :is(.dark,.light,.theme-dark,.theme-light)")) {
+    rootThemeObserver.observe(host, {
       attributes: true,
       attributeFilter: ["class", "data-agy-theme"],
     });
@@ -11318,7 +12437,6 @@ function buildInjectionScript(
 
   // --- Restrained Fractal Abstract Antigravity Sidebar Sculpture (live, interactive) ---
   const SIDEBAR_ART_ID = "gemini-hakimi-sidebar-art";
-  const SIDEBAR_CTRL_ID = "gemini-hakimi-sidebar-ctrl";
   document.getElementById(SIDEBAR_ART_ID)?.remove();
 
   let artWrap = null;
@@ -11541,22 +12659,38 @@ function buildInjectionScript(
   //   - Recessed inset terrace frames + selective clipped 45deg micro-engraving inside select large slabs
   //   - Multi-scale splinter cascade (large slabs -> medium shards -> fine razor flakes)
   //   - Ultra-fine twin-channel 45deg/90deg silver-lavender architectural traces with calm signal pulses
-  const AK_PEARL = [244, 242, 255];      // --cl-ink (#f4f2ff)
-  const AK_PERI = [166, 186, 255];       // --cl-accent (#a6baff)
-  const AK_LAV = [198, 184, 252];        // mid mist lavender
-  const AK_SAKURA = [234, 176, 224];     // restrained --cl-accent-soft
-  const AK_SLATE = [118, 124, 182];      // muted twilight indigo-slate
-  const AK_OBS_A = [24, 18, 54];         // deep violet-obsidian matching --gh-sidebar-b
-  const AK_OBS_B = [13, 12, 34];         // deep shadow void
+  const AK_DARK = {
+    pearl: [244, 242, 255],
+    peri: [166, 186, 255],
+    lav: [198, 184, 252],
+    sakura: [234, 176, 224],
+    slate: [118, 124, 182],
+    obsA: [24, 18, 54],
+    obsB: [13, 12, 34],
+  };
+  const AK_LIGHT = {
+    pearl: [46, 40, 102],
+    peri: [82, 122, 228],
+    lav: [134, 98, 222],
+    sakura: [212, 92, 174],
+    slate: [168, 176, 222],
+    obsA: [244, 244, 255],
+    obsB: [224, 229, 250],
+  };
+  function isDaylightPreset() {
+    return BG_ENABLED && document.documentElement.dataset.ghPreset === "daylight";
+  }
+  let akPal = AK_DARK;
 
-  // Smooth theme-unified vertical color ramp matching the sidebar's own top-to-bottom glass gradient
+  // One palette snapshot per frame, including the per-pixel mist pass.
   function akThemeCol(ly, mixPearl) {
+    const pal = akPal;
     const k = Math.max(0, Math.min(1, (ly + 0.85) / 1.7));
     const base =
       k < 0.52
-        ? lerpRgb(AK_PERI, AK_LAV, k / 0.52)
-        : lerpRgb(AK_LAV, AK_SAKURA, (k - 0.52) / 0.48);
-    return mixPearl ? lerpRgb(base, AK_PEARL, mixPearl) : base;
+        ? lerpRgb(pal.peri, pal.lav, k / 0.52)
+        : lerpRgb(pal.lav, pal.sakura, (k - 0.52) / 0.48);
+    return mixPearl ? lerpRgb(base, pal.pearl, mixPearl) : base;
   }
 
   // Fast 2D C2 Perlin noise for subtle theme-matched twilight mineral mist
@@ -11915,7 +13049,7 @@ function buildInjectionScript(
         if (density < 0.015) continue;
 
         const faultGlow = Math.exp(-Math.pow((lx - akFaultX(ly)) / 0.26, 2));
-        const col = lerpRgb(AK_SLATE, baseCol, 0.35 + faultGlow * 0.55);
+        const col = lerpRgb(akPal.slate, baseCol, 0.35 + faultGlow * 0.55);
         const o = (y * MW + x) * 4;
         d[o] = col[0];
         d[o + 1] = col[1];
@@ -12102,6 +13236,8 @@ function buildInjectionScript(
     }
 
     const c = artCtx;
+    const akLight = isDaylightPreset();
+    akPal = akLight ? AK_LIGHT : AK_DARK;
     c.clearRect(0, 0, W, H);
     c.lineCap = "butt";
     c.lineJoin = "miter";
@@ -12152,7 +13288,7 @@ function buildInjectionScript(
 
         // Microscopic watchmaking calibration hash-ticks along a short span of the main fault spine
         if (T.ticks && scr.length >= 6) {
-          c.strokeStyle = rgbaStr(AK_PEARL, 0.24 * gl);
+          c.strokeStyle = rgbaStr(akPal.pearl, 0.24 * gl);
           c.lineWidth = 0.38;
           c.beginPath();
           const a = scr[4], b = scr[5];
@@ -12184,7 +13320,7 @@ function buildInjectionScript(
           const dist1 = Math.min(T.total, ph * T.total + 0.03);
           if (dist1 > dist0) {
             const fade = Math.sin(ph * Math.PI);
-            c.strokeStyle = rgbaStr(AK_PEARL, Math.min(0.88, (0.50 + bloom * 0.32) * fade));
+            c.strokeStyle = rgbaStr(akPal.pearl, Math.min(0.88, (0.50 + bloom * 0.32) * fade));
             c.lineWidth = T.w + 0.35;
             c.beginPath();
             let started = false;
@@ -12211,9 +13347,9 @@ function buildInjectionScript(
     // 1. Back-layer 45deg/90deg architectural traces (softly veiled behind the twilight mist)
     drawTraces(true);
 
-    // 2. Pre-baked Theme-Unified Twilight Mineral Mist + Out-of-Focus Deep-Field Crystal Shards
+    // 2. Pre-baked Theme-Unified Twilight/Daylight Mineral Mist + Out-of-Focus Deep-Field Crystal Shards
     {
-      const key = W + "x" + H + "@" + Math.round(S);
+      const key = W + "x" + H + "@" + Math.round(S) + (akLight ? ":L" : ":D");
       if (akMistKey !== key) {
         buildAkMist(W, H, S, artDpr);
         akMistKey = key;
@@ -12222,7 +13358,7 @@ function buildInjectionScript(
         c.save();
         const mx = -artParX * 7 + Math.sin(t * 0.24) * 2.5;
         const my = -artParY * 5 + Math.cos(t * 0.19) * 2.0;
-        c.globalAlpha = Math.min(0.95, 0.80 + 0.06 * Math.sin(t * 0.42) + bloom * 0.12);
+        c.globalAlpha = Math.min(0.95, (akLight ? 0.54 : 0.80) + 0.06 * Math.sin(t * 0.42) + bloom * 0.12);
         c.drawImage(akMistCanvas, mx - 8, my - 8, W + 16, H + 16);
         c.restore();
       }
@@ -12232,9 +13368,9 @@ function buildInjectionScript(
     {
       const pCore = pXY(-0.02, -0.04, -0.02);
       const rg = c.createRadialGradient(pCore.x, pCore.y, 0, pCore.x, pCore.y, 0.58 * S);
-      rg.addColorStop(0, rgbaStr(AK_LAV, 0.13 + artFracturePos * 0.07 + bloom * 0.10));
-      rg.addColorStop(0.50, rgbaStr(AK_PERI, 0.045));
-      rg.addColorStop(1, rgbaStr(AK_PERI, 0));
+      rg.addColorStop(0, rgbaStr(akPal.lav, (akLight ? 0.18 : 0.13) + artFracturePos * 0.07 + bloom * 0.10));
+      rg.addColorStop(0.50, rgbaStr(akPal.peri, akLight ? 0.075 : 0.045));
+      rg.addColorStop(1, rgbaStr(akPal.peri, 0));
       c.fillStyle = rg;
       c.fillRect(0, 0, W, H);
     }
@@ -12302,21 +13438,21 @@ function buildInjectionScript(
         c.closePath();
 
         const tCol = akThemeCol(P.cy, 0);
-        const hiCol = akThemeCol(P.cy, 0.58);
+        const hiCol = akThemeCol(P.cy, akLight ? 0.32 : 0.58);
 
         if (P.isLit) {
           // Chiseled translucent frosted periwinkle-lavender-sakura quartz facet
           const g = c.createLinearGradient(minX, minY, maxX, maxY);
-          g.addColorStop(0, rgbaStr(hiCol, Math.min(0.68, (P.bright * 1.35 + pGlow * 0.24 + bloom * 0.14) * gl)));
+          g.addColorStop(0, rgbaStr(hiCol, Math.min(0.68, (P.bright * (akLight ? 1.65 : 1.35) + pGlow * 0.24 + bloom * 0.14) * gl)));
           g.addColorStop(0.58, rgbaStr(tCol, (P.bright * 0.68 + pGlow * 0.14) * gl));
-          g.addColorStop(1, rgbaStr(AK_SLATE, P.bright * 0.24));
+          g.addColorStop(1, rgbaStr(akPal.slate, P.bright * 0.24));
           c.fillStyle = g;
           c.fill();
         } else {
-          // Deep twilight violet-obsidian shadow slab (unified with sidebar glass)
+          // Twilight obsidian or Daylight porcelain-quartz shaded slab (unified with sidebar glass)
           const g = c.createLinearGradient(minX, minY, maxX, maxY);
-          g.addColorStop(0, rgbaStr(AK_OBS_A, P.bright));
-          g.addColorStop(1, rgbaStr(AK_OBS_B, Math.min(0.90, P.bright + 0.18)));
+          g.addColorStop(0, rgbaStr(akPal.obsA, akLight ? Math.min(0.86, P.bright + 0.10) : P.bright));
+          g.addColorStop(1, rgbaStr(akPal.obsB, Math.min(0.90, P.bright + (akLight ? 0.26 : 0.18))));
           c.fillStyle = g;
           c.fill();
         }
@@ -12342,14 +13478,14 @@ function buildInjectionScript(
         }
         c.closePath();
         c.lineWidth = P.isMicro ? 0.35 : 0.42;
-        c.strokeStyle = rgbaStr(tCol, (P.isLit ? 0.28 : 0.24) * gl + pGlow * 0.30);
+        c.strokeStyle = rgbaStr(tCol, (P.isLit ? 0.28 : 0.24) * gl * (akLight ? 1.45 : 1) + pGlow * 0.30);
         c.stroke();
 
         // Directional top-left key-lit specular bevel highlight ONLY on lit crystal edges (real cut-quartz feel!)
         if (!P.isMicro) {
           const nPts = P.pts.length;
           c.lineWidth = 0.68;
-          c.strokeStyle = rgbaStr(AK_PEARL, Math.min(0.90, ((P.isLit ? 0.56 : 0.38) + pGlow * 0.38 + bloom * 0.20) * gl));
+          c.strokeStyle = rgbaStr(akLight ? [255, 255, 255] : akPal.pearl, Math.min(0.90, ((P.isLit ? 0.56 : 0.38) + pGlow * 0.38 + bloom * 0.20) * gl));
           c.beginPath();
           for (let k = 0; k < nPts; k++) {
             const x1 = sPts[k * 2], y1 = sPts[k * 2 + 1];
@@ -12390,7 +13526,7 @@ function buildInjectionScript(
 
     // 6. Restrained Upward-Drifting Atmospheric Stardust (theme-unified periwinkle -> sakura)
     c.save();
-    c.globalCompositeOperation = "lighter";
+    c.globalCompositeOperation = akLight ? "source-over" : "lighter";
     {
       for (let i = 0; i < AK_DUST.length; i++) {
         const m = AK_DUST[i];
@@ -12400,8 +13536,8 @@ function buildInjectionScript(
         const p = pXY(m.x, m.y, m.z);
         const tw = 0.45 + 0.55 * Math.sin(t * 1.2 + m.tw);
         const edgeFade = Math.sin(Math.max(0, Math.min(1, (m.y + 1.18) / 2.36)) * Math.PI);
-        const a = (0.24 + bloom * 0.18) * tw * edgeFade;
-        c.fillStyle = rgbaStr(akThemeCol(m.y, 0.45), a);
+        const a = ((akLight ? 0.36 : 0.24) + bloom * 0.18) * tw * edgeFade;
+        c.fillStyle = rgbaStr(akThemeCol(m.y, akLight ? 0.15 : 0.45), a);
         c.fillRect(p.x - m.r * 0.5, p.y - m.r * 0.5, m.r, m.r);
       }
     }
@@ -12415,9 +13551,9 @@ function buildInjectionScript(
       if (wv.col !== COL_SAPPHIRE) continue;
       const len = wv.r * 0.88;
       const g = c.createLinearGradient(wv.x - len * 0.6, wv.y + len * 0.8, wv.x + len * 0.6, wv.y - len * 0.8);
-      g.addColorStop(0, rgbaStr(AK_PEARL, 0));
-      g.addColorStop(0.5, rgbaStr(AK_PEARL, wv.alpha * 0.45));
-      g.addColorStop(1, rgbaStr(AK_PEARL, 0));
+      g.addColorStop(0, rgbaStr(akPal.pearl, 0));
+      g.addColorStop(0.5, rgbaStr(akPal.pearl, wv.alpha * 0.45));
+      g.addColorStop(1, rgbaStr(akPal.pearl, 0));
       c.strokeStyle = g;
       c.lineWidth = 0.65;
       c.beginPath();
@@ -12623,51 +13759,27 @@ function buildInjectionScript(
   window.addEventListener("scroll", hideHoverTip, true);
   window.addEventListener("blur", hideHoverTip);
 
-  function paintSidebarSwitch(track, knob, on) {
-    if (!track || !knob) return;
-    track.style.background = on
-      ? "linear-gradient(90deg, rgba(114, 158, 255, 0.56), rgba(176, 148, 244, 0.52) 55%, rgba(238, 156, 210, 0.58))"
-      : "rgba(156, 168, 204, 0.18)";
-    track.style.boxShadow = on
-      ? "inset 0 0 0 1px rgba(214, 228, 255, 0.28)"
-      : "inset 0 0 0 1px rgba(156, 168, 204, 0.24)";
-    knob.style.transform = on ? "translateX(10px)" : "translateX(0px)";
-    knob.style.background = on ? "#f6f8ff" : "rgba(198, 208, 236, 0.68)";
-  }
-
   function renderSidebarState(row) {
     if (!row) return;
-    paintSidebarSwitch(row.querySelector("[data-gh-sw-track]"), row.querySelector("[data-gh-sw-knob]"), sidebarVisible);
-    const baseColor = sidebarBgEnabled ? "rgba(238, 242, 255, 0.80)" : "var(--sidebar-foreground, currentColor)";
     const wpEl = row.querySelector('[data-gh-role="wallpaper"]');
     const tgEl = row.querySelector('[data-gh-role="toggle"]');
     if (tgEl) {
-      if (!tgEl.matches(":hover")) {
-        tgEl.style.color = baseColor;
-        tgEl.style.opacity = sidebarVisible ? "1" : "0.72";
-      } else {
-        tgEl.style.opacity = "1";
-      }
+      tgEl.setAttribute("aria-pressed", String(sidebarVisible));
+      tgEl.style.opacity = sidebarVisible ? "1" : "0.72";
     }
     if (wpEl) {
       wpEl.innerHTML = sidebarBgEnabled
         ? '<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.5" fill="currentColor" stroke="none"/><path d="M21 16l-5.2-5.2L6 20"/></svg>'
         : '<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h9.5A2.5 2.5 0 0 1 21 6.5V16"/><path d="M21 20H5.5A2.5 2.5 0 0 1 3 17.5v-11c0-.6.2-1.1.6-1.5"/><path d="M16.5 16.5L13.5 13.5 6 20"/><line x1="3" y1="3" x2="21" y2="21"/></svg>';
-      if (!wpEl.matches(":hover")) {
-        if (sidebarBgEnabled) {
-          wpEl.style.color = "rgba(186, 206, 255, 0.82)";
-          wpEl.style.opacity = "1";
-        } else {
-          wpEl.style.color = "var(--sidebar-foreground, currentColor)";
-          wpEl.style.opacity = "0.68";
-        }
-      }
+      wpEl.style.opacity = sidebarBgEnabled ? "1" : "0.68";
     }
     const perched = sidebarVisible && petDockMode === "composer";
     // Hide mat/blur/dim icons when wallpaper is disabled OR when perched on composer (halo provides them)
     ["mat", "blur", "dim"].forEach((role) => {
       const el = row.querySelector('[data-gh-role="' + role + '"]');
-      if (el) el.style.display = (!sidebarBgEnabled || perched) ? "none" : "flex";
+      if (el) {
+        el.style.display = (!sidebarBgEnabled || perched) ? "none" : "flex";
+      }
     });
     const dockBtn = row.querySelector('[data-gh-role="dock"]');
     if (dockBtn) {
@@ -12682,15 +13794,8 @@ function buildInjectionScript(
           ? (L.unperchTitle || "让哈基米从输入框跳回桌面")
           : (L.perchTitle || "让哈基米爬到输入框上趴着")
       );
-      if (!dockBtn.matches(":hover")) {
-        if (sidebarBgEnabled) {
-          dockBtn.style.color = perched ? "rgba(246, 198, 236, 0.88)" : "rgba(243,244,246,0.52)";
-          dockBtn.style.opacity = "1";
-        } else {
-          dockBtn.style.color = perched ? "#c026d3" : "var(--sidebar-foreground, currentColor)";
-          dockBtn.style.opacity = perched ? "0.92" : "0.68";
-        }
-      }
+      dockBtn.dataset.perched = perched ? "1" : "0";
+      dockBtn.style.opacity = sidebarBgEnabled ? "1" : (perched ? "0.92" : "0.68");
     }
   }
 
@@ -12763,23 +13868,13 @@ function buildInjectionScript(
     toggleBtn.type = "button";
     toggleBtn.title = "显示 / 隐藏 哈基米桌宠";
     toggleBtn.style.cssText =
-      "flex:1 1 auto;min-width:0;height:30px;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0 6px 0 8px;border-radius:6px;border:none;background:transparent;color:rgba(238,242,255,0.80);font-size:13px;font-weight:400;cursor:pointer;transition:background 0.14s ease,color 0.14s ease;";
+      "flex:1 1 auto;min-width:0;height:30px;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0 6px 0 8px;border-radius:6px;border:none;font-size:13px;font-weight:400;cursor:pointer;transition:background 0.14s ease,color 0.14s ease;";
     toggleBtn.innerHTML =
       '<span style="display:flex;align-items:center;gap:7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' +
       '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" style="flex:none;"><rect x="3.5" y="3.5" width="9" height="9" transform="rotate(45 8 8)" stroke="rgba(164,202,255,0.72)" stroke-width="1"/><circle cx="8" cy="8" r="1.4" fill="rgba(238,218,172,0.88)"/><path d="M8 1V3.2M8 12.8V15M1 8H3.2M12.8 8H15" stroke="rgba(242,166,216,0.58)" stroke-width="0.9"/></svg>' +
       '<span>哈基米</span></span>' +
       '<span data-gh-sw-track style="flex:none;width:24px;height:14px;border-radius:999px;padding:2px;box-sizing:border-box;display:inline-flex;align-items:center;transition:background 0.16s ease,box-shadow 0.16s ease;">' +
       '<span data-gh-sw-knob style="width:10px;height:10px;border-radius:999px;transition:transform 0.16s ease,background 0.16s ease;"></span></span>';
-    toggleBtn.addEventListener("mouseenter", () => {
-      toggleBtn.style.background = sidebarBgEnabled ? "rgba(255, 255, 255, 0.06)" : "rgba(128, 136, 168, 0.12)";
-      toggleBtn.style.color = sidebarBgEnabled ? "#ffffff" : "var(--sidebar-foreground, currentColor)";
-      toggleBtn.style.opacity = "1";
-    });
-    toggleBtn.addEventListener("mouseleave", () => {
-      toggleBtn.style.background = "transparent";
-      toggleBtn.style.color = sidebarBgEnabled ? "rgba(238, 242, 255, 0.80)" : "var(--sidebar-foreground, currentColor)";
-      toggleBtn.style.opacity = sidebarVisible ? "1" : "0.72";
-    });
     const flashSidebarOfflineTip = (btn) => {
       try {
         const el = ensureHoverTipEl();
@@ -12833,22 +13928,7 @@ function buildInjectionScript(
     wpBtn.dataset.ghRole = "wallpaper";
     wpBtn.title = "切换 主题壁纸 / 原版界面";
     wpBtn.style.cssText =
-      "width:22px;height:30px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:6px;border:none;background:transparent;color:rgba(186,206,255,0.82);cursor:pointer;transition:background 0.14s ease,color 0.14s ease,opacity 0.14s ease;";
-    wpBtn.addEventListener("mouseenter", () => {
-      wpBtn.style.background = sidebarBgEnabled ? "rgba(255, 255, 255, 0.06)" : "rgba(128, 136, 168, 0.12)";
-      wpBtn.style.color = sidebarBgEnabled ? "#ffffff" : "var(--sidebar-foreground, currentColor)";
-      wpBtn.style.opacity = "1";
-    });
-    wpBtn.addEventListener("mouseleave", () => {
-      wpBtn.style.background = "transparent";
-      if (sidebarBgEnabled) {
-        wpBtn.style.color = "rgba(186, 206, 255, 0.82)";
-        wpBtn.style.opacity = "1";
-      } else {
-        wpBtn.style.color = "var(--sidebar-foreground, currentColor)";
-        wpBtn.style.opacity = "0.68";
-      }
-    });
+      "width:22px;height:30px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:6px;border:none;cursor:pointer;transition:background 0.14s ease,color 0.14s ease,opacity 0.14s ease;";
     wpBtn.addEventListener("click", () => {
       if (sidebarBgPending) return;
       const prev = sidebarBgEnabled;
@@ -12878,23 +13958,7 @@ function buildInjectionScript(
     dockBtn.type = "button";
     dockBtn.dataset.ghRole = "dock";
     dockBtn.style.cssText =
-      "width:22px;height:30px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:6px;border:none;background:transparent;color:rgba(243,244,246,0.52);cursor:pointer;transition:background 0.14s ease,color 0.14s ease,opacity 0.14s ease;";
-    dockBtn.addEventListener("mouseenter", () => {
-      dockBtn.style.background = sidebarBgEnabled ? "rgba(255, 255, 255, 0.06)" : "rgba(128, 136, 168, 0.12)";
-      dockBtn.style.color = sidebarBgEnabled ? "#ffffff" : "var(--sidebar-foreground, currentColor)";
-      dockBtn.style.opacity = "1";
-    });
-    dockBtn.addEventListener("mouseleave", () => {
-      dockBtn.style.background = "transparent";
-      const perched = sidebarVisible && petDockMode === "composer";
-      if (sidebarBgEnabled) {
-        dockBtn.style.color = perched ? "rgba(246, 198, 236, 0.88)" : "rgba(243,244,246,0.52)";
-        dockBtn.style.opacity = "1";
-      } else {
-        dockBtn.style.color = perched ? "#c026d3" : "var(--sidebar-foreground, currentColor)";
-        dockBtn.style.opacity = perched ? "0.92" : "0.68";
-      }
-    });
+      "width:22px;height:30px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:6px;border:none;cursor:pointer;transition:background 0.14s ease,color 0.14s ease,opacity 0.14s ease;";
     dockBtn.addEventListener("click", () => {
       const currentlyPerched = sidebarVisible && petDockMode === "composer";
       const nextDock = currentlyPerched ? "desktop" : "composer";
@@ -12919,15 +13983,7 @@ function buildInjectionScript(
     dimBtn.innerHTML =
       '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
     dimBtn.style.cssText =
-      "width:23px;height:30px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:6px;border:none;background:transparent;color:rgba(243,244,246,0.52);cursor:pointer;transition:background 0.14s ease,color 0.14s ease;";
-    dimBtn.addEventListener("mouseenter", () => {
-      dimBtn.style.background = "rgba(255, 255, 255, 0.06)";
-      dimBtn.style.color = "#ffffff";
-    });
-    dimBtn.addEventListener("mouseleave", () => {
-      dimBtn.style.background = "transparent";
-      dimBtn.style.color = "rgba(243,244,246,0.52)";
-    });
+      "width:23px;height:30px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:6px;border:none;cursor:pointer;transition:background 0.14s ease,color 0.14s ease;";
     dimBtn.addEventListener("click", () => {
       fetch("http://127.0.0.1:${PORT}/api/bg-dim", { method: "POST" }).catch(() => flashSidebarOfflineTip(dimBtn));
     });
@@ -12938,15 +13994,7 @@ function buildInjectionScript(
     blurBtn.innerHTML =
       '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>';
     blurBtn.style.cssText =
-      "width:22px;height:30px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:6px;border:none;background:transparent;color:rgba(243,244,246,0.52);cursor:pointer;transition:background 0.14s ease,color 0.14s ease;";
-    blurBtn.addEventListener("mouseenter", () => {
-      blurBtn.style.background = "rgba(255, 255, 255, 0.06)";
-      blurBtn.style.color = "#ffffff";
-    });
-    blurBtn.addEventListener("mouseleave", () => {
-      blurBtn.style.background = "transparent";
-      blurBtn.style.color = "rgba(243,244,246,0.52)";
-    });
+      "width:22px;height:30px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:6px;border:none;cursor:pointer;transition:background 0.14s ease,color 0.14s ease;";
     blurBtn.addEventListener("click", () => {
       fetch("http://127.0.0.1:${PORT}/api/bg-blur", { method: "POST" }).catch(() => flashSidebarOfflineTip(blurBtn));
     });
@@ -12955,19 +14003,11 @@ function buildInjectionScript(
     let matClickAt = 0;
     const matBtn = document.createElement("button");
     matBtn.type = "button";
-    matBtn.title = "切换玻璃质感（晶曜 / 丝绒 / 极光）· 连点 5 下触发彩蛋";
+    matBtn.title = "切换玻璃质感（晶曜 / 丝绒 / 极光 / 星昼）· 连点 5 下触发彩蛋";
     matBtn.innerHTML =
       '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 21 9 12 22 3 9 12 2"/><line x1="3" y1="9" x2="21" y2="9"/></svg>';
     matBtn.style.cssText =
-      "width:22px;height:30px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:6px;border:none;background:transparent;color:rgba(243,244,246,0.52);cursor:pointer;transition:background 0.14s ease,color 0.14s ease;";
-    matBtn.addEventListener("mouseenter", () => {
-      matBtn.style.background = "rgba(255, 255, 255, 0.06)";
-      matBtn.style.color = "#ffffff";
-    });
-    matBtn.addEventListener("mouseleave", () => {
-      matBtn.style.background = "transparent";
-      matBtn.style.color = "rgba(243,244,246,0.52)";
-    });
+      "width:22px;height:30px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:6px;border:none;cursor:pointer;transition:background 0.14s ease,color 0.14s ease;";
     matBtn.addEventListener("click", () => {
       const now = Date.now();
       if (now - matClickAt < 1400) matClicks += 1;
@@ -12997,7 +14037,7 @@ function buildInjectionScript(
     updBtn.type = "button";
     updBtn.dataset.ghRole = "update";
     updBtn.style.cssText =
-      "display:none;align-items:center;gap:3px;border:1px solid rgba(253,230,138,0.48);background:linear-gradient(135deg,rgba(96,165,250,0.22),rgba(245,166,216,0.24));color:#fde68a;cursor:pointer;padding:1.5px 6px;border-radius:999px;font-size:10px;line-height:1.25;white-space:nowrap;flex-shrink:0;transition:all 0.15s ease;";
+      "display:none;align-items:center;gap:3px;border:1px solid rgba(253,230,138,0.48);background:linear-gradient(135deg,rgba(96,165,250,0.22),rgba(245,166,216,0.24));color:var(--gh-update-ink, #fde68a);cursor:pointer;padding:1.5px 6px;border-radius:999px;font-size:10px;line-height:1.25;white-space:nowrap;flex-shrink:0;transition:all 0.15s ease;";
     updBtn.addEventListener("click", () => {
       const st = sidebarUpdateState || {};
       if (st.installing || st.restarting) return;
@@ -13015,9 +14055,9 @@ function buildInjectionScript(
     row.appendChild(blurBtn);
     row.appendChild(dimBtn);
     row.appendChild(updBtn);
-    mountParent.insertBefore(row, mountAnchor);
     renderSidebarState(row);
     applySidebarI18n(row);
+    mountParent.insertBefore(row, mountAnchor);
     if (BG_ENABLED) syncSidebarArtBounds();
   }
 
@@ -13062,21 +14102,21 @@ function buildInjectionScript(
           setGhTip(up, L.restartTitle ? fmt(L.restartTitle, { v: rv }) : "Restarting…");
           up.style.borderColor = "rgba(110,231,183,0.62)";
           up.style.background = "linear-gradient(135deg,rgba(16,185,129,0.28),rgba(96,165,250,0.26))";
-          up.style.color = "#a7f3d0";
+          up.style.color = "var(--gh-ready-ink, #a7f3d0)";
           up.disabled = true;
         } else if (isReadyRestart) {
           up.textContent = "↻ " + (L.restartShort ? fmt(L.restartShort, { v: rv }) : "重启 v" + rv);
           setGhTip(up, L.restartTitle ? fmt(L.restartTitle, { v: rv }) : "v" + rv);
           up.style.borderColor = "rgba(110,231,183,0.72)";
           up.style.background = "linear-gradient(135deg,rgba(16,185,129,0.30),rgba(96,165,250,0.26))";
-          up.style.color = "#d1fae5";
+          up.style.color = "var(--gh-ready-ink, #d1fae5)";
           up.disabled = false;
         } else {
           up.textContent = (L.updateShort ? fmt(L.updateShort, { v: rv }) : "v" + rv) + (st.installing && typeof st.progressPct === "number" ? " " + st.progressPct + "%" : "");
           setGhTip(up, L.updateTitle ? fmt(L.updateTitle, { v: rv }) : "v" + rv);
           up.style.borderColor = "rgba(253,230,138,0.48)";
           up.style.background = "linear-gradient(135deg,rgba(96,165,250,0.22),rgba(245,166,216,0.24))";
-          up.style.color = "#fde68a";
+          up.style.color = "var(--gh-update-ink, #fde68a)";
           up.disabled = Boolean(st.installing);
         }
       }
@@ -15130,7 +16170,7 @@ function buildInjectionScript(
             document.documentElement.style.setProperty("--gh-bg-blur", b + "px");
             document.documentElement.style.setProperty("--gh-bg-scale", String(sc));
           }
-          if (typeof p?.themePreset === "string") {
+          if (typeof p?.themePreset === "string" && p.themePreset !== document.documentElement.dataset.ghPreset) {
             document.documentElement.dataset.ghPreset = p.themePreset;
           }
           if (typeof p?.textureEnabled === "boolean") {
@@ -18611,7 +19651,6 @@ ${getSplashScriptSource()}
   // --- macOS Antigravity "Update Available" No-Op Recovery (Squirrel.Mac / ShipIt DarkWake state-desync fix) ---
   const IS_MAC_CLIENT = /Mac/i.test(String(navigator.platform || navigator.userAgent || ""));
   const isZhMacUpd = () => /^zh/i.test(String(sidebarLang || ""));
-  const MAC_UPD_TOAST_ID = "gh-mac-agy-update-toast";
   let macUpdateApplying = false;
   let macUpdateToastTimer = null;
   let macUpdateUnlockTimer = null;
@@ -18632,6 +19671,7 @@ ${getSplashScriptSource()}
           "backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);transition:opacity 0.2s ease,transform 0.2s ease;";
         document.body.appendChild(el);
       }
+    el.dataset.tone = tone || "";
       el.style.borderColor =
         tone === "ready"
           ? "rgba(110,231,183,0.68)"
@@ -20067,8 +21107,9 @@ if (CHECK_INJECTION_ONLY) {
     { language: "zh-CN", bgEnabled: true, hasBgVideo: true, allowEmb: false, themePreset: "crystal", petDockMode: "desktop" },
     { language: "en", bgEnabled: true, hasBgVideo: true, allowEmb: true, themePreset: "velvet", petDockMode: "composer" },
     { language: "zh-TW", bgEnabled: true, hasBgVideo: false, allowEmb: false, themePreset: "aurora", petDockMode: "desktop" },
-    { language: "ja", bgEnabled: false, hasBgVideo: false, allowEmb: true, themePreset: "crystal", petDockMode: "desktop" },
+    { language: "ja", bgEnabled: false, hasBgVideo: false, allowEmb: true, themePreset: "daylight", petDockMode: "desktop" },
     { language: "ko", bgEnabled: true, hasBgVideo: true, allowEmb: false, themePreset: "velvet", petDockMode: "composer" },
+    { language: "zh-CN", bgEnabled: true, hasBgVideo: true, allowEmb: false, themePreset: "daylight", petDockMode: "desktop" },
   ];
   let failed = 0;
   for (const cfg of matrix) {
