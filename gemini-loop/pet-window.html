@@ -75,33 +75,33 @@
       --line: rgba(214, 228, 255, 0.34);
     }
     html[data-gh-preset="daylight"] {
-      --gh-grain-img: url("/theme/plates/grain-tile.png?v=10.0");
-      --gh-grain-size: 128px 128px;
-      --gh-spec-core: rgba(255, 255, 255, 0.78);
-      --gh-spec-mid: rgba(244, 174, 226, 0.22);
-      --panel-a: rgba(240, 246, 255, 0.90);
-      --panel-b: rgba(249, 246, 255, 0.88);
-      --panel-c: rgba(255, 240, 250, 0.90);
-      --surface-soft: linear-gradient(145deg, rgba(122, 168, 252, 0.12) 0%, rgba(176, 146, 246, 0.10) 52%, rgba(238, 148, 212, 0.12) 100%);
-      --surface-hover: linear-gradient(135deg, rgba(114, 162, 252, 0.22) 0%, rgba(170, 140, 246, 0.18) 55%, rgba(236, 142, 208, 0.22) 100%);
-      --surface-active: linear-gradient(135deg, rgba(108, 156, 252, 0.30) 0%, rgba(166, 134, 246, 0.26) 52%, rgba(236, 134, 204, 0.30) 100%);
-      --line: rgba(132, 148, 226, 0.36);
-      --line-soft: rgba(132, 148, 226, 0.22);
-      --ink: #211f48;
-      --ink-muted: #4a426f;
-      --gold: #714008;
-      --sakura: #9e246c;
-      --sapphire: #154698;
+      --gh-grain-img: linear-gradient(125deg, rgba(255, 255, 255, 0.36) 0%, rgba(255, 255, 255, 0) 44%, rgba(164, 212, 255, 0.08) 74%, rgba(255, 255, 255, 0.24) 100%);
+      --gh-grain-size: 100% 100%;
+      --gh-spec-core: rgba(255, 255, 255, 0.80);
+      --gh-spec-mid: rgba(146, 198, 255, 0.16);
+      --panel-a: rgba(246, 250, 255, 0.88);
+      --panel-b: rgba(251, 252, 255, 0.86);
+      --panel-c: rgba(253, 246, 253, 0.88);
+      --surface-soft: linear-gradient(145deg, rgba(96, 158, 252, 0.10) 0%, rgba(138, 134, 246, 0.08) 54%, rgba(232, 148, 210, 0.10) 100%);
+      --surface-hover: linear-gradient(135deg, rgba(88, 152, 252, 0.18) 0%, rgba(134, 130, 246, 0.15) 56%, rgba(230, 142, 206, 0.18) 100%);
+      --surface-active: linear-gradient(135deg, rgba(78, 146, 252, 0.26) 0%, rgba(128, 124, 246, 0.22) 54%, rgba(228, 134, 204, 0.24) 100%);
+      --line: rgba(108, 144, 218, 0.30);
+      --line-soft: rgba(108, 144, 218, 0.20);
+      --ink: #16203d;
+      --ink-muted: #4b587c;
+      --gold: #b86b08;
+      --sakura: #c03a8c;
+      --sapphire: #2563eb;
       --accent-blue: var(--sapphire);
-      --accent-green: #065438;
-      --accent-rose: #971638;
-      --accent-violet: #5235a5;
+      --accent-green: #0c7a66;
+      --accent-rose: #c12452;
+      --accent-violet: #5a48c8;
       --accent-amber: var(--gold);
-      --accent-orange: #964305;
+      --accent-orange: #c25708;
       --accent-yellow: var(--gold);
       --accent-pink: var(--sakura);
-      --accent-sky: #146082;
-      --accent-cyan: #09708d;
+      --accent-sky: #0e7490;
+      --accent-cyan: #0891b2;
       --stage-ink: var(--ink);
       --clip-link: var(--sapphire);
       --wp-label: var(--ink);
@@ -109,18 +109,18 @@
       --notes-ink: var(--ink);
       --input-ink: var(--ink);
       --bug-label: var(--ink);
-      --progress-download: linear-gradient(90deg, #376bd0, #8950bf 48%, #b53e86 78%, #ad6a07);
-      --progress-ready: linear-gradient(90deg, #087b59, #376bd0, #ad6a07);
-      --progress-high: linear-gradient(90deg, #087b59, #376bd0);
-      --progress-mid: linear-gradient(90deg, #ad6a07, #b15306);
-      --progress-low: linear-gradient(90deg, #b9325a, #c13648);
-      --progress-info: linear-gradient(90deg, #376bd0, #b53e86);
+      --progress-download: linear-gradient(90deg, #4b8ff7, #7a7cf2 52%, #d46eb8 84%, #e69516);
+      --progress-ready: linear-gradient(90deg, #0d9488, #3b82f6, #e69516);
+      --progress-high: linear-gradient(90deg, #0d9488, #3b82f6);
+      --progress-mid: linear-gradient(90deg, #d97706, #ea580c);
+      --progress-low: linear-gradient(90deg, #e11d48, #f43f5e);
+      --progress-info: linear-gradient(90deg, #3b82f6, #c048a2);
       --progress-pending: var(--progress-info);
-      --fortune-ink: #7a4b0b;
-      --input-bg: rgba(255, 255, 255, 0.86);
-      --sub-card-bg: rgba(238, 240, 254, 0.72);
-      --pre-bg: rgba(236, 236, 252, 0.90);
-      --pre-ink: #2a2556;
+      --fortune-ink: #b86b08;
+      --input-bg: rgba(255, 255, 255, 0.88);
+      --sub-card-bg: rgba(240, 246, 255, 0.72);
+      --pre-bg: rgba(240, 245, 254, 0.90);
+      --pre-ink: #1e2d56;
     }
     html[data-gh-texture="0"] {
       --gh-grain-img: linear-gradient(transparent, transparent);
@@ -1595,21 +1595,21 @@
       background-image:
         radial-gradient(280px circle at var(--gh-mx, -999px) var(--gh-my, -999px), var(--gh-spec-core), var(--gh-spec-mid) 44%, transparent 72%),
         var(--gh-grain-img),
-        linear-gradient(90deg, transparent 8%, rgba(114, 166, 252, 0.48) 34%, rgba(232, 184, 96, 0.52) 50%, rgba(236, 138, 206, 0.46) 66%, transparent 92%),
-        linear-gradient(180deg, rgba(255, 255, 255, 0.78) 0%, transparent 24%),
-        radial-gradient(ellipse 68% 52% at 6% 0%, rgba(132, 184, 255, 0.24), transparent 70%),
-        radial-gradient(ellipse 64% 52% at 94% 100%, rgba(244, 156, 218, 0.24), transparent 70%),
+        linear-gradient(90deg, transparent 8%, rgba(86, 162, 255, 0.46) 34%, rgba(244, 194, 96, 0.44) 50%, rgba(232, 144, 206, 0.42) 66%, transparent 92%),
+        linear-gradient(180deg, rgba(255, 255, 255, 0.86) 0%, transparent 24%),
+        radial-gradient(ellipse 68% 52% at 6% 0%, rgba(114, 182, 255, 0.16), transparent 70%),
+        radial-gradient(ellipse 64% 52% at 94% 100%, rgba(236, 152, 214, 0.14), transparent 70%),
         linear-gradient(145deg, var(--panel-a) 0%, var(--panel-b) 54%, var(--panel-c) 100%);
       background-size: 100% 100%, var(--gh-grain-size), 100% 1px, 100% 100%, 100% 100%, 100% 100%, 100% 100%;
-      background-repeat: no-repeat, repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat;
+      background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat;
       background-position: 0 0, 0 0, top center, 0 0, 0 0, 0 0, 0 0;
       box-shadow:
-        0 4px 12px -1px rgba(84, 96, 172, 0.18),
-        0 10px 24px -3px rgba(96, 98, 176, 0.16),
-        inset 0 0 0 3px rgba(132, 146, 224, 0.12),
-        inset 0 0 0 4px rgba(255, 255, 255, 0.80),
-        inset 0 -12px 22px rgba(138, 144, 216, 0.08),
-        inset 0 -1px 0 rgba(236, 150, 210, 0.22);
+        0 4px 12px -1px rgba(42, 66, 136, 0.12),
+        0 12px 28px -3px rgba(48, 72, 148, 0.12),
+        inset 0 1px 0 rgba(255, 255, 255, 0.94),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.72),
+        inset 0 -10px 20px rgba(108, 142, 214, 0.05),
+        inset 0 -1px 0 rgba(228, 152, 208, 0.16);
     }
     html[data-gh-preset="daylight"][data-gh-pet-shadow="0"] #quick-panel {
       box-shadow:
@@ -1964,7 +1964,7 @@
     html[data-gh-preset="daylight"] .mac-slider { background: rgba(128, 142, 212, 0.36); box-shadow: inset 0 0 0 1px #777cac; }
     html[data-gh-preset="daylight"] .mac-slider::before { background: #ffffff; box-shadow: 0 1px 3px rgba(68, 76, 134, 0.26); }
     html[data-gh-preset="daylight"] .mac-switch input:checked + .mac-slider {
-      background: linear-gradient(90deg, #376bd0, #8950bf 55%, #b53e86);
+      background: linear-gradient(90deg, #4b8ff7, #7a7cf2 58%, #cf6eb6);
       box-shadow: none;
     }
 
@@ -3600,6 +3600,8 @@
     let pomoEndAt = 0;
     let pomoTotalMs = 0;
     let strollActive = false;
+    let strollPausedByPanel = false;
+    let strollRemainingOnPause = 0;
     let strollDirX = -0.82;
     let strollDirY = -0.57;
     let strollUntil = 0;
@@ -6304,7 +6306,7 @@
 
     function syncNativeStrollMotion(now = performance.now()) {
       if (IS_PANEL_VIEW) return;
-      const wantWalk = strollActive && mode === "stroll" && now >= strollTurnUntil && !dragging;
+      const wantWalk = strollActive && !strollPausedByPanel && !panelOpen && mode === "stroll" && now >= strollTurnUntil && !dragging;
       const speedMult = activeBuff.kind === "zoomie" && activeBuff.until > now ? 1.38 : 1.0;
       const baseSpeed = 72 * speedMult;
       const wantVx = wantWalk ? Math.round(strollDirX * baseSpeed) : 0;
@@ -6316,6 +6318,55 @@
       }
     }
 
+    function syncPanelOpenState(nextOpen) {
+      const next = Boolean(nextOpen);
+      const prev = panelOpen;
+      panelOpen = next;
+      if (IS_PANEL_VIEW) return;
+      if (next) {
+        if (strollActive && !strollPausedByPanel) {
+          strollPausedByPanel = true;
+          strollRemainingOnPause = Math.max(0, strollUntil - performance.now());
+          syncNativeStrollMotion();
+          if (mode === "stroll" || pendingTransition?.mode === "stroll") {
+            transitionToRest(110);
+          }
+        } else if (sentStrollVx !== 0 || sentStrollVy !== 0) {
+          syncNativeStrollMotion();
+        }
+      } else if (prev || strollPausedByPanel) {
+        if (strollActive && strollPausedByPanel) {
+          strollPausedByPanel = false;
+          const busy =
+            mode === "drag" ||
+            dragging ||
+            nativeDragActive ||
+            landAnim.active ||
+            wandMode ||
+            Date.now() < napUntil ||
+            (currentWorkState && WORK_STATE_CONFIG[currentWorkState]?.mode === "workloop");
+          if (busy) {
+            strollRemainingOnPause = 0;
+            stopStroll(true);
+          } else {
+            const now = performance.now();
+            const rem = strollRemainingOnPause > 0 ? Math.max(2500, strollRemainingOnPause) : 10000;
+            strollRemainingOnPause = 0;
+            strollUntil = now + rem;
+            strollTurnUntil = 0;
+            strollNextDriftAt = now + 2200 + Math.random() * 1600;
+            const targetStrollClip = manifest?.clips?.[currentStrollClip] ? currentStrollClip : "move_step";
+            transitionToClip("stroll", targetStrollClip, {
+              xfadeMs: 110,
+              facingLeft: strollDirX < 0,
+              onCommit: (t) => syncNativeStrollMotion(t),
+            });
+          }
+        }
+      }
+    }
+    window.__petPanelOpenChanged = syncPanelOpenState;
+
     function playClipOnce(name, opts = {}) {
       const resolved = opts.exactOnly ? (manifest?.clips?.[name] ? name : null) : resolvePlayableClip(name, opts.fallback || "click_happy");
       if (!resolved || !manifest?.clips?.[resolved]) {
@@ -6326,7 +6377,10 @@
       }
       if (strollActive) {
         strollActive = false;
+        strollPausedByPanel = false;
+        strollRemainingOnPause = 0;
         syncNativeStrollMotion();
+        broadcastPetUiState();
       }
       lastAmbientAt = performance.now();
       const clipMeta = CLIP_META[resolved] || CLIP_META[name] || null;
@@ -6493,6 +6547,8 @@
       if (IS_PANEL_VIEW || mode === "drag") return;
       if (!manual && mode === "workloop") return;
       strollActive = true;
+      strollPausedByPanel = false;
+      strollRemainingOnPause = 0;
       pickRandomStrollVector();
       const nextFacing = strollDirX < 0;
       const now = performance.now();
@@ -6526,6 +6582,8 @@
     function stopStroll(keepVisualState = false) {
       const wasActive = strollActive;
       strollActive = false;
+      strollPausedByPanel = false;
+      strollRemainingOnPause = 0;
       syncNativeStrollMotion();
       if (wasActive) broadcastPetUiState();
       if (keepVisualState) return;
@@ -8024,7 +8082,7 @@
         }
       }
 
-      if (strollActive && mode === "stroll") {
+      if (strollActive && !strollPausedByPanel && !panelOpen && mode === "stroll") {
         if (now >= strollUntil) { stopStroll(); drawRest(now); return; }
         if (now >= strollTurnUntil) {
           if (now >= strollNextDriftAt) {
@@ -11036,7 +11094,13 @@
       let es;
       try { es = new EventSource(`${BASE}/api/events`); } catch { setTimeout(connectEvents, 2500); return; }
       es.addEventListener("cdp-status", (ev) => { try { updateCdpUi(JSON.parse(ev.data).connected); } catch {} });
-      es.addEventListener("panel-close", () => { if (IS_PANEL_VIEW) setPanelOpen(false); });
+      es.addEventListener("panel-close", () => {
+        if (IS_PANEL_VIEW) setPanelOpen(false);
+        else syncPanelOpenState(false);
+      });
+      es.addEventListener("panel-state", (ev) => {
+        try { syncPanelOpenState(Boolean(JSON.parse(ev.data)?.open)); } catch {}
+      });
       es.addEventListener("prefs", (ev) => { try { applyPrefsFromServer(JSON.parse(ev.data)); } catch {} });
       es.addEventListener("wallpaper-gallery", (ev) => { try { applyWallpaperGalleryPayload(JSON.parse(ev.data)); } catch {} });
       es.addEventListener("quota", (ev) => {
@@ -11925,6 +11989,9 @@
       const rect = canvasBox.getBoundingClientRect();
       const cx = e.clientX - rect.left, cy = e.clientY - rect.top;
       if (!isPointOnCat(cx, cy, true) && !e.target.closest("#pet-controls")) return;
+      if (strollActive && !panelOpen) {
+        syncPanelOpenState(true);
+      }
       setPanelOpen("toggle");
     });
 

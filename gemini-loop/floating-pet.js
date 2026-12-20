@@ -1121,8 +1121,8 @@ function run() {
         }
       }
 
-      // 120Hz frame-rate-independent 2D native stroll with 4-border bounce (zero per-frame WebKit IPC)
-      if (nativeStrolling && !isOrbMode && !sideDockEdge) {
+      // 120Hz frame-rate-independent 2D native stroll with 4-border bounce (paused while settings panel is open)
+      if (nativeStrolling && !isPanelOpen && !isOrbMode && !sideDockEdge) {
         var nowStroll = Date.now();
         var dtSec =
           lastStrollTickMs > 0
@@ -1346,6 +1346,8 @@ function run() {
     var next = Boolean(open);
     if (isOrbMode) next = false;
     isPanelOpen = next;
+    lastStrollTickMs = isPanelOpen ? 0 : Date.now();
+    evalPetJs("window.__petPanelOpenChanged && window.__petPanelOpenChanged(" + (isPanelOpen ? "true" : "false") + ");");
     postCompanion("/api/panel-state", { open: isPanelOpen });
     if (isPanelOpen) {
       setPanelIgnoresMouse(false);
@@ -1767,7 +1769,7 @@ function run() {
               var stActive = Boolean(ObjC.unwrap(body.objectForKey("active")));
               var stVx = Number(ObjC.unwrap(body.objectForKey("vx"))) || 0;
               var stVy = Number(ObjC.unwrap(body.objectForKey("vy"))) || 0;
-              if (stActive && !isOrbMode && !nativeDragging && !sideDockEdge && (Math.abs(stVx) > 0.1 || Math.abs(stVy) > 0.1)) {
+              if (stActive && !isPanelOpen && !isOrbMode && !nativeDragging && !sideDockEdge && (Math.abs(stVx) > 0.1 || Math.abs(stVy) > 0.1)) {
                 nativeStrolling = true;
                 nativeStrollVx = stVx;
                 nativeStrollVy = stVy;
@@ -1813,7 +1815,7 @@ function run() {
                 }
               }
             } else if (type === "strollStep") {
-              if (isOrbMode || nativeDragging || sideDockEdge) return;
+              if (isPanelOpen || isOrbMode || nativeDragging || sideDockEdge) return;
               var sdx = Number(ObjC.unwrap(body.objectForKey("dx"))) || 0;
               var sdy = Number(ObjC.unwrap(body.objectForKey("dy"))) || 0;
               var sf = win.frame;

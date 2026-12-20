@@ -463,3 +463,42 @@ test("Windows native watchdog handles crashes, rate limits and explicit quit", {
   await exit(11);
   assert.equal((await probeCompanion(port)).petVisible, true);
 });
+
+test("bundled wallpaper is universal H.264 and unsupported video fallback avoids CDP re-injection loop", () => {
+  const repoRoot = path.resolve(source, "..");
+  const bgMp4 = fs.readFileSync(path.join(repoRoot, "themes", "custom", "bg.mp4"));
+  const headerSlice = bgMp4.subarray(0, Math.min(bgMp4.length, 512 * 1024));
+  assert.ok(headerSlice.includes(Buffer.from("avc1")), "bundled themes/custom/bg.mp4 should be H.264 (avc1) for universal Windows compatibility");
+  assert.ok(!headerSlice.includes(Buffer.from("hvc1")) && !headerSlice.includes(Buffer.from("hev1")), "bundled bg.mp4 must not require HEVC Video Extensions");
+
+  const src = fs.readFileSync(path.join(source, "loop-companion.mjs"), "utf8");
+  assert.match(src, /data-gh-video-fallback="1"/, "video error fallback must tag static fallback node");
+  assert.match(src, /hasVideoFallback:\s*Boolean\(/, "WORKBENCH_PROBE_EXPR must report hasVideoFallback");
+  assert.match(src, /info\.hasVideo\s*\|\|\s*info\.hasVideoFallback/, "domIntact must accept static fallback after video error");
+});
+
+test("stroll pauses while settings panel is open across Windows, macOS and pet WebView", () => {
+  const winCs = fs.readFileSync(path.join(source, "floating-pet-win.cs"), "utf8");
+  const macJs = fs.readFileSync(path.join(source, "floating-pet.js"), "utf8");
+  const petHtml = fs.readFileSync(path.join(source, "pet-window.html"), "utf8");
+
+  assert.match(winCs, /if \(_nativeStrolling && !_isPanelOpen && !_isOrbMode/);
+  assert.match(winCs, /__petPanelOpenChanged/);
+  assert.match(macJs, /if \(nativeStrolling && !isPanelOpen && !isOrbMode/);
+  assert.match(macJs, /__petPanelOpenChanged/);
+  assert.match(petHtml, /let strollPausedByPanel = false/);
+  assert.match(petHtml, /window\.__petPanelOpenChanged = syncPanelOpenState/);
+  assert.match(petHtml, /es\.addEventListener\("panel-state"/);
+});
+
+test("daylight Sky-Crystal theme blocks dark-host composer black frame and avoids overexposure", () => {
+  const src = fs.readFileSync(path.join(source, "loop-companion.mjs"), "utf8");
+  assert.match(src, /--onyx-frame:\s*rgba\(/, "daylight must override dark-host --onyx-frame");
+  assert.match(src, /html\[data-gh-preset="daylight"\] body\[data-agy-theme\]\.dark \.surface-composer[\s\S]{0,600}box-shadow:[\s\S]{0,260}!important;/);
+  assert.doesNotMatch(src, /html\[data-gh-preset="daylight"\] \[data-testid="agent-response"\]:not\(:empty\)\s*\{/, "daylight should keep borderless chat flow without boxed agent cards");
+  // Verify brightness(calc(a + var(--gh-bg-dim) * b)) stays <= 1.0 even at max DIM_LEVEL (0.78)
+  const m = src.match(/html\[data-gh-preset="daylight"\] #\\\$\{BG_LAYER_ID\} \.gh-bg-media-stage[\s\S]{0,240}brightness\(calc\(([0-9.]+)\s*\+\s*var\(--gh-bg-dim,\s*[0-9.]+\)\s*\*\s*([0-9.]+)\)\)/);
+  assert.ok(m, "daylight media-stage brightness formula should be present");
+  const maxBrightness = Number(m[1]) + 0.78 * Number(m[2]);
+  assert.ok(maxBrightness <= 1.0, `daylight max brightness at bgDim=0.78 must stay <= 1.0 (got ${maxBrightness})`);
+});

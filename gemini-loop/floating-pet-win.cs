@@ -2795,8 +2795,8 @@ namespace HakimiFloatingPetWin
                     }
                 }
 
-                // 120Hz frame-rate-independent 2D native stroll with 4-border bounce
-                if (_nativeStrolling && !_isOrbMode && string.IsNullOrEmpty(_sideDockEdge))
+                // 120Hz frame-rate-independent 2D native stroll with 4-border bounce (paused while settings panel is open)
+                if (_nativeStrolling && !_isPanelOpen && !_isOrbMode && string.IsNullOrEmpty(_sideDockEdge))
                 {
                     long nowStroll = NowMs();
                     double dtSec = _lastStrollTickMs > 0
@@ -3010,6 +3010,8 @@ namespace HakimiFloatingPetWin
         {
             bool next = _isOrbMode ? false : open;
             _isPanelOpen = next;
+            _lastStrollTickMs = _isPanelOpen ? 0 : NowMs();
+            EvalPetJs("window.__petPanelOpenChanged && window.__petPanelOpenChanged(" + (_isPanelOpen ? "true" : "false") + ");");
             PostCompanion("/api/panel-state", "{\"open\":" + (next ? "true" : "false") + "}");
             if (_isPanelOpen) ShowPanelWindow();
             else HidePanelWindow();
@@ -3981,7 +3983,7 @@ namespace HakimiFloatingPetWin
                     bool stActive = GetBool(body, "active", false);
                     double stVx = GetDouble(body, "vx", 0);
                     double stVy = GetDouble(body, "vy", 0);
-                    if (stActive && !_isOrbMode && !_nativeDragging && string.IsNullOrEmpty(_sideDockEdge) && (Math.Abs(stVx) > 0.1 || Math.Abs(stVy) > 0.1))
+                    if (stActive && !_isPanelOpen && !_isOrbMode && !_nativeDragging && string.IsNullOrEmpty(_sideDockEdge) && (Math.Abs(stVx) > 0.1 || Math.Abs(stVy) > 0.1))
                     {
                         _nativeStrolling = true;
                         _nativeStrollVx = stVx;
@@ -4017,7 +4019,7 @@ namespace HakimiFloatingPetWin
                 }
                 else if (type == "strollStep")
                 {
-                    if (_isOrbMode || _nativeDragging) return;
+                    if (_isPanelOpen || _isOrbMode || _nativeDragging) return;
                     double sdx = GetDouble(body, "dx", 0) * scale;
                     double sdy = GetDouble(body, "dy", 0) * scale;
                     RECT sf;
