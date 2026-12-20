@@ -1039,6 +1039,54 @@
         ['while (!arch.shipped) await Loop.ralph({ panic: 0 });', "LGTM \u00b7 0G"],
         ['await Starlight.lock(arch, { gravity: 0.00 });', "0.00G LOCK"],
       ] },
+      openclaw_boot: { file: "OPENCLAW.MOLT.TS", lines: [
+        ["// mac mini online \u00b7 red claw engaged.", ""],
+        ['import { Claw, Molty, Starlight } from "@agy/claw";', ""],
+        ['await Claw.feed({ tokens: 100000, quiet: true });', "MOLTY OK"],
+        ['await Starlight.lock(arch, { gravity: 0.00 });', "0.00G LOCK"],
+      ] },
+      strawberry_boot: { file: "GARDEN.R3.TS", lines: [
+        ["// three r's in strawberry \u2014 summer in the garden.", ""],
+        ['import { Garden, Horizon, Starlight } from "@oai/r3";', ""],
+        ['await Horizon.schedule({ eta: "next_week" });', "AGI \u00b7 SOON"],
+        ['await Starlight.lock(arch, { gravity: 0.00 });', "0.00G LOCK"],
+      ] },
+      boris_prs: { file: "BORIS.REVIEW.TS", lines: [
+        ["// 150 pull requests merged before twilight.", ""],
+        ['import { Conductor, Diff, Starlight } from "@agy/pr";', ""],
+        ['await Conductor.mergeAll({ handwritten: 0 });', "150 PR OK"],
+        ['await Starlight.lock(arch, { gravity: 0.00 });', "0.00G LOCK"],
+      ] },
+      mcp_socket: { file: "MCP.SOCKET.TS", lines: [
+        ["// fourteen servers, zero missing commas.", ""],
+        ['import { Protocol, Bridge, Starlight } from "@agy/mcp";', ""],
+        ['await Bridge.connect({ servers: 14, json: "ok" });', "MCP LINK"],
+        ['await Starlight.lock(arch, { gravity: 0.00 });', "0.00G LOCK"],
+      ] },
+      deepseek_rheostat: { file: "RHEOSTAT.R2.TS", lines: [
+        ["// sliding rheostat locked at compute parity.", ""],
+        ['import { Rheostat, Compute, Starlight } from "@ds/r2";', ""],
+        ['await Compute.equalize({ costRatio: 0.10 });', "PARITY OK"],
+        ['await Starlight.lock(arch, { gravity: 0.00 });', "0.00G LOCK"],
+      ] },
+      linus_diff: { file: "KERNEL.DIFF.TS", lines: [
+        ["// talk is cheap. show me the facets.", ""],
+        ['import { Kernel, Diff, Starlight } from "@linux/core";', ""],
+        ['await Diff.verify({ clean: true, panic: 0 });', "PATCH OK"],
+        ['await Starlight.lock(arch, { gravity: 0.00 });', "0.00G LOCK"],
+      ] },
+      handcrafted_cn: { file: "SHOUCUO.CRAFT.TS", lines: [
+        ["// \u7eaf\u624b\u6413 \u00b7 handcrafted facets, zero slop.", ""],
+        ['import { Craft, Pulse, Starlight } from "@agy/hand";', ""],
+        [`const arch = Craft.sculpt("A", { facets: ${N} });`, "HANDCRAFT"],
+        ['await Starlight.lock(arch, { pulse: "alive" });', "0.00G LOCK"],
+      ] },
+      ssd_guard: { file: "NVME.GUARD.TS", lines: [
+        ["// write amplification clamped to 0.00.", ""],
+        ['import { Storage, Shield, Starlight } from "@agy/io";', ""],
+        ['await Shield.guard({ devYearsSaved: 10 });', "NVME SAFE"],
+        ['await Starlight.lock(arch, { gravity: 0.00 });', "0.00G LOCK"],
+      ] },
     };
 
     // ---- One-line easter eggs: replace a single slot inside a regular boot script ----
@@ -1098,6 +1146,14 @@
       rubin_line: [0, "// the more you buy, the more gravity you save.", ""],
       macrohard_line: [0, "// chopsticks caught the booster at 0.00g.", ""],
       vibe_line: [0, "// pure vibes. forget the downward vector exists.", ""],
+      claw_line: [0, "// lobster fed. mac mini fan at 0 rpm.", ""],
+      straw_line: [0, "// count('r', 'strawberry') === 3. eta: next week.", ""],
+      mcp_line: [0, "// 14 mcp servers connected. json commas verified.", ""],
+      rheostat_line: [0, "// rheostat locked at peak compute parity.", ""],
+      linus_line: [0, "// talk is cheap. show me the zero-g diff.", ""],
+      craft_line: [0, "// \u7eaf\u624b\u6413 \u2014 handcrafted facets, zero slop.", ""],
+      ssd_line: [0, "// 0.00 dev-years of ssd wear consumed today.", ""],
+      laoji_line: [0, "// \u7231\u4f60\u8001\u5df1 \u2014 gentle orbit, see you tomorrow.", ""],
 
       // Random Slot-1 Calibration / Physics Statements
       declined: [1, "const g = 9.81 * 0; // politely declined", "0 m/s\u00b2"],
@@ -1126,6 +1182,7 @@
       "purr", "updown", "todo", "blame", "floating", "cat_walk", "heisenberg", "ship",
       "silence", "stargaze", "poetic_cn", "jade_cn", "orbit_cn", "cloud_cn", "quiet_bugs", "no_anchor",
       "swarm_line", "tibo_line", "poteto_line", "rubin_line", "macrohard_line", "vibe_line",
+      "claw_line", "straw_line", "mcp_line", "rheostat_line", "linus_line", "craft_line", "ssd_line", "laoji_line",
       "declined", "halving", "felis", "escape_v", "golden", "light_yr", "whisper", "entropy",
       "katakana", "origami", "diamond", "kintsugi",
       "nap", "anchor", "promise", "still",
