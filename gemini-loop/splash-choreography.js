@@ -1001,6 +1001,44 @@
         ['await SolarWind.deflect({ kpIndex: 6.4 });', "KP 6.4"],
         ['await Magnetosphere.lock(arch, { nm: 557.7 });', "0.00G LOCK"],
       ] },
+
+      // Contemporary AI & Silicon Culture (restrained precision nods)
+      swarm_it: { file: "SWARM.ORBIT.TS", lines: [
+        ["// make no mistakes. let it cook.", ""],
+        ['import { Swarm, Agent, Starlight } from "@agy/hive";', ""],
+        ['const hive = await Swarm.dispatch({ agents: 100 });', "\u00d7100 SWARM"],
+        ['await Starlight.lock(hive, { mistakes: 0 });', "0.00G LOCK"],
+      ] },
+      tibo_reset: { file: "TIBO.QUOTA.TS", lines: [
+        ["// one more thing \u2014 usage limits refreshed.", ""],
+        ['import { Quota, Reset, Starlight } from "@codex/tibo";', ""],
+        ['await Reset.press({ banked: true, probably: true });', "QUOTA 100%"],
+        ['await Starlight.lock(arch, { gravity: 0.00 });', "0.00G LOCK"],
+      ] },
+      poteto_noprose: { file: "POTETO.NOPROSE.TS", lines: [
+        ["// all code is slop (except the facets that hold).", ""],
+        ['import { Prose, Diff, Starlight } from "@agy/craft";', ""],
+        ['await Prose.strip({ comments: 0, prs: 3000 });', "/NO-PROSE"],
+        ['await Starlight.lock(Diff.clean(arch), { slop: 0 });', "0.00G LOCK"],
+      ] },
+      nvidia_rubin: { file: "RUBIN.CUDA.TS", lines: [
+        ["// the more you compute, the more you save.", ""],
+        ['import { Rubin, Cuda, Starlight } from "@nv/tensor";', ""],
+        ['const grid = await Cuda.launch({ arch: "VeraRubin" });', "HBM4 READY"],
+        ['await Starlight.lock(grid, { leather: "optional" });', "0.00G LOCK"],
+      ] },
+      macrohard_boot: { file: "MACROHARD.TS", lines: [
+        ["// best part is no part; best weight is zero.", ""],
+        ['import { Colossus, Catch, Starlight } from "@x/orbit";', ""],
+        ['await Catch.chopsticks({ booster: "heavy", g: 0 });', "CAUGHT OK"],
+        ['await Starlight.lock(Colossus.boot(), { mars: true });', "0.00G LOCK"],
+      ] },
+      vibe_ralph: { file: "RALPH.VIBE.TS", lines: [
+        ["// embrace the vibes \u2014 I'm helping!", ""],
+        ['import { Vibe, Loop, Starlight } from "@agy/flow";', ""],
+        ['while (!arch.shipped) await Loop.ralph({ panic: 0 });', "LGTM \u00b7 0G"],
+        ['await Starlight.lock(arch, { gravity: 0.00 });', "0.00G LOCK"],
+      ] },
     };
 
     // ---- One-line easter eggs: replace a single slot inside a regular boot script ----
@@ -1054,6 +1092,12 @@
       cloud_cn: [0, "// \u732b\u5728\u4e91\u7aef\u6253\u76f9\uff0c\u4ee3\u7801\u81ea\u884c\u6d6e\u8d77", ""],
       quiet_bugs: [0, "// 0 bugs found. (still checking under the slabs)", ""],
       no_anchor: [0, "// anchor dropped; weight stayed behind.", ""],
+      swarm_line: [0, "// swarm dispatched. make no mistakes.", ""],
+      tibo_line: [0, "// has tibo reset the quota? \u2192 probably.", ""],
+      poteto_line: [0, "// /no-prose \u2014 less essay, sharper facets.", ""],
+      rubin_line: [0, "// the more you buy, the more gravity you save.", ""],
+      macrohard_line: [0, "// chopsticks caught the booster at 0.00g.", ""],
+      vibe_line: [0, "// pure vibes. forget the downward vector exists.", ""],
 
       // Random Slot-1 Calibration / Physics Statements
       declined: [1, "const g = 9.81 * 0; // politely declined", "0 m/s\u00b2"],
@@ -1081,6 +1125,7 @@
     const RANDOM_LINE_POOL = [
       "purr", "updown", "todo", "blame", "floating", "cat_walk", "heisenberg", "ship",
       "silence", "stargaze", "poetic_cn", "jade_cn", "orbit_cn", "cloud_cn", "quiet_bugs", "no_anchor",
+      "swarm_line", "tibo_line", "poteto_line", "rubin_line", "macrohard_line", "vibe_line",
       "declined", "halving", "felis", "escape_v", "golden", "light_yr", "whisper", "entropy",
       "katakana", "origami", "diamond", "kintsugi",
       "nap", "anchor", "promise", "still",

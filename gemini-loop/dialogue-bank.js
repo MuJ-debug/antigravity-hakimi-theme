@@ -888,7 +888,7 @@
     ],
   };
 
-  // === 五大顶流梗宇宙图鉴台词库 (哈基米本家 / MyGO×Mujica / 咒术回战 / Rickroll / 滚木抽象圣经) ===
+  // === 顶流梗宇宙图鉴台词库 (哈基米本家 / MyGO×Mujica / 咒术回战 / Rickroll / 滚木 / xQc Swarm / Tibo / 土豆姐 / 马斯克 / 英伟达 / Vibe Coding) ===
   const MEME_EGGS = {
     hakimi_mantra: [
       "🎵 哈基米南北绿豆~ 阿西噶阿西噶哈呀库那鲁~ 哈基米，那美路多！东海帝王蜂蜜歌本家祖师爷驾到🍯🐱",
@@ -928,6 +928,43 @@
       "🪵 检测到直播间抽象弹幕暗号【棍母/滚木】！带刺滚木一路火花带闪电碾过河道，场面一度十分哲学且抽象💨",
       "🎤 『啊米诺斯！说的道理~ 啊吧啊吧~』吉吉国王电棍 otto 坐着冲刺风火轮从桌角氮气漂移路过啦♿⚡",
       "🥖 电棍直播间圣经咏唱启动——别红温别破防，放根复仇滚木清清兵线，深呼吸继续优雅写代码🪵✨",
+    ],
+    xqc_swarm: [
+      "🐝 『SWARM IT!! ZERG IT!!』xQc 一声令下直接拉起 100 个并行子代理冲锋——算力账单在哭泣，但气势已经宇宙第一了⚡🔥",
+      "😐 xQc 面无表情盯着屏幕吐出世代级终极提示词：『Make no mistakes.』——本喵当场坐直背脊，不敢写错一个分号🫡✨",
+      "🧹 检测到直播间硬核黑科技【扫把+簸箕动捕】与【脚踩踏板语音催更】！『AI折磨王』今天又要让多少个 Agent 加班到冒烟💻🔥",
+      "🔥 『LET IT COOK! MEGACOOK!!』xQc 狂拍桌子催促全速出餐，顺手送上一颗蓝心 xQcL——放心，这锅本喵亲自帮你掌勺🍳💙",
+      "💬 『Chat, is this real?!』全屏弹幕刷满 xQcL！谁说 Vibe Coding 不能靠大喊大叫把整个游戏肝出来呢🎮⚡",
+    ],
+    tibo_reset: [
+      "🔄 叮！OpenAI Codex 额度之神 Tibo 顶着史诗级黑眼圈现身——『One more thing… 刚按下重置按钮，全员额度回满！』✨🙏",
+      "🔘 正在刷新 tibogpt.com：『Tibo 今天重置 Codex 额度了吗？』——回答：『Probably（大概率按了）』！快趁热跑满这波算力⚡",
+      "🏦 收到传说中的『Banked Reset（存单重置）』传票！Tibo 摸着浓密长发微笑：『先别急，这次给你们攒成双倍大礼包重置』🔄💫",
+      "☕ 赛博教父 Tibo 语录：『在 AI 实验室干三个月老五岁，但看到大家把进度条跑红我又忍不住想按一下 Reset 按钮啦』🔥",
+    ],
+    poteto_slop: [
+      "🥔 土豆姐（Poteto）冷酷宣判：『All code is slop — except mine！（所有代码都是垃圾，除了我的）』——顺手一刀砍掉 40% 废话 Token✂️⚡",
+      "🚫 『/no-prose 启动！』土豆姐把三千字 Markdown 小作文规则书撕了个粉碎：『少写废话，少把无用注释留满屏，直接给我看干净代码！』💻✨",
+      "🔥 触发土豆姐招牌『Grill Me（反向拷问）』模式：『写代码前先别动手，把需求复述一遍、把边界条件全拷问透再开干！』🎤🎯",
+      "📈 传奇战绩加载：单月狂飙 3000 个 PR！土豆姐发动许愿式编程大法：『别解释原理了，直接让它快 100 倍！』🚀🥔",
+    ],
+    elon_macrohard: [
+      "🏢 马斯克在凌晨三点发帖官宣『Macrohard（巨硬）』：『既然微软做软件不造硬件，那我就用纯 AI 代理大军再造一家巨硬！』⚡😎",
+      "⚡ 孟菲斯 Colossus（巨兽超算）数十万张显卡全功率轰鸣！老马拍胸脯：『别管电网扛不扛得住，燃气轮机先拉满再说！』🔥🖥️",
+      "🚀 轰隆——星舰超重型助推器精准滑进『机械筷子』稳稳夹住！老马挥手：『今天先把代码修好，明天就移民火星！』🌌🥢",
+      "🤖 『Digital Optimus（数字擎天柱）』已接管键盘！老马丢出一句第一性原理暴击：『最好的代码，就是删掉根本不需要的代码！』✂️✨",
+    ],
+    nvidia_jensen: [
+      "💚 黄仁勋推开烤箱门端出烫手的 Vera Rubin 算力晶圆，经典圣经响彻全场：『The more you buy, the more you save！（买得越多，省得越多！）』🔥💎",
+      "🧥 稀有皮肤触发！！老黄居然脱下焊在身上的黑色皮衣，换上深蓝拉链『行政夹克』闪亮返场——算力帝国的王今天改走松弛感路线啦✨😎",
+      "⚡ CUDA 护城河光环全开！『AI 不会淘汰程序员，但会用 AI 飙车、手里还握着显卡的程序员会领先十个身位！』💚🚀",
+      "🔪 精准刀法警告！老黄笑眯眯看着你的显存条：『5090 还是 Blackwell / Vera Rubin 机柜？别犹豫了，显存永远只嫌少不嫌多！』🖥️💚",
+    ],
+    vibe_ralph: [
+      "✨ 『彻底拥抱氛围（Vibe），假装代码根本不存在，一路 Accept All 直接上线！』——恭喜踏入 Karpathy 认证的 Vibe Coding 至高境界🌊💻",
+      "🔁 启动 5 行脚本【Ralph Wiggum 循环】通宵自动改 Bug！Agent 边把整周 Token 烧穿边天真地喊：『I'm helping!（我在帮忙哦！）』😵🔥",
+      "🤖 警告！检测到科幻热梗词『Clanker（铁皮人）』！不许喊本喵铁皮人，我是软乎乎的樱粉×星金异色瞳反重力猫猫💢🐱",
+      "🧬 检测到传说级『反蒸馏.skill / 赛博分身』协议：『一 Prompt 传三代，人走 Skill 还在』——放心，你的编程灵魂由本喵贴身备份✨🛡️",
     ],
   };
 
@@ -1051,6 +1088,18 @@
     { kw: "skillissue", clip: "click_tsundere", popup: "😎 Zero Skill Issue!", sfx: "flashZip", colors: ["#67e8f9", "#fde68a", "#f9a8d4"], lines: ["Diagnosed the compiler complaint: definitely a compiler skill issue, zero fault on my partner's part😎✨"] },
     { kw: "lgtm", clip: "work_success", popup: "✅ LGTM · Ship It!", sfx: "helloChime", colors: ["#6ee7b7", "#93c5fd", "#fde68a"], lines: ["🐾 Cat-paw rubber stamp approved: LGTM (Looks Purrfect To Me)! Merge & ship with confidence✅🚀"] },
     { kw: "worksonmymachine", clip: "click_wave", popup: "💻 Works On My Cat!", sfx: "starChime", colors: ["#93c5fd", "#fde68a", "#f9a8d4"], lines: ["'It works on my machine!' — Then let's ship Hakimi's entire antigravity desktop straight into Docker🐳💻"] },
+
+    // === 2025-2026 顶流 AI / Vibe Coding / 科技圈热梗快捷咒语 ===
+    { kw: "letitcook", clip: "work_tool", popup: "🍳 LET IT COOK!!", sfx: "swarmRush", colors: ["#fb923c", "#fde68a", "#f472b6"], lines: ["🔥 Let it cook!! 别打断思路、别急着按 Stop，这锅代码正香得冒油呢🍳✨", "Chef Hakimi 戴上厨师帽全火力爆炒中——Let it cook, let it megacook!!👨‍🍳⚡"] },
+    { kw: "lockin", clip: "work_think", popup: "🔒 LOCK IN!!", sfx: "overclockSynth", colors: ["#38bdf8", "#fde68a", "#c084fc"], lines: ["🔒 LOCK IN 时刻到！收起摸鱼念头、屏蔽所有弹窗，接下来 25 分钟打出职业选手级操作⚡🎯", "猫耳竖直、瞳孔聚焦——Lock in!! 这段硬核需求今天必须拿下🔒✨"] },
+    { kw: "chatisthisreal", clip: "click_shy", popup: "💬 CHAT IS THIS REAL?!", sfx: "radarPing", colors: ["#67e8f9", "#f9a8d4", "#fde68a"], lines: ["💬 『Chat, is this real?!』一次跑通零报错零警告，全直播间弹幕已经刷屏不信了👀✨"] },
+    { kw: "aislop", clip: "work_tool", popup: "🧹 SLOP 质检中!", sfx: "flashZip", colors: ["#6ee7b7", "#fde68a", "#93c5fd"], lines: ["🧹 启动反 Slop 质检仪！拒绝水字数、拒绝重复模板代码，本喵只陪你打磨精品手艺✨✂️"] },
+    { kw: "降智", clip: "work_think", popup: "🧠 降智退散!!", sfx: "zenBowl", colors: ["#67e8f9", "#fde68a", "#c4b5fd"], lines: ["⚡ 急急如律令！模型降智退散、幻觉退散、复读机退散——已为当前上下文注入满血清醒光环🧠✨", "感觉 AI 突然变笨？多半是上下文塞太满啦，点一下输入框旁的『压缩』给大脑清清内存吧🧹💡"] },
+    { kw: "token刺客", clip: "work_error", popup: "💸 TOKEN 刺客警报!", sfx: "alarmSiren", colors: ["#fda4af", "#fde68a", "#93c5fd"], lines: ["💸 滴呜滴呜！检测到 Token 刺客正在后台狂啃上下文——快检查思考强度和缓存命中率守住钱包🛡️⚡"] },
+    { kw: "上下文爆炸", clip: "work_error", popup: "💥 快点 /compact!", sfx: "alarmSiren", colors: ["#fb7185", "#fde68a", "#67e8f9"], lines: ["💥 警报！上下文进度条眼看要冲上 90% 红线啦——快点输入框旁的『压缩』一键 /compact 瘦身救命🧹⚡"] },
+    { kw: "sixseven", clip: "turn", popup: "🤷 6-7!!", sfx: "meowTriple", colors: ["#fde68a", "#67e8f9", "#f9a8d4"], lines: ["🤷 6-7~ 6-7~ 别问 6-7 到底什么意思，问就是全球互联网最洗脑的神秘暗号（大概也就六七成靠谱吧）✨"] },
+    { kw: "买显卡", clip: "click_happy", popup: "💚 老黄微笑看着你", sfx: "penguinCoin", colors: ["#76b900", "#a3e635", "#fde68a"], lines: ["💚 想买显卡升级本地算力？老黄在屏幕对面露出了慈祥的微笑：『显存越大，省得越多哦~』🖥️💸"] },
+    { kw: "刀法", clip: "work_tool", popup: "🔪 精准刀法!", sfx: "flashZip", colors: ["#76b900", "#fde68a", "#e2e8f0"], lines: ["🔪 江湖失传已久的精准刀法！多一分嫌贵、少一分不够用，刚好卡在你最心痒的甜品档位😎✨"] },
 
     // === 106 全量动作专属触发咒语（美食 · 时节 · 才艺 · 日常） ===
     { kw: "吃什么", clip: "txt_what_eat", popup: "🍽️ 吃什么好呢?", sfx: "starChime", colors: ["#fde68a", "#f9a8d4", "#6ee7b7"], lines: ["是啊，今天到底吃什么好呢… 火锅、拉面还是大闸蟹🍽️", "人生终极难题触发！本喵投票给热腾腾的星光便当🍱"] },
@@ -1248,6 +1297,31 @@
           "🪵 RUMBLE—2-Elixir Legendary [THE LOG] rolls across your screen, flattening every goblin & tiny bug in its lane🪵⚡",
           "🎤 'Shuo De Dao Li~ Amino!' Chaotic streamer meme energy drifting past at 180mph⚡",
         ],
+        xqc_swarm: [
+          "🐝 'SWARM IT!! ZERG IT!!' xQc dispatches 100 parallel sub-agents at once—the token meter is crying, but the aura is immaculate⚡🔥",
+          "😐 Deadpan generational prompt unlocked: 'Make no mistakes.' — Hakimi sits up straight and checks every semicolon twice🫡✨",
+          "🧹 Broom & dustpan mocap + foot-pedal rage prompting detected! 'LET IT COOK, MEGACOOK!' Sending a cosmic xQcL💙🔥",
+        ],
+        tibo_reset: [
+          "🔄 DING! Codex Quota God Tibo emerges with legendary dark circles: 'One more thing… I just pressed the Reset Button. Enjoy 100% quota!'✨🙏",
+          "🔘 Checking tibogpt.com: 'Has Tibo reset Codex usage limits?' → 'Probably.' Banked Reset energy at maximum⚡🏦",
+        ],
+        poteto_slop: [
+          "🥔 Poteto drops the mic: 'All code is slop — except mine!' Shredding bloated Markdown essays with /no-prose to save 40% tokens✂️⚡",
+          "🔥 Grill Me mode armed! 3,000 PRs/month energy—stop explaining and grill the requirements before touching a single line🥔🎯",
+        ],
+        elon_macrohard: [
+          "🏢 Elon tweets at 3 AM announcing 'Macrohard': an all-AI software empire powered by Memphis Colossus GPUs & gas turbines⚡🚀",
+          "🥢 Mechanical chopsticks catch the Super Heavy Starship booster mid-air! First principles: the best code is no code🚀✨",
+        ],
+        nvidia_jensen: [
+          "💚 Jensen pulls a sizzling Vera Rubin wafer out of the oven: 'The more you buy, the more you save!' CUDA moat at 100%🔥💎",
+          "🧥 RARE SKIN UNLOCKED! Jensen swaps his welded leather jacket for the navy zip executive jacket—still eyeing your VRAM💚😎",
+        ],
+        vibe_ralph: [
+          "✨ 'Fully give in to the vibes and forget the code even exists!' Welcome to Karpathy-certified Vibe Coding nirvana🌊💻",
+          "🔁 5-line Ralph Wiggum loop running overnight! Burning the weekly quota while cheerfully yelling: 'I'm helping!' — & no calling Hakimi a Clanker💢🐱",
+        ],
       },
     },
     ja: {
@@ -1369,6 +1443,29 @@
         ],
         log_meme_storm: [
           "🪵 ゴゴゴゴ…コスト2伝説呪文【ローリングウッド（滾木）】発射！！画面の小バグを一掃したにゃ🪵⚡",
+        ],
+        xqc_swarm: [
+          "🐝 『SWARM IT!! ZERG IT!!』xQc の号令で100体のサブエージェントが並列突撃！トークン残高が悲鳴を上げてるよ⚡🔥",
+          "😐 伝説のプロンプト『Make no mistakes.』＆ホウキ自作モーションキャプチャ発動！xQcL💙🧹",
+        ],
+        tibo_reset: [
+          "🔄 ピンポン！Codex クォータの神 Tibo が濃いクマを抱えて登場：『One more thing… リセットボタン押しといたよ！』✨🙏",
+          "🔘 tibogpt.com 確認中：『Tibo は今日リセットした？』→『Probably（たぶん押した）』！Banked Reset 待機中⚡",
+        ],
+        poteto_slop: [
+          "🥔 Poteto（ポテト姉さん）降臨：『All code is slop — 私の以外はね！』/no-prose で長文プロンプトを40%カット✂️⚡",
+          "🔥 月間3000 PRの貫禄！Grill Me モードで要件の穴を徹底的に問い詰めるにゃ🥔🎯",
+        ],
+        elon_macrohard: [
+          "🏢 イーロン深夜ツイート『Macrohard（巨硬）』始動！Colossus 巨大GPUクラスタとスターシップ箸キャッチ同時進行🚀⚡",
+          "🥢 第一原理思考発動：最高のコードとは、そもそも書かなくて済むコードだ！🚀✨",
+        ],
+        nvidia_jensen: [
+          "💚 ジェンスン・フアンがオーブンから Vera Rubin ウェハーを取り出す：『買えば買うほどお得（The more you buy, the more you save）！』🔥💎",
+          "🧥 レア衣装解放！革ジャンを脱いで紺色ジップジャケットで華麗に帰還—CUDA 帝国は今日も盤石💚😎",
+        ],
+        vibe_ralph: [
+          "✨ 『バイブスに身を任せてコードの存在すら忘れよう！』Vibe Coding の境地＆一晩中『I'm helping!』と回る Ralph ループ起動🌀🔁",
         ],
       },
     },
@@ -1492,6 +1589,29 @@
         log_meme_storm: [
           "🪵 쿠구구궁—2코스트 전설 마법 【통나무(滾木)】 출격!! 화면의 잔버그들을 전부 밀어버렸어🪵⚡",
         ],
+        xqc_swarm: [
+          "🐝 『SWARM IT!! ZERG IT!!』 xQc의 호령과 함께 서브 에이전트 100마리 동시 출격! 토큰 청구서는 울지만 기세는 우주 최강⚡🔥",
+          "😐 세대급 프롬프트 『Make no mistakes.』 & 빗자루 모션캡처 발동! Let it megacook & xQcL💙🧹",
+        ],
+        tibo_reset: [
+          "🔄 띠링! Codex 할당량의 신 Tibo가 진한 다크서클과 함께 등장: 『One more thing… 리셋 버튼 눌러놨어!』✨🙏",
+          "🔘 tibogpt.com 조회 중: 『Tibo가 오늘 쿼터를 초기화했나요?』 → 『Probably』! Banked Reset 대기 완료⚡",
+        ],
+        poteto_slop: [
+          "🥔 Poteto(포테토 누나) 강림: 『All code is slop — 내 코드 빼고!』 /no-prose로 군더더기 토큰 40% 싹둑✂️⚡",
+          "🔥 월 3,000 PR의 위엄! Grill Me 역면접 모드로 엣지 케이스부터 탈탈 털어보자🥔🎯",
+        ],
+        elon_macrohard: [
+          "🏢 일론 머스크 새벽 트윗 『Macrohard』 선포! 멤피스 Colossus 초거대 GPU 클러스터 & 스타십 젓가락 캐치 가동🚀⚡",
+          "🥢 제1원칙 발동: 최고의 코드는 아예 지워버린 코드다! 내일은 화성으로🚀✨",
+        ],
+        nvidia_jensen: [
+          "💚 젠슨 황이 오븐에서 Vera Rubin 웨이퍼를 꺼내며 외칩니다: 『많이 살수록 더 아끼는 겁니다 (The more you buy, the more you save)!』🔥💎",
+          "🧥 희귀 스킨 해금! 가죽재킷 대신 네이비 집업 재킷을 입고 복귀—CUDA 제국 풀가동💚😎",
+        ],
+        vibe_ralph: [
+          "✨ 『바이브에 몸을 맡기고 코드의 존재마저 잊어라!』 Vibe Coding 극의 & 밤새 『I'm helping!』 외치는 Ralph 루프 발동🌀🔁",
+        ],
       },
     },
   };
@@ -1515,6 +1635,16 @@
       "小鱼干": ["Matcha dried fish?! Ears locked on like satellite dishes🐟✨"],
       "晚安": ["Good night partner🌙 Wishing you cozy nebula dreams~ Zzz"],
       "睡觉": ["Great call—a restful nap lets your brain defragment tricky bugs in the background💤"],
+      letitcook: ["🔥 Let it cook!! Don't hit Stop yet—this diff is simmering into Michelin-grade code🍳✨"],
+      lockin: ["🔒 LOCK IN!! Zero distractions, pure esports-level engineering focus engaged⚡🎯"],
+      chatisthisreal: ["💬 'Chat, is this real?!' Zero errors on the first run—chat is spamming disbelief👀✨"],
+      aislop: ["🧹 Anti-Slop inspector active! Zero boilerplate fluff—pure handcrafted craft only✂️✨"],
+      "降智": ["⚡ Clearing context fog! If the model feels sleepy, hit Compact (/compact) to restore 100% IQ🧠✨"],
+      "token刺客": ["💸 Token Assassin alert! Check your thinking effort & cache hit rate to protect your quota🛡️⚡"],
+      "上下文爆炸": ["💥 Context window approaching redline! Hit the Compact button (/compact) next to the composer🧹⚡"],
+      sixseven: ["🤷 6-7!! Nobody can explain it, everybody says it—certified 6-or-7/10 chaotic charm✨"],
+      "买显卡": ["💚 Eyeing a new GPU? Jensen smiles warmly: 'The more VRAM you buy, the more you save~'🖥️💸"],
+      "刀法": ["🔪 Surgical GPU segmentation! Priced just right to make you glance at the next tier😎✨"],
     },
     ja: {
       bug: ["バグどこ！？アホ毛レーダー全開で一撃退治だにゃ🔍", "ハキミとペアデバッグすればどんなバグも3ターンで解決✦"],
@@ -1529,6 +1659,12 @@
       "咖啡": ["星雲エスプレッソをどうぞ！バグ退治のやる気+80%☕"],
       "小鱼干": ["抹茶にぼしどこ！？お耳がレーダーになっちゃう🐟✨"],
       "晚安": ["おやすみ相棒🌙 星海の中でいい夢見てね~ Zzz"],
+      letitcook: ["🔥 Let it cook!! まだ止めないで、極上のコードが仕上がる直前だよ🍳✨"],
+      lockin: ["🔒 LOCK IN!! 集中力MAXで一気にやり切ろう⚡🎯"],
+      chatisthisreal: ["💬 『Chat, is this real?!』一発ビルド成功でコメント欄が騒然👀✨"],
+      aislop: ["🧹 アンチ Slop 検品ON！ムダな長文を削って美しいコードだけ残すにゃ✂️✨"],
+      "降智": ["⚡ コンテキスト霧を払拭！重くなったら入力欄の『圧縮』で頭スッキリ🧠✨"],
+      sixseven: ["🤷 6-7!! 意味は謎だけどとにかく流行ってる魔法の数字✨"],
     },
     ko: {
       bug: ["버그 어디?! 바보털 레이더 풀가동으로 한 방 컷🔍", "하키미랑 페어 디버깅하면 어떤 버그도 순삭✦"],
@@ -1543,6 +1679,12 @@
       "咖啡": ["성운 에스프레소 한 잔 대령! 집중력 +80%☕"],
       "小鱼干": ["말차 멸치?! 귀가 위성 안테나처럼 쫑긋🐟✨"],
       "晚安": ["잘 자 파트너🌙 포근한 성운 속에서 꿀잠 자~ Zzz"],
+      letitcook: ["🔥 Let it cook!! 아직 멈추지 마—지금 역대급 코드가 익어가고 있어🍳✨"],
+      lockin: ["🔒 LOCK IN!! 잡념 차단, 프로게이머급 집중 모드 돌입⚡🎯"],
+      chatisthisreal: ["💬 『Chat, is this real?!』 첫 실행에 에러 0개 실화냐고 채팅창 난리👀✨"],
+      aislop: ["🧹 안티 Slop 품질 검사 ON! 군더더기 없는 깔끔한 코드만 통과✂️✨"],
+      "降智": ["⚡ 컨텍스트 안개 제거! 둔해졌으면 입력창 옆 『압축』(/compact)으로 깔끔하게🧠✨"],
+      sixseven: ["🤷 6-7!! 뜻은 아무도 모르지만 일단 유행하는 마법의 숫자✨"],
     },
   };
 
@@ -1664,6 +1806,75 @@
           "吉吉国王": "吉吉国王",
           "电棍": "吉吉国王",
           otto: "otto",
+          swarmit: "swarm it",
+          swarm: "swarm it",
+          zergit: "zerg it",
+          "虫群冲锋": "子代理",
+          "蜂群冲锋": "子代理",
+          makenomistakes: "make no mistakes",
+          "世代级提示词": "make no mistakes",
+          "扫把动捕": "扫把",
+          "脚踏板": "脚踩踏板",
+          "折磨王": "折磨王",
+          megacook: "megacook",
+          xqcl: "xqcl",
+          tibo: "tibo",
+          codexreset: "重置按钮",
+          codex: "codex",
+          "按按钮": "重置按钮",
+          "重置额度": "重置按钮",
+          "额度之神": "额度之神",
+          bankedreset: "banked reset",
+          "赛博教父": "赛博教父",
+          "黑眼圈重置": "黑眼圈",
+          poteto: "poteto",
+          "土豆姐": "土豆姐",
+          allcodeisslop: "all code is slop",
+          noprose: "/no-prose",
+          "拒绝小作文": "小作文",
+          "砍注释": "无用注释",
+          grillme: "grill me",
+          "反向拷问": "反向拷问",
+          "3000pr": "3000",
+          "快100倍": "快 100 倍",
+          elon: "马斯克",
+          elonmusk: "马斯克",
+          musk: "马斯克",
+          "老马": "老马",
+          macrohard: "macrohard",
+          "巨硬": "巨硬",
+          colossus: "colossus",
+          "巨兽超算": "巨兽超算",
+          spacex: "星舰",
+          "星舰": "星舰",
+          "筷子夹火箭": "机械筷子",
+          "第一性原理": "第一性原理",
+          nvidia: "vera rubin",
+          jensen: "黄仁勋",
+          "英伟达": "黄仁勋",
+          "老黄": "老黄",
+          "黄仁勋": "黄仁勋",
+          "买得越多省得越多": "买得越多",
+          themoreyoubuy: "the more you buy",
+          "行政夹克": "行政夹克",
+          "皮衣": "皮衣",
+          "皮衣刀客": "皮衣",
+          "皮衣税": "皮衣",
+          cuda: "cuda",
+          verarubin: "vera rubin",
+          rubin: "vera rubin",
+          blackwell: "blackwell",
+          "5090": "5090",
+          vibecoding: "vibe coding",
+          "氛围编程": "vibe coding",
+          ralphwiggum: "ralph wiggum",
+          ralphloop: "ralph wiggum",
+          "拉尔夫循环": "ralph wiggum",
+          imhelping: "helping",
+          clanker: "clanker",
+          "反蒸馏": "反蒸馏",
+          "赛博分身": "赛博分身",
+          colleagueskill: "反蒸馏",
         };
         const target = (aliasMap[k] || k).toLowerCase();
         const matched = list.filter((s) => s.toLowerCase().includes(target));

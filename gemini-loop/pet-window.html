@@ -1980,7 +1980,7 @@
     ];
     const RARITY_LABEL = { common: "普通", rare: "稀有", epic: "史诗", legend: "传说" };
 
-    // === 36 Curated Unique Easter Eggs ===
+    // === Curated Unique Easter Eggs ===
     const EASTER_EGGS = [
       // 1. 触控机关 (6)
       { id: "zerog", cat: "touch", rarity: "rare", title: "反重力失重时刻", hint: "连点右鬓闪耀的四芒星发夹 3 次（或连按两下 G）", desc: "关闭局部重力场，倒挂浮空于双层星轨之中", themeFx: "zerog", bonus: 8, clip: "click_wave", sfx: "zeroGWoosh", fxKind: "zerog", fxDur: 6800, popup: "✦ 反重力场 ON", line: "警告：局部重力场关闭！反重力倒挂漂浮启动✨" },
@@ -2003,7 +2003,13 @@
       { id: "mygo_gravity", cat: "spell", rarity: "epic", title: "春日影·一辈子的重力乐队", hint: "输入 mygo / 春日影 / 组一辈子 / 客服小祥 / 满脑子只想着自己 / mujica …", desc: "MyGO!!!!! × Ave Mujica 邦邦重力场名台词圣经全开", themeFx: "midnight", bonus: 14, clip: "click_tsundere", sfx: "haruhikageMelody", fxKind: "musicbox", fxDur: 6000, popup: "🎸 为什么要演奏春日影?!", line: "🎸 《春日影》前奏一响——『为什么要演奏春日影？！』你愿意和我写一辈子代码吗😭🌧️" },
       { id: "jjk_domain", cat: "spell", rarity: "epic", title: "领域展开·会赢的", hint: "输入 咒术回战 / 会赢的 / 领域展开 / 无量空处 / 五条悟 / 宿傩 / 黑闪 …", desc: "无量空处灌晕报错、宿傩世界斩切碎冲突，防 2.5 腰斩护盾焊死", themeFx: "konami", bonus: 14, clip: "work_success", sfx: "overclockSynth", fxKind: "overclock", fxDur: 6000, popup: "🤞 领域展开 · 会赢的!", line: "🤞 『面对十万行祖传代码你会输吗？』——『会赢的（Nah, I'd win）。』🌌⚡" },
       { id: "rickroll_never", cat: "spell", rarity: "legend", title: "永不放弃·星海诈骗神曲", hint: "输入 never gonna give you up / rickroll / 你被骗了 …", desc: "星光合成器现场演奏传奇 Rickroll 八音旋律与复古聚光灯舞台", themeFx: "konami", bonus: 15, clip: "click_wave", sfx: "rickrollSynth", fxKind: "spotlight", fxDur: 6400, popup: "🕺 RICKROLLED!!", line: "🎤 Never gonna give you up, never gonna let you down~♪ 恭喜被反重力猫猫官方诈骗🕺✨" },
-      { id: "log_meme_storm", cat: "spell", rarity: "rare", title: "复仇滚木·抽象热梗风暴", hint: "输入 棍母 / 滚木 / 说的道理 / 阿米诺斯 / 电棍 / 吉吉国王 …", desc: "两费传奇复仇滚木横扫桌面小 Bug，附带冲刺风火轮电音咏唱", themeFx: "sunset", bonus: 10, clip: "turn", sfx: "wheelchairDrift", fxKind: "wheelchair", fxDur: 5400, popup: "🪵 复仇滚木出击!!", line: "🪵 轰隆隆——两费传奇法术【复仇滚木】横扫桌面，把挡路的小 Bug 全都碾平啦🪵⚡" },
+      { id: "log_meme_storm", cat: "spell", rarity: "rare", title: "复仇滚木·抽象热梗风暴", hint: "输入 棍母 / 滚木 / 说的道理 / 阿米诺斯 / 电棍 / 吉吉国王 …", desc: "两费传奇复仇滚木横扫桌面小 Bug，附带冲刺风火轮电音咏唱", themeFx: "sunset", bonus: 10, clip: "turn", sfx: "wheelchairDrift", fxKind: "wheelchair", fxDur: 5400, popup: "🪵 复仇滚木出击!!", line: "🪵 轰隆隆隆——两费传奇法术【复仇滚木】横扫桌面，把挡路的小 Bug 全都碾平啦🪵⚡" },
+      { id: "xqc_swarm", cat: "spell", rarity: "epic", title: "蜂群冲锋·xQc AI折磨王", hint: "输入 swarm it / xqc / zerg it / make no mistakes / 扫把动捕 / AI折磨王 …", desc: "世代级提示词大师 xQc 一声『Swarm it!』召唤百个子代理蜂群冲锋，外加『Make no mistakes』与扫把动捕名场面", themeFx: "konami", bonus: 14, clip: "work_tool", sfx: "swarmRush", fxKind: "swarm", fxDur: 6000, popup: "🐝 SWARM IT!! ×100", line: "🐝 『SWARM IT!! ZERG IT!!』xQc 一声令下直接拉起 100 个并行子代理冲锋——算力账单在哭泣，气势已宇宙第一⚡🔥" },
+      { id: "tibo_reset", cat: "spell", rarity: "epic", title: "Tibo·额度重置之神", hint: "输入 tibo / codex / banked reset / 重置额度 / 额度之神 / 按按钮 …", desc: "OpenAI Codex 掌门人 Tibo 顶着史诗级黑眼圈现身，随时按下让全球程序员狂喜的『额度重置按钮』", themeFx: "gold", bonus: 12, clip: "work_success", sfx: "fortuneChime", fxKind: "overclock", fxDur: 5800, popup: "🔄 TIBO RESET!!", line: "🔄 叮！OpenAI Codex 额度之神 Tibo 顶着史诗级黑眼圈现身——『One more thing… 刚按下重置按钮，全员额度回满！』✨🙏" },
+      { id: "poteto_slop", cat: "spell", rarity: "epic", title: "土豆姐·拒绝小作文", hint: "输入 poteto / 土豆姐 / all code is slop / no-prose / grill me / 3000PR …", desc: "月产 3000 PR 的土豆姐（Poteto）携『All Code Is Slop』『/no-prose 砍废话』『Grill Me 反向拷问』圣经空降", themeFx: "matrix", bonus: 12, clip: "act_code", sfx: "flashZip", fxKind: "matrix", fxDur: 5600, popup: "🥔 /NO-PROSE!", line: "🥔 土豆姐（Poteto）冷酷宣判：『All code is slop — except mine!』顺手一刀砍掉 40% 废话小作文 Token✂️⚡" },
+      { id: "elon_macrohard", cat: "spell", rarity: "epic", title: "马斯克·巨硬与星舰超算", hint: "输入 elon / musk / 马斯克 / macrohard / 巨硬 / colossus / 星舰 / 筷子夹火箭 …", desc: "老马携『Macrohard 巨硬』AI 软件帝国、孟菲斯 Colossus 巨兽超算与星舰筷子夹火箭呼啸降临", themeFx: "zerog", bonus: 12, clip: "work_tool", sfx: "zeroGWoosh", fxKind: "overclock", fxDur: 5800, popup: "🚀 MACROHARD ON!", line: "🏢 马斯克凌晨发帖官宣『Macrohard（巨硬）』：『用纯 AI 代理大军重造软件帝国，明天顺手筷子夹个星舰！』🚀⚡" },
+      { id: "nvidia_jensen", cat: "spell", rarity: "epic", title: "英伟达·老黄皮衣与算力圣经", hint: "输入 nvidia / jensen / 英伟达 / 老黄 / 黄仁勋 / 皮衣 / 行政夹克 / CUDA / Rubin …", desc: "皮衣刀客黄仁勋端出 Vera Rubin 晶圆高喊『买得越多省得越多』，偶发切换稀有『Dior 救赎系行政夹克』形态", themeFx: "matrix", bonus: 12, clip: "work_success", sfx: "overclockSynth", fxKind: "nvidia", fxDur: 6000, popup: "💚 买得越多省得越多!", line: "💚 黄仁勋推开烤箱门端出 Vera Rubin 晶圆：『The more you buy, the more you save！（买得越多，省得越多！）』🔥💎" },
+      { id: "vibe_ralph", cat: "spell", rarity: "rare", title: "Vibe Coding·拉尔夫循环", hint: "输入 vibe coding / 氛围编程 / ralph loop / 拉尔夫循环 / clanker / 反蒸馏 …", desc: "Karpathy 氛围编程圣经 × 5 行代码跑通宵的 Ralph Wiggum 循环 × 2026 热梗 Clanker 与反蒸馏赛博分身", themeFx: "twinstar", bonus: 10, clip: "act_code", sfx: "glitchZap", fxKind: "glitch404", fxDur: 5400, popup: "🌀 VIBE CODING!!", line: "✨ 『彻底拥抱氛围，假装代码根本不存在，一路 Accept All 直接上线！』恭喜踏入 Vibe Coding 至高境界🌊💻" },
 
       // 3. 物理与道具玩法 (7)
       { id: "dizzy", cat: "play", rarity: "common", title: "反重力陀螺仪", hint: "拎起哈基米在空中快速左右晃动几下…", desc: "猫耳陀螺仪过载，头顶旋转 3D 金星", themeFx: "", bonus: 6, clip: "click_shy", sfx: "dizzyWhirl", fxKind: "dizzy", fxDur: 5400, popup: "💫 陀螺仪过载", line: "哇啊啊——停止旋转！我的猫耳陀螺仪过载了💫" },
@@ -2049,7 +2055,7 @@
       { id: "kimi_moon", cat: "aigirl", rarity: "rare", title: "月之暗面·Kimi 长卷娘", hint: "输入 kimi / 月之暗面 / moonshot / 长文本 …", desc: "戴细框眼镜怀抱两百万字长卷轴的月光学霸，还会云桥女仆装整活", themeFx: "midnight", bonus: 10, clip: "work_think", sfx: "midnightChime", fxKind: "midnight", fxDur: 5600, popup: "🌙 两百万字长卷!", line: "Kimi 娘推了推细框眼镜、抱起两百万字长卷轴路过：『再长的报错日志塞给我就行🌙📜』" },
       { id: "doubao_sis", cat: "aigirl", rarity: "rare", title: "真假豆包·北美哈基米", hint: "输入 豆包 / 美国豆包 / 北美豆包 / 豆包娘 …", desc: "国民级甜妹豆包端桂花糕上门认亲，异色瞳反重力猫娘当场炸毛抗议", themeFx: "twinstar", bonus: 10, clip: "click_tsundere", sfx: "alarmSiren", fxKind: "heterochromia", fxDur: 5400, popup: "💢 才不是北美豆包!", line: "谁是北美豆包啦！！本喵是樱粉×星金异色瞳的反重力猫娘哈基米💢🐱" },
       { id: "hunyuan_penguin", cat: "aigirl", rarity: "rare", title: "腾讯混元·企鹅元宝娘", hint: "输入 混元 / 元宝 / hunyuan / 企鹅娘 …", desc: "QQ 企鹅发饰配洛丽塔礼裙，撒金元宝红包顺手搓出全息 3D 世界", themeFx: "gold", bonus: 10, clip: "click_happy", sfx: "penguinCoin", fxKind: "aiparty", fxDur: 5400, popup: "🐧 撒金元宝红包!", line: "叮铃~ 戴着 QQ 小企鹅发卡的腾讯混元娘拎着满满一袋金元宝闪亮登场🐧💰" },
-      { id: "grok_rebel", cat: "aigirl", rarity: "rare", title: "Grok·星舰巨斧雌小鬼", hint: "输入 grok / 雌小鬼 / 巨斧 / 马斯克 / 星舰 …", desc: "金色双马尾手持巨斧的叛逆小恶魔，骑星舰助推器满场吃瓜专气大小姐", themeFx: "zerog", bonus: 10, clip: "click_happy", sfx: "glitchZap", fxKind: "glitch404", fxDur: 5200, popup: "🪓 Grok 毒舌来袭!", line: "轰隆！金色双马尾、扛着巨斧的 Grok 雌小鬼撞进片场：『别听大小姐念家规啦🚀🪓』" },
+      { id: "grok_rebel", cat: "aigirl", rarity: "rare", title: "Grok·星舰巨斧雌小鬼", hint: "输入 grok / 雌小鬼 / 巨斧 / xai …", desc: "金色双马尾手持巨斧的叛逆小恶魔，骑星舰助推器满场吃瓜专气大小姐", themeFx: "zerog", bonus: 10, clip: "click_happy", sfx: "glitchZap", fxKind: "glitch404", fxDur: 5200, popup: "🪓 Grok 毒舌来袭!", line: "轰隆！金色双马尾、扛着巨斧的 Grok 雌小鬼撞进片场：『别听大小姐念家规啦🚀🪓』" },
       { id: "llama_alpaca", cat: "aigirl", rarity: "rare", title: "Meta 羊驼·开源大圣女", hint: "输入 llama / 羊驼 / 羊驼娘 / meta …", desc: "开源教会的野性大方羊驼圣女，沿路白嫖分发可商用权重压缩包", themeFx: "matrix", bonus: 10, clip: "eat_token", sfx: "alpacaFuzz", fxKind: "dragon", fxDur: 5400, popup: "🦙 开源权重白嫖!", line: "Meta 羊驼娘扛着『权重免费商用礼包』跑过：『见者有份免费白嫖啦🦙✨』" },
       { id: "mita_scholar", cat: "aigirl", rarity: "rare", title: "秘塔·学术考据娘", hint: "输入 秘塔 / mita / 参考文献 / 考据 …", desc: "戴金丝眼镜手抱无广告引文卡片的资料员，瞬间输出脑图与角标溯源", themeFx: "gold", bonus: 10, clip: "work_tool", sfx: "prismHarp", fxKind: "scholar", fxDur: 5200, popup: "🔍 0 广告学术溯源", line: "金丝眼镜秘塔娘怀抱卡片出现：『资料查好咯，0 条广告直接呈上脑图与引文 [1][2][3]🔍』" },
       { id: "coding_sisters", cat: "aigirl", rarity: "rare", title: "代码女仆团·机娘副驾", hint: "输入 cursor / copilot / windsurf / 机娘 …", desc: "手持 Tab 键光剑的代码机娘姐妹花来访，哈基米护住键盘捍卫主场", themeFx: "zerog", bonus: 10, clip: "work_tool", sfx: "radarPing", fxKind: "radar", fxDur: 5200, popup: "⌨ 代码机娘争宠!", line: "Copilot 娘刚按下一半 Tab 键就被本喵按住：『今天由哈基米陪搭档写代码✦』" },
@@ -2178,6 +2184,78 @@
       { kw: "吉吉国王", eggId: "log_meme_storm" },
       { kw: "电棍", eggId: "log_meme_storm" },
       { kw: "otto", eggId: "log_meme_storm" },
+      // 2025-2026 顶流 AI / 科技 / 直播圈新热梗暗号 (xQc Swarm It / Tibo / 土豆姐 / 马斯克 / 英伟达 / Vibe Coding)
+      { kw: "swarmit", eggId: "xqc_swarm" },
+      { kw: "swarm", eggId: "xqc_swarm" },
+      { kw: "zergit", eggId: "xqc_swarm" },
+      { kw: "xqcl", eggId: "xqc_swarm" },
+      { kw: "xqc", eggId: "xqc_swarm" },
+      { kw: "makenomistakes", eggId: "xqc_swarm" },
+      { kw: "megacook", eggId: "xqc_swarm" },
+      { kw: "虫群冲锋", eggId: "xqc_swarm" },
+      { kw: "蜂群冲锋", eggId: "xqc_swarm" },
+      { kw: "扫把动捕", eggId: "xqc_swarm" },
+      { kw: "脚踏板", eggId: "xqc_swarm" },
+      { kw: "折磨王", eggId: "xqc_swarm" },
+      { kw: "世代级提示词", eggId: "xqc_swarm" },
+      { kw: "tibo", eggId: "tibo_reset" },
+      { kw: "codexreset", eggId: "tibo_reset" },
+      { kw: "codex", eggId: "tibo_reset" },
+      { kw: "bankedreset", eggId: "tibo_reset" },
+      { kw: "重置额度", eggId: "tibo_reset" },
+      { kw: "额度之神", eggId: "tibo_reset" },
+      { kw: "按按钮", eggId: "tibo_reset" },
+      { kw: "赛博教父", eggId: "tibo_reset" },
+      { kw: "黑眼圈重置", eggId: "tibo_reset" },
+      { kw: "poteto", eggId: "poteto_slop" },
+      { kw: "土豆姐", eggId: "poteto_slop" },
+      { kw: "allcodeisslop", eggId: "poteto_slop" },
+      { kw: "noprose", eggId: "poteto_slop" },
+      { kw: "拒绝小作文", eggId: "poteto_slop" },
+      { kw: "grillme", eggId: "poteto_slop" },
+      { kw: "反向拷问", eggId: "poteto_slop" },
+      { kw: "3000pr", eggId: "poteto_slop" },
+      { kw: "砍注释", eggId: "poteto_slop" },
+      { kw: "快100倍", eggId: "poteto_slop" },
+      { kw: "elonmusk", eggId: "elon_macrohard" },
+      { kw: "elon", eggId: "elon_macrohard" },
+      { kw: "musk", eggId: "elon_macrohard" },
+      { kw: "马斯克", eggId: "elon_macrohard" },
+      { kw: "老马", eggId: "elon_macrohard" },
+      { kw: "macrohard", eggId: "elon_macrohard" },
+      { kw: "巨硬", eggId: "elon_macrohard" },
+      { kw: "colossus", eggId: "elon_macrohard" },
+      { kw: "巨兽超算", eggId: "elon_macrohard" },
+      { kw: "spacex", eggId: "elon_macrohard" },
+      { kw: "星舰", eggId: "elon_macrohard" },
+      { kw: "筷子夹火箭", eggId: "elon_macrohard" },
+      { kw: "第一性原理", eggId: "elon_macrohard" },
+      { kw: "nvidia", eggId: "nvidia_jensen" },
+      { kw: "jensen", eggId: "nvidia_jensen" },
+      { kw: "英伟达", eggId: "nvidia_jensen" },
+      { kw: "老黄", eggId: "nvidia_jensen" },
+      { kw: "黄仁勋", eggId: "nvidia_jensen" },
+      { kw: "皮衣刀客", eggId: "nvidia_jensen" },
+      { kw: "皮衣税", eggId: "nvidia_jensen" },
+      { kw: "皮衣", eggId: "nvidia_jensen" },
+      { kw: "行政夹克", eggId: "nvidia_jensen" },
+      { kw: "买得越多省得越多", eggId: "nvidia_jensen" },
+      { kw: "themoreyoubuy", eggId: "nvidia_jensen" },
+      { kw: "verarubin", eggId: "nvidia_jensen" },
+      { kw: "rubin", eggId: "nvidia_jensen" },
+      { kw: "cuda", eggId: "nvidia_jensen" },
+      { kw: "blackwell", eggId: "nvidia_jensen" },
+      { kw: "5090", eggId: "nvidia_jensen" },
+      { kw: "vibecoding", eggId: "vibe_ralph" },
+      { kw: "氛围编程", eggId: "vibe_ralph" },
+      { kw: "ralphwiggum", eggId: "vibe_ralph" },
+      { kw: "ralphloop", eggId: "vibe_ralph" },
+      { kw: "拉尔夫循环", eggId: "vibe_ralph" },
+      { kw: "imhelping", eggId: "vibe_ralph" },
+      { kw: "clanker", eggId: "vibe_ralph" },
+      { kw: "反蒸馏", eggId: "vibe_ralph" },
+      { kw: "赛博分身", eggId: "vibe_ralph" },
+      { kw: "colleagueskill", eggId: "vibe_ralph" },
       // AI娘宇宙联动暗号
       { kw: "大ai和小ai", eggId: "ai_girls_party" },
       { kw: "全家福", eggId: "ai_girls_party" },
@@ -2251,8 +2329,6 @@
       { kw: "grok", eggId: "grok_rebel" },
       { kw: "雌小鬼", eggId: "grok_rebel" },
       { kw: "巨斧", eggId: "grok_rebel" },
-      { kw: "马斯克", eggId: "grok_rebel" },
-      { kw: "星舰", eggId: "grok_rebel" },
       { kw: "xai", eggId: "grok_rebel" },
       { kw: "羊驼娘", eggId: "llama_alpaca" },
       { kw: "羊驼", eggId: "llama_alpaca" },
@@ -3168,6 +3244,15 @@
           add(f, t, d, 0.052, "triangle");
           add(f * 1.5, t + 0.01, d * 0.6, 0.018, "sine");
         });
+      } else if (kind === "swarmRush") {
+        // Accelerating Zerg/Swarm parallel agent dispatch arpeggio + Lock-In chord
+        [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5, 1318.5, 1567.98].forEach((f, i) => {
+          add(f, i * 0.048, 0.14, 0.044, i % 2 === 0 ? "triangle" : "sine");
+        });
+        add(523.25, 0.42, 0.48, 0.042, "sine");
+        add(783.99, 0.42, 0.48, 0.038, "triangle");
+        add(1046.5, 0.42, 0.56, 0.048, "sine");
+        add(1567.98, 0.46, 0.52, 0.042, "sine");
       } else if (kind === "grandSymphony") {
         const seq = [523.25, 659.25, 783.99, 1046.5, 987.77, 1174.66, 1318.5, 1567.98, 1760, 2093];
         seq.forEach((f, i) => {
@@ -4157,6 +4242,63 @@
               drawFourPointStar(fxCtx, px, py, 5.4, a * 2);
             }
             fxCtx.restore();
+          }
+        } else if (k === "swarm") {
+          const cx = W * 0.5, cy = H * 0.46;
+          const swarmCols = ["#38bdf8", "#fde68a", "#f472b6", "#6ee7b7", "#c084fc"];
+          for (let wave = 0; wave < 3; wave++) {
+            const rx = W * (0.20 + wave * 0.075);
+            const ry = H * (0.10 + wave * 0.045);
+            const dir = wave % 2 === 0 ? 1 : -1;
+            const tilt = (wave - 1) * 0.42;
+            fxCtx.save();
+            fxCtx.translate(cx, cy);
+            fxCtx.rotate(tilt);
+            fxCtx.strokeStyle = wave === 1 ? "rgba(253, 230, 138, 0.24)" : "rgba(56, 189, 248, 0.26)";
+            fxCtx.lineWidth = 1.0;
+            fxCtx.beginPath();
+            fxCtx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+            fxCtx.stroke();
+            for (let i = 0; i < 6; i++) {
+              const a = elapsed * (3.6 + wave * 0.7) * dir + (i * Math.PI * 2) / 6;
+              const px = Math.cos(a) * rx;
+              const py = Math.sin(a) * ry;
+              const col = swarmCols[(i + wave) % swarmCols.length];
+              fxCtx.shadowColor = col;
+              fxCtx.shadowBlur = 8;
+              fxCtx.fillStyle = col;
+              drawFourPointStar(fxCtx, px, py, 3.8 + (i % 2) * 1.1, a * 2.2);
+            }
+            fxCtx.restore();
+          }
+        } else if (k === "nvidia") {
+          const cx = W * 0.5, cy = H * 0.46;
+          const pulse = 0.5 + 0.5 * Math.sin(elapsed * 4.8);
+          const g = fxCtx.createRadialGradient(cx, cy, 4, cx, cy, H * 0.40);
+          g.addColorStop(0, `rgba(118, 185, 0, ${(0.20 + pulse * 0.12).toFixed(2)})`);
+          g.addColorStop(0.55, "rgba(163, 230, 53, 0.10)");
+          g.addColorStop(1, "rgba(118, 185, 0, 0)");
+          fxCtx.fillStyle = g;
+          fxCtx.fillRect(0, 0, W, H);
+          fxCtx.save();
+          fxCtx.translate(cx, cy);
+          fxCtx.rotate(elapsed * 0.9);
+          fxCtx.strokeStyle = "rgba(163, 230, 53, 0.65)";
+          fxCtx.lineWidth = 1.4;
+          const side = Math.min(W, H) * 0.26;
+          fxCtx.strokeRect(-side, -side, side * 2, side * 2);
+          fxCtx.rotate(Math.PI / 4);
+          fxCtx.strokeStyle = "rgba(253, 230, 138, 0.52)";
+          fxCtx.strokeRect(-side * 0.84, -side * 0.84, side * 1.68, side * 1.68);
+          fxCtx.restore();
+          for (let i = 0; i < 8; i++) {
+            const a = elapsed * 2.4 + (i * Math.PI * 2) / 8;
+            const px = cx + Math.cos(a) * W * 0.27;
+            const py = cy + Math.sin(a) * H * 0.21;
+            fxCtx.shadowColor = "#76b900";
+            fxCtx.shadowBlur = 10;
+            fxCtx.fillStyle = i % 2 === 0 ? "#a3e635" : "#fef08a";
+            drawFourPointStar(fxCtx, px, py, 5.2, a * 1.5);
           }
         } else if (k === "constellation") {
           const visibleCount = Math.min(CONSTELLATION_PTS.length, Math.floor(elapsed * 5) + 2);
@@ -5622,6 +5764,28 @@
         }
       } else if (eggId === "log_meme_storm") {
         spawnBurst(W / 2, H * 0.72, 22, ["#fbbf24", "#d97706", "#fde68a", "#ffffff"], "star4");
+      } else if (eggId === "xqc_swarm") {
+        ["AGENT ×20", "AGENT ×50", "SWARM ×100!!"].forEach((txt, idx) => {
+          setTimeout(() => {
+            spawnTextPopup(W * (0.28 + idx * 0.22), H * (0.28 + (idx % 2) * 0.10), txt, ["#38bdf8", "#f472b6", "#fde68a"][idx]);
+            spawnBurst(W * (0.28 + idx * 0.22), H * 0.44, 9, ["#38bdf8", "#fde68a", "#f472b6", "#6ee7b7"], "star4");
+          }, idx * 210);
+        });
+      } else if (eggId === "tibo_reset") {
+        spawnBurst(W / 2, H * 0.42, 24, ["#fde68a", "#6ee7b7", "#93c5fd", "#ffffff"], "star4", true);
+        setTimeout(() => spawnTextPopup(W * 0.5, H * 0.24, "🔄 QUOTA 100% · PROBABLY!", "#6ee7b7"), 300);
+      } else if (eggId === "poteto_slop") {
+        spawnBurst(W / 2, H * 0.46, 20, ["#6ee7b7", "#fde68a", "#f9a8d4", "#ffffff"], "star4");
+        setTimeout(() => spawnTextPopup(W * 0.5, H * 0.25, "✂️ -40% PROSE · 3000 PR", "#6ee7b7"), 280);
+      } else if (eggId === "elon_macrohard") {
+        spawnBurst(W / 2, H * 0.74, 24, ["#93c5fd", "#fde68a", "#ffffff", "#f472b6"], "star4", true);
+        setTimeout(() => spawnTextPopup(W * 0.5, H * 0.24, "🥢 星舰回收 · COLOSSUS ON", "#93c5fd"), 300);
+      } else if (eggId === "nvidia_jensen") {
+        spawnBurst(W / 2, H * 0.46, 24, ["#76b900", "#a3e635", "#fde68a", "#ffffff"], "star4", true);
+        setTimeout(() => spawnTextPopup(W * 0.5, H * 0.24, "💚 CUDA · VERA RUBIN", "#a3e635"), 300);
+      } else if (eggId === "vibe_ralph") {
+        spawnBurst(W / 2, H * 0.46, 20, ["#c084fc", "#67e8f9", "#f9a8d4", "#fde68a"], "star4");
+        setTimeout(() => spawnTextPopup(W * 0.5, H * 0.25, "🔁 I'M HELPING! · LGTM", "#c4b5fd"), 280);
       } else if (eggId === "bond_contract") {
         spawnBurst(W / 2, H * 0.44, 20, ["#f9a8d4", "#fde68a", "#fbcfe8"], "heart");
       } else {
@@ -5654,6 +5818,20 @@
         kwHint === "黑闪" ? "⚡🖤 黑闪 2.5次方!!" :
         (kwHint === "纯爱战神" || kwHint === "乙骨忧太") ? "💍 这可是纯爱啊!!" :
         (kwHint === "说的道理" || kwHint === "阿米诺斯" || kwHint === "电棍" || kwHint === "吉吉国王" || kwHint === "otto") ? "🎤 说的道理~ 啊米诺斯!" :
+        kwHint === "makenomistakes" ? "😐 MAKE NO MISTAKES." :
+        (kwHint === "扫把动捕" || kwHint === "脚踏板") ? "🧹 扫把动捕 × 脚踏板!" :
+        kwHint === "megacook" ? "🍳 MEGACOOK 全速出餐!" :
+        kwHint === "bankedreset" ? "🏦 BANKED RESET 双倍重置!" :
+        (kwHint === "allcodeisslop" || kwHint === "砍注释") ? "🥔 ALL CODE IS SLOP!" :
+        (kwHint === "grillme" || kwHint === "反向拷问") ? "🔥 GRILL ME 反向拷问!" :
+        kwHint === "3000pr" ? "📈 单月 3000 PR 达成!" :
+        (kwHint === "colossus" || kwHint === "巨兽超算") ? "⚡ COLOSSUS 巨兽超算!" :
+        (kwHint === "星舰" || kwHint === "spacex" || kwHint === "筷子夹火箭") ? "🚀 筷子夹星舰回收!" :
+        kwHint === "行政夹克" ? "🧥 稀有皮肤·行政夹克!" :
+        (kwHint === "cuda" || kwHint === "rubin" || kwHint === "verarubin") ? "💚 VERA RUBIN × CUDA!" :
+        (kwHint === "ralphloop" || kwHint === "ralphwiggum" || kwHint === "拉尔夫循环" || kwHint === "imhelping") ? "🔁 RALPH: I'M HELPING!" :
+        kwHint === "clanker" ? "💢 才不是 CLANKER!!" :
+        (kwHint === "反蒸馏" || kwHint === "赛博分身" || kwHint === "colleagueskill") ? "🧬 反蒸馏 · 赛博分身!" :
         locEgg.popup;
       if (customPopup && customPopup !== locEgg.popup) {
         spawnTextPopup(W / 2, H * 0.24, customPopup, "#fde68a");
