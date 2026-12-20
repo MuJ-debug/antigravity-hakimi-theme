@@ -43,7 +43,7 @@ const IS_WIN = process.platform === "win32";
   process.env.no_proxy = merged;
 })();
 
-const VERSION = "11.30";
+const VERSION = "11.30-dev.3";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -1003,6 +1003,7 @@ function detectDefaultUpdateChannel() {
 function loadPrefs() {
   const defaults = {
     updateChannel: detectDefaultUpdateChannel(),
+    devSyncedSha: "",
     bgEnabled: true,
     bgMode: "video",
     bgWallpaperId: "default",
@@ -1068,6 +1069,9 @@ function loadPrefs() {
     }
     if (j && typeof j === "object") {
       if (j?.updateChannel === "dev" || j?.updateChannel === "stable") defaults.updateChannel = j.updateChannel;
+      if (typeof j?.devSyncedSha === "string" && /^[0-9a-f]{7,40}$/i.test(j.devSyncedSha.trim())) {
+        defaults.devSyncedSha = j.devSyncedSha.trim().toLowerCase();
+      }
       if (typeof j?.bgEnabled === "boolean") defaults.bgEnabled = j.bgEnabled;
       if (j?.bgMode === "video" || j?.bgMode === "image") defaults.bgMode = j.bgMode;
       if (typeof j?.bgWallpaperId === "string" && isValidWallpaperId(j.bgWallpaperId)) {
@@ -1949,46 +1953,13 @@ function resolveActiveBranchZipUrl(repoSlug, branchName) {
   return `https://github.com/${cleanRepo}/archive/refs/heads/${encodeURIComponent(cleanBranch)}.zip`;
 }
 
-const COMMIT_SHA_MARKER_PATH = path.join(BASE_DIR, ".hakimi-commit-sha");
-
-function readLocalSyncedCommitSha() {
-  try {
-    if (fs.existsSync(COMMIT_SHA_MARKER_PATH)) {
-      const raw = fs.readFileSync(COMMIT_SHA_MARKER_PATH, "utf8").trim().toLowerCase();
-      if (/^[0-9a-f]{40}$/.test(raw)) return raw;
-    }
-    const gitHeadPath = path.join(THEME_ROOT, ".git", "HEAD");
-    if (fs.existsSync(gitHeadPath)) {
-      const headRaw = fs.readFileSync(gitHeadPath, "utf8").trim();
-      if (/^[0-9a-f]{40}$/i.test(headRaw)) return headRaw.toLowerCase();
-      const refM = headRaw.match(/^ref:\s*(.+)$/i);
-      if (refM && refM[1]) {
-        const refPath = path.join(THEME_ROOT, ".git", ...refM[1].trim().split("/"));
-        if (fs.existsSync(refPath)) {
-          const refSha = fs.readFileSync(refPath, "utf8").trim().toLowerCase();
-          if (/^[0-9a-f]{40}$/.test(refSha)) return refSha;
-        }
-      }
-    }
-  } catch {}
-  return "";
-}
-
-function writeLocalSyncedCommitSha(sha) {
-  const clean = String(sha || "").trim().toLowerCase();
-  if (!/^[0-9a-f]{40}$/.test(clean)) return;
-  try {
-    fs.writeFileSync(COMMIT_SHA_MARKER_PATH, `${clean}\n`, "utf8");
-  } catch {}
-}
-
 let updateChannelEpoch = 0;
 const updateRuntime = {
   checking: false,
   installing: false,
   hasUpdate: false,
-  aheadOfRemote: false,
-  devCommitAdvanced: false,
+  channelSwitch: false,
+  devCommitUpdated: false,
   remoteCommitSha: "",
   pendingRestart: false,
   restarting: false,
@@ -2017,9 +1988,9 @@ function publicUpdateStatus() {
     checking: updateRuntime.checking,
     installing: updateRuntime.installing,
     hasUpdate: updateRuntime.hasUpdate,
-    aheadOfRemote: Boolean(updateRuntime.aheadOfRemote),
-    devCommitAdvanced: Boolean(updateRuntime.devCommitAdvanced),
-    remoteCommitSha: updateRuntime.remoteCommitSha ? updateRuntime.remoteCommitSha.slice(0, 7) : "",
+    channelSwitch: Boolean(updateRuntime.channelSwitch),
+    devCommitUpdated: Boolean(updateRuntime.devCommitUpdated),
+    remoteCommitSha: updateRuntime.remoteCommitSha || "",
     pendingRestart: updateRuntime.pendingRestart,
     restarting: updateRuntime.restarting,
     currentVersion: updateRuntime.currentVersion,
@@ -2056,11 +2027,9 @@ async function checkForUpdates({ manual = false, forceChannelRefresh = false } =
     const wasPendingRestart = Boolean(updateRuntime.pendingRestart);
     const activeRepo = (localVersionMeta.repo || "hillarybeasley8876-dot/antigravity-hakimi-theme").trim();
     const activeBranch = resolveActiveUpdateBranch();
-    const effCurVer = wasPendingRestart ? (updateRuntime.installedVersion || VERSION) : VERSION;
-    const localSha = readLocalSyncedCommitSha();
     const res = await checkRemoteVersion({
-      currentVersion: effCurVer,
-      localCommitSha: localSha,
+      currentVersion: wasPendingRestart ? (updateRuntime.installedVersion || VERSION) : VERSION,
+      currentCommitSha: activeBranch !== "main" ? (currentPrefs.devSyncedSha || "") : "",
       repo: activeRepo,
       branch: activeBranch,
       defaultZipUrl: resolveActiveBranchZipUrl(activeRepo, activeBranch),
@@ -2076,13 +2045,14 @@ async function checkForUpdates({ manual = false, forceChannelRefresh = false } =
     ) {
       return publicUpdateStatus();
     }
-    if (!localSha && res.commitSha && !res.hasUpdate && compareVersions(res.remoteVersion, effCurVer) === 0) {
-      writeLocalSyncedCommitSha(res.commitSha);
-    }
     updateRuntime.remoteVersion = res.remoteVersion;
-    updateRuntime.aheadOfRemote = Boolean(res.aheadOfRemote);
-    updateRuntime.devCommitAdvanced = Boolean(res.devCommitAdvanced);
+    updateRuntime.channelSwitch = Boolean(res.channelSwitch);
+    updateRuntime.devCommitUpdated = Boolean(res.devCommitUpdated);
     updateRuntime.remoteCommitSha = res.commitSha || "";
+    if (activeBranch !== "main" && res.commitSha && !currentPrefs.devSyncedSha && !res.hasUpdate) {
+      currentPrefs.devSyncedSha = res.commitSha.toLowerCase();
+      savePrefs(currentPrefs);
+    }
     updateRuntime.zipUrl = res.zipUrl || updateRuntime.zipUrl;
     updateRuntime.releaseZipUrl = res.releaseZipUrl || "";
     updateRuntime.codeZipUrl = res.codeZipUrl || "";
@@ -2455,22 +2425,26 @@ async function applyGitHubUpdate() {
 
   const activeRepo = (localVersionMeta.repo || "hillarybeasley8876-dot/antigravity-hakimi-theme").trim();
   const activeBranch = resolveActiveUpdateBranch();
+  const isDevDirectPull = activeBranch !== "main";
   const defaultBranchZip = resolveActiveBranchZipUrl(activeRepo, activeBranch);
+  let checkedCommitSha = "";
   try {
-    // Always re-check remote version before downloading so stale cached metadata never downloads an outdated release
+    // Re-check remote metadata before downloading. On `dev`, skip the version-comparison gate completely
+    // so clicking "Pull Latest" directly delta-syncs the newest `dev` commit even without a version bump!
     try {
       const checkRes = await checkRemoteVersion({
         currentVersion: effectiveCurrentVersion,
-        localCommitSha: readLocalSyncedCommitSha(),
+        currentCommitSha: isDevDirectPull ? (currentPrefs.devSyncedSha || "") : "",
         repo: activeRepo,
         branch: activeBranch,
         defaultZipUrl: defaultBranchZip,
         userAgent: `antigravity-hakimi-theme/${VERSION}`,
       });
+      checkedCommitSha = checkRes.commitSha || "";
       updateRuntime.remoteVersion = checkRes.remoteVersion;
-      updateRuntime.aheadOfRemote = Boolean(checkRes.aheadOfRemote);
-      updateRuntime.devCommitAdvanced = Boolean(checkRes.devCommitAdvanced);
-      updateRuntime.remoteCommitSha = checkRes.commitSha || "";
+      updateRuntime.channelSwitch = Boolean(checkRes.channelSwitch);
+      updateRuntime.devCommitUpdated = Boolean(checkRes.devCommitUpdated);
+      updateRuntime.remoteCommitSha = checkedCommitSha;
       updateRuntime.zipUrl = checkRes.zipUrl || defaultBranchZip;
       updateRuntime.releaseZipUrl = checkRes.releaseZipUrl || "";
       updateRuntime.codeZipUrl = checkRes.codeZipUrl || "";
@@ -2478,7 +2452,7 @@ async function applyGitHubUpdate() {
       updateRuntime.notes = checkRes.notes && Object.keys(checkRes.notes).length ? checkRes.notes : updateRuntime.notes;
       updateRuntime.checkedAt = checkRes.checkedAt;
       updateRuntime.hasUpdate = checkRes.hasUpdate;
-      if (!checkRes.hasUpdate) {
+      if (!isDevDirectPull && !checkRes.hasUpdate) {
         updateRuntime.installing = false;
         updateRuntime.pendingRestart = prevPendingRestart;
         updateRuntime.stage = prevPendingRestart ? "ready_to_restart" : "up_to_date";
@@ -2495,22 +2469,21 @@ async function applyGitHubUpdate() {
       emitUpdateStatus();
     } catch (refreshErr) {
       const hasCachedUrl = Boolean(updateRuntime.releaseZipUrl || updateRuntime.codeZipUrl || updateRuntime.zipUrl);
-      if (!hadCheckedUpdate || !hasCachedUrl) {
+      if (!isDevDirectPull && (!hadCheckedUpdate || !hasCachedUrl)) {
         throw refreshErr;
       }
     }
     const branchZip =
-      activeBranch !== "main"
+      isDevDirectPull
         ? defaultBranchZip
         : (updateRuntime.zipUrl || defaultBranchZip);
-    const targetZip = activeBranch !== "main" ? branchZip : (updateRuntime.releaseZipUrl || branchZip);
+    const targetZip = isDevDirectPull ? branchZip : (updateRuntime.releaseZipUrl || branchZip);
     const result = await applyUpdateFromUrl({
-      codeZipUrl: activeBranch !== "main" ? "" : (updateRuntime.codeZipUrl || ""),
+      codeZipUrl: isDevDirectPull ? "" : (updateRuntime.codeZipUrl || ""),
       zipUrl: targetZip,
       fallbackZipUrl: branchZip,
       repo: activeRepo,
       branch: activeBranch,
-      expectedCommitSha: updateRuntime.remoteCommitSha || "",
       targetRoot: THEME_ROOT,
       preserveCustomWallpaper: Boolean(currentPrefs.customWallpaper),
       versionJsonPath: VERSION_JSON_PATH,
@@ -2523,11 +2496,17 @@ async function applyGitHubUpdate() {
     updateRuntime.installing = false;
     updateRuntime.installedVersion = result.installedVersion || updateRuntime.remoteVersion || VERSION;
     updateRuntime.hasUpdate = false;
-    updateRuntime.devCommitAdvanced = false;
-    const noOpInstall =
-      (result.changedCount || 0) === 0 &&
-      compareVersions(updateRuntime.installedVersion, VERSION) === 0 &&
-      !prevPendingRestart;
+    updateRuntime.channelSwitch = false;
+    updateRuntime.devCommitUpdated = false;
+    const syncedSha = (result.commitSha || checkedCommitSha || "").trim().toLowerCase();
+    if (isDevDirectPull && syncedSha) {
+      currentPrefs.devSyncedSha = syncedSha;
+      savePrefs(currentPrefs);
+    } else if (!isDevDirectPull && currentPrefs.devSyncedSha) {
+      currentPrefs.devSyncedSha = "";
+      savePrefs(currentPrefs);
+    }
+    const noOpInstall = (result.changedCount || 0) === 0 && updateRuntime.installedVersion === VERSION && !prevPendingRestart;
     updateRuntime.pendingRestart = !noOpInstall;
     updateRuntime.restarting = false;
     updateRuntime.stage = noOpInstall ? "up_to_date" : "ready_to_restart";
@@ -4430,15 +4409,14 @@ function createHttpServer() {
           res.end(JSON.stringify({ ok: false, error: "Update installation in progress", status: publicUpdateStatus() }));
           return;
         }
-        const autoApply = Boolean(body?.autoApply && nextCh === "dev");
         currentPrefs.updateChannel = nextCh;
         savePrefs(currentPrefs);
         broadcastEvent("prefs", publicPrefs(currentPrefs));
         updateChannelEpoch += 1;
         updateRuntime.checking = false;
         updateRuntime.hasUpdate = false;
-        updateRuntime.aheadOfRemote = false;
-        updateRuntime.devCommitAdvanced = false;
+        updateRuntime.channelSwitch = false;
+        updateRuntime.devCommitUpdated = false;
         updateRuntime.error = "";
         updateRuntime.zipUrl = resolveActiveBranchZipUrl(localVersionMeta.repo, resolveActiveUpdateBranch());
         if (nextCh === "dev") {
@@ -4446,26 +4424,8 @@ function createHttpServer() {
           updateRuntime.codeZipUrl = "";
         }
         const st = await checkForUpdates({ manual: true, forceChannelRefresh: true });
-        let autoStarted = false;
-        if (autoApply && st.hasUpdate && !updateRuntime.installing && !updateRuntime.restarting) {
-          autoStarted = true;
-          applyGitHubUpdate()
-            .then((applyRes) => {
-              if (applyRes?.pendingRestart && !updateRuntime.restarting && resolveActiveUpdateChannel() === "dev") {
-                updateRuntime.restarting = true;
-                updateRuntime.installing = false;
-                updateRuntime.stage = "restarting";
-                updateRuntime.progressPct = 100;
-                emitUpdateStatus();
-                setTimeout(() => restartCompanionAndPet(), 320);
-              }
-            })
-            .catch((err) => {
-              console.error("[updater] Auto-apply on dev switch failed:", err?.message || err);
-            });
-        }
         res.writeHead(200, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ ok: true, channel: nextCh, autoStarted, status: publicUpdateStatus() }));
+        res.end(JSON.stringify({ ok: true, channel: nextCh, status: st }));
         return;
       }
       res.writeHead(200, { "Content-Type": "application/json" });
@@ -16428,7 +16388,6 @@ function buildInjectionScript(
   let ctxLastFetchAt = 0;
   let ctxLastQuerySig = "";
   let ctxFetchInFlight = false;
-  let ctxFetchSeq = 0;
   let ctxPopoverPinned = false;
   let ctxPopoverOpenTimer = null;
   let ctxPopoverCloseTimer = null;
@@ -16438,7 +16397,7 @@ function buildInjectionScript(
   let ctxSessionEnteredAt = 0;
   let ctxSessionModelNorm = "";
   let ctxLastUserModelInteractAt = 0;
-  let ctxCurrentSessionSwitch = null;
+  const ctxSessionPendingSwitch = new Map();
 
   function normalizeClientModelBase(modelStr) {
     const raw = String(modelStr || "").trim().toLowerCase();
@@ -17575,13 +17534,11 @@ function buildInjectionScript(
     if (!cid) {
       ctxActiveSessionCid = "";
       ctxSessionModelNorm = "";
-      ctxCurrentSessionSwitch = null;
     } else if (cid !== ctxActiveSessionCid) {
-      // Conversation switched (or initial mount): clear any prior session's switch state so switching conversations never shows the warning
+      // Conversation switched (or initial mount): record baseline without triggering model-switch warning
       ctxActiveSessionCid = cid;
       ctxSessionEnteredAt = now;
       ctxSessionModelNorm = curModelNorm;
-      ctxCurrentSessionSwitch = null;
     } else if (!ctxSessionModelNorm && curModelNorm) {
       ctxSessionModelNorm = curModelNorm;
     } else if (curModelNorm && curModelNorm !== ctxSessionModelNorm) {
@@ -17592,37 +17549,33 @@ function buildInjectionScript(
         if (!hasSameCidStats || ctxLastData.hasData) {
           const knownTurns = hasSameCidStats && ctxLastData.usage ? Number(ctxLastData.usage.turns ?? -1) : -1;
           const knownCps = hasSameCidStats && ctxLastData.usage ? Number(ctxLastData.usage.checkpointCount ?? -1) : -1;
-          ctxCurrentSessionSwitch = {
-            cid,
+          ctxSessionPendingSwitch.set(cid, {
             targetNorm: curModelNorm,
             atTurns: knownTurns,
             atCheckpoints: knownCps,
-          };
+          });
         }
       }
     }
 
-    const pendingSw = cid && ctxCurrentSessionSwitch && ctxCurrentSessionSwitch.cid === cid ? ctxCurrentSessionSwitch : null;
+    const pendingSw = cid ? ctxSessionPendingSwitch.get(cid) : null;
     const swSig = pendingSw
       ? "1:" + pendingSw.atTurns + ":" + pendingSw.atCheckpoints + ":" + pendingSw.targetNorm
       : "0";
     const querySig = cid + "|" + activeModel + "|" + swSig;
-    const sigChanged = querySig !== ctxLastQuerySig;
     const minInterval = running ? 2400 : 6000;
     const shouldFetch =
       forceFetch ||
       justFinished ||
-      sigChanged ||
+      querySig !== ctxLastQuerySig ||
       !ctxLastData ||
       now - ctxLastFetchAt >= minInterval;
 
-    if (ctxLastData && ctxLastData.cid === cid && !sigChanged) {
+    if (ctxLastData && ctxLastData.cid === cid && querySig === ctxLastQuerySig) {
       applyContextDataToDom(ctxLastData);
     }
-    if (!shouldFetch || (ctxFetchInFlight && !sigChanged && !forceFetch && !justFinished)) return;
+    if (!shouldFetch || ctxFetchInFlight) return;
 
-    const reqSeq = ++ctxFetchSeq;
-    const reqCid = cid;
     ctxFetchInFlight = true;
     ctxLastFetchAt = now;
     ctxLastQuerySig = querySig;
@@ -17638,25 +17591,25 @@ function buildInjectionScript(
     fetch("http://127.0.0.1:${PORT}/api/context-usage?" + q.toString())
       .then((r) => (r.ok ? r.json() : null))
       .then((json) => {
-        if (instanceDisposed || reqSeq !== ctxFetchSeq || reqCid !== ctxActiveSessionCid) return;
-        if (json && json.ok) {
-          if (reqCid && ctxCurrentSessionSwitch && ctxCurrentSessionSwitch.cid === reqCid && json.cid === reqCid) {
-            const respTurns = Number(json.usage?.turns ?? 0);
-            const respCps = Number(json.usage?.checkpointCount ?? 0);
-            if (ctxCurrentSessionSwitch.atTurns < 0) ctxCurrentSessionSwitch.atTurns = respTurns;
-            if (ctxCurrentSessionSwitch.atCheckpoints < 0) ctxCurrentSessionSwitch.atCheckpoints = respCps;
-            const rebuilt =
-              !json.hasData ||
-              !json.modelMismatch ||
-              Boolean(json.usage?.justCompacted) ||
-              respTurns > ctxCurrentSessionSwitch.atTurns ||
-              respCps > ctxCurrentSessionSwitch.atCheckpoints;
-            if (rebuilt) {
-              ctxCurrentSessionSwitch = null;
-              json.modelMismatch = false;
+        if (!instanceDisposed && json && json.ok) {
+          if (cid) {
+            const curSw = ctxSessionPendingSwitch.get(cid);
+            if (curSw && json.cid === cid) {
+              const respTurns = Number(json.usage?.turns ?? 0);
+              const respCps = Number(json.usage?.checkpointCount ?? 0);
+              if (curSw.atTurns < 0) curSw.atTurns = respTurns;
+              if (curSw.atCheckpoints < 0) curSw.atCheckpoints = respCps;
+              const rebuilt =
+                !json.hasData ||
+                !json.modelMismatch ||
+                Boolean(json.usage?.justCompacted) ||
+                respTurns > curSw.atTurns ||
+                respCps > curSw.atCheckpoints;
+              if (rebuilt) {
+                ctxSessionPendingSwitch.delete(cid);
+                json.modelMismatch = false;
+              }
             }
-          } else {
-            json.modelMismatch = false;
           }
           ctxLastData = json;
           applyContextDataToDom(json);
@@ -17664,7 +17617,7 @@ function buildInjectionScript(
       })
       .catch(() => {})
       .finally(() => {
-        if (reqSeq === ctxFetchSeq) ctxFetchInFlight = false;
+        ctxFetchInFlight = false;
       });
   }
 

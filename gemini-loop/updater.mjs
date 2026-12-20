@@ -82,7 +82,7 @@ export function archiveUrlMatchesVersion(urlStr, targetVersion) {
   const urlTagVer = decodeURIComponent(m[1]).trim().replace(/^[vV]/, "");
   const wantVer = String(targetVersion || "").trim().replace(/^[vV]/, "");
   if (!wantVer) return true;
-  return compareVersions(urlTagVer, wantVer) === 0;
+  return urlTagVer.toLowerCase() === wantVer.toLowerCase();
 }
 
 export function isAllowedArchiveUrl(urlStr) {
@@ -1092,12 +1092,10 @@ export async function fetchLiveGitHubRefs({
     proxyOpts,
   });
   let branchSha = "";
-  let defaultBranchSha = "";
   let headSha = "";
   let highestTagVer = "";
   let highestTagRaw = "";
   const wantRef = `refs/heads/${branch}`;
-  const mainRef = `refs/heads/${DEFAULT_BRANCH}`;
   const re = /([0-9a-f]{40})\s+([^\s\0]+)/gi;
   let m;
   while ((m = re.exec(raw)) !== null) {
@@ -1105,11 +1103,7 @@ export async function fetchLiveGitHubRefs({
     const ref = m[2];
     if (ref === wantRef) {
       branchSha = sha;
-    }
-    if (ref === mainRef) {
-      defaultBranchSha = sha;
-    }
-    if (ref === "HEAD" && !headSha) {
+    } else if (ref === "HEAD" && !headSha) {
       headSha = sha;
     } else if (ref.startsWith("refs/tags/")) {
       const cleanTag = ref.slice("refs/tags/".length).replace(/\^\{\}$/, "");
@@ -1123,8 +1117,7 @@ export async function fetchLiveGitHubRefs({
     }
   }
   return {
-    branchSha: branchSha || (branch === DEFAULT_BRANCH ? headSha : "") || "",
-    defaultBranchSha: defaultBranchSha || headSha || "",
+    branchSha: branchSha || headSha || "",
     highestTagVer,
     highestTagRaw,
   };
@@ -1288,7 +1281,7 @@ async function tryFastDeltaSync({
 
 export async function checkRemoteVersion({
   currentVersion,
-  localCommitSha = "",
+  currentCommitSha = "",
   repo = DEFAULT_REPO,
   branch = DEFAULT_BRANCH,
   versionApiUrl = "",
@@ -1298,7 +1291,6 @@ export async function checkRemoteVersion({
   userAgent,
 } = {}) {
   const cleanBranch = String(branch || DEFAULT_BRANCH).trim() || DEFAULT_BRANCH;
-  const isDevBranch = cleanBranch !== DEFAULT_BRANCH;
   const encBranch = encodeURIComponent(cleanBranch);
   const effDefaultZipUrl = defaultZipUrl || `https://github.com/${repo}/archive/refs/heads/${encBranch}.zip`;
   const effVersionApiUrl =
@@ -1350,16 +1342,18 @@ export async function checkRemoteVersion({
     const j = JSON.parse(raw);
     if (j && typeof j.version === "string" && j.version.trim()) {
       const candVer = j.version.trim().replace(/^[vV]/, "");
-      let candZipUrl =
-        !isDevBranch && typeof j.zipUrl === "string" && isAllowedArchiveUrl(j.zipUrl)
-          ? j.zipUrl.trim()
-          : effDefaultZipUrl;
+      let candZipUrl = typeof j.zipUrl === "string" && isAllowedArchiveUrl(j.zipUrl) ? j.zipUrl.trim() : effDefaultZipUrl;
+      if (
+        cleanBranch !== DEFAULT_BRANCH &&
+        candZipUrl === `https://github.com/${repo}/archive/refs/heads/${DEFAULT_BRANCH}.zip`
+      ) {
+        candZipUrl = effDefaultZipUrl;
+      }
       adoptCandidate({
         remoteVersion: candVer,
         zipUrl: candZipUrl,
-        // `dev` branch updates use direct code sync / branch archive ONLY — never GitHub Releases
-        releaseZipUrl: !isDevBranch && archiveUrlMatchesVersion(j.releaseZipUrl, candVer) ? j.releaseZipUrl.trim() : "",
-        codeZipUrl: !isDevBranch && archiveUrlMatchesVersion(j.codeZipUrl, candVer) ? j.codeZipUrl.trim() : "",
+        releaseZipUrl: archiveUrlMatchesVersion(j.releaseZipUrl, candVer) ? j.releaseZipUrl.trim() : "",
+        codeZipUrl: archiveUrlMatchesVersion(j.codeZipUrl, candVer) ? j.codeZipUrl.trim() : "",
         pack106ZipUrl:
           typeof j.pack106ZipUrl === "string" && isAllowedArchiveUrl(j.pack106ZipUrl) ? j.pack106ZipUrl.trim() : "",
         notes: j.notes && typeof j.notes === "object" ? j.notes : {},
@@ -1371,22 +1365,22 @@ export async function checkRemoteVersion({
   };
 
   let liveBranchSha = "";
-  let liveDefaultBranchSha = "";
   let latestRel = null;
 
   if (isOfficialGitHubSource) {
     // 1. Zero-CDN-staleness & zero-API-ratelimit real-time discovery:
     //    - Git Smart HTTP `info/refs` yields exact millisecond-live `refs/heads/<branch>` 40-char commit SHA
-    //    - GitHub Web `releases/latest` 302 Location is queried ONLY for the official Stable (`main`) branch
+    //    - GitHub Web `releases/latest` 302 Location yields exact published latest stable release tag (main branch ONLY)
     const [refsSettled, relSettled] = await Promise.allSettled([
       fetchLiveGitHubRefs({ repo, branch: cleanBranch, timeoutMs: 8000 }),
-      isDevBranch ? Promise.resolve(null) : fetchLatestReleaseRedirectTag({ repo, userAgent, timeoutMs: 8000 }),
+      cleanBranch === DEFAULT_BRANCH
+        ? fetchLatestReleaseRedirectTag({ repo, userAgent, timeoutMs: 8000 })
+        : Promise.resolve(null),
     ]);
-    if (refsSettled.status === "fulfilled" && refsSettled.value) {
-      if (refsSettled.value.branchSha) liveBranchSha = refsSettled.value.branchSha;
-      if (refsSettled.value.defaultBranchSha) liveDefaultBranchSha = refsSettled.value.defaultBranchSha;
+    if (refsSettled.status === "fulfilled" && refsSettled.value?.branchSha) {
+      liveBranchSha = refsSettled.value.branchSha;
     }
-    if (!isDevBranch && relSettled.status === "fulfilled" && relSettled.value?.tagVer) {
+    if (cleanBranch === DEFAULT_BRANCH && relSettled.status === "fulfilled" && relSettled.value?.tagVer) {
       latestRel = relSettled.value;
     }
 
@@ -1399,9 +1393,9 @@ export async function checkRemoteVersion({
         );
       } catch {}
 
-      // On non-main branches (`dev`), also cross-check `const VERSION` header in loop-companion.mjs
+      // On non-main branches (e.g. private `dev` channel), also cross-check `const VERSION` header in loop-companion.mjs
       // so commits that bumped `VERSION` before updating `version.json` are still surfaced immediately.
-      if (isDevBranch) {
+      if (cleanBranch !== DEFAULT_BRANCH) {
         try {
           const headSlice = await httpFetchText(
             `https://raw.githubusercontent.com/${repo}/${liveBranchSha}/gemini-loop/loop-companion.mjs`,
@@ -1427,8 +1421,8 @@ export async function checkRemoteVersion({
       }
     }
 
-    // 3. Cross-check against published `releases/latest` tag (Stable `main` branch ONLY; `dev` never uses Releases)
-    if (!isDevBranch && latestRel && (!best || compareVersions(latestRel.tagVer, best.remoteVersion) > 0)) {
+    // 3. Cross-check against published `releases/latest` tag (main branch ONLY — never mix stable Releases into dev!)
+    if (cleanBranch === DEFAULT_BRANCH && latestRel && (!best || compareVersions(latestRel.tagVer, best.remoteVersion) > 0)) {
       const encTag = encodeURIComponent(latestRel.tagRaw);
       try {
         await tryVersionJson(
@@ -1485,38 +1479,29 @@ export async function checkRemoteVersion({
   }
 
   const curClean = String(currentVersion || "0").trim().replace(/^[vV]/, "");
-  const verCmp = compareVersions(best.remoteVersion, curClean);
-  const cleanLocalSha = /^[0-9a-f]{40}$/i.test(String(localCommitSha || "").trim())
-    ? String(localCommitSha).trim().toLowerCase()
-    : "";
-  const cleanRemoteSha = /^[0-9a-f]{40}$/i.test(String(liveBranchSha || "").trim())
-    ? String(liveBranchSha).trim().toLowerCase()
-    : "";
-  const cleanMainSha = /^[0-9a-f]{40}$/i.test(String(liveDefaultBranchSha || "").trim())
-    ? String(liveDefaultBranchSha).trim().toLowerCase()
-    : "";
-  // Effective baseline SHA for a fresh Stable release zip install switching to `dev` before `.hakimi-commit-sha` exists
-  const effectiveLocalSha =
-    cleanLocalSha || (isDevBranch && !/-/.test(curClean) && cleanMainSha ? cleanMainSha : "");
-  // On `dev`, any newly pushed commit SHA triggers an immediate code sync (when dev is at or ahead of current version).
-  // On `main` (Stable), strictly require a higher version and NEVER downgrade/rollback from a newer `dev` build.
-  const devCommitAdvanced =
-    isDevBranch &&
-    verCmp >= 0 &&
-    Boolean(effectiveLocalSha && cleanRemoteSha && effectiveLocalSha !== cleanRemoteSha);
-  const hasUpdate = verCmp > 0 || devCommitAdvanced;
-  const aheadOfRemote = verCmp < 0;
+  const channelSwitch =
+    cleanBranch === DEFAULT_BRANCH &&
+    /-/.test(curClean) &&
+    !/-/.test(best.remoteVersion) &&
+    curClean.toLowerCase() !== best.remoteVersion.toLowerCase();
+  const cleanCurSha = String(currentCommitSha || "").trim().toLowerCase();
+  const devCommitUpdated =
+    cleanBranch !== DEFAULT_BRANCH &&
+    Boolean(liveBranchSha) &&
+    Boolean(cleanCurSha) &&
+    liveBranchSha.toLowerCase() !== cleanCurSha;
+  const hasUpdate = compareVersions(best.remoteVersion, curClean) > 0 || channelSwitch || devCommitUpdated;
   return {
     currentVersion: String(currentVersion || "0"),
     remoteVersion: best.remoteVersion,
     hasUpdate,
-    aheadOfRemote,
-    devCommitAdvanced,
+    channelSwitch,
+    devCommitUpdated,
     branch: cleanBranch,
-    commitSha: cleanRemoteSha,
-    zipUrl: isDevBranch ? effDefaultZipUrl : (best.zipUrl || effDefaultZipUrl),
-    releaseZipUrl: isDevBranch ? "" : (best.releaseZipUrl || ""),
-    codeZipUrl: isDevBranch ? "" : (best.codeZipUrl || ""),
+    commitSha: liveBranchSha || "",
+    zipUrl: best.zipUrl || effDefaultZipUrl,
+    releaseZipUrl: best.releaseZipUrl || "",
+    codeZipUrl: best.codeZipUrl || "",
     pack106ZipUrl: best.pack106ZipUrl || "",
     notes: best.notes || {},
     updatedAt: best.updatedAt || "",
@@ -1596,7 +1581,6 @@ export function shouldPreserveRelPath(relPosix, destPath, preserveCustomWallpape
     base === "prefs.json" ||
     base === "prefs.json.bak" ||
     base === "last-agy-bin.txt" ||
-    base === ".hakimi-commit-sha" ||
     base === "local-updater-patch.mjs" ||
     base === "local-updater-merge-report.json" ||
     relPosix === "gemini-loop/prefs.json"
@@ -1825,28 +1809,20 @@ export async function applyUpdateFromUrl({
   fallbackZipUrl = "",
   repo = DEFAULT_REPO,
   branch = DEFAULT_BRANCH,
-  expectedCommitSha = "",
   targetRoot,
   preserveCustomWallpaper = false,
   versionJsonPath,
   onStage,
   userAgent,
 } = {}) {
-  const cleanBranch = String(branch || DEFAULT_BRANCH).trim() || DEFAULT_BRANCH;
-  const isDevBranch = cleanBranch !== DEFAULT_BRANCH;
   const hasLocalHeavyAssets =
     Boolean(targetRoot) &&
     fs.existsSync(path.join(targetRoot, "gemini-loop", "sheets", "manifest.json")) &&
     fs.existsSync(path.join(targetRoot, "themes", "custom", "bg.mp4")) &&
     fs.existsSync(path.join(targetRoot, "themes", "custom", "bg.jpg"));
 
-  // `dev` branch updates use direct Git code sync / branch source archive ONLY — never Release zips
   const validCodeZip =
-    !isDevBranch &&
-    hasLocalHeavyAssets &&
-    typeof codeZipUrl === "string" &&
-    codeZipUrl.trim() &&
-    isAllowedArchiveUrl(codeZipUrl.trim())
+    hasLocalHeavyAssets && typeof codeZipUrl === "string" && codeZipUrl.trim() && isAllowedArchiveUrl(codeZipUrl.trim())
       ? codeZipUrl.trim()
       : "";
   const fullCandidates = [];
@@ -1856,13 +1832,8 @@ export async function applyUpdateFromUrl({
       fullCandidates.push({ url: clean, method: methodName });
     }
   };
-  if (isDevBranch) {
-    const devBranchArchive = `https://github.com/${repo}/archive/refs/heads/${encodeURIComponent(cleanBranch)}.zip`;
-    pushFull(fallbackZipUrl || zipUrl || devBranchArchive, "branch-zip");
-  } else {
-    pushFull(zipUrl, fallbackZipUrl && zipUrl !== fallbackZipUrl ? "release-zip" : "branch-zip");
-    pushFull(fallbackZipUrl, "branch-zip");
-  }
+  pushFull(zipUrl, fallbackZipUrl && zipUrl !== fallbackZipUrl ? "release-zip" : "branch-zip");
+  pushFull(fallbackZipUrl, "branch-zip");
   if (!validCodeZip && fullCandidates.length === 0) {
     throw new Error(`Blocked untrusted update URL: ${zipUrl}`);
   }
@@ -1920,17 +1891,18 @@ export async function applyUpdateFromUrl({
     let deltaApiFailed = false;
     let lastErr = null;
 
-    // Strategy 1: Ultra-fast GitHub Tree delta code sync first (expanded budget on `dev` branch for pure code sync)
+    // Strategy 1: Ultra-fast GitHub Tree delta sync first for small code-only updates (<=24 files & <=12MB)
+    // Avoids downloading a ~50MB code+sheets archive when only JS/HTML/JSON files changed.
     if (hasLocalHeavyAssets) {
       try {
         deltaResult = await tryFastDeltaSync({
           repo,
-          branch: cleanBranch,
+          branch,
           targetRoot,
           workDir,
           preserveCustomWallpaper,
-          maxFiles: isDevBranch ? 128 : 24,
-          maxTotalBytes: isDevBranch ? 48 * 1024 * 1024 : 12 * 1024 * 1024,
+          maxFiles: 24,
+          maxTotalBytes: 12 * 1024 * 1024,
           userAgent,
           onProgress: ({ pct, received, total, changedCount }) => {
             emit({
@@ -2063,25 +2035,13 @@ export async function applyUpdateFromUrl({
       }
     } catch {}
 
-    const syncedSha =
-      (deltaResult && /^[0-9a-f]{40}$/i.test(deltaResult.commitSha || "") && deltaResult.commitSha.toLowerCase()) ||
-      (method === "branch-zip" &&
-        /^[0-9a-f]{40}$/i.test(String(expectedCommitSha || "").trim()) &&
-        String(expectedCommitSha).trim().toLowerCase()) ||
-      "";
-    if (syncedSha && targetRoot) {
-      try {
-        fs.writeFileSync(path.join(targetRoot, "gemini-loop", ".hakimi-commit-sha"), `${syncedSha}\n`, "utf8");
-      } catch {}
-    }
-
     return {
       ok: true,
       copyStats,
       method,
       changedCount: deltaResult ? deltaResult.changedCount : copyStats.copied,
       installedVersion,
-      commitSha: syncedSha,
+      commitSha: deltaResult?.commitSha || "",
     };
   } finally {
     try { fs.rmSync(workDir, { recursive: true, force: true }); } catch {}

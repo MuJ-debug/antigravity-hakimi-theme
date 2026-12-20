@@ -1740,11 +1740,9 @@
         if (u.stage === "done") return tt("set.updateDone", { rv });
       }
       if (u.error) return tt("set.updateErr", { err: u.error });
-      if (u.hasUpdate && u.devCommitAdvanced && u.remoteVersion) {
-        return tt("set.devCommitUpdateFound", { v, rv: u.remoteVersion, sha: u.remoteCommitSha || "dev" });
-      }
+      if (u.hasUpdate && u.channelSwitch && u.remoteVersion) return tt("set.switchToStableFound", { v, rv: u.remoteVersion });
+      if (u.hasUpdate && u.devCommitUpdated && u.remoteCommitSha) return tt("set.devCommitFound", { sha: u.remoteCommitSha.slice(0, 7) });
       if (u.hasUpdate && u.remoteVersion) return tt("set.updateFound", { v, rv: u.remoteVersion });
-      if (!u.hasUpdate && u.channel !== "dev" && u.aheadOfRemote) return tt("set.stableLockedAhead", { v });
       return tt("set.upToDate", { v });
     }
     function getUpdateNotesText() {
@@ -9321,9 +9319,12 @@
         const updReadyRestart = isUpdateReadyToRestart(upd);
         const updRestarting = isUpdateRestarting(upd);
         const updBusy = Boolean(upd.checking || upd.installing || updRestarting);
-        const updShowInstall = Boolean(upd.hasUpdate && !upd.installing && !updReadyRestart && !updRestarting);
-        const updTargetVer = upd.installedVersion || upd.remoteVersion || "";
         const updChannel = upd.channel === "dev" ? "dev" : (prefs?.updateChannel === "dev" ? "dev" : "stable");
+        const updShowInstall = Boolean((upd.hasUpdate || updChannel === "dev") && !upd.installing && !updReadyRestart && !updRestarting);
+        const updTargetVer = upd.installedVersion || upd.remoteVersion || "";
+        const updInstallLbl = upd.channelSwitch
+          ? tt("set.switchInstallBtn")
+          : (updChannel === "dev" && !upd.hasUpdate ? tt("set.pullDevBtn") : tt("set.installBtn"));
         qpBody.innerHTML = `
           <div class="qp-row" style="gap:6px;">
             <span style="white-space:nowrap;">${tt("set.langLabel")}</span>
@@ -9349,7 +9350,7 @@
             <div style="display:flex;gap:5px;">
               ${(updReadyRestart || updRestarting)
                 ? `<button class="qp-chip restart-cta" data-cmd="restart-update" style="flex:2;padding:4px 8px;" ${updRestarting ? "disabled" : ""}>${updRestarting ? tt("set.restartingBtn") : tt("set.restartBtn")}</button><button class="qp-chip" data-cmd="dismiss-restart-banner" style="flex:1;padding:4px 6px;" ${updRestarting ? "disabled" : ""}>${tt("set.laterBtn")}</button>`
-                : `<button class="qp-chip" data-cmd="check-update" style="flex:1;padding:3px 6px;" ${updBusy ? "disabled" : ""}>${upd.checking ? tt("set.checkingBtn") : (upd.hasUpdate ? tt("set.recheckBtn") : tt("set.checkBtn"))}</button>${(updShowInstall || upd.installing) ? `<button class="qp-chip active" data-cmd="apply-update" style="flex:1;padding:3px 6px;" ${upd.installing ? "disabled" : ""}>${upd.installing ? tt("set.installingBtn") : tt("set.installBtn")}</button>` : ""}`}
+                : `<button class="qp-chip" data-cmd="check-update" style="flex:1;padding:3px 6px;" ${updBusy ? "disabled" : ""}>${upd.checking ? tt("set.checkingBtn") : (upd.hasUpdate ? tt("set.recheckBtn") : tt("set.checkBtn"))}</button>${(updShowInstall || upd.installing) ? `<button class="qp-chip active" data-cmd="apply-update" style="flex:1;padding:3px 6px;" ${upd.installing ? "disabled" : ""}>${upd.installing ? tt("set.installingBtn") : updInstallLbl}</button>` : ""}`}
             </div>
           </div>
           <div class="qp-glass-box" style="display:flex;flex-direction:column;gap:5px;">
@@ -9555,7 +9556,7 @@
             const r = await fetch(`${BASE}/api/update/channel`, {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ channel: nextCh, autoApply: nextCh === "dev" }),
+              body: JSON.stringify({ channel: nextCh }),
             });
             const j = await r.json().catch(() => null);
             if (j && j.status) {
