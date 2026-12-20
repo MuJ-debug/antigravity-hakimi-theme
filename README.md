@@ -38,8 +38,8 @@
    git clone https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme.git "$HOME\.agent-theme"
    ```
 2. 进入 `gemini-loop` 目录，双击 **`start-windows.bat`** 一键启动后台服务并以主题模式启动 Antigravity。
-3. （可选）右键 **`install-windows-autostart.ps1`** →「使用 PowerShell 运行」，安装开机无黑框静默自启并生成桌面主题快捷方式。
-   - 更多说明见 [`gemini-loop/README-WINDOWS.md`](gemini-loop/README-WINDOWS.md)。
+3. （可选）直接双击 **`install-windows-autostart.bat`**，一键安装开机无黑框静默自启（默认单图标模式，**不会在桌面生成第二个重复的 Antigravity 图标**，以后直接点击原版 Antigravity 图标启动即自动挂载主题；如曾安装过旧版也会自动清理重复桌面图标）。
+   - 更多说明（含无后台按需启动 `-ShortcutOnly`）见 [`gemini-loop/README-WINDOWS.md`](gemini-loop/README-WINDOWS.md)。
 
 ### macOS
 1. 克隆到 `~/.agent-theme`：
@@ -70,6 +70,7 @@
 │   ├── floating-pet-win.cs             # Windows 原生 Win32/WebView2 透明全桌面悬浮窗宿主（零依赖自动编译）
 │   ├── relaunch-antigravity-themed.mjs # 跨平台 Antigravity CDP 主题模式启动器
 │   ├── start-windows.bat / .ps1 / .vbs # Windows 一键启动与无黑框自启脚本
+│   ├── install-windows-autostart.bat / .ps1 # Windows 双击开机自启安装器（默认单图标模式）
 │   ├── uninstall.mjs                   # 跨平台一键卸载器（即时还原原生 UI / 清除自启与缓存 / 可选彻底删除）
 │   ├── uninstall-macos.command         # macOS 双击交互式卸载脚本
 │   ├── uninstall-windows.bat / .ps1    # Windows 双击交互式卸载脚本（清理快捷方式与 WebView2 缓存）

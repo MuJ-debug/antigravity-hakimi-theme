@@ -22,19 +22,19 @@ C:\Users\<你的用户名>\.agent-theme\
   - 自动以 CDP 主题模式启动 / 重启 `Antigravity.exe`
   - 自动挂载 4K 动态壁纸、晶曜/丝绒/极光玻璃质感、侧边栏几何装饰与哈基米桌宠
 
-## 4. （可选）安装开机自启 & 桌面主题快捷方式
-在 `gemini-loop` 目录右键 **`install-windows-autostart.ps1`** → 选择 **“使用 PowerShell 运行”**（或在终端执行）：
-```powershell
-powershell -ExecutionPolicy Bypass -File .\install-windows-autostart.ps1
-```
+## 4. （可选）安装开机静默自启（单图标模式，无重复桌面图标）
+在 `gemini-loop` 目录直接**双击 `install-windows-autostart.bat`**（或在终端执行 `powershell -ExecutionPolicy Bypass -File .\install-windows-autostart.ps1`）：
+
 将会自动完成：
-1. 注册开机静默后台启动（通过 `wscript.exe` 无黑框弹出）
-2. 在桌面生成 **`Antigravity (哈基米主题)`** 快捷方式，以后直接双击它打开即可
+1. 自动解除从 GitHub 下载解压后脚本的互联网安全锁定，避免 PowerShell 窗口闪退
+2. 注册开机静默后台启动（通过 `wscript.exe` 无黑框弹出）并立即启动后台服务
+3. **默认单图标模式**：**不会**在桌面生成第二个重复的 Antigravity 图标（如之前装过旧版还会自动清理旧的 `Antigravity (哈基米主题)` 重复图标）。以后直接点击原版 Antigravity 图标启动即可，后台（默认开启「随 Antigravity 启动自动加载主题」）会自动挂载 4K 动态主题与哈基米桌宠
 
 如果希望 **不开机自启、不常驻后台，仅通过桌面快捷方式按需启动**（搭配桌宠「设置 → 随 Antigravity 退出自动关闭」使用）：
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\install-windows-autostart.ps1 -ShortcutOnly
 ```
+（如同时需要开机自启和单独桌面快捷方式，可传入 `-WithShortcut`。）
 
 如需停止、还原原生或彻底卸载：
 - 仅停止后台服务：双击 `stop-windows.bat`
