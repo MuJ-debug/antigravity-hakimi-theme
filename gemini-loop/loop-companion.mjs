@@ -43,7 +43,7 @@ const IS_WIN = process.platform === "win32";
   process.env.no_proxy = merged;
 })();
 
-const VERSION = "11.30-dev";
+const VERSION = "11.30-dev.1";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -987,8 +987,22 @@ function publicQuotaConfig(cfg) {
   };
 }
 
+function detectDefaultUpdateChannel() {
+  const envCh = String(process.env.HAKIMI_UPDATE_CHANNEL || "").trim().toLowerCase();
+  if (envCh === "dev" || envCh === "stable") return envCh;
+  try {
+    const gitHeadPath = path.join(THEME_ROOT, ".git", "HEAD");
+    if (fs.existsSync(gitHeadPath)) {
+      const headRaw = fs.readFileSync(gitHeadPath, "utf8").trim();
+      if (/^ref:\s*refs\/heads\/dev$/i.test(headRaw)) return "dev";
+    }
+  } catch {}
+  return "stable";
+}
+
 function loadPrefs() {
   const defaults = {
+    updateChannel: detectDefaultUpdateChannel(),
     bgEnabled: true,
     bgMode: "video",
     bgWallpaperId: "default",
@@ -1053,6 +1067,7 @@ function loadPrefs() {
       console.warn("[loop-companion] Warning: prefs.json failed to parse; will preserve corrupt backup before next save.");
     }
     if (j && typeof j === "object") {
+      if (j?.updateChannel === "dev" || j?.updateChannel === "stable") defaults.updateChannel = j.updateChannel;
       if (typeof j?.bgEnabled === "boolean") defaults.bgEnabled = j.bgEnabled;
       if (j?.bgMode === "video" || j?.bgMode === "image") defaults.bgMode = j.bgMode;
       if (typeof j?.bgWallpaperId === "string" && isValidWallpaperId(j.bgWallpaperId)) {
@@ -1917,6 +1932,23 @@ function exportDiagnosticToFile(markdown) {
 
 // --- GitHub Release Auto-Checker & Zip Overwrite Updater ---
 const localVersionMeta = readLocalVersionMeta(VERSION_JSON_PATH, VERSION);
+
+function resolveActiveUpdateChannel() {
+  const envCh = String(process.env.HAKIMI_UPDATE_CHANNEL || "").trim().toLowerCase();
+  if (envCh === "dev" || envCh === "stable") return envCh;
+  return currentPrefs?.updateChannel === "dev" ? "dev" : "stable";
+}
+
+function resolveActiveUpdateBranch() {
+  return resolveActiveUpdateChannel() === "dev" ? "dev" : "main";
+}
+
+function resolveActiveBranchZipUrl(repoSlug, branchName) {
+  const cleanRepo = (repoSlug || localVersionMeta.repo || "hillarybeasley8876-dot/antigravity-hakimi-theme").trim();
+  const cleanBranch = (branchName || resolveActiveUpdateBranch()).trim() || "main";
+  return `https://github.com/${cleanRepo}/archive/refs/heads/${encodeURIComponent(cleanBranch)}.zip`;
+}
+
 const updateRuntime = {
   checking: false,
   installing: false,
@@ -1924,10 +1956,10 @@ const updateRuntime = {
   pendingRestart: false,
   restarting: false,
   currentVersion: VERSION,
-  remoteVersion: localVersionMeta.version || VERSION,
-  zipUrl: localVersionMeta.zipUrl || "",
-  releaseZipUrl: localVersionMeta.releaseZipUrl || "",
-  codeZipUrl: localVersionMeta.codeZipUrl || "",
+  remoteVersion: compareVersions(VERSION, localVersionMeta.version || "0") >= 0 ? VERSION : (localVersionMeta.version || VERSION),
+  zipUrl: resolveActiveBranchZipUrl(localVersionMeta.repo, resolveActiveUpdateBranch()),
+  releaseZipUrl: resolveActiveUpdateChannel() === "dev" ? "" : (localVersionMeta.releaseZipUrl || ""),
+  codeZipUrl: resolveActiveUpdateChannel() === "dev" ? "" : (localVersionMeta.codeZipUrl || ""),
   pack106ZipUrl: localVersionMeta.pack106ZipUrl || DEFAULT_PACK106_ZIP_URL,
   notes: localVersionMeta.notes || {},
   stage: "idle",
@@ -1943,6 +1975,8 @@ const updateRuntime = {
 
 function publicUpdateStatus() {
   return {
+    channel: resolveActiveUpdateChannel(),
+    branch: resolveActiveUpdateBranch(),
     checking: updateRuntime.checking,
     installing: updateRuntime.installing,
     hasUpdate: updateRuntime.hasUpdate,
@@ -1979,9 +2013,13 @@ async function checkForUpdates({ manual = false } = {}) {
   }
   try {
     const wasPendingRestart = Boolean(updateRuntime.pendingRestart);
+    const activeRepo = (localVersionMeta.repo || "hillarybeasley8876-dot/antigravity-hakimi-theme").trim();
+    const activeBranch = resolveActiveUpdateBranch();
     const res = await checkRemoteVersion({
       currentVersion: wasPendingRestart ? (updateRuntime.installedVersion || VERSION) : VERSION,
-      defaultZipUrl: localVersionMeta.zipUrl || undefined,
+      repo: activeRepo,
+      branch: activeBranch,
+      defaultZipUrl: resolveActiveBranchZipUrl(activeRepo, activeBranch),
       userAgent: `antigravity-hakimi-theme/${VERSION}`,
     });
     if (
@@ -2360,16 +2398,21 @@ async function applyGitHubUpdate() {
   updateRuntime.stage = "checking";
   emitUpdateStatus();
 
+  const activeRepo = (localVersionMeta.repo || "hillarybeasley8876-dot/antigravity-hakimi-theme").trim();
+  const activeBranch = resolveActiveUpdateBranch();
+  const defaultBranchZip = resolveActiveBranchZipUrl(activeRepo, activeBranch);
   try {
     // Always re-check remote version before downloading so stale cached metadata never downloads an outdated release
     try {
       const checkRes = await checkRemoteVersion({
         currentVersion: effectiveCurrentVersion,
-        defaultZipUrl: localVersionMeta.zipUrl || undefined,
+        repo: activeRepo,
+        branch: activeBranch,
+        defaultZipUrl: defaultBranchZip,
         userAgent: `antigravity-hakimi-theme/${VERSION}`,
       });
       updateRuntime.remoteVersion = checkRes.remoteVersion;
-      updateRuntime.zipUrl = checkRes.zipUrl || updateRuntime.zipUrl;
+      updateRuntime.zipUrl = checkRes.zipUrl || defaultBranchZip;
       updateRuntime.releaseZipUrl = checkRes.releaseZipUrl || "";
       updateRuntime.codeZipUrl = checkRes.codeZipUrl || "";
       if (checkRes.pack106ZipUrl) updateRuntime.pack106ZipUrl = checkRes.pack106ZipUrl;
@@ -2397,14 +2440,17 @@ async function applyGitHubUpdate() {
         throw refreshErr;
       }
     }
-    const branchZip = updateRuntime.zipUrl || "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/archive/refs/heads/main.zip";
+    const branchZip =
+      activeBranch !== "main"
+        ? defaultBranchZip
+        : (updateRuntime.zipUrl || defaultBranchZip);
     const targetZip = updateRuntime.releaseZipUrl || branchZip;
     const result = await applyUpdateFromUrl({
       codeZipUrl: updateRuntime.codeZipUrl || "",
       zipUrl: targetZip,
       fallbackZipUrl: branchZip,
-      repo: localVersionMeta.repo || "hillarybeasley8876-dot/antigravity-hakimi-theme",
-      branch: localVersionMeta.branch || "main",
+      repo: activeRepo,
+      branch: activeBranch,
       targetRoot: THEME_ROOT,
       preserveCustomWallpaper: Boolean(currentPrefs.customWallpaper),
       versionJsonPath: VERSION_JSON_PATH,
@@ -2530,33 +2576,43 @@ function computeTodaySessionStats() {
 const ANTIGRAVITY_DEFAULT_MODEL_RULES = [
   {
     key: "gemini-4-neon",
-    label: "Gemini 4 Neon",
+    label: "Gemini Neon",
     family: "gemini",
     agyLimit: 512000,
     nativeLimit: 1048576,
     autoCompactAt: 512000,
     ruleNote: "AGY 512K",
-    match: /gemini[\s_-]*4[\s_-]*neon/i,
+    match: /gemini(?:[\s_-]*4)?[\s_-]*neon/i,
   },
   {
     key: "gemini-4-carbon",
-    label: "Gemini 4 Carbon",
+    label: "Gemini Carbon",
     family: "gemini",
     agyLimit: 512000,
     nativeLimit: 1048576,
     autoCompactAt: 512000,
     ruleNote: "AGY 512K",
-    match: /gemini[\s_-]*4[\s_-]*carbon/i,
+    match: /gemini(?:[\s_-]*4)?[\s_-]*carbon/i,
   },
   {
     key: "gemini-4-hydrogen",
-    label: "Gemini 4 Hydrogen",
+    label: "Gemini Hydrogen",
     family: "gemini",
     agyLimit: 512000,
     nativeLimit: 1048576,
     autoCompactAt: 512000,
     ruleNote: "AGY 512K",
-    match: /gemini[\s_-]*4[\s_-]*hydrogen/i,
+    match: /gemini(?:[\s_-]*4)?[\s_-]*hydrogen/i,
+  },
+  {
+    key: "gemini-4-helium",
+    label: "Gemini Helium",
+    family: "gemini",
+    agyLimit: 512000,
+    nativeLimit: 1048576,
+    autoCompactAt: 512000,
+    ruleNote: "AGY 512K",
+    match: /gemini(?:[\s_-]*4)?[\s_-]*helium/i,
   },
   {
     key: "orchestrator-claude",
@@ -2610,13 +2666,13 @@ const ANTIGRAVITY_DEFAULT_MODEL_RULES = [
   },
   {
     key: "gemini-4-argon",
-    label: "Gemini 4 Argon",
+    label: "Gemini Argon",
     family: "gemini",
     agyLimit: 256000,
     nativeLimit: 1048576,
     autoCompactAt: 256000,
     ruleNote: "AGY 256K",
-    match: /gemini[\s_-]*4[\s_-]*argon/i,
+    match: /gemini(?:[\s_-]*4)?[\s_-]*argon/i,
   },
   {
     key: "gemini-3-8-flash",
@@ -2993,10 +3049,39 @@ function buildContextLimitOptionsForRule(rule) {
   return opts;
 }
 
-function buildContextUsagePayload(cid, requestedModel = "") {
+function normalizeContextModelBaseKey(modelStr) {
+  const raw = String(modelStr || "").trim().toLowerCase();
+  if (!raw) return "";
+  if (/orchestrator/.test(raw)) {
+    if (/claude|opus|sonnet/.test(raw)) return "orchestrator-claude";
+    if (/neon/.test(raw)) return "orchestrator-neon";
+    if (/carbon/.test(raw)) return "orchestrator-carbon";
+    return "orchestrator";
+  }
+  const gemCodename = raw.match(/gemini(?:[\s_-]*4)?[\s_-]*(neon|carbon|hydrogen|helium|argon)\b/);
+  if (gemCodename) return `gemini-4-${gemCodename[1]}`;
+  let s = raw
+    .replace(/\s*·\s*.*$/, "")
+    .replace(
+      /\((?:minimal|low|medium|standard|high|xhigh|extra(?:\s+high)?|max|ultra|thinking|极低|極低|低|中|中等|标准|標準|高|超高|极高|極高|最高|最大)(?:\s+thinking)?\)/gi,
+      " "
+    )
+    .replace(/[\s_-]+tiered\b/g, "")
+    .replace(
+      /(?:[\s_-]+(?:minimal|low|medium|standard|high|xhigh|extra[\s_-]+high|max|ultra|thinking|极低|極低|低|中|中等|标准|標準|高|超高|极高|極高|最高|最大))+$/gi,
+      ""
+    )
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  const claudeSwap = s.match(/^claude-(\d+(?:-\d+)?)-(opus|sonnet|haiku)(.*)$/);
+  if (claudeSwap) s = `claude-${claudeSwap[2]}-${claudeSwap[1]}${claudeSwap[3]}`;
+  return s;
+}
+
+function buildContextUsagePayload(cid, requestedModel = "", switchMeta = null) {
   const rec = readConversationContextStats(cid);
   const st = rec?.state || createEmptyContextTranscriptState();
-  const activeModelStr = String(requestedModel || "").trim() || st.lastModel || quotaRuntime.activeModel || "Gemini 4 Neon";
+  const activeModelStr = String(requestedModel || "").trim() || st.lastModel || quotaRuntime.activeModel || "Gemini Neon";
   const lastPromptTokens = st.lastInputTokens + st.lastCacheReadTokens + st.lastCacheCreateTokens;
   const rawContextTokens = st.justCompacted
     ? Math.max(1000, Math.round((st.lastCheckpointOutput || 4500) + (st.baselineSystemTokens || 24000)))
@@ -3009,11 +3094,32 @@ function buildContextUsagePayload(cid, requestedModel = "") {
   const limitOptions = [];
 
   const transcriptRule = st.lastModel ? resolveAntigravityContextRule(st.lastModel, rawContextTokens) : null;
+  const activeBaseKey = normalizeContextModelBaseKey(activeModelStr);
+  const transcriptBaseKey = st.lastModel ? normalizeContextModelBaseKey(st.lastModel) : "";
+  const inSessionSwitched = Boolean(switchMeta && switchMeta.switched);
+  const switchAtTurns =
+    switchMeta && switchMeta.switchAtTurns !== undefined && switchMeta.switchAtTurns !== "" && Number.isFinite(Number(switchMeta.switchAtTurns))
+      ? Number(switchMeta.switchAtTurns)
+      : -1;
+  const switchAtCheckpoints =
+    switchMeta &&
+    switchMeta.switchAtCheckpoints !== undefined &&
+    switchMeta.switchAtCheckpoints !== "" &&
+    Number.isFinite(Number(switchMeta.switchAtCheckpoints))
+      ? Number(switchMeta.switchAtCheckpoints)
+      : -1;
+  const rebuiltSinceSwitch =
+    (switchAtTurns >= 0 && st.turns > switchAtTurns) ||
+    (switchAtCheckpoints >= 0 && st.checkpointCount > switchAtCheckpoints);
   const modelMismatch = Boolean(
+    inSessionSwitched &&
     st.hasData &&
     !st.justCompacted &&
+    !rebuiltSinceSwitch &&
     transcriptRule &&
-    activeRule.key !== transcriptRule.key &&
+    activeBaseKey &&
+    transcriptBaseKey &&
+    activeBaseKey !== transcriptBaseKey &&
     !(activeRule.key.startsWith("orchestrator") && transcriptRule.family === "gemini")
   );
 
@@ -4246,6 +4352,33 @@ function createHttpServer() {
       return;
     }
 
+    if (reqUrl.pathname === "/api/update/channel") {
+      if (req.method === "POST") {
+        const body = await readJsonBody(req);
+        const nextCh = body?.channel === "dev" ? "dev" : body?.channel === "stable" ? "stable" : "";
+        if (!nextCh) {
+          res.writeHead(400, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ ok: false, error: "Invalid channel (expected 'stable' or 'dev')" }));
+          return;
+        }
+        currentPrefs.updateChannel = nextCh;
+        savePrefs(currentPrefs);
+        broadcastEvent("prefs", publicPrefs(currentPrefs));
+        updateRuntime.zipUrl = resolveActiveBranchZipUrl(localVersionMeta.repo, resolveActiveUpdateBranch());
+        if (nextCh === "dev") {
+          updateRuntime.releaseZipUrl = "";
+          updateRuntime.codeZipUrl = "";
+        }
+        const st = await checkForUpdates({ manual: true });
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ ok: true, channel: nextCh, status: st }));
+        return;
+      }
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ ok: true, channel: resolveActiveUpdateChannel(), branch: resolveActiveUpdateBranch() }));
+      return;
+    }
+
     if (reqUrl.pathname === "/api/report-error") {
       if (req.method === "POST") {
         const body = await readJsonBody(req);
@@ -5195,7 +5328,14 @@ function createHttpServer() {
     if (reqUrl.pathname === "/api/context-usage") {
       const cid = (reqUrl.searchParams.get("cid") || "").trim();
       const model = (reqUrl.searchParams.get("model") || "").trim();
-      const payload = buildContextUsagePayload(cid, model);
+      const switched = reqUrl.searchParams.get("switched") === "1";
+      const switchAtTurns = reqUrl.searchParams.get("switchAtTurns") ?? "";
+      const switchAtCheckpoints = reqUrl.searchParams.get("switchAtCheckpoints") ?? "";
+      const payload = buildContextUsagePayload(cid, model, {
+        switched,
+        switchAtTurns,
+        switchAtCheckpoints,
+      });
       res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
       res.end(JSON.stringify(payload));
       return;
@@ -15203,8 +15343,11 @@ function buildInjectionScript(
     return "";
   }
 
-  function readActiveModelAndEffortDom() {
+  function readActiveModelAndEffortDom(scopeRoot) {
+    const scope = scopeRoot && typeof scopeRoot.querySelector === "function" ? scopeRoot : null;
     const modelBtn =
+      (scope && scope.querySelector('[data-testid="model-selector-trigger"]')) ||
+      (scope && scope.querySelector('button[aria-label^="Select model, current:"], button[aria-label^="选择模型"], button[aria-label^="選擇模型"]')) ||
       document.querySelector('[data-testid="model-selector-trigger"]') ||
       document.querySelector('button[aria-label^="Select model, current:"], button[aria-label^="选择模型"], button[aria-label^="選擇模型"]');
     if (!modelBtn) return { activeModel: "", thinkingEffort: "" };
@@ -15264,6 +15407,9 @@ function buildInjectionScript(
       t.closest('[data-testid="model-selector-effort-option"]') ||
       (menuItem && menuItem.querySelector ? menuItem.querySelector('[data-testid="model-selector-effort-option"]') : null);
     if (!opt && !menuItem && !t.closest('[role="menu"], [role="listbox"]')) return;
+    if (!t.closest('[data-testid="model-selector-effort-option"]')) {
+      ctxLastUserModelInteractAt = Date.now();
+    }
     if (opt) {
       const parsed = parseDomEffortToken(opt.getAttribute("data-effort") || opt.textContent || "");
       if (parsed) {
@@ -16193,6 +16339,40 @@ function buildInjectionScript(
   let ctxPopoverCloseTimer = null;
   let ctxCompactFlashTimer = null;
   let ctxPrevRunning = false;
+  let ctxActiveSessionCid = "";
+  let ctxSessionEnteredAt = 0;
+  let ctxSessionModelNorm = "";
+  let ctxLastUserModelInteractAt = 0;
+  const ctxSessionPendingSwitch = new Map();
+
+  function normalizeClientModelBase(modelStr) {
+    const raw = String(modelStr || "").trim().toLowerCase();
+    if (!raw) return "";
+    if (/orchestrator/.test(raw)) {
+      if (/claude|opus|sonnet/.test(raw)) return "orchestrator-claude";
+      if (/neon/.test(raw)) return "orchestrator-neon";
+      if (/carbon/.test(raw)) return "orchestrator-carbon";
+      return "orchestrator";
+    }
+    const gemCodename = raw.match(/gemini(?:[\\s_-]*4)?[\\s_-]*(neon|carbon|hydrogen|helium|argon)\\b/);
+    if (gemCodename) return "gemini-4-" + gemCodename[1];
+    let s = raw
+      .replace(/\\s*·\\s*.*$/, "")
+      .replace(
+        /\\((?:minimal|low|medium|standard|high|xhigh|extra(?:\\s+high)?|max|ultra|thinking|极低|極低|低|中|中等|标准|標準|高|超高|极高|極高|最高|最大)(?:\\s+thinking)?\\)/gi,
+        " "
+      )
+      .replace(/[\\s_-]+tiered\\b/g, "")
+      .replace(
+        /(?:[\\s_-]+(?:minimal|low|medium|standard|high|xhigh|extra[\\s_-]+high|max|ultra|thinking|极低|極低|低|中|中等|标准|標準|高|超高|极高|極高|最高|最大))+$/gi,
+        ""
+      )
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "");
+    const claudeSwap = s.match(/^claude-(\\d+(?:-\\d+)?)-(opus|sonnet|haiku)(.*)$/);
+    if (claudeSwap) s = "claude-" + claudeSwap[2] + "-" + claudeSwap[1] + claudeSwap[3];
+    return s;
+  }
 
   function formatTokShort(n) {
     const v = Number(n) || 0;
@@ -16235,7 +16415,7 @@ function buildInjectionScript(
     let activeModel = "";
     const modelList = [];
     try {
-      const domInfo = readActiveModelAndEffortDom();
+      const domInfo = readActiveModelAndEffortDom(composer);
       if (domInfo && domInfo.activeModel) activeModel = domInfo.activeModel;
     } catch {}
     try {
@@ -17291,12 +17471,44 @@ function buildInjectionScript(
 
     const cid = getActiveComposerConversationId(composer);
     const { activeModel } = readClientDefaultModelsInfo(composer);
+    const curModelNorm = normalizeClientModelBase(activeModel);
     const now = Date.now();
     const running = isComposerTurnRunning(composer);
     const justFinished = ctxPrevRunning && !running;
     ctxPrevRunning = running;
 
-    const querySig = cid + "|" + activeModel;
+    if (!cid) {
+      ctxActiveSessionCid = "";
+      ctxSessionModelNorm = "";
+    } else if (cid !== ctxActiveSessionCid) {
+      // Conversation switched (or initial mount): record baseline without triggering model-switch warning
+      ctxActiveSessionCid = cid;
+      ctxSessionEnteredAt = now;
+      ctxSessionModelNorm = curModelNorm;
+    } else if (!ctxSessionModelNorm && curModelNorm) {
+      ctxSessionModelNorm = curModelNorm;
+    } else if (curModelNorm && curModelNorm !== ctxSessionModelNorm) {
+      const isSettleAfterConvSwitch = now - ctxSessionEnteredAt < 900 && ctxLastUserModelInteractAt < ctxSessionEnteredAt;
+      ctxSessionModelNorm = curModelNorm;
+      if (!isSettleAfterConvSwitch) {
+        const hasSameCidStats = Boolean(ctxLastData && ctxLastData.cid === cid);
+        if (!hasSameCidStats || ctxLastData.hasData) {
+          const knownTurns = hasSameCidStats && ctxLastData.usage ? Number(ctxLastData.usage.turns ?? -1) : -1;
+          const knownCps = hasSameCidStats && ctxLastData.usage ? Number(ctxLastData.usage.checkpointCount ?? -1) : -1;
+          ctxSessionPendingSwitch.set(cid, {
+            targetNorm: curModelNorm,
+            atTurns: knownTurns,
+            atCheckpoints: knownCps,
+          });
+        }
+      }
+    }
+
+    const pendingSw = cid ? ctxSessionPendingSwitch.get(cid) : null;
+    const swSig = pendingSw
+      ? "1:" + pendingSw.atTurns + ":" + pendingSw.atCheckpoints + ":" + pendingSw.targetNorm
+      : "0";
+    const querySig = cid + "|" + activeModel + "|" + swSig;
     const minInterval = running ? 2400 : 6000;
     const shouldFetch =
       forceFetch ||
@@ -17305,7 +17517,7 @@ function buildInjectionScript(
       !ctxLastData ||
       now - ctxLastFetchAt >= minInterval;
 
-    if (ctxLastData && querySig === ctxLastQuerySig) {
+    if (ctxLastData && ctxLastData.cid === cid && querySig === ctxLastQuerySig) {
       applyContextDataToDom(ctxLastData);
     }
     if (!shouldFetch || ctxFetchInFlight) return;
@@ -17316,11 +17528,35 @@ function buildInjectionScript(
     const q = new URLSearchParams();
     if (cid) q.set("cid", cid);
     if (activeModel) q.set("model", activeModel);
+    if (pendingSw) {
+      q.set("switched", "1");
+      if (pendingSw.atTurns >= 0) q.set("switchAtTurns", String(pendingSw.atTurns));
+      if (pendingSw.atCheckpoints >= 0) q.set("switchAtCheckpoints", String(pendingSw.atCheckpoints));
+    }
 
     fetch("http://127.0.0.1:${PORT}/api/context-usage?" + q.toString())
       .then((r) => (r.ok ? r.json() : null))
       .then((json) => {
         if (!instanceDisposed && json && json.ok) {
+          if (cid) {
+            const curSw = ctxSessionPendingSwitch.get(cid);
+            if (curSw && json.cid === cid) {
+              const respTurns = Number(json.usage?.turns ?? 0);
+              const respCps = Number(json.usage?.checkpointCount ?? 0);
+              if (curSw.atTurns < 0) curSw.atTurns = respTurns;
+              if (curSw.atCheckpoints < 0) curSw.atCheckpoints = respCps;
+              const rebuilt =
+                !json.hasData ||
+                !json.modelMismatch ||
+                Boolean(json.usage?.justCompacted) ||
+                respTurns > curSw.atTurns ||
+                respCps > curSw.atCheckpoints;
+              if (rebuilt) {
+                ctxSessionPendingSwitch.delete(cid);
+                json.modelMismatch = false;
+              }
+            }
+          }
           ctxLastData = json;
           applyContextDataToDom(json);
         }

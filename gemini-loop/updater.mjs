@@ -21,31 +21,68 @@ export const DEFAULT_COMPANION_RAW_URL = `https://raw.githubusercontent.com/${DE
 
 const ALLOWED_ZIP_HOST_RE = /^(?:github\.com|codeload\.github\.com|raw\.githubusercontent\.com|objects\.githubusercontent\.com|release-assets\.githubusercontent\.com|github-releases\.githubusercontent\.com|127\.0\.0\.1|localhost)$/i;
 
+function parseSemverParts(rawVer) {
+  const cleaned = String(rawVer || "0")
+    .trim()
+    .replace(/^[vV]/, "")
+    .split("+")[0];
+  const dashIdx = cleaned.indexOf("-");
+  const coreStr = dashIdx === -1 ? cleaned : cleaned.slice(0, dashIdx);
+  const preStr = dashIdx === -1 ? "" : cleaned.slice(dashIdx + 1).trim();
+  const core = coreStr.split(".").map((s) => {
+    const m = s.match(/\d+/);
+    return m ? parseInt(m[0], 10) : 0;
+  });
+  const pre = preStr ? preStr.split(/[.-]+/).filter(Boolean) : [];
+  return { core, pre };
+}
+
 export function compareVersions(a, b) {
-  const pa = String(a || "0")
-    .trim()
-    .replace(/^[vV]/, "")
-    .split(".")
-    .map((s) => {
-      const m = s.match(/\d+/);
-      return m ? parseInt(m[0], 10) : 0;
-    });
-  const pb = String(b || "0")
-    .trim()
-    .replace(/^[vV]/, "")
-    .split(".")
-    .map((s) => {
-      const m = s.match(/\d+/);
-      return m ? parseInt(m[0], 10) : 0;
-    });
-  const len = Math.max(pa.length, pb.length);
+  const pa = parseSemverParts(a);
+  const pb = parseSemverParts(b);
+  const len = Math.max(pa.core.length, pb.core.length);
   for (let i = 0; i < len; i++) {
-    const x = pa[i] || 0;
-    const y = pb[i] || 0;
+    const x = pa.core[i] || 0;
+    const y = pb.core[i] || 0;
     if (x > y) return 1;
     if (x < y) return -1;
   }
+  // Same numeric core: official stable release (no pre-release suffix) > pre-release (e.g. 11.30 > 11.30-dev.2)
+  if (pa.pre.length === 0 && pb.pre.length === 0) return 0;
+  if (pa.pre.length === 0) return 1;
+  if (pb.pre.length === 0) return -1;
+  const preLen = Math.max(pa.pre.length, pb.pre.length);
+  for (let i = 0; i < preLen; i++) {
+    const ta = pa.pre[i];
+    const tb = pb.pre[i];
+    if (ta === undefined) return -1;
+    if (tb === undefined) return 1;
+    const na = /^\d+$/.test(ta) ? parseInt(ta, 10) : null;
+    const nb = /^\d+$/.test(tb) ? parseInt(tb, 10) : null;
+    if (na !== null && nb !== null) {
+      if (na > nb) return 1;
+      if (na < nb) return -1;
+    } else if (na !== null) {
+      return -1;
+    } else if (nb !== null) {
+      return 1;
+    } else {
+      const lc = ta.toLowerCase().localeCompare(tb.toLowerCase());
+      if (lc !== 0) return lc > 0 ? 1 : -1;
+    }
+  }
   return 0;
+}
+
+export function archiveUrlMatchesVersion(urlStr, targetVersion) {
+  const cleanUrl = typeof urlStr === "string" ? urlStr.trim() : "";
+  if (!cleanUrl || !isAllowedArchiveUrl(cleanUrl)) return false;
+  const m = cleanUrl.match(/\/releases\/download\/([^/?#]+)\//i);
+  if (!m || !m[1]) return true;
+  const urlTagVer = decodeURIComponent(m[1]).trim().replace(/^[vV]/, "");
+  const wantVer = String(targetVersion || "").trim().replace(/^[vV]/, "");
+  if (!wantVer) return true;
+  return urlTagVer.toLowerCase() === wantVer.toLowerCase();
 }
 
 export function isAllowedArchiveUrl(urlStr) {
@@ -1246,19 +1283,29 @@ export async function checkRemoteVersion({
   currentVersion,
   repo = DEFAULT_REPO,
   branch = DEFAULT_BRANCH,
-  versionApiUrl = DEFAULT_VERSION_API_URL,
-  versionJsonUrl = DEFAULT_VERSION_JSON_URL,
-  companionRawUrl = DEFAULT_COMPANION_RAW_URL,
-  defaultZipUrl = DEFAULT_ZIP_URL,
+  versionApiUrl = "",
+  versionJsonUrl = "",
+  companionRawUrl = "",
+  defaultZipUrl = "",
   userAgent,
 } = {}) {
+  const cleanBranch = String(branch || DEFAULT_BRANCH).trim() || DEFAULT_BRANCH;
+  const encBranch = encodeURIComponent(cleanBranch);
+  const effDefaultZipUrl = defaultZipUrl || `https://github.com/${repo}/archive/refs/heads/${encBranch}.zip`;
+  const effVersionApiUrl =
+    versionApiUrl || `https://api.github.com/repos/${repo}/contents/gemini-loop/version.json?ref=${encBranch}`;
+  const effVersionJsonUrl =
+    versionJsonUrl || `https://raw.githubusercontent.com/${repo}/${encBranch}/gemini-loop/version.json`;
+  const effCompanionRawUrl =
+    companionRawUrl || `https://raw.githubusercontent.com/${repo}/${encBranch}/gemini-loop/loop-companion.mjs`;
+
   const bust = `t=${Date.now()}`;
   const sep = (u) => (u.includes("?") ? "&" : "?");
   const ghHeaders = getOptionalGitHubAuthHeaders();
   const isOfficialGitHubSource =
     repo === DEFAULT_REPO &&
-    versionJsonUrl === DEFAULT_VERSION_JSON_URL &&
-    versionApiUrl === DEFAULT_VERSION_API_URL;
+    (!versionJsonUrl || versionJsonUrl === DEFAULT_VERSION_JSON_URL || versionJsonUrl === effVersionJsonUrl) &&
+    (!versionApiUrl || versionApiUrl === DEFAULT_VERSION_API_URL || versionApiUrl === effVersionApiUrl);
 
   let best = null;
   const adoptCandidate = (cand) => {
@@ -1293,12 +1340,19 @@ export async function checkRemoteVersion({
     });
     const j = JSON.parse(raw);
     if (j && typeof j.version === "string" && j.version.trim()) {
+      const candVer = j.version.trim().replace(/^[vV]/, "");
+      let candZipUrl = typeof j.zipUrl === "string" && isAllowedArchiveUrl(j.zipUrl) ? j.zipUrl.trim() : effDefaultZipUrl;
+      if (
+        cleanBranch !== DEFAULT_BRANCH &&
+        candZipUrl === `https://github.com/${repo}/archive/refs/heads/${DEFAULT_BRANCH}.zip`
+      ) {
+        candZipUrl = effDefaultZipUrl;
+      }
       adoptCandidate({
-        remoteVersion: j.version.trim().replace(/^[vV]/, ""),
-        zipUrl: typeof j.zipUrl === "string" && isAllowedArchiveUrl(j.zipUrl) ? j.zipUrl.trim() : defaultZipUrl,
-        releaseZipUrl:
-          typeof j.releaseZipUrl === "string" && isAllowedArchiveUrl(j.releaseZipUrl) ? j.releaseZipUrl.trim() : "",
-        codeZipUrl: typeof j.codeZipUrl === "string" && isAllowedArchiveUrl(j.codeZipUrl) ? j.codeZipUrl.trim() : "",
+        remoteVersion: candVer,
+        zipUrl: candZipUrl,
+        releaseZipUrl: archiveUrlMatchesVersion(j.releaseZipUrl, candVer) ? j.releaseZipUrl.trim() : "",
+        codeZipUrl: archiveUrlMatchesVersion(j.codeZipUrl, candVer) ? j.codeZipUrl.trim() : "",
         pack106ZipUrl:
           typeof j.pack106ZipUrl === "string" && isAllowedArchiveUrl(j.pack106ZipUrl) ? j.pack106ZipUrl.trim() : "",
         notes: j.notes && typeof j.notes === "object" ? j.notes : {},
@@ -1314,10 +1368,10 @@ export async function checkRemoteVersion({
 
   if (isOfficialGitHubSource) {
     // 1. Zero-CDN-staleness & zero-API-ratelimit real-time discovery:
-    //    - Git Smart HTTP `info/refs` yields exact millisecond-live `refs/heads/main` 40-char commit SHA
-    //    - GitHub Web `releases/latest` 302 Location yields exact published latest release tag
+    //    - Git Smart HTTP `info/refs` yields exact millisecond-live `refs/heads/<branch>` 40-char commit SHA
+    //    - GitHub Web `releases/latest` 302 Location yields exact published latest stable release tag
     const [refsSettled, relSettled] = await Promise.allSettled([
-      fetchLiveGitHubRefs({ repo, branch, timeoutMs: 8000 }),
+      fetchLiveGitHubRefs({ repo, branch: cleanBranch, timeoutMs: 8000 }),
       fetchLatestReleaseRedirectTag({ repo, userAgent, timeoutMs: 8000 }),
     ]);
     if (refsSettled.status === "fulfilled" && refsSettled.value?.branchSha) {
@@ -1335,6 +1389,33 @@ export async function checkRemoteVersion({
           "application/json"
         );
       } catch {}
+
+      // On non-main branches (e.g. private `dev` channel), also cross-check `const VERSION` header in loop-companion.mjs
+      // so commits that bumped `VERSION` before updating `version.json` are still surfaced immediately.
+      if (cleanBranch !== DEFAULT_BRANCH) {
+        try {
+          const headSlice = await httpFetchText(
+            `https://raw.githubusercontent.com/${repo}/${liveBranchSha}/gemini-loop/loop-companion.mjs`,
+            {
+              headers: { Range: "bytes=0-4095" },
+              userAgent,
+              timeoutMs: 8000,
+            }
+          );
+          const mVer = headSlice.match(/const\s+VERSION\s*=\s*"([^"]+)"/);
+          if (mVer && mVer[1]) {
+            adoptCandidate({
+              remoteVersion: mVer[1].trim().replace(/^[vV]/, ""),
+              zipUrl: effDefaultZipUrl,
+              releaseZipUrl: "",
+              codeZipUrl: "",
+              pack106ZipUrl: "",
+              notes: {},
+              updatedAt: "",
+            });
+          }
+        } catch {}
+      }
     }
 
     // 3. Cross-check against published `releases/latest` tag (covers the window before version.json commit lands or if info/refs was blocked)
@@ -1349,7 +1430,7 @@ export async function checkRemoteVersion({
       if (!best || compareVersions(latestRel.tagVer, best.remoteVersion) > 0) {
         adoptCandidate({
           remoteVersion: latestRel.tagVer,
-          zipUrl: defaultZipUrl,
+          zipUrl: effDefaultZipUrl,
           releaseZipUrl: `https://github.com/${repo}/releases/download/${encTag}/antigravity-hakimi-theme-${encTag}.zip`,
           codeZipUrl: `https://github.com/${repo}/releases/download/${encTag}/antigravity-hakimi-code-${encTag}.zip`,
           pack106ZipUrl: `https://github.com/${repo}/releases/download/${encTag}/antigravity-hakimi-106-pack.zip`,
@@ -1363,13 +1444,13 @@ export async function checkRemoteVersion({
   // 4. Fallback chain when Git Smart HTTP / web redirect are filtered by strict corporate proxies or custom URLs are used
   if (!best) {
     try {
-      await tryVersionJson(versionApiUrl, "application/vnd.github.raw+json", ghHeaders);
+      await tryVersionJson(effVersionApiUrl, "application/vnd.github.raw+json", ghHeaders);
     } catch {}
   }
 
   if (!best) {
     try {
-      await tryVersionJson(`${versionJsonUrl}${sep(versionJsonUrl)}${bust}`, "application/json");
+      await tryVersionJson(`${effVersionJsonUrl}${sep(effVersionJsonUrl)}${bust}`, "application/json");
     } catch {}
   }
 
@@ -1377,7 +1458,7 @@ export async function checkRemoteVersion({
     const rawCompUrl =
       isOfficialGitHubSource && liveBranchSha
         ? `https://raw.githubusercontent.com/${repo}/${liveBranchSha}/gemini-loop/loop-companion.mjs`
-        : `${companionRawUrl}${sep(companionRawUrl)}${bust}`;
+        : `${effCompanionRawUrl}${sep(effCompanionRawUrl)}${bust}`;
     const jsText = await httpFetchText(rawCompUrl, { userAgent });
     const m = jsText.match(/const\s+VERSION\s*=\s*"([^"]+)"/);
     if (!m || !m[1]) {
@@ -1385,7 +1466,7 @@ export async function checkRemoteVersion({
     }
     adoptCandidate({
       remoteVersion: m[1].trim().replace(/^[vV]/, ""),
-      zipUrl: defaultZipUrl,
+      zipUrl: effDefaultZipUrl,
       releaseZipUrl: "",
       codeZipUrl: "",
       pack106ZipUrl: "",
@@ -1399,7 +1480,9 @@ export async function checkRemoteVersion({
     currentVersion: String(currentVersion || "0"),
     remoteVersion: best.remoteVersion,
     hasUpdate,
-    zipUrl: best.zipUrl || defaultZipUrl,
+    branch: cleanBranch,
+    commitSha: liveBranchSha || "",
+    zipUrl: best.zipUrl || effDefaultZipUrl,
     releaseZipUrl: best.releaseZipUrl || "",
     codeZipUrl: best.codeZipUrl || "",
     pack106ZipUrl: best.pack106ZipUrl || "",
@@ -1913,13 +1996,34 @@ export async function applyUpdateFromUrl({
     emit({ stage: "overwriting", progressPct: 88, updateMethod: method });
     const copyStats = copyTreeSafe(copySrc, copyDest, { preserveCustomWallpaper });
     const newMeta = readLocalVersionMeta(versionJsonPath || path.join(targetRoot, "gemini-loop", "version.json"), "");
+    let installedVersion = newMeta.version || "";
+    try {
+      const compPath = path.join(targetRoot, "gemini-loop", "loop-companion.mjs");
+      if (fs.existsSync(compPath)) {
+        const fd = fs.openSync(compPath, "r");
+        try {
+          const headBuf = Buffer.alloc(4096);
+          const n = fs.readSync(fd, headBuf, 0, headBuf.length, 0);
+          const headStr = headBuf.toString("utf8", 0, n);
+          const mVer = headStr.match(/const\s+VERSION\s*=\s*"([^"]+)"/);
+          if (mVer && mVer[1]) {
+            const compVer = mVer[1].trim().replace(/^[vV]/, "");
+            if (!installedVersion || compareVersions(compVer, installedVersion) > 0) {
+              installedVersion = compVer;
+            }
+          }
+        } finally {
+          try { fs.closeSync(fd); } catch {}
+        }
+      }
+    } catch {}
 
     return {
       ok: true,
       copyStats,
       method,
       changedCount: deltaResult ? deltaResult.changedCount : copyStats.copied,
-      installedVersion: newMeta.version || "",
+      installedVersion,
     };
   } finally {
     try { fs.rmSync(workDir, { recursive: true, force: true }); } catch {}

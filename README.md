@@ -6,7 +6,7 @@
 
 一套面向 **Google Antigravity** 的跨平台视觉主题与互动桌宠套件（零 `npm install` 依赖，支持 **macOS** 与 **Windows 10 / 11**，内置简中 / 繁中 / EN / 日本語 / 한국어 5 语言与一键自动更新）。
 
-> 📦 **直接下载安装包（推荐）**：前往 [**Releases 最新版**](https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/latest) 下载 `antigravity-hakimi-theme-v*.zip` 解压即可使用。
+> 📦 **直接下载稳定版安装包（推荐普通用户）**：前往 [**Releases 最新稳定版**](https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/latest) 下载 `antigravity-hakimi-theme-v*.zip` 解压即可使用（仅在累积阶段性正式版时推送更新，日常无频繁弹窗打扰）。
 
 ## 核心特性
 - **4K 动态 / 2K 静态壁纸 + 三套磨砂玻璃质感 + 1:1 晶体断层开屏演绎**：支持 **晶曜（Crystal）/ 丝绒（Velvet）/ 极光（Aurora）** 质感切换、四档亮度与模糊调节、全屏顶栏防遮耳自适应对齐、光标微光追踪、支持导入本地 MP4/MOV/WEBM/JPG/PNG/WEBP 壁纸；全平台（macOS / Windows / Linux）内置 **递归 BSP 晶体断层反重力开屏动画**（可选 **完整 5s / 极速 2.6s / 关闭**，开屏右下角支持一键「不再自动播放」，面板主题/设置页、聊天框趴猫头顶 `✦` 光球与 Windows 托盘均可随时切换或预览）。

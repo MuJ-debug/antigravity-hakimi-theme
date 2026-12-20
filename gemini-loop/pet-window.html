@@ -9328,7 +9328,7 @@
           </div>
           <div class="qp-glass-box" style="display:flex;flex-direction:column;gap:5px;${updReadyRestart ? "border-color:rgba(110,231,183,0.52);background:linear-gradient(135deg,rgba(16,185,129,0.12),rgba(59,130,246,0.08));" : ""}">
             <div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;gap:6px;">
-              <span style="font-weight:500;">🚀 ${tt("set.updateTitle")}</span>
+              <span style="font-weight:500;">🚀 ${tt("set.updateTitle")}${upd.channel === "dev" ? ` <span style="display:inline-block;padding:0 5px;border-radius:999px;font-size:9px;font-weight:600;color:#c4b5fd;background:rgba(139,92,246,0.22);border:1px solid rgba(167,139,250,0.45);vertical-align:1px;">DEV</span>` : ""}</span>
               <span style="font-size:10px;color:${upd.error ? "#fda4af" : updReadyRestart ? "#6ee7b7" : upd.hasUpdate ? "#fde68a" : "#6ee7b7"};">v${upd.currentVersion || "10.99"}${(upd.hasUpdate || updReadyRestart || updRestarting) && updTargetVer ? ` → v${updTargetVer}${updReadyRestart ? " ✓" : ""}` : ""}</span>
             </div>
             <div style="font-size:10px;color:var(--ink-muted);line-height:1.35;">${formatUpdateStageLine()}${(upd.hasUpdate || upd.installing || updReadyRestart) ? `<br/><span style="color:#e6ecff;">${getUpdateNotesText()}</span>` : ""}</div>
