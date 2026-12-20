@@ -51,7 +51,7 @@ const CHECK_INJECTION_ONLY = process.argv.includes("--check-injection");
   process.env.no_proxy = merged;
 })();
 
-const VERSION = "11.31";
+const VERSION = "11.31-dev.1";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -6992,25 +6992,25 @@ function buildInjectionScript(
       --gh-modal-c: rgba(254, 248, 254, 0.93);
       --gh-modal-solid: rgba(250, 252, 255, 0.95);
       --gh-modal-card: rgba(242, 247, 255, 0.86);
-      --gh-link-ink: #1d5ed8;
-      --gh-link-hover-ink: #154ab8;
-      --gh-link-line: rgba(45, 118, 236, 0.40);
-      --gh-link-hover-line: rgba(29, 94, 216, 0.84);
+      --gh-link-ink: #1752c4;
+      --gh-link-hover-ink: #0f3ea6;
+      --gh-link-line: rgba(23, 82, 196, 0.44);
+      --gh-link-hover-line: rgba(15, 62, 166, 0.88);
       --gh-link-glow: rgba(92, 166, 255, 0.22);
       --gh-link-hover-glow: rgba(92, 166, 255, 0.36);
-      --gh-pill-bg: linear-gradient(135deg, rgba(234, 245, 255, 0.84) 0%, rgba(245, 243, 255, 0.82) 100%);
-      --gh-pill-hover-bg: linear-gradient(135deg, rgba(220, 238, 255, 0.94) 0%, rgba(248, 236, 252, 0.92) 100%);
-      --gh-pill-border: rgba(96, 150, 236, 0.34);
-      --gh-pill-hover-border: rgba(132, 126, 236, 0.56);
-      --gh-pill-glow: rgba(92, 156, 248, 0.16);
-      --gh-strong-ink: #1a2956;
-      --gh-strong-glow: rgba(245, 194, 96, 0.16);
-      --gh-strong-aura: rgba(146, 196, 255, 0.12);
+      --gh-pill-bg: linear-gradient(135deg, rgba(226, 238, 255, 0.38) 0%, rgba(242, 234, 255, 0.34) 100%);
+      --gh-pill-hover-bg: linear-gradient(135deg, rgba(220, 236, 255, 0.62) 0%, rgba(246, 232, 252, 0.58) 100%);
+      --gh-pill-border: rgba(112, 146, 224, 0.18);
+      --gh-pill-hover-border: rgba(124, 130, 234, 0.38);
+      --gh-pill-glow: rgba(92, 156, 248, 0.10);
+      --gh-strong-ink: #553cc6;
+      --gh-strong-glow: rgba(124, 126, 244, 0.18);
+      --gh-strong-aura: rgba(234, 150, 207, 0.14);
       --gh-heading-glow: rgba(96, 154, 246, 0.14);
-      --gh-code-ink: #2b4494;
-      --gh-code-glow: rgba(108, 154, 238, 0.12);
-      --gh-inline-code-bg: linear-gradient(135deg, rgba(232, 243, 255, 0.84) 0%, rgba(244, 242, 255, 0.82) 100%);
-      --gh-inline-code-border: rgba(114, 150, 228, 0.30);
+      --gh-code-ink: #27408f;
+      --gh-code-glow: rgba(108, 154, 238, 0.08);
+      --gh-inline-code-bg: linear-gradient(135deg, rgba(226, 238, 255, 0.34) 0%, rgba(242, 234, 255, 0.30) 100%);
+      --gh-inline-code-border: rgba(116, 144, 220, 0.15);
     }
     html[data-gh-texture="0"] {
       --gh-grain-img: linear-gradient(transparent, transparent);
@@ -8266,6 +8266,7 @@ function buildInjectionScript(
     html[data-gh-preset="daylight"] {
       background: #eef4fe !important;
       color-scheme: light !important;
+      -webkit-font-smoothing: auto;
     }
     html[data-gh-preset="daylight"][data-gh-browser-hole="1"] {
       background: transparent !important;
@@ -8390,8 +8391,8 @@ function buildInjectionScript(
       opacity: 0.62;
     }
     html[data-gh-preset="daylight"] #\${BG_LAYER_ID}::before {
-      background: linear-gradient(100deg, rgba(246, 250, 255, 0.95) 0%, rgba(247, 249, 255, 0.90) 52%, rgba(252, 246, 254, 0.84) 100%) !important;
-      opacity: clamp(0.44, calc(1.19 - var(--gh-bg-dim, 0.52) * 0.92), 0.86) !important;
+      background: linear-gradient(100deg, rgba(246, 250, 255, 0.96) 0%, rgba(247, 249, 255, 0.92) 52%, rgba(252, 246, 254, 0.88) 100%) !important;
+      opacity: clamp(0.60, calc(1.20 - var(--gh-bg-dim, 0.52) * 0.77), 0.90) !important;
       transition: opacity 0.28s ease !important;
     }
     html[data-gh-preset="daylight"] #\${BG_LAYER_ID}::after {
@@ -8402,12 +8403,13 @@ function buildInjectionScript(
       transition: opacity 0.28s ease !important;
     }
 
-    /* Borderless optical legibility halo for center conversation prose & metadata (zero boxed cards!) */
+    /* Crisp Daylight prose & toolbar legibility — zero fuzzy white halo and never clobber link/semantic <span> colors */
     html[data-gh-preset="daylight"] :is([data-testid="agent-response"], [data-testid="cascade-system-message-toolbar"], [data-testid="user-message-actions"], .md-divider-spacing) {
-      text-shadow: 0 0 10px rgba(255, 255, 255, 0.92), 0 1px 2px rgba(255, 255, 255, 0.82) !important;
+      text-shadow: none !important;
     }
-    html[data-gh-preset="daylight"] :is([data-testid="agent-response"], [data-testid="cascade-system-message-toolbar"]) :is(.text-muted-foreground, button, a, span) {
-      color: #243154;
+    html[data-gh-preset="daylight"] [data-testid="agent-response"] .text-muted-foreground,
+    html[data-gh-preset="daylight"] :is([data-testid="cascade-system-message-toolbar"], [data-testid="user-message-actions"]) :is(.text-muted-foreground, button) {
+      color: #36456b;
     }
 
     /* Daylight Sidebar Airy Glacier-Crystal Chassis */
@@ -8790,31 +8792,61 @@ function buildInjectionScript(
       color: var(--gh-code-ink) !important;
       background: var(--gh-inline-code-bg) !important;
       border-color: var(--gh-inline-code-border) !important;
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88), 0 1px 3px rgba(42, 66, 136, 0.08) !important;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.38) !important;
       text-shadow: none !important;
     }
     html[data-gh-preset="daylight"] :is(#root, .agy-dialog, [role="dialog"], .aux-drawer-popup, [data-hover-card-popup]) .text-link:not(.inline-pill):not(.agy-button),
     html[data-gh-preset="daylight"] :is(#root, .agy-dialog, [role="dialog"], .aux-drawer-popup, [data-hover-card-popup]) a:is([href^="http://"], [href^="https://"], [href^="mailto:"]):not(.agy-button):not(.inline-pill):not([role="button"]):not([role="tab"]):not([role="menuitem"]):not(:has(div, img)),
     html[data-gh-preset="daylight"] :is(.md-divider-spacing, .agy-user-bubble, .markdown-alert, .md-table-host, .agy-md-table, blockquote) a[href]:not(.agy-button):not(.inline-pill):not([role="button"]):not([role="tab"]):not([role="menuitem"]) {
+      color: var(--gh-link-ink, #1752c4) !important;
+      text-decoration-color: var(--gh-link-line, rgba(23, 82, 196, 0.44)) !important;
+      text-shadow: none !important;
+    }
+    html[data-gh-preset="daylight"] :is(#root, .agy-dialog, [role="dialog"], .aux-drawer-popup, [data-hover-card-popup]) .text-link:not(.inline-pill):not(.agy-button):hover,
+    html[data-gh-preset="daylight"] :is(#root, .agy-dialog, [role="dialog"], .aux-drawer-popup, [data-hover-card-popup]) a:is([href^="http://"], [href^="https://"], [href^="mailto:"]):not(.agy-button):not(.inline-pill):not([role="button"]):not([role="tab"]):not([role="menuitem"]):not(:has(div, img)):hover,
+    html[data-gh-preset="daylight"] :is(.md-divider-spacing, .agy-user-bubble, .markdown-alert, .md-table-host, .agy-md-table, blockquote) a[href]:not(.agy-button):not(.inline-pill):not([role="button"]):not([role="tab"]):not([role="menuitem"]):hover {
+      color: var(--gh-link-hover-ink, #0f3ea6) !important;
+      text-decoration-color: var(--gh-link-hover-line, rgba(15, 62, 166, 0.88)) !important;
       text-shadow: none !important;
     }
     html[data-gh-preset="daylight"] :is(.md-divider-spacing, .agy-user-bubble, .markdown-alert, .md-table-host, .agy-md-table, blockquote) a[href]:not(.agy-button) code,
     html[data-gh-preset="daylight"] .text-link:not(.agy-button) code {
-      box-shadow: inset 0 1px 0 rgba(255,255,255,0.84), 0 1px 4px rgba(96,108,180,0.14) !important;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42) !important;
+      text-shadow: none !important;
+    }
+    html[data-gh-preset="daylight"] :is(.md-divider-spacing, .agy-user-bubble, .markdown-alert, .md-table-host, .agy-md-table, blockquote) a[href]:not(.agy-button):hover code,
+    html[data-gh-preset="daylight"] .text-link:not(.agy-button):hover code {
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.56), 0 1px 4px rgba(86, 112, 196, 0.10) !important;
       text-shadow: none !important;
     }
     html[data-gh-preset="daylight"] :is(#root, .agy-dialog, [role="dialog"], .aux-drawer-popup, [data-hover-card-popup]) :is(button.inline-pill.text-link, a.inline-pill, bdi.context-scope-mention .inline-pill) {
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88), 0 1px 4px rgba(96, 114, 192, 0.14) !important;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.44) !important;
+      text-shadow: none !important;
+    }
+    html[data-gh-preset="daylight"] :is(#root, .agy-dialog, [role="dialog"], .aux-drawer-popup, [data-hover-card-popup]) :is(button.inline-pill.text-link, a.inline-pill, bdi.context-scope-mention .inline-pill):is(:hover, [data-popup-open]) {
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.60), 0 1px 5px rgba(86, 112, 196, 0.10) !important;
       text-shadow: none !important;
     }
     html[data-gh-preset="daylight"] :is(#root, .agy-dialog, [role="dialog"], .aux-drawer-popup, [data-hover-card-popup]) :is(button.inline-pill.text-link, a.inline-pill, bdi.context-scope-mention .inline-pill) svg {
       filter: none;
     }
-    html[data-gh-preset="daylight"] :is(.md-divider-spacing, .agy-user-bubble, .markdown-alert, .md-table-host, .agy-md-table, blockquote) :is(strong, b) {
+    /* Daylight Key Emphasized Fields: Starlight Iris-Violet harmonized with Daylight ice-blue / iris / sakura glass */
+    html[data-gh-preset="daylight"] :is([data-testid="agent-response"], .md-divider-spacing, .agy-user-bubble, .markdown-alert, .md-table-host, .agy-md-table, blockquote) :is(strong, b):not(:where(button *, [role="button"] *, a[href] *, .text-link *)) {
+      color: var(--gh-strong-ink, #553cc6) !important;
+      font-weight: 650;
       text-shadow: none !important;
     }
+    /* Keep hyperlink inner spans/bold/icons strictly unified with link blue (fixes dark-span/blue-underline split) */
+    html[data-gh-preset="daylight"] :is(#root, .agy-dialog, [role="dialog"], .aux-drawer-popup, [data-hover-card-popup]) :is(.text-link, a[href]):not(.inline-pill):not(.agy-button) :is(span, strong, b) {
+      color: inherit !important;
+      text-shadow: none !important;
+    }
+    html[data-gh-preset="daylight"] :is(#root, .agy-dialog, [role="dialog"], .aux-drawer-popup, [data-hover-card-popup]) :is(.text-link, a[href]):not(.inline-pill):not(.agy-button) svg {
+      color: inherit !important;
+      opacity: 0.86;
+    }
     html[data-gh-preset="daylight"] .md-divider-spacing :is(h1, h2, h3, h4):not(.sr-only) {
-      color: #1f1c46 !important;
+      color: #172042 !important;
       text-shadow: none !important;
     }
     html[data-gh-preset="daylight"] :is(.md-divider-spacing, .agy-user-bubble, .markdown-alert, blockquote) mark {
@@ -8830,7 +8862,7 @@ function buildInjectionScript(
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 4px 14px rgba(96, 106, 178, 0.08) !important;
     }
     html[data-gh-preset="daylight"] :is(.md-table-host, .agy-md-table) th {
-      color: #2b245c !important;
+      color: #39288a !important;
       background-color: rgba(232, 238, 255, 0.82) !important;
       text-shadow: none !important;
     }
