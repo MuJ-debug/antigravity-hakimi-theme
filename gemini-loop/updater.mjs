@@ -1475,11 +1475,18 @@ export async function checkRemoteVersion({
     });
   }
 
-  const hasUpdate = compareVersions(best.remoteVersion, currentVersion) > 0;
+  const curClean = String(currentVersion || "0").trim().replace(/^[vV]/, "");
+  const channelSwitch =
+    cleanBranch === DEFAULT_BRANCH &&
+    /-/.test(curClean) &&
+    !/-/.test(best.remoteVersion) &&
+    curClean.toLowerCase() !== best.remoteVersion.toLowerCase();
+  const hasUpdate = compareVersions(best.remoteVersion, curClean) > 0 || channelSwitch;
   return {
     currentVersion: String(currentVersion || "0"),
     remoteVersion: best.remoteVersion,
     hasUpdate,
+    channelSwitch,
     branch: cleanBranch,
     commitSha: liveBranchSha || "",
     zipUrl: best.zipUrl || effDefaultZipUrl,

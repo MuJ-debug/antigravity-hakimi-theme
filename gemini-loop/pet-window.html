@@ -1740,6 +1740,7 @@
         if (u.stage === "done") return tt("set.updateDone", { rv });
       }
       if (u.error) return tt("set.updateErr", { err: u.error });
+      if (u.hasUpdate && u.channelSwitch && u.remoteVersion) return tt("set.switchToStableFound", { v, rv: u.remoteVersion });
       if (u.hasUpdate && u.remoteVersion) return tt("set.updateFound", { v, rv: u.remoteVersion });
       return tt("set.upToDate", { v });
     }
@@ -9319,6 +9320,8 @@
         const updBusy = Boolean(upd.checking || upd.installing || updRestarting);
         const updShowInstall = Boolean(upd.hasUpdate && !upd.installing && !updReadyRestart && !updRestarting);
         const updTargetVer = upd.installedVersion || upd.remoteVersion || "";
+        const updChannel = upd.channel === "dev" ? "dev" : (prefs?.updateChannel === "dev" ? "dev" : "stable");
+        const updInstallLbl = upd.channelSwitch ? tt("set.switchInstallBtn") : tt("set.installBtn");
         qpBody.innerHTML = `
           <div class="qp-row" style="gap:6px;">
             <span style="white-space:nowrap;">${tt("set.langLabel")}</span>
@@ -9328,15 +9331,23 @@
           </div>
           <div class="qp-glass-box" style="display:flex;flex-direction:column;gap:5px;${updReadyRestart ? "border-color:rgba(110,231,183,0.52);background:linear-gradient(135deg,rgba(16,185,129,0.12),rgba(59,130,246,0.08));" : ""}">
             <div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;gap:6px;">
-              <span style="font-weight:500;">🚀 ${tt("set.updateTitle")}${upd.channel === "dev" ? ` <span style="display:inline-block;padding:0 5px;border-radius:999px;font-size:9px;font-weight:600;color:#c4b5fd;background:rgba(139,92,246,0.22);border:1px solid rgba(167,139,250,0.45);vertical-align:1px;">DEV</span>` : ""}</span>
+              <span style="font-weight:500;">🚀 ${tt("set.updateTitle")}${updChannel === "dev" ? ` <span style="display:inline-block;padding:0 5px;border-radius:999px;font-size:9px;font-weight:600;color:#c4b5fd;background:rgba(139,92,246,0.22);border:1px solid rgba(167,139,250,0.45);vertical-align:1px;">DEV</span>` : ""}</span>
               <span style="font-size:10px;color:${upd.error ? "#fda4af" : updReadyRestart ? "#6ee7b7" : upd.hasUpdate ? "#fde68a" : "#6ee7b7"};">v${upd.currentVersion || "10.99"}${(upd.hasUpdate || updReadyRestart || updRestarting) && updTargetVer ? ` → v${updTargetVer}${updReadyRestart ? " ✓" : ""}` : ""}</span>
             </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:10px;">
+              <span style="color:var(--ink-muted);white-space:nowrap;">${tt("set.channelLabel")}</span>
+              <div class="qp-seg">
+                <button class="qp-chip ${updChannel !== "dev" ? "active" : ""}" data-upd-channel="stable" style="padding:2px 7px;font-size:9.8px;" ${updBusy ? "disabled" : ""}>${tt("set.channelStable")}</button>
+                <button class="qp-chip ${updChannel === "dev" ? "active" : ""}" data-upd-channel="dev" style="padding:2px 7px;font-size:9.8px;" ${updBusy ? "disabled" : ""}>${tt("set.channelDev")}</button>
+              </div>
+            </div>
+            <div style="font-size:9.5px;color:var(--ink-muted);line-height:1.3;">${updChannel === "dev" ? tt("set.channelHintDev") : tt("set.channelHintStable")}</div>
             <div style="font-size:10px;color:var(--ink-muted);line-height:1.35;">${formatUpdateStageLine()}${(upd.hasUpdate || upd.installing || updReadyRestart) ? `<br/><span style="color:#e6ecff;">${getUpdateNotesText()}</span>` : ""}</div>
             ${(upd.installing || updReadyRestart || updRestarting) ? `<div class="bond-bar" style="height:4px;"><span style="width:${(updReadyRestart || updRestarting) ? 100 : Math.max(8, upd.progressPct || (upd.stage === "extracting" ? 72 : upd.stage === "overwriting" ? 86 : 15))}%;background:${(updReadyRestart || updRestarting) ? "linear-gradient(90deg,#34d399,#60a5fa,#fde68a)" : "linear-gradient(90deg,#60a5fa,#f5a6d8,#fde68a)"};"></span></div>` : ""}
             <div style="display:flex;gap:5px;">
               ${(updReadyRestart || updRestarting)
                 ? `<button class="qp-chip restart-cta" data-cmd="restart-update" style="flex:2;padding:4px 8px;" ${updRestarting ? "disabled" : ""}>${updRestarting ? tt("set.restartingBtn") : tt("set.restartBtn")}</button><button class="qp-chip" data-cmd="dismiss-restart-banner" style="flex:1;padding:4px 6px;" ${updRestarting ? "disabled" : ""}>${tt("set.laterBtn")}</button>`
-                : `<button class="qp-chip" data-cmd="check-update" style="flex:1;padding:3px 6px;" ${updBusy ? "disabled" : ""}>${upd.checking ? tt("set.checkingBtn") : (upd.hasUpdate ? tt("set.recheckBtn") : tt("set.checkBtn"))}</button>${(updShowInstall || upd.installing) ? `<button class="qp-chip active" data-cmd="apply-update" style="flex:1;padding:3px 6px;" ${upd.installing ? "disabled" : ""}>${upd.installing ? tt("set.installingBtn") : tt("set.installBtn")}</button>` : ""}`}
+                : `<button class="qp-chip" data-cmd="check-update" style="flex:1;padding:3px 6px;" ${updBusy ? "disabled" : ""}>${upd.checking ? tt("set.checkingBtn") : (upd.hasUpdate ? tt("set.recheckBtn") : tt("set.checkBtn"))}</button>${(updShowInstall || upd.installing) ? `<button class="qp-chip active" data-cmd="apply-update" style="flex:1;padding:3px 6px;" ${upd.installing ? "disabled" : ""}>${upd.installing ? tt("set.installingBtn") : updInstallLbl}</button>` : ""}`}
             </div>
           </div>
           <div class="qp-glass-box" style="display:flex;flex-direction:column;gap:5px;">
@@ -9528,6 +9539,32 @@
           const nextLang = btn.dataset.lang;
           savePrefsPatch({ language: nextLang });
           applyLanguage(nextLang, true);
+        });
+      });
+      qpBody.querySelectorAll("[data-upd-channel]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const nextCh = btn.dataset.updChannel === "dev" ? "dev" : "stable";
+          const curCh = updateState?.channel === "dev" ? "dev" : (prefs?.updateChannel === "dev" ? "dev" : "stable");
+          if (nextCh === curCh && !updateState?.error) return;
+          if (prefs) prefs.updateChannel = nextCh;
+          updateState = { ...(updateState || {}), channel: nextCh, checking: true, error: "" };
+          renderQuickPanel();
+          try {
+            const r = await fetch(`${BASE}/api/update/channel`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ channel: nextCh }),
+            });
+            const j = await r.json().catch(() => null);
+            if (j && j.status) {
+              updateState = { ...updateState, ...j.status };
+              renderUpdateBanner();
+              renderQuickPanel();
+            }
+          } catch (err) {
+            updateState = { ...(updateState || {}), checking: false, error: String(err?.message || err) };
+            renderQuickPanel();
+          }
         });
       });
       qpBody.querySelectorAll("[data-size]").forEach((btn) => {

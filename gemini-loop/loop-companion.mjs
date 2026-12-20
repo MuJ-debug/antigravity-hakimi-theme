@@ -43,7 +43,7 @@ const IS_WIN = process.platform === "win32";
   process.env.no_proxy = merged;
 })();
 
-const VERSION = "11.30-dev.1";
+const VERSION = "11.30-dev.2";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -1949,10 +1949,12 @@ function resolveActiveBranchZipUrl(repoSlug, branchName) {
   return `https://github.com/${cleanRepo}/archive/refs/heads/${encodeURIComponent(cleanBranch)}.zip`;
 }
 
+let updateChannelEpoch = 0;
 const updateRuntime = {
   checking: false,
   installing: false,
   hasUpdate: false,
+  channelSwitch: false,
   pendingRestart: false,
   restarting: false,
   currentVersion: VERSION,
@@ -1980,6 +1982,7 @@ function publicUpdateStatus() {
     checking: updateRuntime.checking,
     installing: updateRuntime.installing,
     hasUpdate: updateRuntime.hasUpdate,
+    channelSwitch: Boolean(updateRuntime.channelSwitch),
     pendingRestart: updateRuntime.pendingRestart,
     restarting: updateRuntime.restarting,
     currentVersion: updateRuntime.currentVersion,
@@ -2001,13 +2004,14 @@ function emitUpdateStatus() {
   broadcastEvent("update-status", publicUpdateStatus());
 }
 
-async function checkForUpdates({ manual = false } = {}) {
+async function checkForUpdates({ manual = false, forceChannelRefresh = false } = {}) {
   if (updateRuntime.installing || updateRuntime.restarting) return publicUpdateStatus();
-  if (updateRuntime.pendingRestart && !manual) return publicUpdateStatus();
-  if (updateRuntime.checking) return publicUpdateStatus();
+  if (updateRuntime.pendingRestart && !manual && !forceChannelRefresh) return publicUpdateStatus();
+  if (updateRuntime.checking && !forceChannelRefresh) return publicUpdateStatus();
+  const myChannelEpoch = updateChannelEpoch;
   updateRuntime.checking = true;
   updateRuntime.error = "";
-  if (manual && !updateRuntime.pendingRestart) {
+  if ((manual || forceChannelRefresh) && !updateRuntime.pendingRestart) {
     updateRuntime.stage = "checking";
     emitUpdateStatus();
   }
@@ -2022,14 +2026,18 @@ async function checkForUpdates({ manual = false } = {}) {
       defaultZipUrl: resolveActiveBranchZipUrl(activeRepo, activeBranch),
       userAgent: `antigravity-hakimi-theme/${VERSION}`,
     });
+    if (myChannelEpoch !== updateChannelEpoch) {
+      return publicUpdateStatus();
+    }
     if (
       updateRuntime.installing ||
       updateRuntime.restarting ||
-      (updateRuntime.pendingRestart && (!manual || !wasPendingRestart))
+      (updateRuntime.pendingRestart && (!manual || !wasPendingRestart) && !forceChannelRefresh)
     ) {
       return publicUpdateStatus();
     }
     updateRuntime.remoteVersion = res.remoteVersion;
+    updateRuntime.channelSwitch = Boolean(res.channelSwitch);
     updateRuntime.zipUrl = res.zipUrl || updateRuntime.zipUrl;
     updateRuntime.releaseZipUrl = res.releaseZipUrl || "";
     updateRuntime.codeZipUrl = res.codeZipUrl || "";
@@ -2046,14 +2054,16 @@ async function checkForUpdates({ manual = false } = {}) {
     }
     updateRuntime.error = "";
   } catch (err) {
-    if (!updateRuntime.installing && !updateRuntime.restarting) {
+    if (myChannelEpoch === updateChannelEpoch && !updateRuntime.installing && !updateRuntime.restarting) {
       updateRuntime.error = String(err?.message || err);
       if (!updateRuntime.pendingRestart) updateRuntime.stage = "error";
       updateRuntime.checkedAt = Date.now();
     }
   } finally {
-    updateRuntime.checking = false;
-    emitUpdateStatus();
+    if (myChannelEpoch === updateChannelEpoch) {
+      updateRuntime.checking = false;
+      emitUpdateStatus();
+    }
   }
   return publicUpdateStatus();
 }
@@ -2412,6 +2422,7 @@ async function applyGitHubUpdate() {
         userAgent: `antigravity-hakimi-theme/${VERSION}`,
       });
       updateRuntime.remoteVersion = checkRes.remoteVersion;
+      updateRuntime.channelSwitch = Boolean(checkRes.channelSwitch);
       updateRuntime.zipUrl = checkRes.zipUrl || defaultBranchZip;
       updateRuntime.releaseZipUrl = checkRes.releaseZipUrl || "";
       updateRuntime.codeZipUrl = checkRes.codeZipUrl || "";
@@ -2463,6 +2474,7 @@ async function applyGitHubUpdate() {
     updateRuntime.installing = false;
     updateRuntime.installedVersion = result.installedVersion || updateRuntime.remoteVersion || VERSION;
     updateRuntime.hasUpdate = false;
+    updateRuntime.channelSwitch = false;
     const noOpInstall = (result.changedCount || 0) === 0 && updateRuntime.installedVersion === VERSION && !prevPendingRestart;
     updateRuntime.pendingRestart = !noOpInstall;
     updateRuntime.restarting = false;
@@ -4361,15 +4373,25 @@ function createHttpServer() {
           res.end(JSON.stringify({ ok: false, error: "Invalid channel (expected 'stable' or 'dev')" }));
           return;
         }
+        if (updateRuntime.installing || updateRuntime.restarting) {
+          res.writeHead(409, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ ok: false, error: "Update installation in progress", status: publicUpdateStatus() }));
+          return;
+        }
         currentPrefs.updateChannel = nextCh;
         savePrefs(currentPrefs);
         broadcastEvent("prefs", publicPrefs(currentPrefs));
+        updateChannelEpoch += 1;
+        updateRuntime.checking = false;
+        updateRuntime.hasUpdate = false;
+        updateRuntime.channelSwitch = false;
+        updateRuntime.error = "";
         updateRuntime.zipUrl = resolveActiveBranchZipUrl(localVersionMeta.repo, resolveActiveUpdateBranch());
         if (nextCh === "dev") {
           updateRuntime.releaseZipUrl = "";
           updateRuntime.codeZipUrl = "";
         }
-        const st = await checkForUpdates({ manual: true });
+        const st = await checkForUpdates({ manual: true, forceChannelRefresh: true });
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ ok: true, channel: nextCh, status: st }));
         return;
