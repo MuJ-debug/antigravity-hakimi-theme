@@ -51,7 +51,7 @@ const CHECK_INJECTION_ONLY = process.argv.includes("--check-injection");
   process.env.no_proxy = merged;
 })();
 
-const VERSION = "11.31-dev.1";
+const VERSION = "11.32-dev.1";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -689,7 +689,7 @@ const VALID_FESTIVAL_MODES = [
   "winter",
 ];
 const DEFAULT_PACK106_ZIP_URL =
-  "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/latest/download/antigravity-hakimi-106-pack.zip";
+  "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/wallpaper-packs-v1/antigravity-hakimi-106-pack-v2.zip";
 
 function normalizeLocalTargetPath(rawInput) {
   if (typeof rawInput !== "string") return "";
@@ -2210,14 +2210,14 @@ function emitPack106Status() {
   broadcastEvent("pack106-status", publicPack106Status());
 }
 
-const PACK106_HD_STAMP = path.join(SHEETS_DIR, ".pack106-esrgan5.stamp");
+const PACK106_HD_STAMP = path.join(SHEETS_DIR, ".pack106-esrgan7.stamp");
 function schedulePackRefresh() {
   setTimeout(() => {
     try {
       if (uninstallingPauseTick || updateRuntime.installing || pack106Runtime.installing) return;
       const dyn = buildDynamicSheetsManifest();
       if (dyn.pack106Installed && !fs.existsSync(PACK106_HD_STAMP)) {
-        console.log("[loop-companion] Refreshing installed 106-action pack to Neural Studio HD (wide-3x2-esrgan5)...");
+        console.log("[loop-companion] Refreshing installed 106-action pack to Neural Studio HD (wide-3x2-esrgan7)...");
         installPack106Archive().catch(() => {});
       }
     } catch {}
@@ -2238,8 +2238,12 @@ async function installPack106Archive() {
   try {
     let packUrl = updateRuntime.pack106ZipUrl || localVersionMeta.pack106ZipUrl || DEFAULT_PACK106_ZIP_URL;
     try {
+      const activeRepo = (localVersionMeta.repo || "hillarybeasley8876-dot/antigravity-hakimi-theme").trim();
+      const activeBranch = resolveActiveUpdateBranch();
       const fresh = await checkRemoteVersion({
         currentVersion: VERSION,
+        repo: activeRepo,
+        branch: activeBranch,
         userAgent: `antigravity-hakimi-theme/${VERSION}`,
       });
       if (fresh?.pack106ZipUrl) {

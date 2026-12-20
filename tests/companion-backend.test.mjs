@@ -11,6 +11,7 @@ import http from "node:http";
 import https from "node:https";
 import { createHash } from "node:crypto";
 import { Readable } from "node:stream";
+import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import i18n from "../gemini-loop/i18n.js";
 import { acceptStartup, readShutdownMarker, trimAppendLog } from "../gemini-loop/companion-lifecycle.mjs";
@@ -501,4 +502,100 @@ test("daylight Sky-Crystal theme blocks dark-host composer black frame and avoid
   assert.ok(m, "daylight media-stage brightness formula should be present");
   const maxBrightness = Number(m[1]) + 0.78 * Number(m[2]);
   assert.ok(maxBrightness <= 1.0, `daylight max brightness at bgDim=0.78 must stay <= 1.0 (got ${maxBrightness})`);
+});
+
+test("action theater grid prevents button squishing and black focus ring", () => {
+  const petHtml = fs.readFileSync(path.join(source, "pet-window.html"), "utf8");
+  assert.match(petHtml, /\.qp-body > \* \{ flex-shrink: 0; \}/);
+  assert.match(petHtml, /#quick-panel button \{ outline: none; \}/);
+  assert.match(petHtml, /\.qp-actions-grid \{[\s\S]{0,260}grid-auto-rows:\s*28px;/);
+  assert.match(petHtml, /\.qp-act-btn \{[\s\S]{0,260}min-height:\s*28px;/);
+});
+
+test("all Easter eggs, kwClips and mini-spells map to valid 106-action clips with broad diversity", () => {
+  const petHtml = fs.readFileSync(path.join(source, "pet-window.html"), "utf8");
+  const dialogueJs = fs.readFileSync(path.join(source, "dialogue-bank.js"), "utf8");
+  const manifest = JSON.parse(fs.readFileSync(path.join(source, "sheets", "manifest.json"), "utf8"));
+  const manifestClips = new Set(Object.keys(manifest.clips || {}));
+
+  const extractBlock = (src, startMarker, endMarker) => {
+    const start = src.indexOf(startMarker);
+    assert.ok(start >= 0, `missing marker: ${startMarker}`);
+    const end = src.indexOf(endMarker, start);
+    assert.ok(end > start, `missing end marker: ${endMarker}`);
+    return src.slice(start, end);
+  };
+
+  const sandbox = {};
+  vm.runInNewContext(
+    extractBlock(petHtml, "const EASTER_EGGS = [", "const EGG_MAP =") +
+      "\n" +
+      extractBlock(petHtml, "const SPELL_ALIASES = [", "const IS_EMBEDDED_HOST =") +
+      "\n" +
+      extractBlock(petHtml, "const CLIP_META = {", "const ALL_CATALOG_CLIP_KEYS =") +
+      "\nglobalThis.OUT = { EASTER_EGGS, SPELL_ALIASES, CLIP_META };",
+    sandbox
+  );
+  const { EASTER_EGGS, SPELL_ALIASES, CLIP_META } = sandbox.OUT;
+  const clipKeys = new Set(Object.keys(CLIP_META));
+  assert.equal(clipKeys.size, 106, "CLIP_META should define all 106 actions");
+  assert.equal(manifestClips.size, 106, "manifest.json should list all 106 actions");
+  for (const key of clipKeys) {
+    assert.ok(manifestClips.has(key), `manifest.json missing CLIP_META clip: ${key}`);
+    assert.ok(clipKeys.has(CLIP_META[key].fallback), `invalid fallback for ${key}: ${CLIP_META[key].fallback}`);
+  }
+
+  const aliasesByEgg = new Map();
+  for (const sp of SPELL_ALIASES) {
+    if (!aliasesByEgg.has(sp.eggId)) aliasesByEgg.set(sp.eggId, new Set());
+    aliasesByEgg.get(sp.eggId).add(String(sp.kw).toLowerCase());
+  }
+
+  const eggPrimaryClips = new Set();
+  const eggAllClips = new Set();
+  for (const egg of EASTER_EGGS) {
+    assert.ok(clipKeys.has(egg.clip), `Easter egg '${egg.id}' references unknown clip '${egg.clip}'`);
+    eggPrimaryClips.add(egg.clip);
+    eggAllClips.add(egg.clip);
+    if (egg.kwClips) {
+      const validKws = aliasesByEgg.get(egg.id) || new Set();
+      for (const [kw, kwClip] of Object.entries(egg.kwClips)) {
+        assert.equal(kw, kw.toLowerCase(), `kwClips key '${kw}' in '${egg.id}' must be lowercase`);
+        assert.ok(validKws.has(kw), `kwClips key '${kw}' in '${egg.id}' does not match SPELL_ALIASES for '${egg.id}'`);
+        assert.ok(clipKeys.has(kwClip), `kwClips['${kw}'] in '${egg.id}' references unknown clip '${kwClip}'`);
+        eggAllClips.add(kwClip);
+      }
+    }
+  }
+  assert.match(petHtml, /egg\.kwClips && kwNorm && egg\.kwClips\[kwNorm\]/, "triggerEasterEgg must consult egg.kwClips");
+  assert.ok(eggPrimaryClips.size >= 45, `EASTER_EGGS should use >=45 distinct primary clips (got ${eggPrimaryClips.size})`);
+  assert.ok(eggAllClips.size >= 65, `EASTER_EGGS + kwClips should use >=65 distinct clips (got ${eggAllClips.size})`);
+
+  const dbSandbox = { window: {} };
+  vm.runInNewContext(dialogueJs, dbSandbox);
+  const miniSpells = dbSandbox.window.HAKIMI_DIALOGUE?.MINI_SPELLS || [];
+  assert.ok(miniSpells.length >= 220, `expected >=220 MINI_SPELLS (got ${miniSpells.length})`);
+  const miniClips = new Set();
+  for (const ms of miniSpells) {
+    if (ms.action === "nap") continue;
+    assert.ok(clipKeys.has(ms.clip), `MINI_SPELLS '${ms.kw}' references unknown clip '${ms.clip}'`);
+    miniClips.add(ms.clip);
+  }
+  assert.ok(miniClips.size >= 70, `MINI_SPELLS should use >=70 distinct clips across 106 catalog (got ${miniClips.size})`);
+});
+
+test("106-pack v2 cache-buster stamps and dev-branch pack lookup stay consistent", () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(source, "sheets", "manifest.json"), "utf8"));
+  const versionMeta = JSON.parse(fs.readFileSync(path.join(source, "version.json"), "utf8"));
+  const petHtml = fs.readFileSync(path.join(source, "pet-window.html"), "utf8");
+  const companionSrc = fs.readFileSync(path.join(source, "loop-companion.mjs"), "utf8");
+  const updaterSrc = fs.readFileSync(path.join(source, "updater.mjs"), "utf8");
+
+  assert.equal(manifest.layoutVersion, "wide-3x2-esrgan7");
+  assert.match(petHtml, /const STATIC_SHEET_VER = "esrgan7";/);
+  assert.match(companionSrc, /\.pack106-esrgan7\.stamp/);
+  assert.match(updaterSrc, /\.pack106-esrgan7\.stamp/);
+  assert.match(versionMeta.pack106ZipUrl, /antigravity-hakimi-106-pack-v2\.zip$/);
+  assert.match(companionSrc, /branch:\s*activeBranch/);
+  assert.ok(compareVersions(versionMeta.version, "11.31") > 0, `version ${versionMeta.version} should exceed 11.31`);
 });

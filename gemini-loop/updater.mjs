@@ -2252,7 +2252,7 @@ export async function installPack106FromUrl({
     }
 
     try {
-      fs.writeFileSync(path.join(sheetsDir, ".pack106-esrgan5.stamp"), "wide-3x2-esrgan5\n", "utf8");
+      fs.writeFileSync(path.join(sheetsDir, ".pack106-esrgan7.stamp"), "wide-3x2-esrgan7\n", "utf8");
     } catch {}
 
     emit({ stage: "done", progressPct: 100 });
