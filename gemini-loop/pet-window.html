@@ -695,6 +695,7 @@
     }
     body.panel-only #pet-stage, body.panel-only #restore-orb { display: none !important; }
     body.panel-only #quick-panel { display: flex !important; position: fixed; top: 22px; left: 28px; right: 28px; bottom: 34px; height: auto; }
+    body.panel-only.peek-panel #quick-panel { top: 14px; left: 16px; right: 16px; bottom: 14px; }
     body.panel-open #quick-panel { display: flex; }
 
     .qp-head {
@@ -1083,6 +1084,47 @@
     .wp-dd-trigger .wp-dd-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
     .wp-dd-trigger .wp-dd-caret { font-size: 9px; opacity: 0.72; transition: transform 0.16s ease; }
     .wp-dd-trigger.open .wp-dd-caret { transform: rotate(180deg); }
+    .wp-roll-btn {
+      flex: none;
+      width: 26px;
+      height: 25px;
+      border-radius: 7px;
+      border: 1px solid rgba(208, 218, 255, 0.24);
+      background: linear-gradient(135deg, rgba(128, 170, 255, 0.20), rgba(244, 162, 216, 0.16));
+      color: #f4f7ff;
+      font-size: 12px;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.14s ease, background 0.14s ease, border-color 0.14s ease, opacity 0.14s ease;
+    }
+    .wp-roll-btn:hover {
+      background: linear-gradient(135deg, rgba(128, 170, 255, 0.34), rgba(244, 162, 216, 0.28));
+      border-color: rgba(214, 230, 255, 0.48);
+      transform: translateY(-0.5px);
+    }
+    .wp-roll-btn:active { transform: scale(0.93) rotate(-14deg); }
+    .wp-roll-btn.muted { opacity: 0.56; background: rgba(14, 20, 46, 0.56); }
+    .wp-rot-box {
+      margin-top: 2px;
+      padding-top: 6px;
+      border-top: 1px solid rgba(206, 218, 255, 0.12);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .wp-rot-hint {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 9.6px;
+      line-height: 1.3;
+      color: rgba(206, 222, 255, 0.78);
+    }
+    .wp-rot-hint.warn { color: #fde68a; }
     .wp-dd-menu {
       display: flex;
       flex-direction: column;
@@ -1637,9 +1679,15 @@
       }
       wallpaperGalleryState = {
         selectedId: payload.selectedId || prefs.bgWallpaperId || "default",
+        rotatableCount: typeof payload.rotatableCount === "number" ? payload.rotatableCount : undefined,
         items: payload.items,
       };
       if (payload.selectedId) prefs.bgWallpaperId = payload.selectedId;
+      if (["off", "on_launch", "interval"].includes(payload.bgRotateMode)) prefs.bgRotateMode = payload.bgRotateMode;
+      if (["random", "sequential"].includes(payload.bgRotateOrder)) prefs.bgRotateOrder = payload.bgRotateOrder;
+      if ([15, 30, 60, 180].includes(Number(payload.bgRotateIntervalMin))) {
+        prefs.bgRotateIntervalMin = Number(payload.bgRotateIntervalMin);
+      }
       if (typeof payload.dismissedWpAnnounceId === "string" && payload.dismissedWpAnnounceId) {
         prefs.dismissedWpAnnounceId = payload.dismissedWpAnnounceId;
       }
@@ -2478,6 +2526,63 @@
     const IS_EMBEDDED_HOST = (() => {
       try { return Boolean(window.parent && window.parent !== window); } catch { return false; }
     })();
+    const IS_PEEK_PANEL_HOST = (() => {
+      try { return new URLSearchParams(window.location.search).get("host") === "peek"; } catch { return false; }
+    })();
+    if (IS_PEEK_PANEL_HOST) document.body.classList.add("peek-panel");
+    let hostPetMode = "";
+    let desktopFloatingActive = true;
+    let prefsHydratedForPeek = false;
+    let manifestHydratedForPeek = false;
+    let peekReadySent = false;
+    let lastHandledWorkSeq = 0;
+    let lastHandledPomoDoneId = 0;
+    const pendingPeekRunEvents = [];
+    const isEmbeddedOnlyHost = () => (IS_EMBEDDED_HOST && !IS_PEEK_PANEL_HOST) || hostPetMode === "embedded";
+    const isPeekAuthoritative = () => IS_PEEK_PANEL_HOST && prefs.petDockMode === "composer";
+    const canDrivePetLogic = () => !IS_PANEL_VIEW || isPeekAuthoritative();
+    const isPerchedHidden = () => !IS_PANEL_VIEW && (prefs.petDockMode === "composer" || !desktopFloatingActive || isRenderPaused() || !rafId);
+
+    function runIncomingPeekEvent(evt) {
+      if (!evt || typeof evt !== "object" || !isPeekAuthoritative()) return;
+      if (evt.kind === "egg" && evt.eggId) {
+        scheduleComboReaction(() => {
+          triggerEasterEgg(
+            evt.eggId,
+            true,
+            typeof evt.unlockedNow === "boolean" ? evt.unlockedNow : null,
+            evt.kw || ""
+          );
+        });
+      } else if (evt.kind === "cmd" && evt.cmd) {
+        execPetCmd(evt.cmd, evt.arg ?? null);
+      }
+    }
+
+    function maybeNotifyPeekReady() {
+      if (!IS_PEEK_PANEL_HOST || !prefsHydratedForPeek || !manifestHydratedForPeek) return;
+      if (!peekReadySent) {
+        peekReadySent = true;
+        postNative({ type: "peekReady" });
+      }
+      while (pendingPeekRunEvents.length) {
+        runIncomingPeekEvent(pendingPeekRunEvents.shift());
+      }
+    }
+
+    function relayToPerchedPet(payload) {
+      if (!payload || typeof payload !== "object") return;
+      if (prefs.petDockMode !== "composer" || prefs.petVisible === false) return;
+      if (IS_PEEK_PANEL_HOST) {
+        postNative({ type: "peekFx", ...payload });
+        return;
+      }
+      fetch(`${BASE}/api/peek-fx`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      }).catch(() => {});
+    }
 
     function postNative(payload) {
       try {
@@ -2486,7 +2591,10 @@
         } else if (window.chrome?.webview?.postMessage) {
           window.chrome.webview.postMessage(payload);
         } else if (IS_EMBEDDED_HOST) {
-          window.parent.postMessage({ __ghPet: true, view: IS_PANEL_VIEW ? "panel" : "pet", payload }, "*");
+          window.parent.postMessage(
+            { __ghPet: true, view: IS_PANEL_VIEW ? "panel" : "pet", host: IS_PEEK_PANEL_HOST ? "peek" : "emb", payload },
+            "*"
+          );
         }
       } catch {}
     }
@@ -2515,6 +2623,17 @@
           else if (d.call === "__petOnDock" && typeof window.__petOnDock === "function") window.__petOnDock(d.arg);
           else if (d.call === "__petWandMove" && typeof window.__petWandMove === "function" && d.arg) {
             window.__petWandMove(d.arg.x, d.arg.y, d.arg.inside, d.arg.near);
+          } else if (d.call === "__peekPing" && IS_PEEK_PANEL_HOST) {
+            if (peekReadySent) postNative({ type: "peekReady" });
+            else maybeNotifyPeekReady();
+          } else if (d.call === "__peekRunEvent" && IS_PEEK_PANEL_HOST && d.arg && typeof d.arg === "object") {
+            if (!peekReadySent) {
+              if (pendingPeekRunEvents.length >= 16) pendingPeekRunEvents.shift();
+              pendingPeekRunEvents.push(d.arg);
+              maybeNotifyPeekReady();
+              return;
+            }
+            runIncomingPeekEvent(d.arg);
           }
         } catch {}
       });
@@ -2734,7 +2853,7 @@
 
     let lastPatQuotaRefreshAt = 0;
     async function showQuotaOnPat(forceRefresh = false, announceInBubble = false) {
-      if (IS_PANEL_VIEW) {
+      if (IS_PANEL_VIEW && !canDrivePetLogic()) {
         sendPetCmd("quota", Boolean(forceRefresh));
         return null;
       }
@@ -2745,7 +2864,9 @@
         const res = await fetch(`${BASE}/api/quota${forceRefresh ? "?refresh=1" : ""}`, { cache: "no-store" });
         if (!res.ok) return quotaInfo || null;
         const data = await res.json();
+        quotaInfo = data;
         renderQuotaPill(data, 5400);
+        if (IS_PANEL_VIEW || panelOpen) renderQuickPanel();
         if (announceInBubble && data?.headline) {
           const pct = typeof data.remainingPct === "number" && Number.isFinite(data.remainingPct) ? data.remainingPct : null;
           const tone = pct !== null && pct < 20 ? "error" : pct !== null ? "success" : "";
@@ -2775,6 +2896,9 @@
       bgEnabled: true,
       bgMode: "video",
       bgWallpaperId: "default",
+      bgRotateMode: "off",
+      bgRotateOrder: "random",
+      bgRotateIntervalMin: 30,
       bgDim: 0.52,
       bgBlur: 0,
       themePreset: "crystal",
@@ -2976,7 +3100,7 @@
       c.lastCareAt = Date.now();
       const nextG = getGrowthInfo(c.exp);
       savePrefsPatch({ care: c });
-      if (!IS_PANEL_VIEW && nextG.lv > prevG.lv) {
+      if (canDrivePetLogic() && nextG.lv > prevG.lv) {
         const W = canvasBox.clientWidth || Math.round(prefs.sizePx * 1.5);
         const H = canvasBox.clientHeight || prefs.sizePx;
         synthPlay("konamiFanfare");
@@ -2998,7 +3122,7 @@
       Object.assign(prefs, patch);
       const nextRank = getBondRank(prefs.affinity || 0);
       updateHeaderMeta();
-      if (!IS_PANEL_VIEW && nextRank.lv > prevLv) {
+      if (canDrivePetLogic() && nextRank.lv > prevLv) {
         const W = canvasBox.clientWidth || Math.round(prefs.sizePx * 1.5);
         const H = canvasBox.clientHeight || prefs.sizePx;
         spawnTextPopup(W / 2, H * 0.28, `✦ ${tt("bondPrefix")} Lv.${nextRank.lv} ${nextRank.name}!`, "#fde68a");
@@ -3196,7 +3320,7 @@
       });
     }
 
-    if (!IS_PANEL_VIEW) {
+    if (!IS_PANEL_VIEW || IS_PEEK_PANEL_HOST) {
       // Pre-fetch the 7 tiny SFX wav bytes (202KB total) quickly after startup so first macOS trigger has 0ms lag
       setTimeout(() => {
         const ac = getAudioCtx();
@@ -3502,10 +3626,20 @@
 
     // --- Bubble System ---
     let bubbleTimer = null;
-    function showBubble(text, tone = "", durationMs = 3600) {
+    function showBubble(text, tone = "", durationMs = 3600, skipPeekRelay = false) {
       if (IS_PANEL_VIEW) {
-        if (text) sendPetCmd("bubble", { text, tone, ms: durationMs });
+        if (!text) return;
+        if (isPeekAuthoritative()) {
+          if (prefs.showBubbles !== false || tone === "work" || tone === "error" || tone === "egg") {
+            relayToPerchedPet({ bubble: text, tone, ms: durationMs });
+          }
+          return;
+        }
+        sendPetCmd("bubble", { text, tone, ms: durationMs });
         return;
+      }
+      if (!skipPeekRelay && prefs.petDockMode === "composer" && text && (prefs.showBubbles !== false || tone === "work" || tone === "error" || tone === "egg")) {
+        relayToPerchedPet({ bubble: text, tone, ms: durationMs });
       }
       if (updateDialogEl && updateDialogEl.classList.contains("show") && tone !== "error") {
         bubbleEl.classList.remove("show");
@@ -5544,6 +5678,10 @@
         const msg = typeof opts.bubble === "string" ? opts.bubble : (pickLine(resolved) || pickLine(name));
         if (msg) showBubble(msg, opts.tone || "", opts.durationMs || 3800);
       }
+      if (prefs.petDockMode === "composer") {
+        relayToPerchedPet({ clip: resolved, loop: false, hop: true });
+        if (IS_PANEL_VIEW) return;
+      }
       transitionToClip("oneshot", resolved, {
         xfadeMs: typeof opts.xfadeMs === "number" ? opts.xfadeMs : 110,
         facingLeft: wandMode ? facingLeft : false,
@@ -5737,12 +5875,19 @@
       }
     }
 
-    function applyWorkState(nextState) {
+    function applyWorkState(nextState, meta = {}) {
       const state = typeof nextState === "string" ? nextState : "idle";
+      const isInitialSnapshot = Boolean(meta?.initial);
+      const seq = Number(meta?.seq) || 0;
+      const isDuplicateTransition = seq > 0 && seq <= lastHandledWorkSeq;
+      if (seq > lastHandledWorkSeq) lastHandledWorkSeq = seq;
       const prev = currentWorkState;
       currentWorkState = state;
       if (state !== "idle") touchUserActivity();
-      if (!manifest) { pendingWorkState = state; return; }
+      if (!manifest) {
+        pendingWorkState = isInitialSnapshot ? (state === "success" || state === "error" ? null : state) : state;
+        return;
+      }
       if (mode === "drag" || landAnim.active) return;
       if (Date.now() < napUntil && state !== "error") return;
       if (state === "idle") {
@@ -5750,6 +5895,9 @@
           transitionToRest(125);
           showBubble("", "");
         }
+        return;
+      }
+      if ((state === "success" || state === "error") && (isInitialSnapshot || isDuplicateTransition)) {
         return;
       }
       stopStroll(true);
@@ -5812,7 +5960,7 @@
     function triggerEasterEgg(eggId, fromRemote = false, remoteUnlockedNow = null, kwHint = "") {
       const egg = EGG_MAP[eggId];
       if (!egg) return;
-      if (IS_PANEL_VIEW) {
+      if (IS_PANEL_VIEW && !canDrivePetLogic()) {
         fetch(`${BASE}/api/easter-egg`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -5822,8 +5970,8 @@
       }
       const now = performance.now();
       const dedupKey = kwHint ? `${eggId}:${kwHint}` : eggId;
-      if (now - (lastEggTriggeredAt[eggId] || 0) < 420) return;
-      if (now - (lastEggTriggeredAt[dedupKey] || 0) < 1200) return;
+      if (typeof lastEggTriggeredAt[eggId] === "number" && now - lastEggTriggeredAt[eggId] < 420) return;
+      if (typeof lastEggTriggeredAt[dedupKey] === "number" && now - lastEggTriggeredAt[dedupKey] < 1200) return;
       lastEggTriggeredAt[eggId] = now;
       lastEggTriggeredAt[dedupKey] = now;
 
@@ -5842,7 +5990,7 @@
         fetch(`${BASE}/api/easter-egg`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ eggId, themeFx: egg.themeFx, source: "pet" }),
+          body: JSON.stringify({ eggId, themeFx: egg.themeFx, source: IS_PANEL_VIEW ? "peek-panel" : "pet" }),
         }).catch(() => {});
       }
 
@@ -6138,7 +6286,12 @@
             totalCatalogCount: totN,
             pack106Installed: Boolean(m.pack106Installed || instN >= Math.min(100, totN)),
           };
-          if (IS_PANEL_VIEW) { renderQuickPanel(); return m; }
+          if (IS_PANEL_VIEW) {
+            manifestHydratedForPeek = true;
+            maybeNotifyPeekReady();
+            renderQuickPanel();
+            return m;
+          }
           if (isBoot) {
             // Pin drag:0 immediately in Web Worker (0ms main-thread stall) so dragging starts in 0.0ms with zero flash
             if (m.clips.drag) requestSheetBitmap("drag", 0);
@@ -6167,7 +6320,11 @@
           return m;
         })
         .catch(() => {
-          if (IS_PANEL_VIEW) renderQuickPanel();
+          if (IS_PANEL_VIEW) {
+            manifestHydratedForPeek = true;
+            maybeNotifyPeekReady();
+            renderQuickPanel();
+          }
           else if (isBoot && !isRenderPaused()) ensureLoopRunning();
           return null;
         });
@@ -7068,24 +7225,37 @@
       });
     }
 
+    function celebratePomodoroDone(info = {}) {
+      const doneId = Number(info?.id) || 0;
+      if (doneId > 0 && doneId <= lastHandledPomoDoneId) return;
+      if (doneId > 0) lastHandledPomoDoneId = doneId;
+      pomoEndAt = 0;
+      pomoTotalMs = 0;
+      pomoPill.classList.remove("show");
+      const W = canvasBox.clientWidth || Math.round(prefs.sizePx * 1.5);
+      const H = canvasBox.clientHeight || prefs.sizePx;
+      synthPlay("pomodoroDone");
+      spawnBurst(W / 2, H * 0.42, 22, ["#6ee7b7", "#fde68a", "#93c5fd", "#f5a6d8"], "star4");
+      const earnC = Number(info?.earnC) || 30;
+      const earnE = Number(info?.earnE) || 28;
+      spawnTextPopup(W / 2, H * 0.28, `✦ +${earnC}币 · +${earnE} EXP`, "#6ee7b7");
+      playClipOnce(pickAvailableClip(["fireworks", "play_gift", "work_success"], "work_success"), {
+        bubble: tt("toast.pomoDone"),
+        tone: "success",
+        durationMs: 7000,
+        silentSound: true,
+      });
+      if (IS_PANEL_VIEW || panelOpen) renderQuickPanel();
+    }
+
     function updatePomodoroHud() {
       if (pomoEndAt > 0) {
         const remain = pomoEndAt - Date.now();
         if (remain <= 0) {
-          pomoEndAt = 0; pomoTotalMs = 0;
+          pomoEndAt = 0;
+          pomoTotalMs = 0;
           pomoPill.classList.remove("show");
-          const W = canvasBox.clientWidth || Math.round(prefs.sizePx * 1.5);
-          const H = canvasBox.clientHeight || prefs.sizePx;
-          synthPlay("pomodoroDone");
-          spawnBurst(W / 2, H * 0.42, 22, ["#6ee7b7", "#fde68a", "#93c5fd", "#f5a6d8"], "star4");
-          const mults = getCareMultipliers(prefs.care);
-          const earnC = Math.round(30 * mults.coinMult);
-          const earnE = Math.round(28 * mults.expMult);
-          mutateCare({ coins: 30, exp: 28, mood: 12, hunger: -6, energy: -6, dailySpecial: 1 });
-          spawnTextPopup(W / 2, H * 0.28, `✦ +${earnC}币 · +${earnE} EXP`, "#6ee7b7");
-          savePrefsPatch({ affinity: (prefs.affinity || 0) + 8 });
-          playClipOnce(pickAvailableClip(["fireworks", "play_gift", "work_success"], "work_success"), { bubble: tt("toast.pomoDone"), tone: "success", durationMs: 7000, silentSound: true });
-          broadcastPetUiState();
+          if (IS_PANEL_VIEW || panelOpen) renderQuickPanel();
         } else {
           const sec = Math.ceil(remain / 1000);
           pomoTxt.textContent = `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
@@ -7442,6 +7612,25 @@
 
     function sendPetCmd(cmd, arg = null) {
       if (!IS_PANEL_VIEW) { execPetCmd(cmd, arg); return; }
+      if (isPeekAuthoritative()) {
+        if (cmd === "wand" || cmd === "stroll" || cmd === "dock") {
+          prefs.petDockMode = "desktop";
+          setPanelOpen(false);
+          fetch(`${BASE}/api/pet-dock`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              dockMode: "desktop",
+              atCursor: cmd !== "dock",
+              pendingCmd: { cmd, arg },
+            }),
+          }).catch(() => {});
+          return;
+        }
+        execPetCmd(cmd, arg);
+        if (IS_PANEL_VIEW || panelOpen) renderQuickPanel();
+        return;
+      }
       fetch(`${BASE}/api/pet-cmd`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -7450,7 +7639,10 @@
     }
 
     function broadcastPetUiState() {
-      if (IS_PANEL_VIEW) return;
+      if (IS_PANEL_VIEW) {
+        if (isPeekAuthoritative()) renderQuickPanel();
+        return;
+      }
       fetch(`${BASE}/api/pet-cmd`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -7543,7 +7735,7 @@
       const rewardExp = 20 + Math.min(20, (c.checkInStreak - 1) * 4);
       mutateCare({ exp: rewardExp, coins: rewardCoins, mood: 12, energy: 10 });
       savePrefsPatch({ affinity: (prefs.affinity || 0) + 3 });
-      if (!IS_PANEL_VIEW) {
+      if (canDrivePetLogic()) {
         const W = canvasBox.clientWidth || Math.round(prefs.sizePx * 1.5);
         const H = canvasBox.clientHeight || prefs.sizePx;
         synthPlay("fortuneChime");
@@ -7556,18 +7748,20 @@
       }
     }
 
-    function wakeFromNap(announce = true) {
-      if (Date.now() >= napUntil) return false;
-      napUntil = Date.now() + 220; // brief 220ms half-lid transition to awake!
+    function wakeFromNap(announce = true, forceExpired = false) {
+      if (!forceExpired && Date.now() >= napUntil) return false;
+      napUntil = forceExpired ? 0 : Date.now() + 220; // brief 220ms half-lid transition to awake!
+      if (forceExpired) napWasActive = false;
+      if (prefs.petDockMode === "composer") relayToPerchedPet({ wake: true });
       setTimeout(() => {
         napUntil = 0;
         napWasActive = false;
         broadcastPetUiState();
         if (!announce) resumeActiveWorkStateIfNeeded();
-      }, 230);
+      }, forceExpired ? 20 : 230);
       squashX = 0.94;
       squashY = 1.07;
-      if (announce && !IS_PANEL_VIEW) {
+      if (announce && canDrivePetLogic()) {
         const W = canvasBox.clientWidth || Math.round(prefs.sizePx * 1.5);
         const H = canvasBox.clientHeight || prefs.sizePx;
         synthPlay("helloChime");
@@ -7594,7 +7788,7 @@
       napWasActive = true;
       mutateCare({ energy: 35, mood: 10, exp: 8 });
       broadcastPetUiState();
-      if (!IS_PANEL_VIEW) {
+      if (canDrivePetLogic()) {
         const W = canvasBox.clientWidth || Math.round(prefs.sizePx * 1.5);
         const H = canvasBox.clientHeight || prefs.sizePx;
         synthPlay("zenBowl");
@@ -7602,9 +7796,14 @@
         squashY = 0.96;
         spawnTextPopup(W / 2, H * 0.28, tt("toast.napPopup"), "#bae6fd");
         // Smoothly settle into closed-eye rest pose instead of playing wide-eyed idle clip!
-        if (mode !== "rest") transitionToRest(160);
+        if (!IS_PANEL_VIEW && mode !== "rest") transitionToRest(160);
         lastAmbientAt = performance.now();
-        showBubble(customLine || (DB ? DB.pickAction("nap") : tt("toast.napFallback")), "", 4800);
+        const napLine = customLine || (DB ? DB.pickAction("nap") : tt("toast.napFallback"));
+        if (prefs.petDockMode === "composer") {
+          relayToPerchedPet({ napUntil, bubble: napLine, ms: 4800 });
+        } else {
+          showBubble(napLine, "", 4800);
+        }
       }
     }
 
@@ -7621,7 +7820,7 @@
       if (canGainCoins) lastGroomCoinAt = now;
       mutateCare({ mood: moodGain, exp: expGain, coins: coinGain, energy: -1, dailyPats: 1 });
       savePrefsPatch({ pats: (prefs.pats || 0) + 1, affinity: (prefs.affinity || 0) + (canGainCoins ? 2 : 1) });
-      if (!IS_PANEL_VIEW) {
+      if (canDrivePetLogic()) {
         const W = canvasBox.clientWidth || Math.round(prefs.sizePx * 1.5);
         const H = canvasBox.clientHeight || prefs.sizePx;
         synthPlay("prismHarp");
@@ -7649,7 +7848,7 @@
       c.starCoins -= it.cost;
       c.bag[it.id] = (c.bag[it.id] || 0) + 1;
       savePrefsPatch({ care: c });
-      if (!IS_PANEL_VIEW) {
+      if (canDrivePetLogic()) {
         const W = canvasBox.clientWidth || Math.round(prefs.sizePx * 1.5);
         const H = canvasBox.clientHeight || prefs.sizePx;
         synthPlay("starChime");
@@ -7731,7 +7930,7 @@
         });
       };
 
-      if (!IS_PANEL_VIEW && (it.stat === "hunger" || it.clip === "eat_token")) {
+      if (!IS_PANEL_VIEW && !isPerchedHidden() && (it.stat === "hunger" || it.clip === "eat_token")) {
         thrownTreat = {
           sx: Math.random() < 0.5 ? W * 0.14 : W * 0.86,
           sy: H * 0.16,
@@ -7771,7 +7970,7 @@
       if (target === "hunger") {
         if (Date.now() < napUntil) wakeFromNap(false);
         mutateCare({ hunger: 8, mood: 2, exp: 2 });
-        if (!IS_PANEL_VIEW) {
+        if (canDrivePetLogic()) {
           const W = canvasBox.clientWidth || Math.round(prefs.sizePx * 1.5);
           const H = canvasBox.clientHeight || prefs.sizePx;
           spawnTextPopup(W / 2, H * 0.32, "✦ +8", "#fde68a");
@@ -7798,7 +7997,7 @@
       }
       c.activeAura = auraKey;
       savePrefsPatch({ care: c });
-      if (!IS_PANEL_VIEW) {
+      if (canDrivePetLogic()) {
         const W = canvasBox.clientWidth || Math.round(prefs.sizePx * 1.5);
         const H = canvasBox.clientHeight || prefs.sizePx;
         synthPlay("starChime");
@@ -7826,7 +8025,7 @@
       if ((c[q.field] || 0) < q.target) return;
       c.dailyClaimed = [...(c.dailyClaimed || []), qId];
       mutateCare({ coins: q.coins, exp: q.exp, mood: 8 });
-      if (!IS_PANEL_VIEW) {
+      if (canDrivePetLogic()) {
         const W = canvasBox.clientWidth || Math.round(prefs.sizePx * 1.5);
         const H = canvasBox.clientHeight || prefs.sizePx;
         synthPlay("fortuneChime");
@@ -7847,7 +8046,7 @@
       if (owned.includes(accId)) {
         c.equippedAcc = accId;
         savePrefsPatch({ care: c });
-        if (!IS_PANEL_VIEW) {
+        if (canDrivePetLogic()) {
           const W = canvasBox.clientWidth || Math.round(prefs.sizePx * 1.5);
           const H = canvasBox.clientHeight || prefs.sizePx;
           synthPlay("starChime");
@@ -7868,7 +8067,7 @@
       c.ownedAccs = [...owned, accId];
       c.equippedAcc = accId;
       mutateCare({ exp: 18, mood: 16 });
-      if (!IS_PANEL_VIEW) {
+      if (canDrivePetLogic()) {
         const W = canvasBox.clientWidth || Math.round(prefs.sizePx * 1.5);
         const H = canvasBox.clientHeight || prefs.sizePx;
         synthPlay("konamiFanfare");
@@ -7905,20 +8104,27 @@
     }
 
     function startPomodoro(minutes) {
-      if (!minutes || minutes <= 0) {
-        pomoEndAt = 0; pomoTotalMs = 0;
+      const mins = Math.round(Number(minutes) || 0);
+      fetch(`${BASE}/api/pomo`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ minutes: mins }),
+      }).catch(() => {});
+      if (mins <= 0) {
+        pomoEndAt = 0;
+        pomoTotalMs = 0;
         pomoPill.classList.remove("show");
         showBubble(tt("toast.pomoStop"), "", 2200);
         broadcastPetUiState();
         return;
       }
-      pomoTotalMs = minutes * 60 * 1000;
+      pomoTotalMs = mins * 60 * 1000;
       pomoEndAt = Date.now() + pomoTotalMs;
       if (!(prefs.unlockedEggs || []).includes("pomo_zen")) {
         triggerEasterEgg("pomo_zen");
       } else {
         synthPlay("zenBowl");
-        playClipOnce(pickAvailableClip(["act_note", "act_code", "work_think"], "work_think"), { bubble: tt("toast.pomoStart", { n: minutes }), tone: "work", durationMs: 3600, silentSound: true });
+        playClipOnce(pickAvailableClip(["act_note", "act_code", "work_think"], "work_think"), { bubble: tt("toast.pomoStart", { n: mins }), tone: "work", durationMs: 3600, silentSound: true });
       }
       broadcastPetUiState();
     }
@@ -7938,7 +8144,7 @@
       const today = new Date().toISOString().slice(0, 10);
       const txt = `【${pick.tag}】${pick.text}`;
       savePrefsPatch({ lastFortuneDate: today, lastFortuneText: txt, affinity: (prefs.affinity || 0) + 1 });
-      if (!IS_PANEL_VIEW) {
+      if (canDrivePetLogic()) {
         const W = canvasBox.clientWidth || Math.round(prefs.sizePx * 1.5);
         const H = canvasBox.clientHeight || prefs.sizePx;
         synthPlay("fortuneChime");
@@ -7995,9 +8201,14 @@
         }
       }
       if (DB && Array.isArray(DB.MINI_SPELLS)) {
-        for (const ms of DB.MINI_SPELLS) {
+        const sortedMini = [...DB.MINI_SPELLS].sort((a, b) => String(b.kw || "").length - String(a.kw || "").length);
+        const takenSpans = [];
+        for (const ms of sortedMini) {
           const pos = cleaned.indexOf(ms.kw);
           if (pos !== -1 && !seenKeys.has("mini:" + ms.kw)) {
+            const end = pos + String(ms.kw || "").length;
+            if (takenSpans.some(([s, e]) => pos < e && end > s)) continue;
+            takenSpans.push([pos, end]);
             seenKeys.add("mini:" + ms.kw);
             hits.push({ kind: "mini", pos, ms });
           }
@@ -8018,11 +8229,9 @@
     }
 
     function execPetCmd(cmd, arg = null) {
-      if (IS_PANEL_VIEW) {
+      if (IS_PANEL_VIEW && (cmd === "uiState" || cmd === "openTab")) {
         if (cmd === "uiState" && arg) {
           wandMode = Boolean(arg.wandMode);
-          pomoEndAt = Number(arg.pomoEndAt) || 0;
-          pomoTotalMs = Number(arg.pomoTotalMs) || 0;
           strollActive = Boolean(arg.strollActive);
           if (typeof arg.napUntil === "number") napUntil = arg.napUntil;
           renderQuickPanel();
@@ -8038,6 +8247,7 @@
         }
         return;
       }
+      if (IS_PANEL_VIEW && !isPeekAuthoritative()) return;
       touchUserActivity();
       if (cmd === "pat") handleZonePoke("head");
       else if (cmd === "quota") {
@@ -8064,8 +8274,14 @@
       }
       else if (cmd === "fortune") drawDailyFortune();
       else if (cmd === "pomo") startPomodoro(Number(arg) || 0);
+      else if (cmd === "pomoDone") celebratePomodoroDone(arg || {});
       else if (cmd === "hint") whisperRandomHint();
       else if (cmd === "spell") tryCastSpell(arg);
+      else if (cmd === "spellExact" && typeof arg === "string") {
+        const target = DB && Array.isArray(DB.MINI_SPELLS) ? DB.MINI_SPELLS.find((ms) => ms.kw === arg) : null;
+        if (target) scheduleComboReaction(() => fireMiniSpell(target));
+        else tryCastSpell(arg);
+      }
       else if (cmd === "checkin") doDailyCheckIn();
       else if (cmd === "nap") handleNap();
       else if (cmd === "groom") handleGroom();
@@ -8177,7 +8393,15 @@
         triggerEasterEgg(nextId, false);
       }
       else if (cmd === "egg" && typeof arg === "string") triggerEasterEgg(arg, false);
-      else if (cmd === "entrance") window.__petTriggerEntrance("summon");
+      else if (cmd === "dock") postNative({ type: "dock" });
+      else if (cmd === "entrance") {
+        if (prefs.petDockMode === "composer") {
+          synthPlay("helloChime");
+          playClipOnce("click_wave", { bubble: tt("toast.welcomeBack"), tone: "success", durationMs: 3200, silentSound: true });
+        } else {
+          window.__petTriggerEntrance("summon");
+        }
+      }
       else if (cmd === "play" && typeof arg === "string") {
         stopStroll();
         if (arg === "work_success") {
@@ -8205,7 +8429,7 @@
           tone: "egg",
           durationMs: 4200,
         });
-      } else if (cmd === "bubble" && arg) showBubble(arg.text || "", arg.tone || "", arg.ms || 2600);
+      } else if (cmd === "bubble" && arg) showBubble(arg.text || "", arg.tone || "", arg.ms || 2600, true);
     }
 
     async function runAgvShortcut(action, label) {
@@ -8510,6 +8734,10 @@
       updateHeaderMeta();
       updateStaticChromeLang();
       document.querySelectorAll(".qp-tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === activeTab));
+      const ae = document.activeElement;
+      if (ae && qpBody.contains(ae) && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA")) {
+        return;
+      }
 
       const unlockedSet = new Set(prefs.unlockedEggs || []);
       const eggCount = unlockedSet.size;
@@ -8679,7 +8907,7 @@
           </div>
           <div class="qp-glass-box" style="display:flex;align-items:center;justify-content:space-between;font-size:10.5px;">
             <span>${tt("sc.eggStats", { e: eggCount, t: totalEggs, l: DB ? DB.totalLines : 780 })}</span>
-          ${IS_EMBEDDED_HOST
+          ${isEmbeddedOnlyHost()
               ? `<span style="color:#f4d898;font-weight:500;">${tt("sc.embeddedBadge")}</span>`
               : `<button class="qp-chip ${prefs.boundToAgy === false ? "active" : ""}" data-cmd="toggle-detach" style="padding:2px 8px;font-size:10px;">${prefs.boundToAgy === false ? tt("sc.freeDesktopOn") : tt("sc.freeDesktopOff")}</button>`}
           </div>
@@ -8864,14 +9092,37 @@
         const fullMB = (curWp?.videoSizeMB || 177) + (curWp && !curWp.hasImage ? Math.max(1, Math.round((curWp.imageSizeKB || 868) / 1024)) : 0);
         const imgMB = Math.max(0.1, Number(((curWp?.imageSizeKB || 868) / 1024).toFixed(1)));
         const dlTotMB = curDl.totalBytes > 0 ? Math.max(0.1, Number((curDl.totalBytes / 1048576).toFixed(1))) : fullMB;
+        const curRotMode = ["off", "on_launch", "interval"].includes(prefs.bgRotateMode) ? prefs.bgRotateMode : "off";
+        const curRotOrder = ["random", "sequential"].includes(prefs.bgRotateOrder) ? prefs.bgRotateOrder : "random";
+        const curRotInt = [15, 30, 60, 180].includes(Number(prefs.bgRotateIntervalMin)) ? Number(prefs.bgRotateIntervalMin) : 30;
+        const readyWpCount =
+          typeof wallpaperGalleryState.rotatableCount === "number"
+            ? wallpaperGalleryState.rotatableCount
+            : wpItems.filter((w) => w && (w.hasVideo || w.hasImage)).length;
+        const rotModeOpts = [
+          ["off", tt("wp.rotateOff")],
+          ["on_launch", tt("wp.rotateOnLaunch")],
+          ["interval", tt("wp.rotateInterval")],
+        ];
+        const rotOrderOpts = [
+          ["random", tt("wp.rotateRandom")],
+          ["sequential", tt("wp.rotateSeq")],
+        ];
+        const rotIntOpts = [
+          [15, tt("wp.rotateInt15")],
+          [30, tt("wp.rotateInt30")],
+          [60, tt("wp.rotateInt60")],
+          [180, tt("wp.rotateInt180")],
+        ];
         const wpPickerHtml = curWp ? `
           <div class="wp-picker-card">
-            <div class="qp-row" style="gap:8px;padding:0;">
+            <div class="qp-row" style="gap:6px;padding:0;">
               <span style="white-space:nowrap;font-size:11px;color:rgba(226,232,255,0.86);">${tt("wp.selectLabel")}</span>
               <button class="wp-dd-trigger ${wpDropdownOpen ? "open" : ""}" data-wp-dd-toggle="1" type="button">
                 <span class="wp-dd-label">${escapeHtmlText(getWallpaperLocalized(curWp, "names"))}</span>
                 <span class="wp-dd-caret">▾</span>
               </button>
+              <button class="wp-roll-btn ${readyWpCount < 2 ? "muted" : ""}" data-wp-rotate-now="1" type="button" title="${escapeHtmlText(tt("wp.rotateNowTip"))}">🎲</button>
             </div>
             ${wpDropdownOpen ? `
               <div class="wp-dd-menu">
@@ -8928,6 +9179,34 @@
                 </div>
               </div>
             ` : ""}
+            <div class="wp-rot-box">
+              <div class="qp-row" style="padding:0;">
+                <span style="font-size:11px;color:rgba(226,232,255,0.86);">${tt("wp.rotateLabel")}</span>
+                <div class="qp-seg">
+                  ${rotModeOpts.map(([v, lbl]) => `<button class="qp-chip ${curRotMode === v ? "active" : ""}" data-wp-rot-mode="${v}" type="button">${lbl}</button>`).join("")}
+                </div>
+              </div>
+              ${curRotMode !== "off" ? `
+                <div class="qp-row" style="padding:0;">
+                  <span style="font-size:10.5px;color:var(--ink-muted);">${tt("wp.rotateOrderLabel")}</span>
+                  <div class="qp-seg">
+                    ${rotOrderOpts.map(([v, lbl]) => `<button class="qp-chip ${curRotOrder === v ? "active" : ""}" data-wp-rot-order="${v}" type="button">${lbl}</button>`).join("")}
+                  </div>
+                </div>
+                ${curRotMode === "interval" ? `
+                  <div class="qp-row" style="padding:0;">
+                    <span style="font-size:10.5px;color:var(--ink-muted);">${tt("wp.rotateIntLabel")}</span>
+                    <div class="qp-seg">
+                      ${rotIntOpts.map(([v, lbl]) => `<button class="qp-chip ${curRotInt === v ? "active" : ""}" data-wp-rot-int="${v}" type="button">${lbl}</button>`).join("")}
+                    </div>
+                  </div>
+                ` : ""}
+                <div class="wp-rot-hint ${readyWpCount < 2 ? "warn" : ""}">
+                  <span>${readyWpCount >= 2 ? tt("wp.rotatePoolReady", { n: readyWpCount }) : tt("wp.rotatePoolNeedMore", { n: readyWpCount })}</span>
+                  ${readyWpCount >= 2 ? `<button class="qp-chip" data-wp-rotate-now="1" type="button" style="padding:1.5px 7px;font-size:9.8px;white-space:nowrap;">🎲 ${tt("wp.rotateNowBtn")}</button>` : ""}
+                </div>
+              ` : ""}
+            </div>
           </div>
         ` : `
           <div class="qp-row">
@@ -9130,7 +9409,7 @@
             </div>
           </div>
           <div class="qp-row"><span>${tt("set.codexSliderLabel")}</span>${switchHtml('data-opt="codexEffortSlider"', prefs.codexEffortSlider !== false)}</div>
-          ${IS_EMBEDDED_HOST
+          ${isEmbeddedOnlyHost()
             ? `<div class="qp-row"><span>${tt("set.hostModeLabel")}</span><span style="font-size:10.5px;color:#93c5fd;">${tt("set.hostModeVal")}</span></div>`
             : `<div class="qp-row"><span>${tt("set.freeDesktopLabel")}</span>${switchHtml('data-opt="freeDesktop"', prefs.boundToAgy === false)}</div>`}
           <div class="qp-row"><span>${tt("set.autoStrollLabel")}</span>${switchHtml('data-opt="autoStroll"', Boolean(prefs.autoStroll))}</div>
@@ -9384,6 +9663,81 @@
             });
         });
       });
+      qpBody.querySelectorAll("[data-wp-rotate-now]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          btn.disabled = true;
+          fetch(`${BASE}/api/wallpaper/rotate`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ order: "random" }),
+          })
+            .then((r) => r.json())
+            .then((d) => {
+              btn.disabled = false;
+              if (d?.ok) {
+                wpDropdownOpen = false;
+                wpPreviewFocusId = "";
+                if (d.gallery) applyWallpaperGalleryPayload(d.gallery);
+                const nextItem = (wallpaperGalleryState.items || []).find((w) => w.id === d.nextId);
+                const wpName = nextItem ? getWallpaperLocalized(nextItem, "names") : (d.wallpaperName || d.nextId);
+                showBubble(tt("wp.rotateSwitchedToast", { name: wpName }), "", 2400);
+                renderQuickPanel();
+              } else if (d?.reason === "need_more_wallpapers") {
+                showBubble(tt("wp.rotateNeedMoreToast"), "warn", 3400);
+              }
+            })
+            .catch(() => {
+              btn.disabled = false;
+            });
+        });
+      });
+      qpBody.querySelectorAll("[data-wp-rot-mode]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const modeVal = btn.dataset.wpRotMode;
+          if (!["off", "on_launch", "interval"].includes(modeVal)) return;
+          prefs.bgRotateMode = modeVal;
+          fetch(`${BASE}/api/wallpaper`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ bgRotateMode: modeVal }),
+          }).catch(() => {});
+          if (modeVal === "off") {
+            showBubble(tt("wp.rotateModeOffToast"), "", 2200);
+          } else if (modeVal === "on_launch") {
+            showBubble(tt("wp.rotateModeLaunchToast"), "", 2600);
+          } else {
+            showBubble(tt("wp.rotateModeIntervalToast", { m: Number(prefs.bgRotateIntervalMin) || 30 }), "", 2600);
+          }
+          renderQuickPanel();
+        });
+      });
+      qpBody.querySelectorAll("[data-wp-rot-order]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const ord = btn.dataset.wpRotOrder;
+          if (!["random", "sequential"].includes(ord)) return;
+          prefs.bgRotateOrder = ord;
+          fetch(`${BASE}/api/wallpaper`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ bgRotateOrder: ord }),
+          }).catch(() => {});
+          renderQuickPanel();
+        });
+      });
+      qpBody.querySelectorAll("[data-wp-rot-int]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const mins = Number(btn.dataset.wpRotInt);
+          if (![15, 30, 60, 180].includes(mins)) return;
+          prefs.bgRotateIntervalMin = mins;
+          fetch(`${BASE}/api/wallpaper`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ bgRotateIntervalMin: mins }),
+          }).catch(() => {});
+          showBubble(tt("wp.rotateModeIntervalToast", { m: mins }), "", 2400);
+          renderQuickPanel();
+        });
+      });
       qpBody.querySelectorAll("[data-wpdim]").forEach((btn) => {
         btn.addEventListener("click", () => {
           const dimVal = Number(btn.dataset.wpdim);
@@ -9601,7 +9955,10 @@
             fetch(`${BASE}/api/pick-wallpaper`, { method: "POST" }).then((r) => r.json()).then((d) => {
               if (d?.ok) { playSound("palm"); showBubble(tt("toast.pickedWp", { name: d.fileName }), "success", 3200); }
             }).catch(() => {});
-          } else if (cmd === "dock") postNative({ type: "dock" });
+          } else if (cmd === "dock") {
+            if (isPeekAuthoritative()) sendPetCmd("dock");
+            else postNative({ type: "dock" });
+          }
           else if (cmd === "perch") {
             const nextDock = prefs.petDockMode === "composer" ? "desktop" : "composer";
             if (nextDock === "composer" && !cdpConnected) {
@@ -9841,6 +10198,50 @@
       const W = canvasBox.clientWidth || Math.round(prefs.sizePx * 1.5);
       const H = canvasBox.clientHeight || prefs.sizePx;
 
+      const onCatch = () => {
+        impulseJelly(0.14, -0.12, 1.1, -1.1);
+        tastedSnacks.add(flavor);
+        const now = Date.now();
+        recentFeedsAt.push(now);
+        while (recentFeedsAt.length && now - recentFeedsAt[0] > 15000) recentFeedsAt.shift();
+
+        const shape = flavor === "matcha" ? "heart" : "star4";
+        spawnBurst(W / 2, H * 0.48, 14, s.colors, shape);
+        spawnTextPopup(W / 2, H * 0.34, `+${s.aff} ♥ ${s.name}`, s.dotColor);
+        const nowT = Date.now();
+        const canGainMini = nowT - (window.__lastSnackSampleAt || 0) >= 12000;
+        if (canGainMini) {
+          window.__lastSnackSampleAt = nowT;
+          savePrefsPatch({ feeds: (prefs.feeds || 0) + 1, affinity: (prefs.affinity || 0) + s.aff });
+          mutateCare({ exp: 3, hunger: 5, energy: flavor === "espresso" ? 8 : 2, mood: 4 });
+        } else {
+          savePrefsPatch({ feeds: (prefs.feeds || 0) + 1 });
+        }
+        if (s.buff === "zoomie") { activeBuff = { kind: "zoomie", until: performance.now() + 12000 }; synthPlay("starChime"); }
+        else if (s.buff === "float") { activeBuff = { kind: "float", until: performance.now() + 10000 }; synthPlay("zeroGWoosh"); }
+
+        if (tastedSnacks.size >= 4 && !(prefs.unlockedEggs || []).includes("gourmet_cat")) {
+          triggerEasterEgg("gourmet_cat");
+          return;
+        }
+        if (recentFeedsAt.length >= 3 && !(prefs.unlockedEggs || []).includes("sugar_rush")) {
+          recentFeedsAt.length = 0;
+          activeBuff = { kind: "zoomie", until: performance.now() + 10000 };
+          triggerEasterEgg("sugar_rush");
+          return;
+        }
+        const snackClip =
+          flavor === "matcha" ? pickAvailableClip(["eat_snack", "eat_tanghulu", "eat_watermelon", "eat_token"], "eat_token") :
+          flavor === "espresso" ? pickAvailableClip(["act_doze_wake", "eat_token", "click_happy"], "eat_token") :
+          flavor === "marshmallow" ? pickAvailableClip(["eat_snack", "eat_tanghulu", "eat_icecream", "eat_token"], "eat_token") :
+          "eat_token";
+        playClipOnce(snackClip, { bubble: DB ? DB.pickSnack(flavor) : s.lines[Math.floor(Math.random() * s.lines.length)], durationMs: 4200 });
+      };
+
+      if (IS_PANEL_VIEW || isPerchedHidden()) {
+        setTimeout(onCatch, 60);
+        return;
+      }
       thrownTreat = {
         sx: Math.random() < 0.5 ? W * 0.14 : W * 0.86,
         sy: H * 0.16,
@@ -9849,45 +10250,7 @@
         start: performance.now(),
         dur: 340,
         color: s.dotColor,
-        onCatch: () => {
-          impulseJelly(0.14, -0.12, 1.1, -1.1);
-          tastedSnacks.add(flavor);
-          const now = Date.now();
-          recentFeedsAt.push(now);
-          while (recentFeedsAt.length && now - recentFeedsAt[0] > 15000) recentFeedsAt.shift();
-
-          const shape = flavor === "matcha" ? "heart" : "star4";
-          spawnBurst(W / 2, H * 0.48, 14, s.colors, shape);
-          spawnTextPopup(W / 2, H * 0.34, `+${s.aff} ♥ ${s.name}`, s.dotColor);
-          const nowT = Date.now();
-          const canGainMini = nowT - (window.__lastSnackSampleAt || 0) >= 12000;
-          if (canGainMini) {
-            window.__lastSnackSampleAt = nowT;
-            savePrefsPatch({ feeds: (prefs.feeds || 0) + 1, affinity: (prefs.affinity || 0) + s.aff });
-            mutateCare({ exp: 3, hunger: 5, energy: flavor === "espresso" ? 8 : 2, mood: 4 });
-          } else {
-            savePrefsPatch({ feeds: (prefs.feeds || 0) + 1 });
-          }
-          if (s.buff === "zoomie") { activeBuff = { kind: "zoomie", until: performance.now() + 12000 }; synthPlay("starChime"); }
-          else if (s.buff === "float") { activeBuff = { kind: "float", until: performance.now() + 10000 }; synthPlay("zeroGWoosh"); }
-
-          if (tastedSnacks.size >= 4 && !(prefs.unlockedEggs || []).includes("gourmet_cat")) {
-            triggerEasterEgg("gourmet_cat");
-            return;
-          }
-          if (recentFeedsAt.length >= 3 && !(prefs.unlockedEggs || []).includes("sugar_rush")) {
-            recentFeedsAt.length = 0;
-            activeBuff = { kind: "zoomie", until: performance.now() + 10000 };
-            triggerEasterEgg("sugar_rush");
-            return;
-          }
-          const snackClip =
-            flavor === "matcha" ? pickAvailableClip(["eat_snack", "eat_tanghulu", "eat_watermelon", "eat_token"], "eat_token") :
-            flavor === "espresso" ? pickAvailableClip(["act_doze_wake", "eat_token", "click_happy"], "eat_token") :
-            flavor === "marshmallow" ? pickAvailableClip(["eat_snack", "eat_tanghulu", "eat_icecream", "eat_token"], "eat_token") :
-            "eat_token";
-          playClipOnce(snackClip, { bubble: DB ? DB.pickSnack(flavor) : s.lines[Math.floor(Math.random() * s.lines.length)], durationMs: 4200 });
-        },
+        onCatch,
       };
     }
 
@@ -9924,6 +10287,7 @@
     let macosLauncherPath = "";
     fetch(`${BASE}/health`, { cache: "no-store" }).then((r) => r.json()).then((h) => {
       if (typeof h?.platform === "string") hostPlatform = h.platform;
+      if (typeof h?.petHostMode === "string") hostPetMode = h.petHostMode;
       if (typeof h?.macosLauncherPath === "string") macosLauncherPath = h.macosLauncherPath;
       if (h?.pack106 && typeof h.pack106 === "object") pack106State = { ...pack106State, ...h.pack106 };
       if (typeof h?.cdpConnected === "boolean") updateCdpUi(h.cdpConnected);
@@ -9967,6 +10331,10 @@
         postNative({ type: "setBound", bound: Boolean(prefs.boundToAgy) });
       }
       updateHeaderMeta();
+      if (IS_PEEK_PANEL_HOST && !prefsHydratedForPeek) {
+        prefsHydratedForPeek = true;
+        maybeNotifyPeekReady();
+      }
       if (!IS_PANEL_VIEW) renderUpdateDialog();
       if (IS_PANEL_VIEW || panelOpen) renderQuickPanel();
     }
@@ -9986,7 +10354,35 @@
           if (!IS_PANEL_VIEW && quotaPill && quotaPill.classList.contains("show")) renderQuotaPill(d, 5200);
         } catch {}
       });
-      es.addEventListener("pet-cmd", (ev) => { try { const d = JSON.parse(ev.data); execPetCmd(d.cmd, d.arg); } catch {} });
+      es.addEventListener("pomo-state", (ev) => {
+        try {
+          const ps = JSON.parse(ev.data);
+          pomoEndAt = Number(ps?.endAt) || 0;
+          pomoTotalMs = Number(ps?.totalMs) || 0;
+          if (!IS_PANEL_VIEW) updatePomodoroHud();
+          if (IS_PANEL_VIEW || panelOpen) renderQuickPanel();
+        } catch {}
+      });
+      es.addEventListener("pomo-done", (ev) => {
+        try {
+          const pd = JSON.parse(ev.data);
+          if (!IS_PANEL_VIEW && desktopFloatingActive) {
+            celebratePomodoroDone(pd);
+          }
+        } catch {}
+      });
+      es.addEventListener("pet-cmd", (ev) => {
+        try {
+          const d = JSON.parse(ev.data);
+          if (IS_PANEL_VIEW) {
+            if (d?.cmd === "uiState" || d?.cmd === "openTab") execPetCmd(d.cmd, d.arg);
+            return;
+          }
+          // Single-owner execution: desktop pet only executes commands while floating on desktop
+          if (!desktopFloatingActive && d?.cmd !== "uiState") return;
+          execPetCmd(d.cmd, d.arg);
+        } catch {}
+      });
       es.addEventListener("pack106-status", (ev) => {
         try {
           const d = JSON.parse(ev.data);
@@ -10040,7 +10436,7 @@
       });
       if (!IS_PANEL_VIEW) {
         es.addEventListener("open", () => {
-          fetch(`${API}/api/composer-rect`)
+          fetch(`${BASE}/api/composer-rect`)
             .then((r) => (r.ok ? r.json() : null))
             .then((d) => {
               if (d?.rect && typeof d.rect === "object") {
@@ -10048,7 +10444,7 @@
               }
             })
             .catch(() => {});
-          fetch(`${API}/api/agy-window-rect`)
+          fetch(`${BASE}/api/agy-window-rect`)
             .then((r) => (r.ok ? r.json() : null))
             .then((d) => {
               if (d?.rect && typeof d.rect === "object") {
@@ -10060,7 +10456,8 @@
         es.addEventListener("easter-egg", (ev) => {
           try {
             const d = JSON.parse(ev.data);
-            if (d?.eggId && d?.source !== "pet") {
+            if (!desktopFloatingActive) return;
+            if (d?.eggId && d?.source !== "pet" && d?.source !== "peek-panel") {
               scheduleComboReaction(() => {
                 triggerEasterEgg(d.eggId, true, typeof d.unlockedNow === "boolean" ? d.unlockedNow : null, d.kw || "");
               });
@@ -10068,7 +10465,12 @@
           } catch {}
         });
         es.addEventListener("entrance", (ev) => { try { window.__petTriggerEntrance(JSON.parse(ev.data).reason || "launch"); } catch {} });
-        es.addEventListener("work-state", (ev) => { try { applyWorkState(JSON.parse(ev.data).state); } catch {} });
+        es.addEventListener("work-state", (ev) => {
+          try {
+            const d = JSON.parse(ev.data);
+            applyWorkState(d.state, { initial: Boolean(d.initial), seq: Number(d.seq) || 0 });
+          } catch {}
+        });
         es.addEventListener("composer-rect", (ev) => {
           try {
             const rect = JSON.parse(ev.data);
@@ -10094,6 +10496,7 @@
             document.body.classList.remove("snap-magnet");
             if (typeof data.dockMode === "string") prefs.petDockMode = data.dockMode;
             const showFloating = typeof data.floatingVisible === "boolean" ? data.floatingVisible : Boolean(data.visible);
+            desktopFloatingActive = showFloating;
             if (showFloating) {
               const wasHidden = document.body.classList.contains("orb-mode");
               document.body.classList.remove("orb-mode");
@@ -10822,6 +11225,13 @@
     });
 
     setInterval(() => { if (!IS_PANEL_VIEW) applyCareTimeDrift(); }, 300000);
+    setInterval(() => {
+      if (!canDrivePetLogic()) return;
+      if (pomoEndAt > 0) updatePomodoroHud();
+      if (napWasActive && napUntil > 0 && Date.now() >= napUntil) {
+        wakeFromNap(true, true);
+      }
+    }, 1000);
 
     // --- Keyboard Secret Spells & Konami Code ---
     const KONAMI = ["ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowLeft", "ArrowRight", "ArrowLeft", "ArrowRight", "b", "a"];

@@ -43,10 +43,17 @@ const IS_WIN = process.platform === "win32";
   process.env.no_proxy = merged;
 })();
 
-const VERSION = "11.28";
+const VERSION = "11.29";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
+  } catch {
+    return 0;
+  }
+})();
+const PET_HTML_MTIME = (() => {
+  try {
+    return Math.floor(fs.statSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "pet-window.html")).mtimeMs);
   } catch {
     return 0;
   }
@@ -97,6 +104,9 @@ const USER_BG_VIDEO_PATH = path.join(THEME_ROOT, "themes", "custom", "user_bg.mp
 const GALLERY_DIR = path.join(THEME_ROOT, "themes", "gallery");
 const GALLERY_CATALOG_PATH = path.join(GALLERY_DIR, "catalog.json");
 const ALLOWED_WP_ID_RE = /^[a-z0-9_-]{1,48}$/;
+const VALID_BG_ROTATE_MODES = ["off", "on_launch", "interval"];
+const VALID_BG_ROTATE_ORDERS = ["random", "sequential"];
+const VALID_BG_ROTATE_INTERVALS = [15, 30, 60, 180];
 
 const FALLBACK_WALLPAPER_CATALOG = [
   {
@@ -244,6 +254,35 @@ function resolveActiveWallpaper(prefs = currentPrefs) {
   return resolveWallpaperEntry(wantedId);
 }
 
+function getRotatableWallpaperIds(bgMode = currentPrefs?.bgMode || "video") {
+  const wantImageOnly = bgMode === "image";
+  const ids = [];
+  for (const item of loadWallpaperCatalog()) {
+    const resolved = resolveWallpaperEntry(item.id);
+    if (wantImageOnly ? resolved.hasImage : (resolved.hasVideo || resolved.hasImage)) {
+      ids.push(item.id);
+    }
+  }
+  if (hasLocalCustomAssets()) {
+    const lc = resolveWallpaperEntry("local_custom");
+    if (wantImageOnly ? lc.hasImage : (lc.hasVideo || lc.hasImage)) {
+      ids.push("local_custom");
+    }
+  }
+  return ids;
+}
+
+function getWallpaperDisplayName(wpId, lang = currentPrefs?.language || "zh-CN") {
+  if (wpId === "local_custom") {
+    return I18N.t(lang, "wp.customName") || "Local Custom Wallpaper";
+  }
+  const entry = loadWallpaperCatalog().find((w) => w.id === wpId);
+  if (entry?.names && typeof entry.names === "object") {
+    return entry.names[lang] || entry.names["zh-CN"] || entry.names.en || wpId;
+  }
+  return wpId;
+}
+
 function buildWallpaperGalleryPayload() {
   const catalog = loadWallpaperCatalog();
   const items = catalog.map((item) => {
@@ -310,6 +349,12 @@ function buildWallpaperGalleryPayload() {
     selectedId: resolveActiveWallpaper(currentPrefs).id,
     bgMode: currentPrefs.bgMode,
     bgEnabled: currentPrefs.bgEnabled !== false,
+    bgRotateMode: VALID_BG_ROTATE_MODES.includes(currentPrefs.bgRotateMode) ? currentPrefs.bgRotateMode : "off",
+    bgRotateOrder: VALID_BG_ROTATE_ORDERS.includes(currentPrefs.bgRotateOrder) ? currentPrefs.bgRotateOrder : "random",
+    bgRotateIntervalMin: VALID_BG_ROTATE_INTERVALS.includes(Number(currentPrefs.bgRotateIntervalMin))
+      ? Number(currentPrefs.bgRotateIntervalMin)
+      : 30,
+    rotatableCount: getRotatableWallpaperIds().length,
     dismissedWpAnnounceId: currentPrefs.dismissedWpAnnounceId || "",
     items,
   };
@@ -317,6 +362,65 @@ function buildWallpaperGalleryPayload() {
 
 function broadcastWallpaperGallery() {
   broadcastEvent("wallpaper-gallery", buildWallpaperGalleryPayload());
+}
+
+function rotateWallpaperNow({ reason = "manual", orderOverride = "", skipInject = false } = {}) {
+  const pool = getRotatableWallpaperIds();
+  if (pool.length < 2) {
+    return {
+      ok: false,
+      changed: false,
+      reason: "need_more_wallpapers",
+      eligibleCount: pool.length,
+      gallery: buildWallpaperGalleryPayload(),
+    };
+  }
+  if (reason !== "manual" && currentPrefs.bgEnabled === false) {
+    return {
+      ok: false,
+      changed: false,
+      reason: "bg_disabled",
+      eligibleCount: pool.length,
+      gallery: buildWallpaperGalleryPayload(),
+    };
+  }
+  const prevId = resolveActiveWallpaper(currentPrefs).id;
+  const order = VALID_BG_ROTATE_ORDERS.includes(orderOverride)
+    ? orderOverride
+    : VALID_BG_ROTATE_ORDERS.includes(currentPrefs.bgRotateOrder)
+      ? currentPrefs.bgRotateOrder
+      : "random";
+  let nextId = prevId;
+  if (order === "sequential") {
+    const curIdx = pool.indexOf(prevId);
+    nextId = pool[(curIdx >= 0 ? curIdx + 1 : 0) % pool.length];
+  } else {
+    const candidates = pool.filter((id) => id !== prevId);
+    nextId = candidates[Math.floor(Math.random() * candidates.length)] || pool[0];
+  }
+  currentPrefs.bgWallpaperId = nextId;
+  currentPrefs.bgLastRotatedAt = Date.now();
+  if (reason === "manual" && currentPrefs.bgEnabled === false) {
+    currentPrefs.bgEnabled = true;
+  }
+  savePrefs(currentPrefs);
+  broadcastEvent("prefs", publicPrefs(currentPrefs));
+  broadcastWallpaperGallery();
+  console.log(`[loop-companion] Wallpaper rotated (${reason}/${order}): ${prevId} -> ${nextId}`);
+  if (!skipInject) {
+    registeredVersions.clear();
+    scheduleNextTick(5);
+    tick().catch(() => {});
+  }
+  return {
+    ok: true,
+    changed: nextId !== prevId,
+    prevId,
+    nextId,
+    wallpaperName: getWallpaperDisplayName(nextId, currentPrefs.language || "zh-CN"),
+    eligibleCount: pool.length,
+    gallery: buildWallpaperGalleryPayload(),
+  };
 }
 
 async function replaceFileWithRetry(srcPath, destPath) {
@@ -888,6 +992,10 @@ function loadPrefs() {
     bgEnabled: true,
     bgMode: "video",
     bgWallpaperId: "default",
+    bgRotateMode: "off",
+    bgRotateOrder: "random",
+    bgRotateIntervalMin: 30,
+    bgLastRotatedAt: 0,
     dismissedWpAnnounceId: "",
     language: "zh-CN",
     customWallpaper: false,
@@ -949,6 +1057,14 @@ function loadPrefs() {
       if (j?.bgMode === "video" || j?.bgMode === "image") defaults.bgMode = j.bgMode;
       if (typeof j?.bgWallpaperId === "string" && isValidWallpaperId(j.bgWallpaperId)) {
         defaults.bgWallpaperId = j.bgWallpaperId === "local_custom" && !hasLocalCustomAssets() ? "default" : j.bgWallpaperId;
+      }
+      if (VALID_BG_ROTATE_MODES.includes(j?.bgRotateMode)) defaults.bgRotateMode = j.bgRotateMode;
+      if (VALID_BG_ROTATE_ORDERS.includes(j?.bgRotateOrder)) defaults.bgRotateOrder = j.bgRotateOrder;
+      if (VALID_BG_ROTATE_INTERVALS.includes(Number(j?.bgRotateIntervalMin))) {
+        defaults.bgRotateIntervalMin = Number(j.bgRotateIntervalMin);
+      }
+      if (Number.isFinite(Number(j?.bgLastRotatedAt)) && Number(j.bgLastRotatedAt) > 0) {
+        defaults.bgLastRotatedAt = Math.round(Number(j.bgLastRotatedAt));
       }
       if (typeof j?.dismissedWpAnnounceId === "string" && j.dismissedWpAnnounceId.length <= 64) {
         defaults.dismissedWpAnnounceId = j.dismissedWpAnnounceId;
@@ -1075,8 +1191,74 @@ function publicPrefs(prefs) {
 
 let currentPrefs = loadPrefs();
 let currentWorkState = "idle";
+let workStateSeq = 0;
 let cdpConnected = false;
 let panelIsOpen = false;
+const companionStartedAt = Date.now();
+let lastManualWallpaperPickAt = 0;
+let cdpWindowSessionCycle = 0;
+let lastOnLaunchRotateKey = "";
+let lastOnLaunchRotateAt = 0;
+let pendingDockCmdTimer = null;
+let pomoSeq = 0;
+let pomoState = { id: 0, endAt: 0, totalMs: 0, completedId: 0 };
+let pomoTimer = null;
+
+function publicPomoState() {
+  return {
+    id: pomoState.id,
+    endAt: pomoState.endAt > Date.now() ? pomoState.endAt : 0,
+    totalMs: pomoState.endAt > Date.now() ? pomoState.totalMs : 0,
+    completedId: pomoState.completedId,
+  };
+}
+
+function startServerPomodoro(minutes) {
+  if (pomoTimer) {
+    clearTimeout(pomoTimer);
+    pomoTimer = null;
+  }
+  const mins = Math.round(Number(minutes) || 0);
+  if (mins <= 0) {
+    pomoState = { id: ++pomoSeq, endAt: 0, totalMs: 0, completedId: pomoState.completedId };
+    broadcastEvent("pomo-state", publicPomoState());
+    return publicPomoState();
+  }
+  const clamped = Math.max(1, Math.min(180, mins));
+  const totalMs = clamped * 60 * 1000;
+  const id = ++pomoSeq;
+  pomoState = { id, endAt: Date.now() + totalMs, totalMs, completedId: pomoState.completedId };
+  broadcastEvent("pomo-state", publicPomoState());
+  pomoTimer = setTimeout(() => {
+    pomoTimer = null;
+    if (pomoState.id !== id || pomoState.completedId === id) return;
+    pomoState = { id, endAt: 0, totalMs: 0, completedId: id };
+    const c = sanitizePetCare(currentPrefs.care, currentPrefs.affinity);
+    const mult = c.buffUntil > Date.now() && c.buffKind === "resonance" ? 1.5 : 1;
+    const earnC = Math.round(30 * mult);
+    const earnE = Math.round(28 * mult);
+    c.starCoins = (c.starCoins || 0) + earnC;
+    c.exp = (c.exp || 0) + earnE;
+    c.mood = Math.max(5, Math.min(100, (c.mood ?? 86) + 12));
+    c.hunger = Math.max(5, Math.min(100, (c.hunger ?? 82) - 6));
+    c.energy = Math.max(5, Math.min(100, (c.energy ?? 88) - 6));
+    c.dailySpecial = (c.dailySpecial || 0) + 1;
+    c.lastCareAt = Date.now();
+    currentPrefs.care = c;
+    currentPrefs.affinity = (currentPrefs.affinity || 0) + 8;
+    savePrefs(currentPrefs);
+    broadcastEvent("prefs", publicPrefs(currentPrefs));
+    broadcastEvent("pomo-state", publicPomoState());
+    broadcastEvent("pomo-done", {
+      id,
+      earnC,
+      earnE,
+      activeWindowId: latestAgyWindowRect?.windowId || "",
+      ts: Date.now(),
+    });
+  }, totalMs);
+  return publicPomoState();
+}
 let latestComposerRect = null;
 let latestAgyWindowRect = null;
 let lastMacAgyWinProbeAt = 0;
@@ -1571,6 +1753,10 @@ function buildBugDiagnosticBundle(opts = {}) {
       language: currentPrefs.language || "zh-CN",
       bgEnabled: Boolean(currentPrefs.bgEnabled),
       bgMode: currentPrefs.bgMode,
+      bgWallpaperId: currentPrefs.bgWallpaperId || "default",
+      bgRotateMode: currentPrefs.bgRotateMode || "off",
+      bgRotateOrder: currentPrefs.bgRotateOrder || "random",
+      bgRotateIntervalMin: Number(currentPrefs.bgRotateIntervalMin) || 30,
       bgDim: currentPrefs.bgDim,
       bgBlur: currentPrefs.bgBlur,
       themePreset: currentPrefs.themePreset,
@@ -3330,6 +3516,7 @@ function setCdpConnected(nextVal) {
   if (next === cdpConnected) return;
   cdpConnected = next;
   if (!cdpConnected) {
+    cdpWindowSessionCycle += 1;
     if (latestComposerRect && latestComposerRect.visible !== false) {
       latestComposerRect = { ...latestComposerRect, visible: false, updatedAt: Date.now() };
       broadcastEvent("composer-rect", latestComposerRect);
@@ -3418,7 +3605,8 @@ function setWorkState(nextState, source = "api", windowId = "") {
   }
 
   currentWorkState = resolvedState;
-  broadcastEvent("work-state", { state: currentWorkState, source, ts: now });
+  workStateSeq += 1;
+  broadcastEvent("work-state", { state: currentWorkState, source, seq: workStateSeq, ts: now });
 
   if (transientResetTimer) {
     clearTimeout(transientResetTimer);
@@ -3430,7 +3618,8 @@ function setWorkState(nextState, source = "api", windowId = "") {
       if (currentWorkState === "success" || currentWorkState === "error") {
         const otherActive = pruneAndPickDomWorkState(Date.now());
         currentWorkState = otherActive || "idle";
-        broadcastEvent("work-state", { state: currentWorkState, source: "auto-reset", ts: Date.now() });
+        workStateSeq += 1;
+        broadcastEvent("work-state", { state: currentWorkState, source: "auto-reset", seq: workStateSeq, ts: Date.now() });
       }
     }, 8500);
   }
@@ -4384,7 +4573,8 @@ function createHttpServer() {
       res.write(`event: panel-state\ndata: ${JSON.stringify({ open: panelIsOpen })}\n\n`);
       res.write(`event: prefs\ndata: ${JSON.stringify(publicPrefs(currentPrefs))}\n\n`);
       res.write(`event: wallpaper-gallery\ndata: ${JSON.stringify(buildWallpaperGalleryPayload())}\n\n`);
-      res.write(`event: work-state\ndata: ${JSON.stringify({ state: currentWorkState })}\n\n`);
+      res.write(`event: work-state\ndata: ${JSON.stringify({ state: currentWorkState, seq: workStateSeq, initial: true })}\n\n`);
+      res.write(`event: pomo-state\ndata: ${JSON.stringify(publicPomoState())}\n\n`);
       res.write(`event: quota\ndata: ${JSON.stringify(buildQuotaPayload())}\n\n`);
       res.write(`event: update-status\ndata: ${JSON.stringify(publicUpdateStatus())}\n\n`);
       if (latestComposerRect) {
@@ -4502,12 +4692,39 @@ function createHttpServer() {
             `window.__ghSyncPetDock && window.__ghSyncPetDock(${JSON.stringify(effectiveDock)}, ${currentPrefs.petPerchPct}, ${snappedOk ? "true" : "false"})`
           ).catch(() => {});
         }
+        if (pendingDockCmdTimer) {
+          clearTimeout(pendingDockCmdTimer);
+          pendingDockCmdTimer = null;
+        }
+        if (effectiveDock === "desktop" && body?.pendingCmd && typeof body.pendingCmd.cmd === "string" && body.pendingCmd.cmd) {
+          const pCmd = String(body.pendingCmd.cmd).slice(0, 32);
+          const pArg = body.pendingCmd.arg ?? null;
+          pendingDockCmdTimer = setTimeout(() => {
+            pendingDockCmdTimer = null;
+            if (currentPrefs.petDockMode === "desktop") {
+              broadcastEvent("pet-cmd", { cmd: pCmd, arg: pArg, ts: Date.now() });
+            }
+          }, 420);
+        }
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ ok: true, ...visPayload, perchPct: currentPrefs.petPerchPct }));
         return;
       }
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ ok: true, ...buildVisibilityPayload(), perchPct: currentPrefs.petPerchPct }));
+      return;
+    }
+
+    if (reqUrl.pathname === "/api/pomo") {
+      if (req.method === "POST") {
+        const body = await readJsonBody(req);
+        const st = startServerPomodoro(body?.minutes);
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ ok: true, pomo: st }));
+        return;
+      }
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ ok: true, pomo: publicPomoState() }));
       return;
     }
 
@@ -4705,6 +4922,34 @@ function createHttpServer() {
         broadcastEvent("pet-cmd", {
           cmd: String(body?.cmd || ""),
           arg: body?.arg ?? null,
+          activeWindowId:
+            typeof body?.windowId === "string" && body.windowId
+              ? body.windowId
+              : (latestAgyWindowRect?.windowId || ""),
+          ts: Date.now(),
+        });
+      }
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ ok: true }));
+      return;
+    }
+
+    if (reqUrl.pathname === "/api/peek-fx") {
+      if (req.method === "POST") {
+        const body = await readJsonBody(req);
+        broadcastEvent("peek-fx", {
+          bubble: typeof body?.bubble === "string" ? body.bubble.slice(0, 360) : "",
+          tone: typeof body?.tone === "string" ? body.tone.slice(0, 24) : "",
+          ms: Number.isFinite(Number(body?.ms)) ? Math.max(1200, Math.min(9000, Math.round(Number(body.ms)))) : 3400,
+          clip: typeof body?.clip === "string" ? body.clip.slice(0, 64) : "",
+          loop: Boolean(body?.loop),
+          hop: Boolean(body?.hop),
+          napUntil: Number.isFinite(Number(body?.napUntil)) ? Math.round(Number(body.napUntil)) : 0,
+          wake: Boolean(body?.wake),
+          activeWindowId:
+            typeof body?.windowId === "string" && body.windowId
+              ? body.windowId
+              : (latestAgyWindowRect?.windowId || ""),
           ts: Date.now(),
         });
       }
@@ -4823,7 +5068,33 @@ function createHttpServer() {
           currentPrefs.lastFortuneText = body.lastFortuneText.slice(0, 120);
         }
         if (body.care && typeof body.care === "object") {
-          currentPrefs.care = sanitizePetCare({ ...(currentPrefs.care || defaultPetCare()), ...body.care }, currentPrefs.affinity);
+          const prevC = sanitizePetCare(currentPrefs.care, currentPrefs.affinity);
+          const nextC = sanitizePetCare({ ...prevC, ...body.care }, currentPrefs.affinity);
+          // Protect monotonic progression fields from stale multi-window overwrites
+          nextC.exp = Math.max(prevC.exp || 0, nextC.exp || 0);
+          nextC.totalItemsUsed = Math.max(prevC.totalItemsUsed || 0, nextC.totalItemsUsed || 0);
+          nextC.ownedAccs = [...new Set([...(prevC.ownedAccs || ["none"]), ...(nextC.ownedAccs || ["none"])])];
+          if (prevC.checkInDate && (!nextC.checkInDate || prevC.checkInDate > nextC.checkInDate)) {
+            nextC.checkInDate = prevC.checkInDate;
+            nextC.checkInStreak = Math.max(prevC.checkInStreak || 0, nextC.checkInStreak || 0);
+          } else if (prevC.checkInDate && prevC.checkInDate === nextC.checkInDate) {
+            nextC.checkInStreak = Math.max(prevC.checkInStreak || 0, nextC.checkInStreak || 0);
+          }
+          if (prevC.dailyDate && nextC.dailyDate === prevC.dailyDate) {
+            nextC.dailyPats = Math.max(prevC.dailyPats || 0, nextC.dailyPats || 0);
+            nextC.dailyFeeds = Math.max(prevC.dailyFeeds || 0, nextC.dailyFeeds || 0);
+            nextC.dailySpecial = Math.max(prevC.dailySpecial || 0, nextC.dailySpecial || 0);
+            nextC.dailyWork = Math.max(prevC.dailyWork || 0, nextC.dailyWork || 0);
+            nextC.dailyClaimed = [...new Set([...(prevC.dailyClaimed || []), ...(nextC.dailyClaimed || [])])];
+          } else if (prevC.dailyDate && (!nextC.dailyDate || prevC.dailyDate > nextC.dailyDate)) {
+            nextC.dailyDate = prevC.dailyDate;
+            nextC.dailyPats = prevC.dailyPats;
+            nextC.dailyFeeds = prevC.dailyFeeds;
+            nextC.dailySpecial = prevC.dailySpecial;
+            nextC.dailyWork = prevC.dailyWork;
+            nextC.dailyClaimed = prevC.dailyClaimed;
+          }
+          currentPrefs.care = nextC;
         }
         savePrefs(currentPrefs);
         broadcastEvent("prefs", publicPrefs(currentPrefs));
@@ -4853,6 +5124,10 @@ function createHttpServer() {
           kw,
           unlockedNow: result.unlockedNow,
           unlockedEggs: result.unlockedEggs,
+          activeWindowId:
+            typeof body?.windowId === "string" && body.windowId
+              ? body.windowId
+              : (latestAgyWindowRect?.windowId || ""),
           ts: Date.now(),
         });
         res.writeHead(200, { "Content-Type": "application/json" });
@@ -4960,6 +5235,7 @@ function createHttpServer() {
           if (prevWinState?.effort) seenThinkingEfforts.add(prevWinState.effort);
           if (effectiveNextEffort) seenThinkingEfforts.add(effectiveNextEffort);
 
+          const originWid = wid !== "default" ? wid : (latestAgyWindowRect?.windowId || "");
           const nowMs = Date.now();
           const famSwitched = Boolean(prevWindowFam && nextFam && prevWindowFam !== nextFam);
           if (famSwitched && nowMs - lastModelCameoAt > 2500) {
@@ -4973,6 +5249,7 @@ function createHttpServer() {
                 source: "agy",
                 unlockedNow: resEgg.unlockedNow,
                 unlockedEggs: resEgg.unlockedEggs,
+                activeWindowId: originWid,
                 ts: Date.now(),
               });
             } else if (nextFam === "gpt" && !(currentPrefs.unlockedEggs || []).includes("chatgpt_dragon")) {
@@ -4984,10 +5261,16 @@ function createHttpServer() {
                 source: "agy",
                 unlockedNow: resEgg.unlockedNow,
                 unlockedEggs: resEgg.unlockedEggs,
+                activeWindowId: originWid,
                 ts: Date.now(),
               });
             } else {
-              broadcastEvent("pet-cmd", { cmd: "modelCameo", arg: nextFam, ts: Date.now() });
+              broadcastEvent("pet-cmd", {
+                cmd: "modelCameo",
+                arg: nextFam,
+                activeWindowId: originWid,
+                ts: Date.now(),
+              });
             }
           }
 
@@ -5022,6 +5305,7 @@ function createHttpServer() {
                   source: "agy",
                   unlockedNow: resEgg.unlockedNow,
                   unlockedEggs: resEgg.unlockedEggs,
+                  activeWindowId: originWid,
                   ts: Date.now(),
                 });
               } else if (
@@ -5037,6 +5321,7 @@ function createHttpServer() {
                   source: "agy",
                   unlockedNow: resEgg.unlockedNow,
                   unlockedEggs: resEgg.unlockedEggs,
+                  activeWindowId: originWid,
                   ts: Date.now(),
                 });
               } else {
@@ -5044,6 +5329,7 @@ function createHttpServer() {
                 broadcastEvent("pet-cmd", {
                   cmd: "effortCameo",
                   arg: { effort: effectiveNextEffort, prevEffort: prevEff, model: m },
+                  activeWindowId: originWid,
                   ts: Date.now(),
                 });
               }
@@ -5059,6 +5345,7 @@ function createHttpServer() {
                     source: "agy",
                     unlockedNow: resMaster.unlockedNow,
                     unlockedEggs: resMaster.unlockedEggs,
+                    activeWindowId: originWid,
                     ts: Date.now(),
                   });
                 }, 3100);
@@ -5211,6 +5498,21 @@ function createHttpServer() {
       return;
     }
 
+    if (reqUrl.pathname === "/api/wallpaper/rotate") {
+      if (req.method === "POST") {
+        const body = await readJsonBody(req);
+        const orderOverride = typeof body?.order === "string" ? body.order : "";
+        const result = rotateWallpaperNow({ reason: "manual", orderOverride });
+        if (result.ok) lastManualWallpaperPickAt = Date.now();
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify(result));
+        return;
+      }
+      res.writeHead(405);
+      res.end("Method not allowed");
+      return;
+    }
+
     if (reqUrl.pathname === "/api/wallpaper") {
       if (req.method === "POST") {
         const body = await readJsonBody(req);
@@ -5227,8 +5529,24 @@ function createHttpServer() {
         if (typeof body.bgWallpaperId === "string" && isValidWallpaperId(body.bgWallpaperId)) {
           const nextWpId = body.bgWallpaperId === "local_custom" && !hasLocalCustomAssets() ? "default" : body.bgWallpaperId;
           currentPrefs.bgWallpaperId = nextWpId;
+          currentPrefs.bgLastRotatedAt = Date.now();
+          lastManualWallpaperPickAt = Date.now();
           needReinject = true;
           setTimeout(() => { upgradeOutdatedWallpaperPacksIfNeeded().catch(() => {}); }, 250);
+        }
+        if (VALID_BG_ROTATE_MODES.includes(body.bgRotateMode)) {
+          const prevRotMode = currentPrefs.bgRotateMode;
+          currentPrefs.bgRotateMode = body.bgRotateMode;
+          if (body.bgRotateMode === "interval" && prevRotMode !== "interval") {
+            currentPrefs.bgLastRotatedAt = Date.now();
+          }
+        }
+        if (VALID_BG_ROTATE_ORDERS.includes(body.bgRotateOrder)) {
+          currentPrefs.bgRotateOrder = body.bgRotateOrder;
+        }
+        if (body.bgRotateIntervalMin !== undefined && VALID_BG_ROTATE_INTERVALS.includes(Number(body.bgRotateIntervalMin))) {
+          currentPrefs.bgRotateIntervalMin = Number(body.bgRotateIntervalMin);
+          currentPrefs.bgLastRotatedAt = Date.now();
         }
         if (DIM_LEVELS.includes(Number(body.bgDim))) {
           currentPrefs.bgDim = Number(body.bgDim);
@@ -5274,6 +5592,10 @@ function createHttpServer() {
           bgEnabled: currentPrefs.bgEnabled,
           bgMode: currentPrefs.bgMode,
           bgWallpaperId: activeWp.id,
+          bgRotateMode: currentPrefs.bgRotateMode || "off",
+          bgRotateOrder: currentPrefs.bgRotateOrder || "random",
+          bgRotateIntervalMin: Number(currentPrefs.bgRotateIntervalMin) || 30,
+          rotatableCount: getRotatableWallpaperIds().length,
           bgDim: currentPrefs.bgDim,
           bgBlur: currentPrefs.bgBlur,
           themePreset: currentPrefs.themePreset,
@@ -5342,6 +5664,8 @@ function createHttpServer() {
           currentPrefs.bgMode = isVideo ? "video" : "image";
           currentPrefs.bgWallpaperId = "local_custom";
           currentPrefs.customWallpaper = true;
+          currentPrefs.bgLastRotatedAt = Date.now();
+          lastManualWallpaperPickAt = Date.now();
           savePrefs(currentPrefs);
           broadcastEvent("prefs", publicPrefs(currentPrefs));
           broadcastWallpaperGallery();
@@ -6153,6 +6477,9 @@ function buildInjectionScript(
   const PEEK_SHEETS_BASE = "http://127.0.0.1:${PORT}/sheets/";
   const PET_HOST_ID = "gemini-hakimi-pet-host";
   const PANEL_HOST_ID = "gemini-hakimi-panel-host";
+  const PEEK_PANEL_HOST_ID = "gemini-hakimi-peek-panel-host";
+  const PEEK_TOAST_ID = "gemini-hakimi-peek-toast";
+  const PEEK_CODE_REV = "${VERSION}:${COMPANION_MTIME}:${PET_HTML_MTIME}";
   const DRAG_SHIELD_ID = "gemini-hakimi-drag-shield";
   const USE_EMBEDDED_PET = ${useEmbeddedPet ? "true" : "false"};
   const INIT_PET_SIZE = ${Math.max(180, Math.min(340, Math.round(Number(currentPrefs.sizePx) || 240)))};
@@ -6195,7 +6522,10 @@ function buildInjectionScript(
 
   const hadPriorThemeMount = Boolean(window.__ghThemeMountedOnce || window.__geminiHakimiLoopVersion);
   if (typeof window.__geminiHakimiLoopCleanup === "function") {
+    const prevPeekHost = document.getElementById(PEEK_PANEL_HOST_ID);
+    window.__ghKeepPeekPanelOnRemount = Boolean(prevPeekHost && prevPeekHost.dataset.ghCodeRev === PEEK_CODE_REV);
     try { window.__geminiHakimiLoopCleanup(); } catch {}
+    window.__ghKeepPeekPanelOnRemount = false;
   }
   window.__ghThemeMountedOnce = true;
   const MOUNT_GEN = (window.__ghMountGen = (Number(window.__ghMountGen) || 0) + 1);
@@ -7803,15 +8133,18 @@ function buildInjectionScript(
       left: 50% !important;
       bottom: var(--gh-bub-y, 122px) !important;
       transform: translateX(-50%) translateY(4px) scale(0.92) !important;
-      max-width: 260px !important;
-      white-space: nowrap !important;
-      padding: 5px 12px !important;
-      border-radius: 999px !important;
+      width: max-content !important;
+      max-width: 310px !important;
+      white-space: normal !important;
+      text-align: center !important;
+      word-break: break-word !important;
+      padding: 6px 13px !important;
+      border-radius: 14px !important;
       border: 1px solid rgba(206, 198, 255, 0.36) !important;
-      background: linear-gradient(135deg, rgba(22, 20, 48, 0.92), rgba(38, 24, 64, 0.90)) !important;
+      background: linear-gradient(135deg, rgba(22, 20, 48, 0.94), rgba(38, 24, 64, 0.92)) !important;
       color: rgba(244, 246, 255, 0.96) !important;
       font-size: 11.5px !important;
-      line-height: 1.35 !important;
+      line-height: 1.42 !important;
       letter-spacing: 0.01em !important;
       box-shadow: 0 6px 18px rgba(6, 5, 18, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
       backdrop-filter: blur(14px) saturate(155%) !important;
@@ -7820,6 +8153,61 @@ function buildInjectionScript(
       opacity: 0 !important;
       z-index: 8 !important;
       transition: opacity 0.2s ease, transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1), bottom 0.22s ease !important;
+    }
+    #gemini-hakimi-composer-peek .gh-peek-bubble[data-tone="egg"],
+    #\${PEEK_TOAST_ID}[data-tone="egg"] {
+      border-color: rgba(253, 224, 138, 0.66) !important;
+      background: linear-gradient(135deg, rgba(36, 24, 58, 0.95), rgba(58, 30, 68, 0.94)) !important;
+      color: #fef3c7 !important;
+      box-shadow: 0 0 18px rgba(253, 224, 138, 0.28), 0 8px 22px rgba(6, 5, 18, 0.62), inset 0 1px 0 rgba(254, 243, 199, 0.28) !important;
+    }
+    #gemini-hakimi-composer-peek .gh-peek-bubble[data-tone="success"],
+    #\${PEEK_TOAST_ID}[data-tone="success"] {
+      border-color: rgba(110, 231, 183, 0.62) !important;
+      color: #ecfdf5 !important;
+    }
+    #gemini-hakimi-composer-peek .gh-peek-bubble[data-tone="warn"],
+    #\${PEEK_TOAST_ID}[data-tone="warn"] {
+      border-color: rgba(253, 211, 77, 0.62) !important;
+      color: #fef9c3 !important;
+    }
+    #gemini-hakimi-composer-peek .gh-peek-bubble[data-tone="error"],
+    #\${PEEK_TOAST_ID}[data-tone="error"] {
+      border-color: rgba(251, 113, 133, 0.66) !important;
+      color: #ffe4e6 !important;
+    }
+    #gemini-hakimi-composer-peek .gh-peek-bubble[data-tone="work"],
+    #\${PEEK_TOAST_ID}[data-tone="work"] {
+      border-color: rgba(125, 211, 252, 0.58) !important;
+      color: #e0f2fe !important;
+    }
+    #\${PEEK_TOAST_ID} {
+      position: fixed !important;
+      left: 50%;
+      top: 16px;
+      transform: translateX(-50%) translateY(4px) scale(0.94);
+      max-width: 360px !important;
+      width: max-content !important;
+      padding: 7px 14px !important;
+      border-radius: 14px !important;
+      border: 1px solid rgba(206, 198, 255, 0.42);
+      background: linear-gradient(135deg, rgba(20, 18, 46, 0.95), rgba(38, 24, 66, 0.94));
+      color: rgba(246, 248, 255, 0.97);
+      font-size: 11.8px !important;
+      line-height: 1.42 !important;
+      text-align: center !important;
+      word-break: break-word !important;
+      box-shadow: 0 8px 24px rgba(5, 4, 18, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+      backdrop-filter: blur(16px) saturate(160%) !important;
+      -webkit-backdrop-filter: blur(16px) saturate(160%) !important;
+      pointer-events: none !important;
+      z-index: 2147483646 !important;
+      opacity: 0;
+      transition: opacity 0.18s ease, transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+    }
+    #\${PEEK_TOAST_ID}.gh-bub-show {
+      opacity: 1 !important;
+      transform: translateX(-50%) translateY(0px) scale(1) !important;
     }
     #gemini-hakimi-composer-peek.gh-peek-open .gh-peek-bubble,
     #gemini-hakimi-composer-peek:focus-within .gh-peek-bubble {
@@ -7857,27 +8245,56 @@ function buildInjectionScript(
     }
     #gemini-hakimi-composer-peek .gh-peek-orb[data-gh-peek-role="mat"] {
       --gh-ox: var(--gh-orb-1x, -76px);
-      --gh-oy: var(--gh-orb-1y, -34px);
+      --gh-oy: var(--gh-orb-1y, -28px);
       transition-delay: 0ms !important;
     }
     #gemini-hakimi-composer-peek .gh-peek-orb[data-gh-peek-role="blur"] {
-      --gh-ox: var(--gh-orb-2x, -28px);
-      --gh-oy: var(--gh-orb-2y, -76px);
-      transition-delay: 28ms !important;
+      --gh-ox: var(--gh-orb-2x, -46px);
+      --gh-oy: var(--gh-orb-2y, -66px);
+      transition-delay: 22ms !important;
+    }
+    #gemini-hakimi-composer-peek .gh-peek-orb[data-gh-peek-role="panel"] {
+      --gh-ox: var(--gh-orb-3x, 0px);
+      --gh-oy: var(--gh-orb-3y, -81px);
+      transition-delay: 44ms !important;
+    }
+    #gemini-hakimi-composer-peek .gh-peek-orb[data-gh-peek-role="panel"][data-panel-open="1"] {
+      color: #ffffff !important;
+      border-color: rgba(186, 224, 255, 0.78) !important;
+      background: radial-gradient(circle at 32% 28%, rgba(84, 118, 214, 0.94), rgba(62, 42, 118, 0.92)) !important;
+      box-shadow: 0 0 14px rgba(138, 192, 255, 0.52), 0 4px 12px rgba(6, 5, 18, 0.56), inset 0 1px 0 rgba(255, 255, 255, 0.36) !important;
     }
     #gemini-hakimi-composer-peek .gh-peek-orb[data-gh-peek-role="dim"] {
-      --gh-ox: var(--gh-orb-3x, 28px);
-      --gh-oy: var(--gh-orb-3y, -76px);
-      transition-delay: 56ms !important;
+      --gh-ox: var(--gh-orb-4x, 46px);
+      --gh-oy: var(--gh-orb-4y, -66px);
+      transition-delay: 66ms !important;
     }
     #gemini-hakimi-composer-peek .gh-peek-orb[data-gh-peek-role="splash"] {
-      --gh-ox: var(--gh-orb-4x, 76px);
-      --gh-oy: var(--gh-orb-4y, -34px);
-      transition-delay: 84ms !important;
+      --gh-ox: var(--gh-orb-5x, 76px);
+      --gh-oy: var(--gh-orb-5y, -28px);
+      transition-delay: 88ms !important;
     }
     #gemini-hakimi-composer-peek .gh-peek-orb[data-gh-peek-role="splash"][data-splash-off="1"] {
       color: rgba(196, 202, 232, 0.56) !important;
       border-color: rgba(176, 184, 224, 0.22) !important;
+    }
+    #\${PEEK_PANEL_HOST_ID} {
+      position: fixed !important;
+      left: 0;
+      top: 0;
+      width: 420px !important;
+      height: 400px !important;
+      z-index: 2147483645 !important;
+      display: none;
+      pointer-events: auto !important;
+      background: transparent !important;
+      opacity: 0;
+      transform: translateY(6px) scale(0.985);
+      transition: opacity 0.16s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1) !important;
+    }
+    #\${PEEK_PANEL_HOST_ID}.gh-peek-panel-open {
+      opacity: 1 !important;
+      transform: translateY(0px) scale(1) !important;
     }
 
     /* --- Codex-Style Starlight Tectonic Crystal Effort Slider (#gh-codex-effort) --- */
@@ -8290,8 +8707,8 @@ function buildInjectionScript(
     html[data-gh-bg="0"][data-gh-native-theme="light"] #\${CODEX_SLIDER_ID}[data-tier="max"] .gh-ce-val {
       color: #09090b;
     }
-    html[data-gh-bg="0"] #gemini-hakimi-composer-peek.gh-peek-open .gh-peek-orb:not([data-gh-peek-role="splash"]),
-    html[data-gh-bg="0"] #gemini-hakimi-composer-peek:focus-within .gh-peek-orb:not([data-gh-peek-role="splash"]) {
+    html[data-gh-bg="0"] #gemini-hakimi-composer-peek.gh-peek-open .gh-peek-orb:not([data-gh-peek-role="splash"]):not([data-gh-peek-role="panel"]),
+    html[data-gh-bg="0"] #gemini-hakimi-composer-peek:focus-within .gh-peek-orb:not([data-gh-peek-role="splash"]):not([data-gh-peek-role="panel"]) {
       opacity: 0.46 !important;
       filter: saturate(0.4);
     }
@@ -9804,7 +10221,7 @@ function buildInjectionScript(
           fetch("http://127.0.0.1:${PORT}/api/easter-egg", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ eggId: "konami", themeFx: "konami", source: "agy" }),
+            body: JSON.stringify({ eggId: "konami", themeFx: "konami", source: "agy", windowId: WINDOW_ID }),
           }).catch(() => {});
         }
       } else if (key === KONAMI_SEQ[0]) {
@@ -9936,11 +10353,16 @@ function buildInjectionScript(
         hits.push({ kind: "egg", eggId: sp.eggId, kw: sp.kw, themeFx: sp.themeFx, pos });
       }
     }
-    for (const kw of AGY_CN_MINISPELLS) {
+    const sortedMiniSp = [...AGY_CN_MINISPELLS].sort((a, b) => b.length - a.length);
+    const takenMiniSpans = [];
+    for (const kw of sortedMiniSp) {
       const seenKey = "mini:" + kw;
       if (seenKeys.has(seenKey) || now - (agySpellCool[seenKey] || 0) <= 2600) continue;
       const pos = findNewKwPos(clean, lcp, insertEnd, committed, kw);
       if (pos >= 0) {
+        const end = pos + kw.length;
+        if (takenMiniSpans.some(([s, e]) => pos < e && end > s)) continue;
+        takenMiniSpans.push([pos, end]);
         seenKeys.add(seenKey);
         hits.push({ kind: "mini", key: seenKey, kw, pos });
       }
@@ -9957,7 +10379,7 @@ function buildInjectionScript(
           fetch("http://127.0.0.1:${PORT}/api/easter-egg", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ eggId: item.eggId, themeFx: item.themeFx, kw: item.kw, source: "agy" }),
+            body: JSON.stringify({ eggId: item.eggId, themeFx: item.themeFx, kw: item.kw, source: "agy", windowId: WINDOW_ID }),
           }).catch(() => {});
         };
         if (idx === 0) dispatch();
@@ -9968,7 +10390,7 @@ function buildInjectionScript(
           fetch("http://127.0.0.1:${PORT}/api/pet-cmd", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ cmd: "spell", arg: item.kw }),
+            body: JSON.stringify({ cmd: "spellExact", arg: item.kw, windowId: WINDOW_ID }),
           }).catch(() => {});
         };
         if (idx === 0) dispatch();
@@ -12505,18 +12927,20 @@ function buildInjectionScript(
       cvsW,
       cvsH,
       halfW,
-      orb1X: -Math.round(R * 0.90),
-      orb1Y: -Math.round(R * 0.42),
-      orb2X: -Math.round(R * 0.34),
-      orb2Y: -Math.round(R * 0.94),
-      orb3X: Math.round(R * 0.34),
-      orb3Y: -Math.round(R * 0.94),
-      orb4X: Math.round(R * 0.90),
-      orb4Y: -Math.round(R * 0.42),
-      bridgeW: catW + 108,
-      bridgeH: catH + 70,
+      orb1X: -Math.round(R * 0.94),
+      orb1Y: -Math.round(R * 0.34),
+      orb2X: -Math.round(R * 0.57),
+      orb2Y: -Math.round(R * 0.82),
+      orb3X: 0,
+      orb3Y: -Math.round(R * 1.00),
+      orb4X: Math.round(R * 0.57),
+      orb4Y: -Math.round(R * 0.82),
+      orb5X: Math.round(R * 0.94),
+      orb5Y: -Math.round(R * 0.34),
+      bridgeW: catW + 124,
+      bridgeH: catH + 80,
       bubY: catH + 14,
-      bubOpenY: catH + 50,
+      bubOpenY: catH + 58,
     };
   }
 
@@ -12537,6 +12961,8 @@ function buildInjectionScript(
     el.style.setProperty("--gh-orb-3y", m.orb3Y + "px");
     el.style.setProperty("--gh-orb-4x", m.orb4X + "px");
     el.style.setProperty("--gh-orb-4y", m.orb4Y + "px");
+    el.style.setProperty("--gh-orb-5x", m.orb5X + "px");
+    el.style.setProperty("--gh-orb-5y", m.orb5Y + "px");
     el.style.setProperty("--gh-bridge-w", m.bridgeW + "px");
     el.style.setProperty("--gh-bridge-h", m.bridgeH + "px");
     el.style.setProperty("--gh-bub-y", m.bubY + "px");
@@ -12551,7 +12977,7 @@ function buildInjectionScript(
         peekCanvas.height = bh;
         peekCtx.setTransform(2, 0, 0, 2, 0, 0);
       }
-      if (!peekActiveClip) drawPeekStill("rest.png");
+      if (!peekActiveClip) drawPeekStill(Date.now() < peekNapUntil ? "sleep.png" : "rest.png");
     }
   }
 
@@ -12623,7 +13049,7 @@ function buildInjectionScript(
     if (peekClipRaf) { cancelAnimationFrame(peekClipRaf); peekClipRaf = 0; }
     peekActiveClip = null;
     if (restoreRest) {
-      drawPeekStill("rest.png");
+      drawPeekStill(Date.now() < peekNapUntil ? "sleep.png" : "rest.png");
       if (peekIdlePurgeTimer) clearTimeout(peekIdlePurgeTimer);
       peekIdlePurgeTimer = setTimeout(() => {
         peekIdlePurgeTimer = null;
@@ -12635,32 +13061,48 @@ function buildInjectionScript(
     }
   }
 
+  let peekManifestCache = null;
+  let peekManifestLoading = false;
+  function ensurePeekManifest() {
+    if (peekManifestCache || peekManifestLoading) return;
+    peekManifestLoading = true;
+    fetch("http://127.0.0.1:${PORT}/sheets/manifest.json", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((m) => { if (m && m.clips) peekManifestCache = m; })
+      .catch(() => {})
+      .finally(() => { peekManifestLoading = false; });
+  }
+  ensurePeekManifest();
+
   function playPeekClip(clipName, loop = false) {
     if (!peekCtx || !document.getElementById(COMPOSER_PEEK_ID)) return;
     if (isWorkbenchMinimized()) {
-      peekActiveClip = { name: clipName, sheet: null, loop, deferred: true };
+      peekActiveClip = loop ? { name: clipName, sheet: null, loop: true, deferred: true } : null;
       return;
     }
-    const file = clipName + "_0.webp";
-    const startWith = (sheet) => {
+    ensurePeekManifest();
+    const meta = peekManifestCache?.clips?.[clipName] || null;
+    const sheetFiles = Array.isArray(meta?.files) && meta.files.length > 0 ? meta.files : [clipName + "_0.webp"];
+    const startWith = (sheet0) => {
       if (!peekCtx || !document.getElementById(COMPOSER_PEEK_ID)) return;
       if (peekClipRaf) { cancelAnimationFrame(peekClipRaf); peekClipRaf = 0; }
-      // Auto-detect Core HD (4800x2400, 8x6 @ 600x400, 48f) vs Ext106 (4050x2400, 9x8 @ 450x300, 72f)
-      const isCompact = sheet.naturalWidth > 0 && sheet.naturalWidth <= 4200;
-      const cols = isCompact ? 9 : 8;
-      const totalFrames = isCompact ? 72 : 48;
-      const fps = isCompact ? 9.1 : 12.13;
-      const fw = isCompact ? 450 : 600;
-      const fh = isCompact ? 300 : 400;
-      const sxOff = isCompact ? 60 : 80;
-      const syOff = isCompact ? 2 : 3;
-      const sw = isCompact ? 330 : 440;
-      const sh = isCompact ? 194 : 259;
+      const isCompact = sheet0.naturalWidth > 0 && sheet0.naturalWidth <= 4200;
+      const cols = Number(meta?.cols) || (isCompact ? 9 : 8);
+      const fw = Number(meta?.frameWidth) || (isCompact ? 450 : 600);
+      const fh = Number(meta?.frameHeight) || (isCompact ? 300 : 400);
+      const framesPerSheet = Number(meta?.framesPerSheet) || (isCompact ? 72 : 48);
+      const totalFrames = Number(meta?.frames) || framesPerSheet;
+      const fps = Number(meta?.fps) || (isCompact ? 9.1 : 12.13);
+      const sxOff = Math.round(fw * (80 / 600));
+      const syOff = Math.round(fh * (3 / 400));
+      const sw = Math.round(fw * (440 / 600));
+      const sh = Math.round(fh * (259 / 400));
       const sustain = loop ? PEEK_SUSTAIN_RANGES[clipName] : null;
       const loopStart = sustain ? Math.min(sustain[0], totalFrames - 2) : 0;
       const loopEnd = sustain ? Math.min(sustain[1], totalFrames - 1) : totalFrames - 1;
       const loopSpan = Math.max(1, loopEnd - loopStart + 1);
-      const clip = { name: clipName, sheet, loop, startedAt: performance.now(), lastIdx: -1 };
+      const sheets = sheetFiles.map((fn, idx) => (idx === 0 ? sheet0 : loadPeekAsset(fn)));
+      const clip = { name: clipName, sheet: sheet0, sheets, loop, startedAt: performance.now(), lastIdx: -1 };
       peekActiveClip = clip;
       const step = (now) => {
         if (peekActiveClip !== clip || !peekCtx || !document.getElementById(COMPOSER_PEEK_ID)) {
@@ -12669,6 +13111,7 @@ function buildInjectionScript(
         }
         if (workbenchSleeping || isWorkbenchMinimized()) {
           peekClipRaf = 0;
+          if (!clip.loop) peekActiveClip = null;
           return;
         }
         const elapsed = (now - clip.startedAt) / 1000;
@@ -12681,18 +13124,23 @@ function buildInjectionScript(
           ? rawIdx
           : (rawIdx <= loopEnd ? rawIdx : loopStart + ((rawIdx - loopStart) % loopSpan));
         if (idx !== clip.lastIdx) {
-          clip.lastIdx = idx;
-          const col = idx % cols;
-          const row = (idx / cols) | 0;
-          peekCtx.clearRect(0, 0, peekCvsW, peekCvsH);
-          peekCtx.drawImage(sheet, col * fw + sxOff, row * fh + syOff, sw, sh, 0, 0, peekCvsW, peekCvsH);
+          const sIdx = Math.min(sheets.length - 1, Math.floor(idx / framesPerSheet));
+          const localIdx = idx - sIdx * framesPerSheet;
+          const activeImg = sheets[sIdx];
+          if (activeImg && activeImg.complete && activeImg.naturalWidth > 0) {
+            clip.lastIdx = idx;
+            const col = localIdx % cols;
+            const row = (localIdx / cols) | 0;
+            peekCtx.clearRect(0, 0, peekCvsW, peekCvsH);
+            peekCtx.drawImage(activeImg, col * fw + sxOff, row * fh + syOff, sw, sh, 0, 0, peekCvsW, peekCvsH);
+          }
         }
         peekClipRaf = requestAnimationFrame(step);
       };
       peekClipRaf = requestAnimationFrame(step);
     };
     const fallbackClip = clipName.startsWith("move_") ? "move_step" : "click_happy";
-    const im = loadPeekAsset(file, startWith, () => {
+    const im = loadPeekAsset(sheetFiles[0], startWith, () => {
       if (clipName !== fallbackClip) playPeekClip(fallbackClip, loop);
     });
     if (im.complete && im.naturalWidth > 0) startWith(im);
@@ -12719,25 +13167,57 @@ function buildInjectionScript(
     }
   }
 
+  let peekNapUntil = 0;
+  let peekToastTimer = null;
+
   function schedulePeekBlink() {
     if (peekBlinkTimer) clearTimeout(peekBlinkTimer);
     peekBlinkTimer = setTimeout(() => {
       if (!document.getElementById(COMPOSER_PEEK_ID)) return;
-      if (!peekActiveClip && !document.hidden) {
+      if (!peekActiveClip && !document.hidden && Date.now() >= peekNapUntil) {
         drawPeekStill("drowsy.png");
-        setTimeout(() => { if (!peekActiveClip) drawPeekStill("sleep.png"); }, 55);
-        setTimeout(() => { if (!peekActiveClip) drawPeekStill("drowsy.png"); }, 155);
-        setTimeout(() => { if (!peekActiveClip) drawPeekStill("rest.png"); }, 220);
+        setTimeout(() => { if (!peekActiveClip && Date.now() >= peekNapUntil) drawPeekStill("sleep.png"); }, 55);
+        setTimeout(() => { if (!peekActiveClip && Date.now() >= peekNapUntil) drawPeekStill("drowsy.png"); }, 155);
+        setTimeout(() => { if (!peekActiveClip && Date.now() >= peekNapUntil) drawPeekStill("rest.png"); }, 220);
       }
       schedulePeekBlink();
     }, 3200 + Math.floor(Math.random() * 3200));
   }
 
-  function showPeekBubble(text, ms = 2800) {
+  function showPeekBubble(text, ms = 3000, tone = "") {
+    if (!text) return;
     const wrap = document.getElementById(COMPOSER_PEEK_ID);
     const bub = wrap ? wrap.querySelector(".gh-peek-bubble") : null;
-    if (!bub || !text) return;
+    if (peekPanelOpen && peekPanelHost && peekPanelHost.style.display === "block") {
+      if (bub) bub.classList.remove("gh-bub-show");
+      let toast = document.getElementById(PEEK_TOAST_ID);
+      if (!toast) {
+        toast = document.createElement("div");
+        toast.id = PEEK_TOAST_ID;
+        document.body.appendChild(toast);
+      }
+      toast.textContent = text;
+      if (tone) toast.dataset.tone = tone;
+      else toast.removeAttribute("data-tone");
+      const pr = peekPanelHost.getBoundingClientRect();
+      const cx = Math.max(190, Math.min(window.innerWidth - 190, Math.round(pr.left + pr.width / 2)));
+      const toastH = toast.offsetHeight || 36;
+      const ty = Math.max(6, Math.round(pr.top + 14 - toastH - 8));
+      toast.style.left = cx + "px";
+      toast.style.top = ty + "px";
+      toast.classList.add("gh-bub-show");
+      if (peekToastTimer) clearTimeout(peekToastTimer);
+      peekToastTimer = setTimeout(() => {
+        toast.classList.remove("gh-bub-show");
+        peekToastTimer = null;
+      }, ms);
+      return;
+    }
+    document.getElementById(PEEK_TOAST_ID)?.classList.remove("gh-bub-show");
+    if (!bub) return;
     bub.textContent = text;
+    if (tone) bub.dataset.tone = tone;
+    else bub.removeAttribute("data-tone");
     bub.classList.add("gh-bub-show");
     if (peekBubTimer) clearTimeout(peekBubTimer);
     peekBubTimer = setTimeout(() => {
@@ -12746,7 +13226,227 @@ function buildInjectionScript(
     }, ms);
   }
 
+  function applyPeekFx(fx) {
+    if (!fx || typeof fx !== "object") return;
+    if (!sidebarVisible || petDockMode !== "composer") return;
+    if (fx.wake) {
+      peekNapUntil = 0;
+      if (!peekActiveClip) drawPeekStill("rest.png");
+    }
+    if (Number(fx.napUntil) > Date.now()) {
+      peekNapUntil = Number(fx.napUntil);
+      stopPeekClip(false);
+      drawPeekStill("sleep.png");
+    }
+    if (fx.clip) {
+      playPeekClip(String(fx.clip), Boolean(fx.loop));
+    }
+    if (fx.hop) {
+      nudgeComposerPeekHop();
+    }
+    if (fx.bubble) {
+      showPeekBubble(
+        String(fx.bubble),
+        Math.min(8000, Math.max(1600, Number(fx.ms) || 3400)),
+        String(fx.tone || "")
+      );
+    }
+  }
+
+  const PEEK_PANEL_ORIGIN = "http://127.0.0.1:${PORT}";
+  const PEEK_PANEL_W = 420;
+  const PEEK_PANEL_H = 400;
+  let peekPanelHost = document.getElementById(PEEK_PANEL_HOST_ID);
+  let peekPanelOpen = Boolean(
+    peekPanelHost &&
+    peekPanelHost.style.display === "block" &&
+    sidebarVisible &&
+    petDockMode === "composer"
+  );
+  if (peekPanelHost && !peekPanelOpen && (!sidebarVisible || petDockMode !== "composer")) {
+    peekPanelHost.remove();
+    peekPanelHost = null;
+  }
+
+  function syncPeekPanelOrbState() {
+    const orb = document.querySelector("#" + COMPOSER_PEEK_ID + ' .gh-peek-orb[data-gh-peek-role="panel"]');
+    if (orb) orb.dataset.panelOpen = peekPanelOpen ? "1" : "0";
+  }
+
+  function positionPeekPanel() {
+    if (!peekPanelHost || !peekPanelOpen) return;
+    const wrap = document.getElementById(COMPOSER_PEEK_ID);
+    const comp = findActiveComposer();
+    const r = wrap ? wrap.getBoundingClientRect() : (comp ? comp.getBoundingClientRect() : null);
+    let left = Math.round((window.innerWidth - PEEK_PANEL_W) / 2);
+    let top = Math.round(window.innerHeight - PEEK_PANEL_H - 140);
+    if (r && r.width > 10) {
+      const m = getPeekMetrics();
+      const halfH = Math.round(m.catH * 0.5);
+      const haloTop = r.top + halfH + m.orb3Y - 15;
+      left = Math.round(r.left + r.width / 2 - PEEK_PANEL_W / 2);
+      // Anchor cleanly above the top edge of the center panel orb so the orb remains clickable to toggle closed!
+      top = Math.round(haloTop - PEEK_PANEL_H - 2);
+    }
+    const maxLeft = Math.max(4, window.innerWidth - PEEK_PANEL_W - 4);
+    const maxTop = Math.max(4, window.innerHeight - PEEK_PANEL_H - 4);
+    left = Math.max(4, Math.min(maxLeft, left));
+    top = Math.max(4, Math.min(maxTop, top));
+    peekPanelHost.style.left = left + "px";
+    peekPanelHost.style.top = top + "px";
+  }
+
+  let peekPanelReady = false;
+  const peekEventQueue = Array.isArray(window.__ghPeekEventQueue) ? window.__ghPeekEventQueue : (window.__ghPeekEventQueue = []);
+
+  function flushPeekEventQueue() {
+    if (!peekPanelReady || !peekPanelHost) return;
+    const frameWin = peekPanelHost.querySelector("iframe")?.contentWindow;
+    if (!frameWin) return;
+    while (peekEventQueue.length) {
+      const evt = peekEventQueue[0];
+      try {
+        frameWin.postMessage({ __ghPetHost: true, call: "__peekRunEvent", arg: evt }, PEEK_PANEL_ORIGIN);
+        peekEventQueue.shift();
+      } catch {
+        break;
+      }
+    }
+  }
+
+  function dispatchToPeekEngine(evt) {
+    if (!sidebarVisible || petDockMode !== "composer") return;
+    ensurePeekPanelHost();
+    if (peekEventQueue.length >= 16) peekEventQueue.shift();
+    peekEventQueue.push(evt);
+    if (peekPanelReady) {
+      flushPeekEventQueue();
+    } else {
+      try {
+        peekPanelHost?.querySelector("iframe")?.contentWindow?.postMessage(
+          { __ghPetHost: true, call: "__peekPing" },
+          PEEK_PANEL_ORIGIN
+        );
+      } catch {}
+    }
+  }
+
+  function ensurePeekPanelHost() {
+    if (peekPanelHost && peekPanelHost.isConnected) return peekPanelHost;
+    const existing = document.getElementById(PEEK_PANEL_HOST_ID);
+    if (existing) {
+      peekPanelHost = existing;
+      try {
+        peekPanelHost.querySelector("iframe")?.contentWindow?.postMessage(
+          { __ghPetHost: true, call: "__peekPing" },
+          PEEK_PANEL_ORIGIN
+        );
+      } catch {}
+      return peekPanelHost;
+    }
+    peekPanelReady = false;
+    const host = document.createElement("div");
+    host.id = PEEK_PANEL_HOST_ID;
+    host.dataset.ghCodeRev = PEEK_CODE_REV;
+    const frame = document.createElement("iframe");
+    frame.src = PEEK_PANEL_ORIGIN + "/pet-window.html?view=panel&host=peek&v=" + encodeURIComponent(PEEK_CODE_REV);
+    frame.allow = "autoplay";
+    frame.setAttribute("allowtransparency", "true");
+    frame.style.cssText =
+      "width:100%;height:100%;border:none;background:transparent;display:block;pointer-events:auto;color-scheme:normal;";
+    host.appendChild(frame);
+    document.body.appendChild(host);
+    peekPanelHost = host;
+    return peekPanelHost;
+  }
+
+  function closePeekPanel(destroy = false) {
+    peekPanelOpen = false;
+    syncPeekPanelOrbState();
+    if (peekToastTimer) { clearTimeout(peekToastTimer); peekToastTimer = null; }
+    document.getElementById(PEEK_TOAST_ID)?.classList.remove("gh-bub-show");
+    if (!peekPanelHost) {
+      if (destroy) {
+        peekPanelReady = false;
+        peekEventQueue.length = 0;
+        document.getElementById(PEEK_PANEL_HOST_ID)?.remove();
+      }
+      return;
+    }
+    peekPanelHost.classList.remove("gh-peek-panel-open");
+    peekPanelHost.style.display = "none";
+    if (destroy) {
+      peekPanelReady = false;
+      peekEventQueue.length = 0;
+      peekPanelHost.remove();
+      peekPanelHost = null;
+    }
+  }
+
+  function openPeekPanel(mode = true) {
+    if (mode === "toggle") {
+      if (peekPanelOpen) {
+        closePeekPanel(false);
+        return;
+      }
+      mode = true;
+    }
+    if (!mode) {
+      closePeekPanel(false);
+      return;
+    }
+    if (!sidebarVisible || petDockMode !== "composer") return;
+    const wrap = document.getElementById(COMPOSER_PEEK_ID);
+    if (wrap) {
+      wrap.classList.remove("gh-peek-dodge");
+      peekDodgeActive = false;
+    }
+    const host = ensurePeekPanelHost();
+    peekPanelOpen = true;
+    host.style.display = "block";
+    positionPeekPanel();
+    syncPeekPanelOrbState();
+    requestAnimationFrame(() => {
+      if (peekPanelHost && peekPanelOpen) {
+        positionPeekPanel();
+        peekPanelHost.classList.add("gh-peek-panel-open");
+        try { peekPanelHost.querySelector("iframe")?.contentWindow?.focus?.(); } catch {}
+      }
+    });
+  }
+
+  const onPeekPanelMessage = (ev) => {
+    if (ev.origin !== PEEK_PANEL_ORIGIN) return;
+    const d = ev.data;
+    if (!d || d.__ghPet !== true || d.host !== "peek" || !d.payload) return;
+    const type = String(d.payload.type || "");
+    if (type === "peekReady") {
+      peekPanelReady = true;
+      flushPeekEventQueue();
+      return;
+    }
+    if (type === "peekFx") {
+      applyPeekFx(d.payload);
+      return;
+    }
+    if ((type === "panel" && !d.payload.open) || type === "close" || type === "quit" || type === "hide") {
+      closePeekPanel(false);
+    }
+  };
+  const onPeekPanelKeyDown = (ev) => {
+    if (peekPanelOpen && ev.key === "Escape") {
+      closePeekPanel(false);
+    }
+  };
+  const onPeekPanelResize = () => {
+    if (peekPanelOpen) positionPeekPanel();
+  };
+  window.addEventListener("message", onPeekPanelMessage);
+  document.addEventListener("keydown", onPeekPanelKeyDown, true);
+  window.addEventListener("resize", onPeekPanelResize);
+
   function popOutComposerPet(openPanel = false, atCursor = false) {
+    closePeekPanel(true);
     petDockMode = "desktop";
     sidebarVisible = true;
     cleanupComposerPeek();
@@ -12781,13 +13481,18 @@ function buildInjectionScript(
     const cat = wrap.querySelector(".gh-peek-cat");
     const mt = wrap.querySelector('[data-gh-peek-role="mat"]');
     const bl = wrap.querySelector('[data-gh-peek-role="blur"]');
+    const pn = wrap.querySelector('[data-gh-peek-role="panel"]');
     const dm = wrap.querySelector('[data-gh-peek-role="dim"]');
     const sp = wrap.querySelector('[data-gh-peek-role="splash"]');
     const up = wrap.querySelector(".gh-peek-upd");
     const dlg = wrap.querySelector(".gh-peek-upd-dialog");
-    if (cat) cat.title = L.peekToggleTitle || L.toggleTitle || "轻点摸头/看额度 · 悬停展开小开关 · 双击或上拖跳出 · 右键开面板";
+    if (cat) cat.title = L.peekToggleTitle || L.toggleTitle || "轻点摸头/看额度 · 悬停展开小开关 · 双击或上拖跳出 · 右键原地开面板";
     if (mt && L.matTitle) setGhTip(mt, L.matTitle);
     if (bl && L.blurTitle) setGhTip(bl, L.blurTitle);
+    if (pn) {
+      setGhTip(pn, L.panelOrbTitle || "展开 / 收起控制面板（保持趴输入框状态）");
+      pn.dataset.panelOpen = peekPanelOpen ? "1" : "0";
+    }
     if (dm && L.dimTitle) setGhTip(dm, L.dimTitle);
     if (sp) {
       if (L.splashOrbTitle) setGhTip(sp, L.splashOrbTitle);
@@ -12921,10 +13626,15 @@ function buildInjectionScript(
       if (BG_ENABLED && !artRaf && !window.__ghSplashActive) {
         ensureSidebarArtMounted();
       }
+      if (peekActiveClip && !peekActiveClip.loop) {
+        peekActiveClip = null;
+      }
       if (peekActiveClip && peekActiveClip.loop && !peekClipRaf && document.getElementById(COMPOSER_PEEK_ID)) {
         const resumeName = peekActiveClip.name;
         peekActiveClip = null;
         playPeekClip(resumeName, true);
+      } else if (!peekActiveClip && document.getElementById(COMPOSER_PEEK_ID)) {
+        drawPeekStill(Date.now() < peekNapUntil ? "sleep.png" : "rest.png");
       }
       scheduleBgFraming();
       if (!window.__ghSplashActive) detectTaskState();
@@ -13096,7 +13806,7 @@ function buildInjectionScript(
         ", #" + SIDEBAR_CTRL_ID +
         ", #" + CTX_DOCK_ID +
         ", #" + CODEX_SLIDER_ID +
-        ", #gh-hover-tip, #gemini-hakimi-pet-host, #gemini-hakimi-panel-host, #" + FILE_CTX_MENU_ID
+        ", #gh-hover-tip, #gemini-hakimi-pet-host, #gemini-hakimi-panel-host, #" + PEEK_PANEL_HOST_ID + ", #" + PEEK_TOAST_ID + ", #" + FILE_CTX_MENU_ID
       )
     );
   }
@@ -13133,7 +13843,7 @@ function buildInjectionScript(
 
   function shouldComposerPeekDodge(wrap, composer) {
     if (!wrap || !wrap.isConnected || !composer || !composer.isConnected) return false;
-    if (peekIsSliding || wrap.classList.contains("gh-peek-dragging") || wrap.classList.contains("gh-peek-pulling")) {
+    if (peekPanelOpen || peekIsSliding || wrap.classList.contains("gh-peek-dragging") || wrap.classList.contains("gh-peek-pulling")) {
       return false;
     }
     const compRect = composer.getBoundingClientRect();
@@ -13364,6 +14074,11 @@ function buildInjectionScript(
 
   function cleanupComposerPeek() {
     renderComposerSnapPreview(false);
+    if (!window.__ghKeepPeekPanelOnRemount) {
+      closePeekPanel(true);
+      if (peekToastTimer) { clearTimeout(peekToastTimer); peekToastTimer = null; }
+      document.getElementById(PEEK_TOAST_ID)?.remove();
+    }
     if (typeof peekDragWinCleanup === "function") {
       try { peekDragWinCleanup(); } catch {}
       peekDragWinCleanup = null;
@@ -13387,7 +14102,7 @@ function buildInjectionScript(
   function ensureComposerPeek() {
     const existing = document.getElementById(COMPOSER_PEEK_ID);
     if (!sidebarVisible || petDockMode !== "composer") {
-      if (existing) cleanupComposerPeek();
+      if (existing || peekPanelHost || document.getElementById(PEEK_PANEL_HOST_ID)) cleanupComposerPeek();
       return;
     }
     const composer = findActiveComposer();
@@ -13565,6 +14280,7 @@ function buildInjectionScript(
 
       didSlide = true;
       peekIsSliding = true;
+      if (peekPanelOpen) closePeekPanel(false);
       wrap.classList.remove("gh-peek-open");
       wrap.classList.add("gh-peek-dragging");
 
@@ -13681,29 +14397,13 @@ function buildInjectionScript(
       }
       lastClickAt = now;
       nudgeComposerPeekHop();
-      const patClips = ["click_happy", "click_shy", "click_wave", "click_tsundere"];
-      playPeekClip(patClips[peekPatCount % patClips.length], false);
-      const L = SIDEBAR_I18N[sidebarLang] || SIDEBAR_I18N["zh-CN"] || {};
-      const lines = Array.isArray(L.peekPatLines) && L.peekPatLines.length
-        ? L.peekPatLines
-        : ["呼噜呼噜~ 趴在输入框陪你写代码♥"];
-      let msg = "";
-      const wantQuotaMsg = peekPatCount % 2 === 0;
-      if (wantQuotaMsg && typeof peekQuotaRemain === "number") {
-        msg = String(L.peekQuotaFmt || "⚡ 套餐剩余 {n}% · 摸头 +1 ♥").replace("{n}", String(peekQuotaRemain));
-      } else {
-        msg = lines[peekPatCount % lines.length];
-      }
       peekPatCount += 1;
-      showPeekBubble(msg, 2900);
-      fetch("http://127.0.0.1:${PORT}/api/pet-prefs", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ patsDelta: 1 }),
-      }).catch(() => {});
+      const wantQuotaMsg = peekPatCount % 2 === 1;
+      dispatchToPeekEngine({ kind: "cmd", cmd: "pat", arg: null });
       // Trigger live silent Gemini + Claude/GPT quota refresh on pat (throttled to >= 2.5s)
       if (!window.__ghLastPeekQuotaRefreshAt || now - window.__ghLastPeekQuotaRefreshAt >= 2500) {
         window.__ghLastPeekQuotaRefreshAt = now;
+        const L = SIDEBAR_I18N[sidebarLang] || SIDEBAR_I18N["zh-CN"] || {};
         fetch("http://127.0.0.1:${PORT}/api/quota?refresh=1", { cache: "no-store" })
           .then((r) => (r.ok ? r.json() : null))
           .then((q) => {
@@ -13721,7 +14421,7 @@ function buildInjectionScript(
     catBtn.addEventListener("contextmenu", (e) => {
       e.preventDefault();
       e.stopPropagation();
-      popOutComposerPet(true, true);
+      openPeekPanel(true);
     });
 
     const pulseOrb = (btn) => {
@@ -13764,7 +14464,7 @@ function buildInjectionScript(
           fetch("http://127.0.0.1:${PORT}/api/easter-egg", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ eggId: "twinstar", themeFx: "twinstar", source: "agy" }),
+            body: JSON.stringify({ eggId: "twinstar", themeFx: "twinstar", source: "agy", windowId: WINDOW_ID }),
           }).catch(() => {});
           return;
         }
@@ -13779,6 +14479,15 @@ function buildInjectionScript(
         fetch("http://127.0.0.1:${PORT}/api/bg-blur", { method: "POST" }).catch(() => {});
       }
     );
+
+    const panelOrb = makeOrb(
+      "panel",
+      '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="9" cy="7" r="2.2" fill="currentColor"/><circle cx="15" cy="17" r="2.2" fill="currentColor"/></svg>',
+      () => {
+        openPeekPanel("toggle");
+      }
+    );
+    panelOrb.dataset.panelOpen = peekPanelOpen ? "1" : "0";
 
     const dimOrb = makeOrb(
       "dim",
@@ -13875,6 +14584,7 @@ function buildInjectionScript(
     wrap.appendChild(bubble);
     wrap.appendChild(matOrb);
     wrap.appendChild(blurOrb);
+    wrap.appendChild(panelOrb);
     wrap.appendChild(dimOrb);
     wrap.appendChild(splashOrb);
     wrap.appendChild(updDot);
@@ -13882,6 +14592,10 @@ function buildInjectionScript(
     composer.appendChild(wrap);
     applyComposerPeekI18n();
     syncComposerPeekDodge(true);
+    if (peekPanelOpen) {
+      positionPeekPanel();
+      syncPeekPanelOrbState();
+    }
     if (!window.__ghWpPeekAnnounced) {
       window.__ghWpPeekAnnounced = true;
       setTimeout(() => {
@@ -14089,6 +14803,32 @@ function buildInjectionScript(
         try {
           const d = JSON.parse(ev.data);
           if (d?.themeFx) triggerThemeResonance(d.themeFx);
+          if (
+            petDockMode === "composer" &&
+            sidebarVisible &&
+            d?.eggId &&
+            d?.source !== "pet" &&
+            d?.source !== "peek-panel"
+          ) {
+            const isOwnerWin = d.activeWindowId ? d.activeWindowId === WINDOW_ID : Boolean(document.hasFocus && document.hasFocus());
+            if (isOwnerWin) {
+              dispatchToPeekEngine({
+                kind: "egg",
+                eggId: d.eggId,
+                kw: d.kw || "",
+                unlockedNow: typeof d.unlockedNow === "boolean" ? d.unlockedNow : null,
+              });
+            }
+          }
+        } catch {}
+      });
+      sidebarEs.addEventListener("peek-fx", (ev) => {
+        try {
+          const d = JSON.parse(ev.data);
+          if (petDockMode === "composer" && sidebarVisible) {
+            const isOwnerWin = !d?.activeWindowId || d.activeWindowId === WINDOW_ID;
+            if (isOwnerWin) applyPeekFx(d);
+          }
         } catch {}
       });
       sidebarEs.addEventListener("theme-fx", (ev) => {
@@ -14104,6 +14844,30 @@ function buildInjectionScript(
             agvWandActive = d.arg.wandMode;
           } else if (d?.cmd === "wand") {
             agvWandActive = typeof d?.arg === "boolean" ? d.arg : !agvWandActive;
+          } else if (petDockMode === "composer" && sidebarVisible) {
+            if (d?.cmd === "bubble" && d?.arg?.text) {
+              showPeekBubble(
+                String(d.arg.text),
+                Math.min(8000, Math.max(1600, Number(d.arg.ms) || 3200)),
+                String(d.arg.tone || "")
+              );
+            } else if (d?.cmd === "spell" || d?.cmd === "spellExact" || d?.cmd === "modelCameo" || d?.cmd === "effortCameo") {
+              const isOwnerWin = d.activeWindowId ? d.activeWindowId === WINDOW_ID : Boolean(document.hasFocus && document.hasFocus());
+              if (isOwnerWin) {
+                dispatchToPeekEngine({ kind: "cmd", cmd: d.cmd, arg: d.arg });
+              }
+            }
+          }
+        } catch {}
+      });
+      sidebarEs.addEventListener("pomo-done", (ev) => {
+        try {
+          const d = JSON.parse(ev.data);
+          if (petDockMode === "composer" && sidebarVisible) {
+            const isOwnerWin = d?.activeWindowId ? d.activeWindowId === WINDOW_ID : Boolean(document.hasFocus && document.hasFocus());
+            if (isOwnerWin) {
+              dispatchToPeekEngine({ kind: "cmd", cmd: "pomoDone", arg: d });
+            }
           }
         } catch {}
       });
@@ -14119,6 +14883,7 @@ function buildInjectionScript(
       sidebarEs.addEventListener("panel-close", () => {
         agvPanelOpen = false;
         window.__ghAgvPanelOpen = false;
+        closePeekPanel(false);
       });
       sidebarEs.onerror = () => {
         if (instanceDisposed) return;
@@ -17093,7 +17858,7 @@ function buildInjectionScript(
     const onPetMessage = (ev) => {
       if (ev.origin !== PET_ORIGIN) return;
       const d = ev.data;
-      if (!d || d.__ghPet !== true || !d.payload) return;
+      if (!d || d.__ghPet !== true || d.host === "peek" || !d.payload) return;
       const msg = d.payload;
       const type = String(msg.type || "");
       if (type === "dragStart") {
@@ -17260,20 +18025,25 @@ function buildInjectionScript(
 
   // Click anywhere inside Antigravity cleanly dismisses the pet quick panel ONLY when the panel is actually open
   const onAgyPointerDown = (ev) => {
-    if (!agvPanelOpen) return;
+    if (!agvPanelOpen && !peekPanelOpen) return;
     if (
       ev.target &&
       ev.target.closest &&
       (ev.target.closest("#" + SIDEBAR_CTRL_ID) ||
         ev.target.closest("#" + PET_HOST_ID) ||
-        ev.target.closest("#" + PANEL_HOST_ID))
+        ev.target.closest("#" + PANEL_HOST_ID) ||
+        ev.target.closest("#" + PEEK_PANEL_HOST_ID) ||
+        ev.target.closest("#" + COMPOSER_PEEK_ID))
     ) {
       return;
     }
-    agvPanelOpen = false;
-    window.__ghAgvPanelOpen = false;
-    if (typeof embeddedClosePanel === "function") embeddedClosePanel();
-    fetch("http://127.0.0.1:${PORT}/api/panel-close", { method: "POST" }).catch(() => {});
+    if (peekPanelOpen) closePeekPanel(false);
+    if (agvPanelOpen) {
+      agvPanelOpen = false;
+      window.__ghAgvPanelOpen = false;
+      if (typeof embeddedClosePanel === "function") embeddedClosePanel();
+      fetch("http://127.0.0.1:${PORT}/api/panel-close", { method: "POST" }).catch(() => {});
+    }
   };
   document.addEventListener("pointerdown", onAgyPointerDown, true);
 
@@ -17612,7 +18382,15 @@ ${getSplashScriptSource()}
     window.removeEventListener("resize", onPeekDodgeViewportChange);
     document.removeEventListener("pointerup", onPeekDodgeInteract, true);
     document.removeEventListener("keydown", onPeekDodgeInteract, true);
+    window.removeEventListener("message", onPeekPanelMessage);
+    document.removeEventListener("keydown", onPeekPanelKeyDown, true);
+    window.removeEventListener("resize", onPeekPanelResize);
     cleanupComposerPeek();
+    if (!window.__ghKeepPeekPanelOnRemount) {
+      closePeekPanel(true);
+      if (peekToastTimer) { clearTimeout(peekToastTimer); peekToastTimer = null; }
+      document.getElementById(PEEK_TOAST_ID)?.remove();
+    }
     if (bgVideo) {
       try {
         bgVideo.pause();
@@ -18222,6 +19000,9 @@ function setupDevToolsPortWatchers() {
   }
 }
 
+let seenLaunchTargets = new Map();
+let lastLaunchBrowserSessionId = "";
+
 async function tick() {
   if (tickInFlight || uninstallingPauseTick) return;
   tickInFlight = true;
@@ -18230,9 +19011,9 @@ async function tick() {
   let cdpServerAlive = false;
   try {
     const ports = await getCandidatePorts();
-    const assetVersion = getAssetVersion();
-    const activeWp = resolveActiveWallpaper(currentPrefs);
-    const hasBgVideo = currentPrefs.bgMode === "video" && activeWp.hasVideo;
+    let assetVersion = getAssetVersion();
+    let activeWp = resolveActiveWallpaper(currentPrefs);
+    let hasBgVideo = currentPrefs.bgMode === "video" && activeWp.hasVideo;
     const getScriptFor = (allowEmb) => getCachedInjectionScript(assetVersion, hasBgVideo, allowEmb);
 
     const now = Date.now();
@@ -18366,6 +19147,33 @@ async function tick() {
             verifiedTargetMap.set(wsUrl, { verifiedAt: now });
             if (USE_EMBEDDED_PET && !primaryEmbeddedWsUrl) {
               primaryEmbeddedWsUrl = wsUrl;
+            }
+            // Wallpaper Engine-style "on_launch" rotation: triggers on a genuinely fresh Antigravity window (!info.ver && unseen target), never on daemon hot-restart or page reload of an already-tracked target
+            if (browserSessionId && browserSessionId !== lastLaunchBrowserSessionId) {
+              lastLaunchBrowserSessionId = browserSessionId;
+              seenLaunchTargets.clear();
+            }
+            for (const [k, ts] of seenLaunchTargets.entries()) {
+              if (!liveWsSet.has(k) && now - ts > 6000) seenLaunchTargets.delete(k);
+            }
+            const targetAlreadyKnown = seenLaunchTargets.has(wsUrl);
+            seenLaunchTargets.set(wsUrl, now);
+            if (!info.ver && !targetAlreadyKnown && currentPrefs.bgRotateMode === "on_launch" && currentPrefs.bgEnabled !== false) {
+              const launchRotateKey = `${browserSessionId || port}:${cdpWindowSessionCycle}:${wsUrl}`;
+              if (
+                launchRotateKey !== lastOnLaunchRotateKey &&
+                now - lastOnLaunchRotateAt > 8000 &&
+                now - lastManualWallpaperPickAt > 8000
+              ) {
+                lastOnLaunchRotateKey = launchRotateKey;
+                lastOnLaunchRotateAt = now;
+                const rot = rotateWallpaperNow({ reason: "on_launch", skipInject: true });
+                if (rot?.ok && rot.changed) {
+                  assetVersion = getAssetVersion();
+                  activeWp = resolveActiveWallpaper(currentPrefs);
+                  hasBgVideo = currentPrefs.bgMode === "video" && activeWp.hasVideo;
+                }
+              }
             }
             const allowEmb = USE_EMBEDDED_PET && wsUrl === primaryEmbeddedWsUrl;
             chosenTargetKey = `${VERSION}:${assetVersion}:${allowEmb ? "emb" : "nat"}:${currentPrefs.bgEnabled ? "bg1" : "bg0"}:${currentPrefs.bgEnabled && hasBgVideo ? "v1" : "v0"}:${COMPANION_MTIME}`;
@@ -18938,3 +19746,20 @@ setTimeout(() => {
 setInterval(() => {
   checkForUpdates({ manual: false }).catch(() => {});
 }, 5 * 60 * 1000);
+// Wallpaper Engine-style timed auto-rotation check (every 30s)
+setInterval(() => {
+  try {
+    if (uninstallingPauseTick) return;
+    if (currentPrefs.bgEnabled === false) return;
+    if (currentPrefs.bgRotateMode !== "interval") return;
+    if (!cdpConnected) return;
+    const intervalMin = VALID_BG_ROTATE_INTERVALS.includes(Number(currentPrefs.bgRotateIntervalMin))
+      ? Number(currentPrefs.bgRotateIntervalMin)
+      : 30;
+    const intervalMs = intervalMin * 60 * 1000;
+    const lastAt = Number(currentPrefs.bgLastRotatedAt) || companionStartedAt;
+    if (Date.now() - lastAt >= intervalMs) {
+      rotateWallpaperNow({ reason: "interval" });
+    }
+  } catch {}
+}, 30 * 1000);
