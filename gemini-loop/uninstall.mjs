@@ -223,6 +223,13 @@ function stopRunningProcesses() {
   }
   if (IS_WIN) {
     try {
+      fs.writeFileSync(
+        path.join(BASE_DIR, ".companion-shutdown"),
+        JSON.stringify({ ts: Date.now(), reason: "uninstall" }) + "\n",
+        "utf8"
+      );
+    } catch {}
+    try {
       execFileSync(
         "powershell.exe",
         [
@@ -267,6 +274,7 @@ function cleanCachesAndTemp() {
     toRemove.push(path.join(BASE_DIR, ".floating-pet-win.sha256"));
   }
   toRemove.push(path.join(BASE_DIR, "floating-pet.pid"));
+  toRemove.push(path.join(BASE_DIR, ".companion-shutdown"));
 
   // Clean any leftover updater temp dirs
   try {

@@ -1,17 +1,17 @@
 {
-  "version": "11.30-dev.4",
+  "version": "11.30-dev.5",
   "repo": "hillarybeasley8876-dot/antigravity-hakimi-theme",
   "branch": "dev",
   "zipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/archive/refs/heads/dev.zip",
   "releaseZipUrl": "",
   "codeZipUrl": "",
   "pack106ZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/v11.21/antigravity-hakimi-106-pack.zip",
-  "updatedAt": "2026-12-20T19:50:00+08:00",
+  "updatedAt": "2026-12-20T20:05:00+08:00",
   "notes": {
-    "zh-CN": "[Dev 分支更新 v11.30-dev.4] 1) 合并社区 PR #13（感谢 @NatsuYukiowob）：移除 Antigravity 代码块内层原生 `.md-code-surface` 重复边框、阴影与多余上下边距，仅保留主题凹陷黑曜石玻璃外框并柔和化标题分隔线；2) 采纳 Issue #14（感谢 @Kevin412-shanzi）工程建议：为 `buildInjectionScript()` 新增 `vm.Script` 运行时与发版前（`--check-injection`）全组合语法自检护栏，杜绝注入脚本转义异常静默失效；3) 包含 Dev 免检版本号直拉、双分支切换与全量音频修复。",
-    "zh-TW": "[Dev 分支更新 v11.30-dev.4] 1) 合併社群 PR #13（感謝 @NatsuYukiowob）：移除 Antigravity 程式碼區塊內層原生 `.md-code-surface` 重複邊框與上下縫隙，完整保留主題黑曜石玻璃外框；2) 採納 Issue #14（感謝 @Kevin412-shanzi）建議：新增 `buildInjectionScript()` 的 `vm.Script` 執行期與發版前（`--check-injection`）多語系語法自檢；3) 包含 Dev 直接拉取最新提交與完整音效修復。",
-    "en": "[Dev Branch v11.30-dev.4] 1) Merged community PR #13 (thanks @NatsuYukiowob): stripped Antigravity's duplicate native inner `.md-code-surface` box/margin inside `<pre>` code blocks so only the obsidian glass frame remains with a subtle header divider; 2) Adopted Issue #14 suggestion (thanks @Kevin412-shanzi): added `vm.Script` syntax verification for `buildInjectionScript()` both at runtime cache build and via `--check-injection` pre-release self-check; 3) Includes Dev direct-pull sync and full audio fixes.",
-    "ja": "[Dev ブランチ更新 v11.30-dev.4] 1) コミュニティ PR #13 をマージ（@NatsuYukiowob に感謝）：`<pre>` コードブロック内の重複したネイティブ `.md-code-surface` 枠と余白を除去し、オブシディアンガラス枠のみを美しく維持；2) Issue #14 の提案を採用（@Kevin412-shanzi に感謝）：`buildInjectionScript()` に `vm.Script` 構文検証と `--check-injection` 事前チェックを追加；3) Dev 直接同期と全音声修正を含む。",
-    "ko": "[Dev 브랜치 업데이트 v11.30-dev.4] 1) 커뮤니티 PR #13 병합(@NatsuYukiowob 감사): `<pre>` 코드 블록 내부의 중복 `.md-code-surface` 테두리 및 여백을 제거해 옵시디언 글래스 프레임만 깔끔하게 유지; 2) Issue #14 제안 반영(@Kevin412-shanzi 감사): `buildInjectionScript()`에 `vm.Script` 런타임 및 배포 전(`--check-injection`) 구문 검증 추가; 3) Dev 직접 동기화 및 전체 오디오 수정 포함."
+    "zh-CN": "[Dev 分支更新 v11.30-dev.5] 1) 修复 Windows/macOS 哈基米后台意外退出后永久消失的稳定性 Bug：建立桌宠宿主与 loop-companion 双向守护自愈机制（结合 `.companion-shutdown` 意图标记区分正常关闭与意外退出，Windows 宿主自动拉活并同步新 PID，后台新增 15 秒原生桌宠存活巡检与非零崩溃自动拉起）；2) 修复 Windows 关闭路径漏导入 `execFileSync`、补全 `SIGHUP`/`SIGBREAK` 守护与退出/WMI 诊断日志，并解除 24/7 长驻运行下 5 次自重启计数永久锁死；3) 包含 PR #13 代码块重复边框修复与 `buildInjectionScript()` `vm.Script` 语法自检护栏。",
+    "zh-TW": "[Dev 分支更新 v11.30-dev.5] 1) 修復 Windows/macOS 哈基米背景意外退出後永久消失的穩定性 Bug：建立桌寵宿主與 loop-companion 雙向守護自癒機制（結合 `.companion-shutdown` 標記區分正常關閉與意外退出，Windows 宿主自動拉活並同步新 PID，背景新增 15 秒原生桌寵存活巡檢與異常退出自動重啟）；2) 修復 Windows 關閉路徑漏匯入 `execFileSync`、補齊 `SIGHUP`/`SIGBREAK` 守護與退出/WMI 診斷日誌，並解除長駐 5 次自重啟上限鎖死；3) 包含 PR #13 程式碼區塊重複邊框修復與 `vm.Script` 語法自檢。",
+    "en": "[Dev Branch v11.30-dev.5] 1) Fixed Hakimi permanently disappearing after unexpected companion or pet host exit on Windows/macOS: added a bidirectional self-healing watchdog (Windows floating-pet-win.cs tracks live companion PID from /health and auto-revives loop-companion on unexpected exit while honoring `.companion-shutdown` markers; loop-companion.mjs adds a 15s native pet host watchdog + non-zero crash respawn); 2) Fixed missing `execFileSync` import in Windows shutdown, guarded detached daemon against `SIGHUP`/`SIGBREAK`, reset the 5-restart cap after 10 min healthy uptime, and added synchronous lifecycle/WMI diagnostics; 3) Includes PR #13 code-block double-border fix and `vm.Script` injection syntax guard.",
+    "ja": "[Dev ブランチ更新 v11.30-dev.5] 1) Windows/macOS でバックグラウンドやデスクトップペットが予期せず終了したまま消える不具合を修正：ペット宿主と loop-companion の双方向セルフヒーリング監視を導入（`.companion-shutdown` マーカーで意図的終了と異常終了を判別し自動復旧・PID 同期、15 秒間隔のネイティブペット生存監視と異常終了再起動を追加）；2) Windows 終了時の `execFileSync` 未インポート修正、`SIGHUP`/`SIGBREAK` 保護、10 分正常稼働後の再起動上限リセット、終了・WMI 診断ログを強化；3) PR #13 コードブロック二重枠修正と `vm.Script` 構文検証を含む。",
+    "ko": "[Dev 브랜치 업데이트 v11.30-dev.5] 1) Windows/macOS에서 백그라운드나 데스크톱 펫이 예기치 않게 종료된 뒤 사라지는 버그 수정: 펫 호스트와 loop-companion 양방향 자가 복구 워치독 도입(`.companion-shutdown` 마커로 정상 종료와 비정상 종료를 구분해 자동 복구·PID 동기화, 15초 네이티브 펫 생존 감시 및 비정상 종료 자동 재시작 추가); 2) Windows 종료 경로의 `execFileSync` 누락 수정, `SIGHUP`/`SIGBREAK` 보호, 10분 정상 가동 후 재시작 상한 초기화 및 종료·WMI 진단 로그 보강; 3) PR #13 코드 블록 중복 테두리 수정 및 `vm.Script` 구문 검증 포함."
   }
 }

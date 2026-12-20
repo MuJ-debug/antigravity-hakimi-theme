@@ -85,6 +85,11 @@ function Get-CompanionHealth {
 
 function Stop-HakimiCompanion {
   try {
+    $markerPath = Join-Path $ScriptDir ".companion-shutdown"
+    $tsMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+    [System.IO.File]::WriteAllText($markerPath, ('{"ts":' + $tsMs + ',"reason":"script-restart"}' + "`n"), [System.Text.UTF8Encoding]::new($false))
+  } catch {}
+  try {
     Get-Process -Name "floating-pet-win" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
   } catch {}
   try {
@@ -96,6 +101,10 @@ function Stop-HakimiCompanion {
 }
 
 function Start-CompanionDetached {
+  try {
+    $markerPath = Join-Path $ScriptDir ".companion-shutdown"
+    if (Test-Path $markerPath) { Remove-Item -Force $markerPath -ErrorAction SilentlyContinue }
+  } catch {}
   # Forward current session proxy/cert/Antigravity env vars across WMI Win32_Process.Create
   # (WmiPrvSE.exe otherwise drops all active shell/session proxy variables!)
   $forwardKeys = @(
@@ -127,7 +136,14 @@ function Start-CompanionDetached {
     if ($res -and $res.ReturnValue -eq 0) {
       return
     }
-  } catch {}
+    try {
+      Add-Content -Path $ErrLog -Value ("[start-windows] WMI Win32_Process.Create returned code=" + ($res.ReturnValue)) -Encoding UTF8
+    } catch {}
+  } catch {
+    try {
+      Add-Content -Path $ErrLog -Value ("[start-windows] WMI Win32_Process.Create failed, falling back to Start-Process: " + $_.Exception.Message) -Encoding UTF8
+    } catch {}
+  }
 
   # Fallback when WMI Win32_Process.Create is restricted by system policy
   Start-Process -FilePath $NodeBin `
@@ -149,7 +165,7 @@ if (-not $Health) {
   Write-Host "[Hakimi] 启动主题与桌宠后台服务 (Node $NodeVerRaw)..." -ForegroundColor Cyan
   Start-CompanionDetached
 
-  for ($i = 0; $i -lt 30; $i++) {
+  for ($i = 0; $i -lt 50; $i++) {
     Start-Sleep -Milliseconds 200
     $Health = Get-CompanionHealth
     if ($Health) { break }

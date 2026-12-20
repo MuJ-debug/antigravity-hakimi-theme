@@ -5,7 +5,7 @@ import os from "node:os";
 import crypto from "node:crypto";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
-import { execFile, spawn } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { createRequire } from "node:module";
 import {
@@ -45,7 +45,7 @@ const CHECK_INJECTION_ONLY = process.argv.includes("--check-injection");
   process.env.no_proxy = merged;
 })();
 
-const VERSION = "11.30-dev.4";
+const VERSION = "11.30-dev.5";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -1666,7 +1666,35 @@ async function applyMacShipItUpdate({ fromRendererQuit = false } = {}) {
 
   return { ok: true, applying: true, currentVersion, stagedVersion };
 }
-const COMPANION_LOG_PATH = path.join(BASE_DIR, "loop-companion.log");
+const COMPANION_LOG_PATH = path.join(BASE_DIR, "companion.log");
+const LEGACY_COMPANION_LOG_PATH = path.join(BASE_DIR, "loop-companion.log");
+const COMPANION_ERR_LOG_PATH = path.join(BASE_DIR, "companion.err.log");
+const COMPANION_SHUTDOWN_MARKER_PATH = path.join(BASE_DIR, ".companion-shutdown");
+
+function writeCompanionShutdownMarker(reason = "shutdown") {
+  try {
+    fs.writeFileSync(
+      COMPANION_SHUTDOWN_MARKER_PATH,
+      JSON.stringify({ ts: Date.now(), pid: process.pid, reason: String(reason || "shutdown") }) + "\n",
+      "utf8"
+    );
+  } catch {}
+}
+
+function clearCompanionShutdownMarker() {
+  try {
+    if (fs.existsSync(COMPANION_SHUTDOWN_MARKER_PATH)) {
+      fs.unlinkSync(COMPANION_SHUTDOWN_MARKER_PATH);
+    }
+  } catch {}
+}
+
+function appendCompanionLifecycleLog(message, toErr = false) {
+  try {
+    const line = `[${new Date().toISOString()}] ${message}\n`;
+    fs.appendFileSync(toErr ? COMPANION_ERR_LOG_PATH : COMPANION_LOG_PATH, line, "utf8");
+  } catch {}
+}
 
 // --- Privacy-Safe Bug & Diagnostic Reporter (for GitHub Issues & Fuse Triage) ---
 const MAX_RUNTIME_ERRORS = 40;
@@ -1716,7 +1744,32 @@ process.on("uncaughtException", (err) => {
   const stack = err instanceof Error ? String(err.stack || "") : "";
   recordRuntimeError("companion:exception", msg, stack.split("\n").slice(0, 4).join(" | "));
   console.error("[loop-companion] Uncaught exception (recovered):", msg);
+  appendCompanionLifecycleLog(`[loop-companion] Uncaught exception (recovered): ${msg}`, true);
 });
+
+if (!CHECK_INJECTION_ONLY) {
+  process.on("SIGHUP", () => {
+    appendCompanionLifecycleLog(`[loop-companion] Ignored SIGHUP (pid=${process.pid}, detached daemon guard)`);
+  });
+  if (IS_WIN) {
+    try {
+      process.on("SIGBREAK", () => {
+        appendCompanionLifecycleLog(`[loop-companion] Ignored SIGBREAK (pid=${process.pid}, detached daemon guard)`);
+      });
+    } catch {}
+  }
+  for (const sig of ["SIGINT", "SIGTERM"]) {
+    try {
+      process.on(sig, () => {
+        appendCompanionLifecycleLog(`[loop-companion] Received ${sig} (pid=${process.pid}, uptime=${Math.round(process.uptime())}s); exiting.`);
+        process.exit(0);
+      });
+    } catch {}
+  }
+  process.on("exit", (code) => {
+    appendCompanionLifecycleLog(`[loop-companion] Process exiting (pid=${process.pid}, code=${code}, uptime=${Math.round(process.uptime())}s)`);
+  });
+}
 
 function readSanitizedLogTail(filePath, maxLines = 24) {
   try {
@@ -1801,7 +1854,11 @@ function buildBugDiagnosticBundle(opts = {}) {
   }
 
   const recentErrors = includeLogs ? runtimeErrorLog.slice(-20) : [];
-  const companionLogTail = includeLogs ? readSanitizedLogTail(COMPANION_LOG_PATH, 24) : [];
+  const companionLogTail = includeLogs
+    ? (readSanitizedLogTail(COMPANION_LOG_PATH, 24).length
+        ? readSanitizedLogTail(COMPANION_LOG_PATH, 24)
+        : readSanitizedLogTail(LEGACY_COMPANION_LOG_PATH, 24))
+    : [];
   const petLogTail = includeLogs ? readSanitizedLogTail(PET_LOG_PATH, 24) : [];
   if (includeLogs) {
     diagnostic.errorCount = runtimeErrorLog.length;
@@ -2220,6 +2277,7 @@ async function installPack106Archive() {
 
 function shutdownCompanionAndPet(reason = "auto-exit") {
   console.log(`[loop-companion] Shutting down theme companion & pet (${reason})...`);
+  writeCompanionShutdownMarker(reason);
   uninstallingPauseTick = true;
   if (nextTickTimer) {
     clearTimeout(nextTickTimer);
@@ -2284,6 +2342,7 @@ function shutdownCompanionAndPet(reason = "auto-exit") {
 }
 
 function restartCompanionAndPet() {
+  writeCompanionShutdownMarker("update-restart");
   suppressNativePetExitSyncUntil = Date.now() + 10000;
   for (const client of sseClients) {
     try { client.destroy(); } catch {}
@@ -2339,8 +2398,10 @@ function restartCompanionAndPet() {
     const startPs1 = path.join(BASE_DIR, "start-windows.ps1");
     const helperCode = `
 const fs = require("node:fs");
+const http = require("node:http");
 const { spawn, execFileSync } = require("node:child_process");
 const oldPid = ${process.pid};
+const port = ${PORT};
 const nodeBin = ${JSON.stringify(process.execPath)};
 const loopJs = ${JSON.stringify(loopJs)};
 const startPs1 = ${JSON.stringify(startPs1)};
@@ -2350,6 +2411,16 @@ const errLog = ${JSON.stringify(errLog)};
 function isAlive(pid) {
   try { process.kill(pid, 0); return true; } catch { return false; }
 }
+function isHealthUp() {
+  return new Promise((resolve) => {
+    const req = http.get({ host: "127.0.0.1", port, path: "/health", timeout: 1500 }, (res) => {
+      res.resume();
+      resolve(res.statusCode === 200);
+    });
+    req.on("error", () => resolve(false));
+    req.on("timeout", () => { try { req.destroy(); } catch {} resolve(false); });
+  });
+}
 const deadline = Date.now() + 5000;
 function launchNext() {
   if (isAlive(oldPid) && Date.now() < deadline) {
@@ -2357,7 +2428,7 @@ function launchNext() {
     return;
   }
   try { execFileSync("taskkill.exe", ["/F", "/IM", "floating-pet-win.exe"], { windowsHide: true, stdio: "ignore", timeout: 3000 }); } catch {}
-  setTimeout(() => {
+  setTimeout(async () => {
     let launched = false;
     if (fs.existsSync(startPs1)) {
       try {
@@ -2365,10 +2436,13 @@ function launchNext() {
           cwd: baseDir,
           windowsHide: true,
           stdio: "ignore",
-          timeout: 15000,
+          timeout: 20000,
         });
         launched = true;
       } catch {}
+    }
+    if (!launched && (await isHealthUp())) {
+      launched = true;
     }
     if (!launched) {
       let outFd = "ignore";
@@ -3872,6 +3946,74 @@ function escapeRegExp(s) {
 
 let winPetLaunchInFlight = null;
 let suppressNativePetExitSyncUntil = 0;
+let userExplicitlyQuitPetHost = false;
+const petHostRespawnHistory = [];
+let lastPetHostRespawnAt = 0;
+let petHostWatchdogInFlight = false;
+
+function scheduleNativePetRecovery(reason = "watchdog") {
+  if (
+    USE_EMBEDDED_PET ||
+    uninstallingPauseTick ||
+    updateRuntime.installing ||
+    updateRuntime.restarting ||
+    userExplicitlyQuitPetHost ||
+    Date.now() < suppressNativePetExitSyncUntil
+  ) {
+    return;
+  }
+  const now = Date.now();
+  while (petHostRespawnHistory.length > 0 && now - petHostRespawnHistory[0] > 10 * 60 * 1000) {
+    petHostRespawnHistory.shift();
+  }
+  if (now - lastPetHostRespawnAt < 15000 || petHostRespawnHistory.length >= 5) return;
+  lastPetHostRespawnAt = now;
+  petHostRespawnHistory.push(now);
+  console.log(`[loop-companion] Native pet host missing (${reason}); auto-restarting (#${petHostRespawnHistory.length}/5)...`);
+  ensureFloatingPetRunning().catch(() => {});
+}
+
+async function watchNativePetHostLiveness() {
+  if (
+    petHostWatchdogInFlight ||
+    USE_EMBEDDED_PET ||
+    uninstallingPauseTick ||
+    updateRuntime.installing ||
+    updateRuntime.restarting ||
+    userExplicitlyQuitPetHost ||
+    Date.now() < suppressNativePetExitSyncUntil
+  ) {
+    return;
+  }
+  petHostWatchdogInFlight = true;
+  try {
+    if (IS_WIN) {
+      const { stdout } = await execFileAsync(
+        "tasklist.exe",
+        ["/FI", "IMAGENAME eq floating-pet-win.exe", "/NH"],
+        { windowsHide: true, timeout: 3000 }
+      );
+      if (!/floating-pet-win\.exe/i.test(stdout)) {
+        scheduleNativePetRecovery("win-watchdog-missing");
+      }
+    } else if (IS_MAC && currentPrefs.petVisible) {
+      const pgrepPattern = `^/usr/bin/osascript -l JavaScript ${escapeRegExp(PET_SCRIPT_PATH)}$`;
+      let alive = false;
+      try {
+        const { stdout } = await execFileAsync("pgrep", ["-f", pgrepPattern], { timeout: 2500 });
+        alive = Boolean(stdout && stdout.trim());
+      } catch {
+        alive = false;
+      }
+      if (!alive) {
+        scheduleNativePetRecovery("mac-watchdog-missing");
+      }
+    }
+  } catch {}
+  finally {
+    petHostWatchdogInFlight = false;
+  }
+}
 async function stopStrayNativePetForEmbeddedMode() {
   if (EXPLICIT_PET_MODE !== "embedded") return;
   suppressNativePetExitSyncUntil = Date.now() + 5000;
@@ -3947,16 +4089,30 @@ async function ensureFloatingPetRunning() {
         child.on("error", (err) => {
           console.error("[loop-companion] floating-pet-win.exe spawn error:", err?.message || err);
         });
-        child.on("exit", (code) => {
+        child.on("exit", (code, signal) => {
           if (
-            code !== 0 ||
             uninstallingPauseTick ||
             updateRuntime.installing ||
             updateRuntime.restarting ||
             USE_EMBEDDED_PET ||
-            Date.now() < suppressNativePetExitSyncUntil ||
-            !currentPrefs.petVisible
+            Date.now() < suppressNativePetExitSyncUntil
           ) {
+            return;
+          }
+          // Code 10 = already running (single-instance mutex), Code 11 = clean self-restart handoff
+          if (code === 10 || code === 11) {
+            return;
+          }
+          if (code !== 0) {
+            console.warn(
+              `[loop-companion] floating-pet-win.exe exited unexpectedly (code=${code}, signal=${signal || "none"}); scheduling recovery...`
+            );
+            setTimeout(() => {
+              watchNativePetHostLiveness().catch(() => {});
+            }, 1800);
+            return;
+          }
+          if (!currentPrefs.petVisible) {
             return;
           }
           setTimeout(async () => {
@@ -3978,6 +4134,7 @@ async function ensureFloatingPetRunning() {
               );
               if (/floating-pet-win\.exe/i.test(stdout)) return;
             } catch {}
+            userExplicitlyQuitPetHost = true;
             if (!currentPrefs.petVisible) return;
             currentPrefs.petVisible = false;
             savePrefs(currentPrefs);
@@ -4278,6 +4435,7 @@ function createHttpServer() {
       res.end(
         JSON.stringify({
           ok: true,
+          pid: process.pid,
           version: VERSION,
           platform: process.platform,
           petHostMode: USE_EMBEDDED_PET ? "embedded" : "native",
@@ -4829,6 +4987,11 @@ function createHttpServer() {
         const body = await readJsonBody(req);
         const nextVisible =
           typeof body.visible === "boolean" ? body.visible : !currentPrefs.petVisible;
+        if (nextVisible) {
+          userExplicitlyQuitPetHost = false;
+        } else if (body.quitHost === true) {
+          userExplicitlyQuitPetHost = true;
+        }
         currentPrefs.petVisible = nextVisible;
         savePrefs(currentPrefs);
         if (nextVisible) {
@@ -4862,6 +5025,7 @@ function createHttpServer() {
         const effectiveDock = nextDock === "composer" && !cdpConnected ? "desktop" : nextDock;
         currentPrefs.petDockMode = effectiveDock;
         currentPrefs.petVisible = true;
+        userExplicitlyQuitPetHost = false;
         if (Number.isFinite(Number(body.perchPct))) {
           currentPrefs.petPerchPct = Math.max(6, Math.min(94, Math.round(Number(body.perchPct))));
         }
@@ -5049,6 +5213,7 @@ function createHttpServer() {
       if (req.method === "POST") {
         const body = await readJsonBody(req);
         if (typeof body.visible === "boolean") {
+          if (body.visible) userExplicitlyQuitPetHost = false;
           currentPrefs.petVisible = body.visible;
           savePrefs(currentPrefs);
           if (body.visible) {
@@ -6068,9 +6233,20 @@ function createHttpServer() {
       return;
     }
     console.error(`[loop-companion] HTTP server error (${err?.code || "ERR"}):`, err?.message || err);
+    if (err && err.code === "EADDRINUSE") {
+      fetch(`http://127.0.0.1:${PORT}/health`, { signal: AbortSignal.timeout(1500) })
+        .then((r) => {
+          if (r && r.ok) {
+            appendCompanionLifecycleLog(`[loop-companion] Another healthy companion already holds port ${PORT}; exiting duplicate pid=${process.pid}.`);
+            process.exit(0);
+          }
+        })
+        .catch(() => {});
+    }
   });
   server.listen(PORT, "127.0.0.1", () => {
-    console.log(`[loop-companion] HTTP asset server v${VERSION} listening on http://127.0.0.1:${PORT}`);
+    clearCompanionShutdownMarker();
+    console.log(`[loop-companion] HTTP asset server v${VERSION} listening on http://127.0.0.1:${PORT} (pid=${process.pid})`);
   });
   return server;
 }
@@ -20341,6 +20517,9 @@ setImmediate(prewarmInjectionCache);
 if (!USE_EMBEDDED_PET && IS_WIN) {
   ensureFloatingPetRunning().catch(() => {});
 }
+setInterval(() => {
+  watchNativePetHostLiveness().catch(() => {});
+}, 15000);
 tick().catch(() => {});
 setInterval(() => {
   try { pollTranscriptTaskState(); } catch {}

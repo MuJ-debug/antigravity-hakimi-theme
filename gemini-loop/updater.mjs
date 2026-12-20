@@ -103,7 +103,7 @@ export function isAllowedArchiveUrl(urlStr) {
   }
 }
 
-export function readLocalVersionMeta(versionJsonPath, fallbackVersion = "11.29") {
+export function readLocalVersionMeta(versionJsonPath, fallbackVersion = "11.30-dev.5") {
   let meta = {
     version: fallbackVersion,
     repo: DEFAULT_REPO,
@@ -1581,6 +1581,7 @@ export function shouldPreserveRelPath(relPosix, destPath, preserveCustomWallpape
     base === "prefs.json" ||
     base === "prefs.json.bak" ||
     base === "last-agy-bin.txt" ||
+    base === ".companion-shutdown" ||
     base === "local-updater-patch.mjs" ||
     base === "local-updater-merge-report.json" ||
     relPosix === "gemini-loop/prefs.json"
