@@ -505,6 +505,8 @@ test("daylight Sky-Crystal theme blocks dark-host composer black frame and avoid
   assert.doesNotMatch(src, /pre code span\[style\*="color"\]/, "daylight syntax rule must not depend on a <code> tag omitted by Antigravity CodeBlock");
   assert.match(src, /html\[data-gh-preset="daylight"\]\[data-gh-native-theme="dark"\][\s\S]{0,360}\.code-block[\s\S]{0,280}span\[style\*="color"\][\s\S]{0,160}invert\(0\.88\)\s+hue-rotate\(180deg\)/);
   assert.match(src, /html\[data-gh-preset="daylight"\]\s*:is\(\.theme-dark,\s*\.dark,\s*\.dark-theme\)[\s\S]{0,320}--syntax-default-fg:\s*#182342\s*!important;/);
+  assert.match(src, /html\[data-gh-preset="daylight"\] :is\(input:not\(\[type="button"\], \[type="submit"\], \[type="reset"\]\), textarea, \[contenteditable="true"\]\):not\(\.text-transparent\)/);
+  assert.match(src, /html \.text-transparent::selection,\s*html\[data-gh-preset="daylight"\] \.text-transparent::selection[\s\S]{0,160}color:\s*transparent\s*!important;/);
 });
 
 test("action theater grid prevents button squishing and black focus ring", () => {

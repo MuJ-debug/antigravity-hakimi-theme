@@ -51,7 +51,7 @@ const CHECK_INJECTION_ONLY = process.argv.includes("--check-injection");
   process.env.no_proxy = merged;
 })();
 
-const VERSION = "11.32-dev.5";
+const VERSION = "11.32-dev.6";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -7216,6 +7216,16 @@ function buildInjectionScript(
       color: #ffffff !important;
       text-shadow: 0 0 8px rgba(172, 196, 255, 0.45);
     }
+    html .text-transparent,
+    html[data-gh-preset="daylight"] .text-transparent {
+      color: transparent !important;
+    }
+    html .text-transparent::selection,
+    html[data-gh-preset="daylight"] .text-transparent::selection {
+      background: transparent !important;
+      color: transparent !important;
+      text-shadow: none !important;
+    }
     /* Pointer coordinates only affect the surface that received the highlight. */
     @property --gh-mx { syntax: "<length>"; inherits: false; initial-value: -999px; }
     @property --gh-my { syntax: "<length>"; inherits: false; initial-value: -999px; }
@@ -8799,8 +8809,12 @@ function buildInjectionScript(
     html[data-gh-preset="daylight"] :is(.md-divider-spacing, .agy-user-bubble, .markdown-alert) {
       text-shadow: none !important;
     }
-    html[data-gh-preset="daylight"] :is(input:not([type="button"], [type="submit"], [type="reset"]), textarea, [contenteditable="true"]) {
+    html[data-gh-preset="daylight"] :is(input:not([type="button"], [type="submit"], [type="reset"]), textarea, [contenteditable="true"]):not(.text-transparent) {
       color: #16203d !important;
+      caret-color: #2c67e0;
+    }
+    html[data-gh-preset="daylight"] :is(input, textarea).text-transparent {
+      color: transparent !important;
       caret-color: #2c67e0;
     }
     html[data-gh-preset="daylight"] :is(input, textarea)::placeholder,

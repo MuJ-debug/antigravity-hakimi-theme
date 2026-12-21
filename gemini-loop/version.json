@@ -1,17 +1,17 @@
 {
-  "version": "11.32-dev.5",
+  "version": "11.32-dev.6",
   "repo": "hillarybeasley8876-dot/antigravity-hakimi-theme",
   "branch": "dev",
   "zipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/archive/refs/heads/dev.zip",
   "releaseZipUrl": "",
   "codeZipUrl": "",
   "pack106ZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/wallpaper-packs-v1/antigravity-hakimi-106-pack-v2.zip",
-  "updatedAt": "2026-12-21T13:55:00+08:00",
+  "updatedAt": "2026-12-21T15:35:00+08:00",
   "notes": {
-    "zh-CN": "[Dev 分支更新 v11.32-dev.5] 修复「白昼晴空（Daylight）」浅色主题下代码块与 Diff 语法高亮浅白字看不清的问题：1) 适配 Antigravity 无 <code> 标签的 .code-block / .md-code-surface / Diff .font-mono DOM 结构，将暗色宿主下近白色的变量、参数（如 --threshold / MOSS_API_KEY=）反转为高对比深墨色，同时保持注释层级与琥珀/翠绿/深紫/宝石蓝语法色相清晰锐利；2) 完整覆盖 body.theme-dark 的 Prism --syntax-* 变量与行号配色。",
-    "zh-TW": "[Dev 分支更新 v11.32-dev.5] 修復「白晝晴空（Daylight）」淺色主題下程式碼區塊與 Diff 語法高亮淺白字看不清的問題：1) 適配 Antigravity 無 <code> 標籤的 .code-block / .md-code-surface / Diff .font-mono DOM 結構，將暗色宿主下近白色的變數與參數反轉為高對比深墨色並保留語法色相；2) 完整覆寫 body.theme-dark 的 Prism --syntax-* 變數與行號配色。",
-    "en": "[Dev v11.32-dev.5] Fixed unreadable white/pale syntax tokens inside Daylight Porcelain code blocks & diffs on a dark host: 1) Matched Antigravity's <code>-less .code-block / .md-code-surface / diff .font-mono token spans with hue-preserving luminance inversion (invert + hue-rotate 180deg) so white flags/variables become crisp deep ink while preserving comment hierarchy and rich jewel-tone syntax hues; 2) Overrode all Prism .theme-dark --syntax-* variables and line-number ink.",
-    "ja": "[Dev v11.32-dev.5] Daylight ライトテーマのコードブロックおよび Diff で白っぽい構文ハイライト文字が見えにくくなる問題を修正：<code> タグを持たない .code-block / .md-code-surface / Diff トークンに対応し、色相を保った輝度反転と Prism --syntax-* 変数の上書きで高コントラスト表示を実現。",
-    "ko": "[Dev v11.32-dev.5] Daylight 라이트 테마의 코드 블록 및 Diff에서 밝은 구문 강조 글자가 보이지 않던 문제 수정: <code> 태그가 없는 .code-block / .md-code-surface / Diff 토큰 구조를 지원하고 색상 보존 휘도 반전 및 Prism --syntax-* 변수 오버라이드로 선명한 가독성 확보."
+    "zh-CN": "[Dev 分支更新 v11.32-dev.6] 修复内置浏览器地址栏（Omnibox）与权限目标编辑框文字重影问题：保留 .text-transparent 叠加输入层与选区的透明态，避免未聚焦地址栏同时绘制完整 https:// URL 与格式化域名展示层导致双层文字重叠。",
+    "zh-TW": "[Dev 分支更新 v11.32-dev.6] 修復內建瀏覽器網址列（Omnibox）與權限目標編輯框文字重影問題：保留 .text-transparent 疊加輸入層與選取範圍的透明態，避免未聚焦網址列雙層文字重疊。",
+    "en": "[Dev v11.32-dev.6] Fixed double-rendered overlapping URL text in Antigravity's built-in Browser omnibox (and inline permission target editors) under Daylight Porcelain by preserving `.text-transparent` and `.text-transparent::selection` on overlaid input layers.",
+    "ja": "[Dev v11.32-dev.6] 内蔵ブラウザのアドレスバー（Omnibox）および権限ターゲット編集欄で文字が二重に重なって表示される問題を修正（`.text-transparent` オーバーレイ入力層の透過と選択範囲透過を保持）。",
+    "ko": "[Dev v11.32-dev.6] 내장 브라우저 주소창(Omnibox) 및 권한 대상 편집기에서 텍스트가 이중으로 겹쳐 보이던 문제 수정(`.text-transparent` 오버레이 입력 레이어 및 선택 영역 투명도 유지)."
   }
 }
