@@ -183,6 +183,9 @@
       filter: none !important;
       transform: none;
     }
+    html[data-gh-gpu="0"] #pet-canvas {
+      transform: none;
+    }
 
     #pomo-pill {
       position: absolute;
@@ -3615,6 +3618,7 @@
       splashEnabled: true,
       codexEffortSlider: true,
       petShadow: true,
+      gpuAcceleration: true,
       soundEnabled: true,
       showBubbles: true,
       autoStroll: false,
@@ -3655,8 +3659,10 @@
     };
     let cdpConnected = true;
     let panelOpen = false;
-    const initTabParam = new URLSearchParams(window.location.search).get("tab");
+    const initSearchParams = new URLSearchParams(window.location.search);
+    const initTabParam = initSearchParams.get("tab");
     let activeTab = ["care", "play", "eggs", "wallpaper", "shortcuts", "settings"].includes(initTabParam) ? initTabParam : "care";
+    let gpuToggleDirty = initSearchParams.get("gpuChanged") === "1";
     let activeEggCat = "all";
     let activeClipCat = "all";
     let showClipsDrawer = true;
@@ -3708,6 +3714,7 @@
       document.documentElement.dataset.ghTexture = p?.textureEnabled !== false ? "1" : "0";
       document.documentElement.dataset.ghSpecular = p?.specularGlow !== false ? "1" : "0";
       document.documentElement.dataset.ghPetShadow = p?.petShadow !== false ? "1" : "0";
+      document.documentElement.dataset.ghGpu = p?.gpuAcceleration !== false ? "1" : "0";
     }
     applyMaterialAttrs(prefs);
 
@@ -8070,7 +8077,7 @@
       // A held cel still floats every rAF. Composite just that translation when the
       // springs have settled to identity at canvas precision. All blends and animated
       // accessories take the original full drawing path and invalidate the held cel.
-      const settled = (workBitmap || still) && !clipXfade.active && !landAnim.active && !entranceAnim.active &&
+      const settled = prefs.gpuAcceleration !== false && (workBitmap || still) && !clipXfade.active && !landAnim.active && !entranceAnim.active &&
         !isDraggingPose && !activeEggFx.kind && !wandMode && !catHovered &&
         (prefs.care?.equippedAcc || "none") === "none" && entAlpha === 1 &&
         Math.fround(Math.abs(scaleXDraw)) === 1 && Math.fround(scaleYDraw) === 1 &&
@@ -10498,6 +10505,16 @@
           <div class="qp-row"><span>${tt("set.autoStrollLabel")}</span>${switchHtml('data-opt="autoStroll"', Boolean(prefs.autoStroll))}</div>
           <div class="qp-row"><span>${tt("set.composerPetLabel")}</span>${switchHtml('data-opt="perchComposer"', prefs.petDockMode === "composer")}</div>
           <div class="qp-row"><span>${tt("set.petShadowLabel")}</span>${switchHtml('data-opt="petShadow"', prefs.petShadow !== false)}</div>
+          <div class="qp-row" style="flex-direction:column;align-items:stretch;gap:4px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <span>${tt("set.gpuAccelLabel")}</span>
+              ${switchHtml('data-opt="gpuAcceleration"', prefs.gpuAcceleration !== false)}
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+              <span style="font-size:9.8px;color:var(--ink-muted);line-height:1.35;">${tt("set.gpuAccelHint")}</span>
+              ${gpuToggleDirty ? `<button class="qp-chip active" data-cmd="relaunch" style="padding:2px 7px;font-size:10px;flex-shrink:0;">${tt("set.gpuRelaunchBtn")}</button>` : ""}
+            </div>
+          </div>
           <div class="qp-row"><span>${tt("set.soundLabel")}</span>${switchHtml('data-opt="soundEnabled"', prefs.soundEnabled !== false)}</div>
           <div class="qp-row"><span>${tt("set.bubblesLabel")}</span>${switchHtml('data-opt="showBubbles"', prefs.showBubbles !== false)}</div>
           <div class="qp-row">
@@ -10647,6 +10664,7 @@
           else if (key === "splashEnabled") showBubble(tt(val ? "toast.splashOn" : "toast.splashOff"), "", 2600);
           else if (key === "codexEffortSlider") showBubble(tt(val ? "toast.codexSliderOn" : "toast.codexSliderOff"), "", 2400);
           else if (key === "petShadow") { applyMaterialAttrs(prefs); showBubble(tt(val ? "toast.petShadowOn" : "toast.petShadowOff"), "", 2400); }
+          else if (key === "gpuAcceleration") { gpuToggleDirty = true; applyMaterialAttrs(prefs); showBubble(tt(val ? "toast.gpuAccelOn" : "toast.gpuAccelOff"), "", 3600); renderQuickPanel(); }
           else if (key === "autoStroll") showBubble(tt(val ? "toast.strollOn" : "toast.strollOff"), "", 2200);
           else if (key === "soundEnabled" && val) playSound("nya");
         });

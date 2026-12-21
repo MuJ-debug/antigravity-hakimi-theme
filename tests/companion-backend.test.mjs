@@ -814,3 +814,78 @@ test("native hosts pace idle timers and recheck stationary hover", () => {
   assert.match(petHtml, /#pet-bubble\.show\s*\{[\s\S]{0,220}backdrop-filter:\s*blur\(26px\)/);
   assert.doesNotMatch(petHtml, /#pet-bubble\s*\{[^}]*backdrop-filter:/);
 });
+
+test("gpuAcceleration preference persists, syncs across Win/Mac hosts & launcher, and localizes in all 5 languages", async t => {
+  const { run, base } = await readyCompanion(t, await unusedPort(t));
+  const h0 = await (await fetch(base + "/health")).json();
+  assert.equal(h0.gpuAcceleration, true);
+
+  const postPrefs = async (patch) => {
+    const res = await fetch(base + "/api/pet-prefs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(patch),
+    });
+    assert.equal(res.status, 200);
+    return res.json();
+  };
+
+  const offRes = await postPrefs({ gpuAcceleration: false });
+  assert.equal(offRes.gpuAcceleration, false);
+  const hOff = await (await fetch(base + "/health")).json();
+  assert.equal(hOff.gpuAcceleration, false);
+  const savedOff = JSON.parse(fs.readFileSync(path.join(run.dir, "prefs.json"), "utf8"));
+  assert.equal(savedOff.gpuAcceleration, false);
+
+  const onRes = await postPrefs({ gpuAcceleration: true });
+  assert.equal(onRes.gpuAcceleration, true);
+  const hOn = await (await fetch(base + "/health")).json();
+  assert.equal(hOn.gpuAcceleration, true);
+
+  const relaunchSrc = fs.readFileSync(path.join(source, "relaunch-antigravity-themed.mjs"), "utf8");
+  const gpuHelpers = vm.runInNewContext(
+    relaunchSrc.slice(relaunchSrc.indexOf("function tokenizeCommandLine"), relaunchSrc.indexOf("function registerCustomUserDataDirFromArgs")) +
+    "\n({ extractPreservedUserArgs, applyGpuAccelerationArgs, readGpuAccelerationPref })",
+    { fs, path, BASE_DIR: run.dir, IS_WIN: true }
+  );
+  const preserved = Array.from(gpuHelpers.extractPreservedUserArgs(
+    '"C:\\Antigravity.exe" --disable-gpu --disable-accelerated-2d-canvas --user-data-dir=C:\\tmp --remote-debugging-port=9222'
+  ));
+  assert.deepEqual(preserved, ["--user-data-dir=C:\\tmp"]);
+  assert.deepEqual(
+    Array.from(gpuHelpers.applyGpuAccelerationArgs(["--remote-debugging-port=0", "--disable-gpu", "--foo"], true)),
+    ["--remote-debugging-port=0", "--foo"]
+  );
+  assert.deepEqual(
+    Array.from(gpuHelpers.applyGpuAccelerationArgs(["--remote-debugging-port=0", "--foo"], false)),
+    ["--remote-debugging-port=0", "--foo", "--disable-gpu"]
+  );
+  const tmpPrefs = path.join(run.dir, "gpu-test-prefs.json");
+  assert.equal(gpuHelpers.readGpuAccelerationPref(tmpPrefs), true);
+  fs.writeFileSync(tmpPrefs, JSON.stringify({ gpuAcceleration: false }));
+  assert.equal(gpuHelpers.readGpuAccelerationPref(tmpPrefs), false);
+  fs.writeFileSync(tmpPrefs, JSON.stringify({ gpuAcceleration: true }));
+  assert.equal(gpuHelpers.readGpuAccelerationPref(tmpPrefs), true);
+
+  const winCs = fs.readFileSync(path.join(source, "floating-pet-win.cs"), "utf8");
+  assert.match(winCs, /StripWebView2GpuDisableFlags/);
+  assert.match(winCs, /useGpuAccel \? "WebView2" : "WebView2-sw"/);
+  assert.match(winCs, /ScheduleCleanSelfRestart\("gpu-mode-toggle", true\)/);
+  assert.match(winCs, /HAKIMI_REOPEN_SETTINGS/);
+
+  const macJs = fs.readFileSync(path.join(source, "floating-pet.js"), "utf8");
+  assert.match(macJs, /HAKIMI_GPU_ACCEL/);
+  assert.match(macJs, /if \(initialPrefs\.gpuAcceleration !== false\) \{ try \{ wv\.setWantsLayer\(true\); \}/);
+
+  const petHtml = fs.readFileSync(path.join(source, "pet-window.html"), "utf8");
+  assert.match(petHtml, /data-opt="gpuAcceleration"/);
+  assert.match(petHtml, /dataset\.ghGpu\s*=/);
+  assert.match(petHtml, /const settled = prefs\.gpuAcceleration !== false &&/);
+
+  for (const lang of ["zh-CN", "zh-TW", "en", "ja", "ko"]) {
+    for (const key of ["set.gpuAccelLabel", "set.gpuAccelHint", "set.gpuRelaunchBtn", "toast.gpuAccelOn", "toast.gpuAccelOff"]) {
+      const text = i18n.t(lang, key);
+      assert.ok(typeof text === "string" && text.length > 0 && text !== key, `Missing ${lang} key ${key}`);
+    }
+  }
+});

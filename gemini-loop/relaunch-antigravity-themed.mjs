@@ -691,6 +691,9 @@ function extractPreservedUserArgs(rawCmd, agyBin = "", isArgsOnly = false) {
       low.startsWith("--remote-debugging-port=") ||
       low.startsWith("--remote-debugging-address=") ||
       low.startsWith("--remote-allow-origins=") ||
+      low === "--disable-gpu" ||
+      low === "--disable-gpu-compositing" ||
+      low === "--disable-accelerated-2d-canvas" ||
       low.startsWith("--type=") ||
       low.startsWith("--squirrel") ||
       low === "--updated" ||
@@ -703,6 +706,30 @@ function extractPreservedUserArgs(rawCmd, agyBin = "", isArgsOnly = false) {
     kept.push(tok);
   }
   return kept;
+}
+
+function readGpuAccelerationPref(prefsPath = path.join(BASE_DIR, "prefs.json")) {
+  try {
+    if (!fs.existsSync(prefsPath)) return true;
+    const raw = fs.readFileSync(prefsPath, "utf8").trim();
+    if (!raw) return true;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed.gpuAcceleration === "boolean") {
+      return parsed.gpuAcceleration;
+    }
+  } catch {}
+  return true;
+}
+
+function applyGpuAccelerationArgs(args, gpuEnabled) {
+  const cleaned = (Array.isArray(args) ? args : []).filter((tok) => {
+    const low = String(tok || "").toLowerCase();
+    return low !== "--disable-gpu" && low !== "--disable-gpu-compositing" && low !== "--disable-accelerated-2d-canvas";
+  });
+  if (gpuEnabled === false) {
+    cleaned.push("--disable-gpu");
+  }
+  return cleaned;
 }
 
 function registerCustomUserDataDirFromArgs(args) {
@@ -1162,7 +1189,12 @@ async function main() {
     const launchEnv = await launchEnvPromise;
 
     // 4. Launch Antigravity with preserved user flags + loopback-only CDP flags (no wildcard --remote-allow-origins; blocks browser CSWSH!)
-    const args = ["--remote-debugging-port=0", "--remote-debugging-address=127.0.0.1", ...preservedArgs];
+    const gpuAcceleration = readGpuAccelerationPref();
+    log(`GPU acceleration: ${gpuAcceleration ? "ON (native hardware)" : "OFF (--disable-gpu)"}`);
+    const args = applyGpuAccelerationArgs(
+      ["--remote-debugging-port=0", "--remote-debugging-address=127.0.0.1", ...preservedArgs],
+      gpuAcceleration
+    );
     await launchAgyWithCdp(agyBin, args, launchEnv);
 
     // 5. Wait up to 14s for live DevToolsActivePort at 80ms cadence & nudge loop-companion immediately

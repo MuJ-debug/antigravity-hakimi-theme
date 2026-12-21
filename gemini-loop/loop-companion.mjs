@@ -51,7 +51,7 @@ const CHECK_INJECTION_ONLY = process.argv.includes("--check-injection");
   process.env.no_proxy = merged;
 })();
 
-const VERSION = "11.32-dev.2";
+const VERSION = "11.32-dev.3";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -1046,6 +1046,7 @@ function loadPrefs() {
     splashEnabled: true,
     codexEffortSlider: true,
     petShadow: true,
+    gpuAcceleration: true,
     orbPosWin: null,
     orbPosMac: null,
     soundEnabled: true,
@@ -1125,6 +1126,7 @@ function loadPrefs() {
       }
       if (typeof j?.codexEffortSlider === "boolean") defaults.codexEffortSlider = j.codexEffortSlider;
       if (typeof j?.petShadow === "boolean") defaults.petShadow = j.petShadow;
+      if (typeof j?.gpuAcceleration === "boolean") defaults.gpuAcceleration = j.gpuAcceleration;
       if (j?.orbPosWin && Number.isFinite(Number(j.orbPosWin.x)) && Number.isFinite(Number(j.orbPosWin.y))) {
         defaults.orbPosWin = { x: Math.round(Number(j.orbPosWin.x)), y: Math.round(Number(j.orbPosWin.y)) };
       }
@@ -1841,6 +1843,7 @@ function buildBugDiagnosticBundle(opts = {}) {
       autoExitWithAgy: Boolean(currentPrefs.autoExitWithAgy),
       splashEnabled: currentPrefs.splashEnabled !== false,
       petShadow: currentPrefs.petShadow !== false,
+      gpuAcceleration: currentPrefs.gpuAcceleration !== false,
       soundEnabled: Boolean(currentPrefs.soundEnabled),
       showBubbles: Boolean(currentPrefs.showBubbles),
       autoStroll: Boolean(currentPrefs.autoStroll),
@@ -3970,10 +3973,11 @@ async function launchNativePet(recovery) {
   }
   let logFd;
   try {
+    const petEnv = { ...process.env, HAKIMI_GPU_ACCEL: currentPrefs.gpuAcceleration !== false ? "1" : "0" };
     if (IS_MAC) {
       logFd = fs.openSync(PET_LOG_PATH, "a");
       const child = spawn("/usr/bin/osascript", ["-l", "JavaScript", PET_SCRIPT_PATH], {
-        detached: true, stdio: ["ignore", logFd, logFd],
+        detached: true, stdio: ["ignore", logFd, logFd], env: petEnv,
       });
       trackPetChild(child);
     } else if (IS_WIN) {
@@ -3982,7 +3986,7 @@ async function launchNativePet(recovery) {
       if (!built || !fs.existsSync(PET_WIN_EXE_PATH)) throw new Error("Windows native pet binary unavailable");
       const child = spawn(PET_WIN_EXE_PATH,
         ["--port", String(PORT), "--base-dir", BASE_DIR, "--companion-pid", String(process.pid)],
-        { detached: true, stdio: "ignore", windowsHide: false, cwd: BASE_DIR });
+        { detached: true, stdio: "ignore", windowsHide: false, cwd: BASE_DIR, env: petEnv });
       trackPetChild(child);
     }
     console.log("[loop-companion] Spawned native pet PID", nativePetChild?.pid);
@@ -4248,6 +4252,7 @@ function createHttpServer() {
           splashEnabled: currentPrefs.splashMode ? currentPrefs.splashMode !== "off" : currentPrefs.splashEnabled !== false,
           codexEffortSlider: currentPrefs.codexEffortSlider !== false,
           petShadow: currentPrefs.petShadow !== false,
+          gpuAcceleration: currentPrefs.gpuAcceleration !== false,
           macosLauncherPath: findMacosLauncherPath(),
           language: currentPrefs.language || "zh-CN",
           workState: currentWorkState,
@@ -5189,6 +5194,9 @@ function createHttpServer() {
         }
         if (typeof body.petShadow === "boolean") {
           currentPrefs.petShadow = body.petShadow;
+        }
+        if (typeof body.gpuAcceleration === "boolean") {
+          currentPrefs.gpuAcceleration = body.gpuAcceleration;
         }
         if (body.orbPosWin === null) {
           currentPrefs.orbPosWin = null;
@@ -6772,6 +6780,7 @@ function buildInjectionScript(
   document.documentElement.dataset.ghTexture = "${textureEnabled ? "1" : "0"}";
   document.documentElement.dataset.ghSpecular = "${specularGlow ? "1" : "0"}";
   document.documentElement.dataset.ghPetShadow = "${currentPrefs.petShadow !== false ? "1" : "0"}";
+  document.documentElement.dataset.ghGpu = "${currentPrefs.gpuAcceleration !== false ? "1" : "0"}";
 
   // Sample the host before its body is made transparent by the wallpaper.
   let nativeBodyDark = null;
@@ -7281,6 +7290,13 @@ function buildInjectionScript(
       transform-origin: 0 0;
       transform: scale(2) translateZ(0);
       filter: brightness(var(--gh-bg-dim, 0.52)) contrast(1.04) saturate(1.02) blur(calc(var(--gh-bg-blur, 0px) * 0.5));
+    }
+    html[data-gh-gpu="0"]:not([data-gh-blur-half="1"]) #\${BG_LAYER_ID} .gh-bg-media-stage {
+      transform: none;
+    }
+    html[data-gh-gpu="0"] #\${BG_LAYER_ID} .gh-bg-media-stage,
+    html[data-gh-gpu="0"] #gemini-hakimi-bg-ambient {
+      will-change: auto !important;
     }
     #gemini-hakimi-bg-ambient {
       position: absolute;
@@ -16432,6 +16448,9 @@ function buildInjectionScript(
           if (typeof p?.petShadow === "boolean") {
             document.documentElement.dataset.ghPetShadow = p.petShadow ? "1" : "0";
           }
+          if (typeof p?.gpuAcceleration === "boolean") {
+            document.documentElement.dataset.ghGpu = p.gpuAcceleration ? "1" : "0";
+          }
           if (typeof p?.soundEnabled === "boolean") {
             peekSoundEnabled = p.soundEnabled;
           }
@@ -20215,6 +20234,7 @@ ${getSplashScriptSource()}
     delete document.documentElement.dataset.ghTexture;
     delete document.documentElement.dataset.ghSpecular;
     delete document.documentElement.dataset.ghPetShadow;
+    delete document.documentElement.dataset.ghGpu;
     if (autoQuotaBootTimer) clearTimeout(autoQuotaBootTimer);
     if (weeklySyncTimer) clearTimeout(weeklySyncTimer);
     clearInterval(periodicWeeklyInterval);

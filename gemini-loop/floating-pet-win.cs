@@ -899,6 +899,8 @@ namespace HakimiFloatingPetWin
         private bool IsQuitting { get { return _internalDisposing || _userQuitRequested || _companionShutdown; } }
         private bool _initialPopAtCursor = false;
         private bool _pendingInitialOpenPanel = false;
+        private bool _pendingOpenSettingsTab = false;
+        private bool _gpuAcceleration = true;
 
         public HakimiPetApp(int port, string baseDir, int companionPid)
         {
@@ -907,6 +909,13 @@ namespace HakimiFloatingPetWin
             _logPath = Path.Combine(baseDir, "floating-pet.log");
             _companionPid = companionPid;
             _myPid = (uint)Process.GetCurrentProcess().Id;
+
+            if (string.Equals((Environment.GetEnvironmentVariable("HAKIMI_REOPEN_SETTINGS") ?? "").Trim(), "1", StringComparison.OrdinalIgnoreCase))
+            {
+                Environment.SetEnvironmentVariable("HAKIMI_REOPEN_SETTINGS", null);
+                _pendingInitialOpenPanel = true;
+                _pendingOpenSettingsTab = true;
+            }
 
             HydrateInitialPrefs();
 
@@ -1364,6 +1373,10 @@ namespace HakimiFloatingPetWin
         {
             try
             {
+                string envGpu = (Environment.GetEnvironmentVariable("HAKIMI_GPU_ACCEL") ?? "").Trim();
+                if (string.Equals(envGpu, "0", StringComparison.OrdinalIgnoreCase)) _gpuAcceleration = false;
+                else if (string.Equals(envGpu, "1", StringComparison.OrdinalIgnoreCase)) _gpuAcceleration = true;
+
                 string prefsPath = Path.Combine(_baseDir, "prefs.json");
                 if (!File.Exists(prefsPath)) return;
                 _lastPrefsWriteUtc = File.GetLastWriteTimeUtc(prefsPath);
@@ -1405,9 +1418,13 @@ namespace HakimiFloatingPetWin
                 {
                     _bgEnabled = (bool)v;
                 }
-                    if (obj.TryGetValue("petVisible", out v) && v is bool)
+                if (obj.TryGetValue("petVisible", out v) && v is bool)
                 {
                     _petEnabledOverall = (bool)v;
+                }
+                if (obj.TryGetValue("gpuAcceleration", out v) && v is bool)
+                {
+                    _gpuAcceleration = (bool)v;
                 }
                 object orbObj;
                 if (obj.TryGetValue("orbPosWin", out orbObj) && orbObj is Dictionary<string, object>)
@@ -1453,33 +1470,45 @@ namespace HakimiFloatingPetWin
             catch { }
         }
 
+        private static string StripWebView2GpuDisableFlags(string rawArgs)
+        {
+            if (string.IsNullOrEmpty(rawArgs)) return "";
+            string stripped = System.Text.RegularExpressions.Regex.Replace(
+                rawArgs,
+                @"(?i)(?:^|\s)--(?:disable-accelerated-2d-canvas|disable-gpu)(?=\s|$)",
+                " "
+            );
+            return System.Text.RegularExpressions.Regex.Replace(stripped, @"\s+", " ").Trim();
+        }
+
         private void InitWebView2()
         {
             try
             {
-                // Allow WebAudio & WAV effects without gesture block AND route 2D Canvas through CPU Skia raster
-                // to prevent Chromium/ANGLE D3D11 WebView2 GPU process texture memory leaks during 24/7 idle (Issue #12).
+                // Allow WebAudio & WAV effects without gesture block. Respect user's gpuAcceleration setting
+                // (default ON -> D3D11 ANGLE 2D canvas guarded by idle sheet purge & memory watchdog;
+                // OFF -> safe CPU Skia 2D canvas with intact transparent DWM window).
                 string prevArgs = Environment.GetEnvironmentVariable("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS") ?? "";
-                string mergedArgs = prevArgs;
+                string mergedArgs = StripWebView2GpuDisableFlags(prevArgs);
                 if (mergedArgs.IndexOf("autoplay-policy", StringComparison.OrdinalIgnoreCase) < 0)
                 {
                     mergedArgs = (mergedArgs + " --autoplay-policy=no-user-gesture-required").Trim();
                 }
-                bool forceAccel2d = string.Equals(
-                    (Environment.GetEnvironmentVariable("HAKIMI_WIN_ACCEL_2D") ?? "").Trim(),
-                    "1",
-                    StringComparison.OrdinalIgnoreCase
-                );
-                if (!forceAccel2d && mergedArgs.IndexOf("disable-accelerated-2d-canvas", StringComparison.OrdinalIgnoreCase) < 0)
+                string envAccelOverride = (Environment.GetEnvironmentVariable("HAKIMI_WIN_ACCEL_2D") ?? "").Trim();
+                bool useGpuAccel = _gpuAcceleration;
+                if (string.Equals(envAccelOverride, "1", StringComparison.OrdinalIgnoreCase)) useGpuAccel = true;
+                else if (string.Equals(envAccelOverride, "0", StringComparison.OrdinalIgnoreCase)) useGpuAccel = false;
+                if (!useGpuAccel)
                 {
                     mergedArgs = (mergedArgs + " --disable-accelerated-2d-canvas").Trim();
                 }
                 Environment.SetEnvironmentVariable("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", mergedArgs);
+                Log("WebView2 GPU acceleration: " + (useGpuAccel ? "ON (D3D11 2D canvas)" : "OFF (CPU Skia 2D canvas)"));
 
                 string udf = Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                     "AntigravityHakimiPet",
-                    "WebView2"
+                    useGpuAccel ? "WebView2" : "WebView2-sw"
                 );
                 try { Directory.CreateDirectory(udf); } catch { }
 
@@ -1737,7 +1766,9 @@ namespace HakimiFloatingPetWin
                 return;
             }
             _panelCtrl = ctrl;
-            ConfigureController(ctrl, _panelWin, _isPanelOpen, "http://127.0.0.1:" + _port + "/pet-window.html?view=panel", _panelMsgHandler, _panelProcessFailedHandler, out _panelWv);
+            string panelUrl = "http://127.0.0.1:" + _port + "/pet-window.html?view=panel" + (_pendingOpenSettingsTab ? "&tab=settings&gpuChanged=1" : "");
+            _pendingOpenSettingsTab = false;
+            ConfigureController(ctrl, _panelWin, _isPanelOpen, panelUrl, _panelMsgHandler, _panelProcessFailedHandler, out _panelWv);
             Log("Panel WebView2 mounted");
             if (_pendingInitialOpenPanel && _isPetVisible)
             {
@@ -1963,28 +1994,36 @@ namespace HakimiFloatingPetWin
 
         private void ScheduleCleanSelfRestart(string reason)
         {
+            ScheduleCleanSelfRestart(reason, false);
+        }
+
+        private void ScheduleCleanSelfRestart(string reason, bool userInitiated)
+        {
             if (IsQuitting || HasRecentIntentionalShutdownMarker()) return;
             long now = NowMs();
-            if (now - _lastSelfRestartMs < 60000) return;
+            if (!userInitiated && now - _lastSelfRestartMs < 60000) return;
             _lastSelfRestartMs = now;
 
             int restartCount = 0;
-            try
+            if (!userInitiated)
             {
-                string rawCnt = Environment.GetEnvironmentVariable("HAKIMI_WIN_RESTART_COUNT");
-                int parsedCnt;
-                if (!string.IsNullOrEmpty(rawCnt) && int.TryParse(rawCnt.Trim(), out parsedCnt)) restartCount = parsedCnt;
-            }
-            catch { }
-            // Reset rapid-crash restart counter after 10+ minutes of healthy uptime so 24/7 operation never permanently stalls
-            if (now - _appStartedAtMs >= 600000)
-            {
-                restartCount = 0;
-            }
-            if (restartCount >= 5)
-            {
-                Log("WARN: Skipping self-restart (" + reason + ") because restart cap (5) reached.");
-                return;
+                try
+                {
+                    string rawCnt = Environment.GetEnvironmentVariable("HAKIMI_WIN_RESTART_COUNT");
+                    int parsedCnt;
+                    if (!string.IsNullOrEmpty(rawCnt) && int.TryParse(rawCnt.Trim(), out parsedCnt)) restartCount = parsedCnt;
+                }
+                catch { }
+                // Reset rapid-crash restart counter after 10+ minutes of healthy uptime so 24/7 operation never permanently stalls
+                if (now - _appStartedAtMs >= 600000)
+                {
+                    restartCount = 0;
+                }
+                if (restartCount >= 5)
+                {
+                    Log("WARN: Skipping self-restart (" + reason + ") because restart cap (5) reached.");
+                    return;
+                }
             }
 
             try
@@ -1997,12 +2036,18 @@ namespace HakimiFloatingPetWin
                 psi.UseShellExecute = false;
                 psi.WorkingDirectory = cleanBaseDir;
                 psi.CreateNoWindow = true;
-                psi.EnvironmentVariables["HAKIMI_WIN_RESTART_COUNT"] = (restartCount + 1).ToString(CultureInfo.InvariantCulture);
+                psi.EnvironmentVariables["HAKIMI_WIN_RESTART_COUNT"] = userInitiated ? "0" : (restartCount + 1).ToString(CultureInfo.InvariantCulture);
+                psi.EnvironmentVariables["HAKIMI_GPU_ACCEL"] = _gpuAcceleration ? "1" : "0";
+                psi.EnvironmentVariables["HAKIMI_REOPEN_SETTINGS"] = (userInitiated && _isPanelOpen) ? "1" : "0";
+                if (psi.EnvironmentVariables.ContainsKey("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"))
+                {
+                    psi.EnvironmentVariables["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = StripWebView2GpuDisableFlags(psi.EnvironmentVariables["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"]);
+                }
                 using (var replacement = Process.Start(psi))
                 {
                     if (replacement == null) throw new InvalidOperationException("No replacement process was started.");
                 }
-                Log("Self-restarting floating-pet-win.exe cleanly (" + reason + ", restart #" + (restartCount + 1) + ")");
+                Log("Self-restarting floating-pet-win.exe cleanly (" + reason + ", restart #" + (userInitiated ? 0 : (restartCount + 1)) + ")");
                 Environment.ExitCode = 11;
                 _internalDisposing = true;
                 ExitThread();
@@ -3313,6 +3358,17 @@ namespace HakimiFloatingPetWin
                 {
                     _petEnabledOverall = (bool)v;
                 }
+                if (obj.TryGetValue("gpuAcceleration", out v) && v is bool)
+                {
+                    bool nextGpu = (bool)v;
+                    if (nextGpu != _gpuAcceleration)
+                    {
+                        _gpuAcceleration = nextGpu;
+                        Log("GPU acceleration preference changed to " + (_gpuAcceleration ? "ON" : "OFF") + "; restarting host cleanly.");
+                        ScheduleCleanSelfRestart("gpu-mode-toggle", true);
+                        return;
+                    }
+                }
                 bool nextFloat = ShouldFloatOnDesktop();
                 object popObj;
                 if (nextFloat && obj.TryGetValue("popOutAt", out popObj) && popObj is Dictionary<string, object>)
@@ -4358,6 +4414,7 @@ namespace HakimiFloatingPetWin
                 if (attempt + 1 < maxAttempts) Thread.Sleep(100);
             }
             if (!createdNew || mutex == null) return 10; // Already running
+            if (waitMutex) Thread.Sleep(200);
 
             using (mutex)
             {

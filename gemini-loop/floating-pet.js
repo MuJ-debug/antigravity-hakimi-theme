@@ -51,7 +51,13 @@ function run() {
 
   // Hydrate prefs synchronously on Frame 0 so pet opens at exact saved size/binding (zero flash)
   var ORB_SIZE = 76;
-  var initialPrefs = { sizePx: 240, boundToAgy: false, petVisible: true, petDockMode: "desktop", orbPosMac: null };
+  var initialPrefs = { sizePx: 240, boundToAgy: false, petVisible: true, petDockMode: "desktop", orbPosMac: null, gpuAcceleration: true };
+  var rawGpuEnvObj = envDict ? envDict.objectForKey("HAKIMI_GPU_ACCEL") : null;
+  if (rawGpuEnvObj) {
+    var rawGpuEnv = String(ObjC.unwrap(rawGpuEnvObj)).trim();
+    if (rawGpuEnv === "0") initialPrefs.gpuAcceleration = false;
+    else if (rawGpuEnv === "1") initialPrefs.gpuAcceleration = true;
+  }
   var prefsPathStr = String(ObjC.unwrap($.NSString.stringWithString("~/.agent-theme/gemini-loop/prefs.json").stringByExpandingTildeInPath));
   var lastPrefsMtimeSec = 0;
   var lastPopOutTs = Date.now();
@@ -74,6 +80,7 @@ function run() {
       }
       if (parsed && typeof parsed.boundToAgy === "boolean") initialPrefs.boundToAgy = parsed.boundToAgy;
       if (parsed && typeof parsed.petVisible === "boolean") initialPrefs.petVisible = parsed.petVisible;
+      if (parsed && typeof parsed.gpuAcceleration === "boolean") initialPrefs.gpuAcceleration = parsed.gpuAcceleration;
       if (parsed && parsed.petDockMode === "composer") initialPrefs.petDockMode = "composer";
       if (parsed && parsed.popOutAt && typeof parsed.popOutAt.ts === "number") {
         lastPopOutTs = parsed.popOutAt.ts;
@@ -2000,7 +2007,7 @@ function run() {
   cfgPet.userContentController.addScriptMessageHandlerName(handler, "pet");
   var wv = $.WKWebView.alloc.initWithFrameConfiguration($.NSMakeRect(0, 0, initDims.w, initDims.h), cfgPet);
   wv.setValueForKey(false, "drawsBackground");
-  try { wv.setWantsLayer(true); } catch (e) {}
+  if (initialPrefs.gpuAcceleration !== false) { try { wv.setWantsLayer(true); } catch (e) {} }
   win.setContentView(wv);
   var bootBust = String(Date.now());
   wv.loadRequest(
@@ -2016,7 +2023,7 @@ function run() {
   cfgPanel.userContentController.addScriptMessageHandlerName(handler, "pet");
   var panelWv = $.WKWebView.alloc.initWithFrameConfiguration($.NSMakeRect(0, 0, PANEL_W, PANEL_H), cfgPanel);
   panelWv.setValueForKey(false, "drawsBackground");
-  try { panelWv.setWantsLayer(true); } catch (e) {}
+  if (initialPrefs.gpuAcceleration !== false) { try { panelWv.setWantsLayer(true); } catch (e) {} }
   panelWin.setContentView(panelWv);
   panelWv.loadRequest(
     $.NSURLRequest.requestWithURLCachePolicyTimeoutInterval(
