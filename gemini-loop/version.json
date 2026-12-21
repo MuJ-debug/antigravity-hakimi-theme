@@ -1,17 +1,17 @@
 {
-  "version": "11.32-dev.8",
+  "version": "11.32-dev.9",
   "repo": "hillarybeasley8876-dot/antigravity-hakimi-theme",
   "branch": "dev",
   "zipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/archive/refs/heads/dev.zip",
   "releaseZipUrl": "",
   "codeZipUrl": "",
   "pack106ZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/wallpaper-packs-v1/antigravity-hakimi-106-pack-v2.zip",
-  "updatedAt": "2026-12-22T01:45:00+08:00",
+  "updatedAt": "2026-12-22T02:05:00+08:00",
   "notes": {
-    "zh-CN": "[Dev 分支更新 v11.32-dev.8] 1) 动态壁纸屏幕分辨率自动适配与转码缓存（默认自动匹配屏幕，支持 自动/2K/1080p/原画 切换）：自动识别物理屏幕分辨率并在后台按原比例转码为 8-bit H.264、CFR、零 B 帧、1s 关键帧缓存（优先 ffmpeg，无依赖回退 WinRT MediaTranscoder / macOS AVFoundation 硬件编码），60fps 4K 壁纸体积与解码压力大幅下降；2) 全场景壁纸平滑淡入淡出过渡（520ms 交叉淡化，跨构图/动静态/轮播/转码热切均零闪烁、不重载侧边栏）；3) 桌宠深度节能优化：隐藏时真正停止快速定时器（Win/Mac 双端），Windows 隐藏时异步修剪工作集内存并将看门狗阈值智能收紧至 520MB(软件)/760MB(GPU)；4) 包含高/中/低配性能预设与 4 按钮侧边栏。",
-    "zh-TW": "[Dev 分支更新 v11.32-dev.8] 1) 動態桌布螢幕解析度自動適配與轉碼快取（支援 自動/2K/1080p/原畫 切換）：自動辨識物理螢幕解析度並於背景轉碼為 8-bit H.264、CFR、零 B 影格、1s 關鍵影格快取（優先 ffmpeg，無依賴自動回退 WinRT / macOS AVFoundation 硬體編碼）；2) 全場景桌布平滑交叉淡化過渡（520ms 淡入淡出，切換零閃爍且不重載側欄）；3) 桌寵隱藏時徹底停止高頻計時器（Win/Mac），Windows 隱藏自動修剪工作集並收緊記憶體看門狗至 520MB/760MB；4) 含高/中/低配效能預設與 4 按鈕側邊欄。",
-    "en": "[Dev v11.32-dev.8] 1) Screen-resolution adaptive live wallpaper transcoding & caching (Auto Screen / 2K / 1080p / Original): detects physical display resolution and transcodes 4K live wallpapers in background to aspect-preserving 8-bit H.264 CFR bf=0 1s-GOP MP4s (ffmpeg first, zero-dependency WinRT MediaTranscoder & macOS AVFoundation hardware fallbacks); 2) Smooth 520ms cross-fade wallpaper transitions across gallery switches, video/image toggles, rotations & adaptive hot-swaps with zero flash and no sidebar reload; 3) True native timer stop on hide (Win & Mac), async Windows working-set trim on hide & tightened 520MB/760MB memory watchdog; 4) Includes High/Medium/Low hardware presets & 4-button sidebar.",
-    "ja": "[Dev v11.32-dev.8] 1) 画面解像度に合わせたライブ壁紙の自動トランスコード＆キャッシュ（画面自動 / 2K / 1080p / 原画）：物理解像度を検出し 8-bit H.264・CFR・Bフレームなし・1秒GOP へバックグラウンド変換（ffmpeg 優先、WinRT / macOS AVFoundation ハードウェア変換へ自動フォールバック）；2) 壁紙切替・動画/静止画切替・ローテーション時の 520ms なめらかクロスフェード（暗転・サイドバー再読込ゼロ）；3) 非表示時のネイティブタイマー完全停止（Win/Mac）、Windows 非表示時ワーキングセット解放＆メモリ監視 520MB/760MB 最適化；4) 高/中/低スペックプリセット＆4ボタンサイドバー同梱。",
-    "ko": "[Dev v11.32-dev.8] 1) 모니터 해상도 자동 맞춤 라이브 배경화면 트랜스코딩·캐시(화면 자동 / 2K / 1080p / 원본): 물리 해상도를 감지해 백그라운드에서 8-bit H.264 CFR bf=0 1초 GOP로 변환(ffmpeg 우선, WinRT / macOS AVFoundation 무의존 하드웨어 인코딩 자동 폴백); 2) 배경 전환·영상/정지 전환·자동 순환 시 520ms 부드러운 크로스페이드(깜빡임·사이드바 재로딩 없음); 3) 숨김 시 Win/Mac 고속 타이머 완전 정지, Windows 숨김 시 작업 집합 메모리 정리 및 워치독 520MB/760MB 강화; 4) 고/중/저사양 프리셋 및 4버튼 사이드바 포함."
+    "zh-CN": "[Dev 分支更新 v11.32-dev.9] 主题切换全局平滑淡化过渡：1) Antigravity 工作台在「晶曜 / 丝绒 / 极光 / 星昼浅瓷」四套主题间切换时启用 GPU 合成交叉淡入（420ms View Transition，深浅切换零白闪、无明暗顿挫，兼容浏览器内嵌孔位与软件模式 CSS 过渡回退）；2) 桌宠面板、气泡、控制条与悬浮球注册 CSS @property 色彩变量过渡，渐变卡片与磨砂面板同步 420ms 柔和晕染变色，切换完毕自动回收过渡状态、空闲零开销；3) 保留 v11.32-dev.8 的屏幕分辨率自动适配转码与壁纸 520ms 交叉淡化过渡。",
+    "zh-TW": "[Dev 分支更新 v11.32-dev.9] 主題切換全域平滑淡化過渡：1) Antigravity 工作台在「晶曜 / 絲絨 / 極光 / 星晝淺瓷」四套主題間切換時啟用 GPU 合成交叉淡入（420ms View Transition，深淺切換零白閃且相容軟體模式 CSS 回退）；2) 桌寵面板、氣泡與懸浮球註冊 CSS @property 色彩變數過渡，漸層面板同步 420ms 柔和暈染變色，閒置零開銷；3) 延續 v11.32-dev.8 的螢幕解析度自動轉碼與桌布 520ms 交叉淡化。",
+    "en": "[Dev v11.32-dev.9] Smooth theme preset cross-dissolve transitions: 1) Antigravity workbench switches between Crystal, Velvet, Aurora, and Daylight Porcelain with a 420ms GPU-composited View Transition dissolve (zero dark-to-light flash, automatic CSS morph fallback for software mode or active browser holes); 2) Pet Quick Panel, bubbles, controls, and orb interpolate multi-stop gradients smoothly via CSS @property color transitions for 420ms with zero idle overhead; 3) Includes v11.32-dev.8 adaptive screen-resolution wallpaper transcoding and 520ms wallpaper cross-fade.",
+    "ja": "[Dev v11.32-dev.9] テーマ切替のなめらかクロスフェード対応：1) 晶曜・ベルベット・オーロラ・星昼（ライト）切替時に 420ms の GPU 合成 View Transition で自然に溶け込むように移行（暗転・白飛びなし、ソフト描画モード用 CSS フォールバック対応）；2) ペットパネルや吹き出しも CSS @property でグラデーション色を 420ms 補間し待機負荷ゼロ；3) v11.32-dev.8 の画面解像度自動変換＆壁紙 520ms クロスフェードを内包。",
+    "ko": "[Dev v11.32-dev.9] 테마 전환 전역 부드러운 페이드 트랜지션 추가: 1) 크리스탈/벨벳/오로라/별낮 라이트 테마 전환 시 420ms GPU 합성 View Transition으로 깜빡임 없이 자연스럽게 전환(소프트웨어 모드/브라우저 홀 CSS 폴백 지원); 2) 펫 퀵 패널·말풍선·오브도 CSS @property 색상 보간으로 그라데이션이 420ms 부드럽게 변화하며 유휴 부하 0; 3) v11.32-dev.8 화면 해상도 자동 트랜스코딩 및 배경 520ms 크로스페이드 포함."
   }
 }

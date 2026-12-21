@@ -888,6 +888,13 @@ test("adaptive wallpaper transcoder, smooth cross-fade switching, and Win/Mac hi
 
   const petHtml = fs.readFileSync(path.join(source, "pet-window.html"), "utf8");
   assert.match(petHtml, /data-wp-vres=/);
+  assert.match(petHtml, /@property --panel-a \{ syntax: "<color>"/);
+  assert.match(petHtml, /html\[data-gh-theme-fx="1"\]/);
+  assert.match(lcSrc, /function applyThemePresetSmooth\(rawPreset\)/);
+  assert.match(lcSrc, /window\.__ghApplyThemePreset = applyThemePresetSmooth;/);
+  assert.match(lcSrc, /html\[data-gh-theme-vt="1"\]::view-transition-new\(root\)/);
+  assert.match(lcSrc, /document\.startViewTransition/);
+  assert.match(lcSrc, /document\.documentElement\.dataset\.ghThemeMorph = "1"/);
 
   for (const lang of ["zh-CN", "zh-TW", "en", "ja", "ko"]) {
     for (const key of ["wp.videoResLabel", "wp.videoResOpts.auto", "wp.videoResOpts.r1440", "wp.videoResOpts.r1080", "wp.videoResOpts.original", "toast.wpVideoRes"]) {

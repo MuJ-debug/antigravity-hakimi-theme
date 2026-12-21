@@ -52,7 +52,7 @@ const CHECK_INJECTION_ONLY = process.argv.includes("--check-injection");
   process.env.no_proxy = merged;
 })();
 
-const VERSION = "11.32-dev.8";
+const VERSION = "11.32-dev.9";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -4442,7 +4442,7 @@ async function pushThemeMaterialToAntigravity(prefs) {
   const snow = prefs.perfSnowFx !== false ? "1" : "0";
   const fps = VALID_PERF_PET_FPS.includes(Number(prefs.perfPetFps)) ? Number(prefs.perfPetFps) : 60;
   await evalInAllAppTargets(
-    `document.documentElement.dataset.ghPreset = "${preset}"; document.documentElement.dataset.ghTexture = "${tex}"; document.documentElement.dataset.ghSpecular = "${spec}"; document.documentElement.dataset.ghPetShadow = "${shadow}"; document.documentElement.dataset.ghGlass = "${glass}"; document.documentElement.dataset.ghVidUnfocus = "${vidUnfocus}"; document.documentElement.dataset.ghArt = "${art}"; document.documentElement.dataset.ghFx = "${fx}"; document.documentElement.dataset.ghSnow = "${snow}"; document.documentElement.dataset.ghFps = "${fps}"; if (typeof window.__ghSyncBgVideoState === "function") window.__ghSyncBgVideoState(); if (typeof window.__ghSyncPerfPipelines === "function") window.__ghSyncPerfPipelines();`
+    `if (typeof window.__ghApplyThemePreset === "function") { window.__ghApplyThemePreset("${preset}"); } else { document.documentElement.dataset.ghPreset = "${preset}"; } document.documentElement.dataset.ghTexture = "${tex}"; document.documentElement.dataset.ghSpecular = "${spec}"; document.documentElement.dataset.ghPetShadow = "${shadow}"; document.documentElement.dataset.ghGlass = "${glass}"; document.documentElement.dataset.ghVidUnfocus = "${vidUnfocus}"; document.documentElement.dataset.ghArt = "${art}"; document.documentElement.dataset.ghFx = "${fx}"; document.documentElement.dataset.ghSnow = "${snow}"; document.documentElement.dataset.ghFps = "${fps}"; if (typeof window.__ghSyncBgVideoState === "function") window.__ghSyncBgVideoState(); if (typeof window.__ghSyncPerfPipelines === "function") window.__ghSyncPerfPipelines();`
   );
 }
 
@@ -7773,8 +7773,35 @@ function buildInjectionScript(
       transform: translateZ(0);
       background: linear-gradient(90deg, rgb(9, 10, 28) 0%, rgb(14, 17, 34) 58%, rgb(22, 25, 56) 100%);
       filter: brightness(var(--gh-bg-dim, 0.52)) contrast(1.04) saturate(1.02) blur(var(--gh-bg-blur, 0px));
-      transition: filter 0.25s ease, opacity 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+      transition: filter 0.36s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.52s cubic-bezier(0.22, 1, 0.36, 1);
       opacity: 1;
+    }
+    /* Silky cross-dissolve for theme preset switches (crystal / velvet / aurora / daylight).
+       Only active while html[data-gh-theme-vt="1"] or html[data-gh-theme-morph="1"] — zero steady-state cost. */
+    @keyframes ghThemeReveal {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    html[data-gh-theme-vt="1"]::view-transition-old(root) {
+      animation: none;
+      mix-blend-mode: normal;
+      z-index: 1;
+    }
+    html[data-gh-theme-vt="1"]::view-transition-new(root) {
+      animation: ghThemeReveal 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+      mix-blend-mode: normal;
+      z-index: 2;
+    }
+    html[data-gh-theme-morph="1"] #\${BG_LAYER_ID}::before,
+    html[data-gh-theme-morph="1"] #\${BG_LAYER_ID}::after,
+    html[data-gh-theme-morph="1"] #\${BG_LAYER_ID} .gh-bg-media-stage,
+    html[data-gh-theme-morph="1"] .surface-composer,
+    html[data-gh-theme-morph="1"] [role="navigation"],
+    html[data-gh-theme-morph="1"] [data-main-content-header],
+    html[data-gh-theme-morph="1"] #\${SIDEBAR_CTRL_ID},
+    html[data-gh-theme-morph="1"] #\${SIDEBAR_STYLE_POP_ID},
+    html[data-gh-theme-morph="1"] #\${CTX_DOCK_ID} {
+      transition: background-color 380ms cubic-bezier(0.22, 1, 0.36, 1), color 320ms ease, border-color 320ms ease, box-shadow 380ms ease, filter 380ms ease, opacity 380ms ease !important;
     }
     #\${BG_LAYER_ID} .gh-bg-media-stage[data-gh-framing="canvas-fit"],
     #\${BG_LAYER_ID} .gh-bg-media-stage[data-gh-framing="canvas-cover"] {
@@ -13499,6 +13526,70 @@ function buildInjectionScript(
   }
 
   let titleBarSyncTimer = null;
+  let activeThemeVt = null;
+  let themeTransitionTimer = null;
+  function applyThemePresetSmooth(rawPreset) {
+    const nextPreset = ["crystal", "velvet", "aurora", "daylight"].includes(rawPreset) ? rawPreset : "";
+    if (!nextPreset || instanceDisposed) return;
+    if (document.documentElement.dataset.ghPreset === nextPreset) return;
+    const commitPresetDom = () => {
+      document.documentElement.dataset.ghPreset = nextPreset;
+      try { syncNativeTitleBarOverlay(); } catch {}
+      try { if (typeof sidebarStylePopOpen !== "undefined" && sidebarStylePopOpen && typeof renderSidebarStylePop === "function") renderSidebarStylePop(); } catch {}
+    };
+    if (themeTransitionTimer) {
+      clearTimeout(themeTransitionTimer);
+      themeTransitionTimer = null;
+    }
+    if (activeThemeVt) {
+      try { activeThemeVt.skipTransition(); } catch {}
+      activeThemeVt = null;
+    }
+    const reducedMotion = Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    const canViewTransition =
+      typeof document.startViewTransition === "function" &&
+      document.documentElement.dataset.ghGpu !== "0" &&
+      document.documentElement.dataset.ghBrowserHole !== "1" &&
+      !reducedMotion &&
+      !isWorkbenchMinimized() &&
+      !window.__ghSplashActive;
+    if (canViewTransition) {
+      delete document.documentElement.dataset.ghThemeMorph;
+      document.documentElement.dataset.ghThemeVt = "1";
+      try {
+        const vt = document.startViewTransition(() => {
+          commitPresetDom();
+        });
+        activeThemeVt = vt;
+        const clearVt = () => {
+          if (activeThemeVt === vt) activeThemeVt = null;
+          delete document.documentElement.dataset.ghThemeVt;
+        };
+        if (vt && vt.finished && typeof vt.finished.finally === "function") {
+          vt.finished.finally(clearVt);
+        }
+        themeTransitionTimer = setTimeout(() => {
+          themeTransitionTimer = null;
+          clearVt();
+        }, 650);
+        return;
+      } catch {
+        delete document.documentElement.dataset.ghThemeVt;
+      }
+    }
+    if (!reducedMotion) {
+      document.documentElement.dataset.ghThemeMorph = "1";
+      commitPresetDom();
+      themeTransitionTimer = setTimeout(() => {
+        themeTransitionTimer = null;
+        delete document.documentElement.dataset.ghThemeMorph;
+      }, 440);
+    } else {
+      commitPresetDom();
+    }
+  }
+  window.__ghApplyThemePreset = applyThemePresetSmooth;
+
   function syncNativeTitleBarOverlay() {
     try {
       const isDarkNative = syncNativeThemeDataset();
@@ -13537,6 +13628,11 @@ function buildInjectionScript(
   }
   function scheduleTitleBarSync(delayMs = 30) {
     if (titleBarSyncTimer) clearTimeout(titleBarSyncTimer);
+    if (themeTransitionTimer) { clearTimeout(themeTransitionTimer); themeTransitionTimer = null; }
+    if (activeThemeVt) { try { activeThemeVt.skipTransition(); } catch {} activeThemeVt = null; }
+    delete document.documentElement.dataset.ghThemeVt;
+    delete document.documentElement.dataset.ghThemeMorph;
+    delete window.__ghApplyThemePreset;
     titleBarSyncTimer = setTimeout(() => {
       titleBarSyncTimer = null;
       syncNativeTitleBarOverlay();
@@ -15117,8 +15213,7 @@ function buildInjectionScript(
       b.addEventListener("click", (ev) => {
         ev.stopPropagation();
         const val = b.dataset.spPreset;
-        document.documentElement.dataset.ghPreset = val;
-        renderSidebarStylePop();
+        applyThemePresetSmooth(val);
         enqueueSidebarWallpaperPost({ themePreset: val }).catch(() => {});
       });
     });
@@ -17673,8 +17768,7 @@ function buildInjectionScript(
             if (sidebarStylePopOpen) renderSidebarStylePop();
           }
           if (typeof p?.themePreset === "string" && p.themePreset !== document.documentElement.dataset.ghPreset) {
-            document.documentElement.dataset.ghPreset = p.themePreset;
-            if (sidebarStylePopOpen) renderSidebarStylePop();
+            applyThemePresetSmooth(p.themePreset);
           }
           if (typeof p?.textureEnabled === "boolean") {
             document.documentElement.dataset.ghTexture = p.textureEnabled ? "1" : "0";
@@ -21468,6 +21562,11 @@ ${getSplashScriptSource()}
     clearTimeout(tboTimer1);
     clearTimeout(tboTimer2);
     if (titleBarSyncTimer) clearTimeout(titleBarSyncTimer);
+    if (themeTransitionTimer) { clearTimeout(themeTransitionTimer); themeTransitionTimer = null; }
+    if (activeThemeVt) { try { activeThemeVt.skipTransition(); } catch {} activeThemeVt = null; }
+    delete document.documentElement.dataset.ghThemeVt;
+    delete document.documentElement.dataset.ghThemeMorph;
+    delete window.__ghApplyThemePreset;
     rootThemeObserver.disconnect();
     try {
       if (colorSchemeMql && typeof colorSchemeMql.removeEventListener === "function") {

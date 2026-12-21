@@ -4,6 +4,40 @@
   <meta charset="utf-8" />
   <title>Hakimi Pet v10.1</title>
   <style>
+    @property --panel-a { syntax: "<color>"; inherits: true; initial-value: rgba(15, 27, 64, 0.78); }
+    @property --panel-b { syntax: "<color>"; inherits: true; initial-value: rgba(28, 22, 60, 0.75); }
+    @property --panel-c { syntax: "<color>"; inherits: true; initial-value: rgba(48, 22, 58, 0.76); }
+    @property --line { syntax: "<color>"; inherits: true; initial-value: rgba(210, 220, 255, 0.24); }
+    @property --line-soft { syntax: "<color>"; inherits: true; initial-value: rgba(204, 214, 255, 0.15); }
+    @property --ink { syntax: "<color>"; inherits: true; initial-value: #f7f6ff; }
+    @property --ink-muted { syntax: "<color>"; inherits: true; initial-value: rgba(226, 230, 252, 0.74); }
+    @property --input-bg { syntax: "<color>"; inherits: true; initial-value: rgba(8, 10, 24, 0.58); }
+    @property --sub-card-bg { syntax: "<color>"; inherits: true; initial-value: rgba(12, 16, 38, 0.44); }
+    /* Smooth color/gradient interpolation during preset switches (active only for 440ms -> zero idle cost) */
+    html[data-gh-theme-fx="1"] {
+      transition:
+        --panel-a 420ms cubic-bezier(0.22, 1, 0.36, 1),
+        --panel-b 420ms cubic-bezier(0.22, 1, 0.36, 1),
+        --panel-c 420ms cubic-bezier(0.22, 1, 0.36, 1),
+        --line 360ms ease,
+        --line-soft 360ms ease,
+        --ink 320ms ease,
+        --ink-muted 320ms ease,
+        --input-bg 380ms ease,
+        --sub-card-bg 380ms ease;
+    }
+    html[data-gh-theme-fx="1"] #quick-panel,
+    html[data-gh-theme-fx="1"] #pet-bubble,
+    html[data-gh-theme-fx="1"] #pet-controls,
+    html[data-gh-theme-fx="1"] #quota-pill,
+    html[data-gh-theme-fx="1"] #pomo-pill,
+    html[data-gh-theme-fx="1"] #restore-orb,
+    html[data-gh-theme-fx="1"] #pet-update-dialog,
+    html[data-gh-theme-fx="1"] .qp-glass-box,
+    html[data-gh-theme-fx="1"] .qp-chip,
+    html[data-gh-theme-fx="1"] .qp-tab {
+      transition: background-color 380ms cubic-bezier(0.22, 1, 0.36, 1), color 320ms ease, border-color 340ms ease, box-shadow 420ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+    }
     :root, html[data-gh-preset="crystal"] {
       --pet-h: 240px;
       --pet-w: 360px;
@@ -3865,10 +3899,20 @@
       return Math.min(gpuCap, fpsCap);
     }
 
+    let petThemeFxTimer = null;
     function applyMaterialAttrs(p) {
       const preset = MATERIAL_PRESETS.includes(p?.themePreset) ? p.themePreset : "crystal";
+      const prevPreset = document.documentElement.dataset.ghPreset || "";
       const glass = ["high", "lite", "off"].includes(p?.perfGlassQuality) ? p.perfGlassQuality : "high";
       const fx = ["full", "lite", "off"].includes(p?.perfAuraParticles) ? p.perfAuraParticles : "full";
+      if (prevPreset && prevPreset !== preset && !window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) {
+        document.documentElement.dataset.ghThemeFx = "1";
+        if (petThemeFxTimer) clearTimeout(petThemeFxTimer);
+        petThemeFxTimer = setTimeout(() => {
+          petThemeFxTimer = null;
+          delete document.documentElement.dataset.ghThemeFx;
+        }, 460);
+      }
       document.documentElement.dataset.ghPreset = preset;
       document.documentElement.dataset.ghTexture = p?.textureEnabled !== false ? "1" : "0";
       document.documentElement.dataset.ghSpecular = p?.specularGlow !== false ? "1" : "0";
