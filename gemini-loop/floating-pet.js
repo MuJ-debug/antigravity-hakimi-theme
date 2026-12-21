@@ -810,17 +810,15 @@ function run() {
   function fastMotionTick() {
     try {
       if (!isShowingOnScreen) return;
-      if (isPanelOpen) {
-        var pm = $.NSEvent.mouseLocation;
-        syncPanelHitTestAtPoint(pm.x, pm.y);
-      }
+      var m = $.NSEvent.mouseLocation;
+      if (isPanelOpen) syncPanelHitTestAtPoint(m.x, m.y);
       if (dragArmed && !nativeDragging) {
         setWinIgnoresMouse(false);
         var armBtns = Number($.NSEvent.pressedMouseButtons) || 0;
         if ((armBtns & 1) === 0) {
           dragArmed = false;
         } else {
-          var am = $.NSEvent.mouseLocation;
+          var am = m;
           var armDist = Math.hypot(am.x - dragArmMouseX, am.y - dragArmMouseY);
           if (armDist >= 4.5) {
             beginNativeDrag(am, dragArmHasGrab, dragArmGrabX, dragArmGrabY, true);
@@ -831,7 +829,7 @@ function run() {
       }
       if (!nativeDragging && !nativeStrolling && !landCoastActive && !sideDockAnimActive) {
         if (isOrbMode) {
-          var om = $.NSEvent.mouseLocation;
+          var om = m;
           var ofr = win.frame;
           var oxRel = (om.x - ofr.origin.x) - (ORB_SIZE * 0.5);
           var oyRel = (om.y - ofr.origin.y) - (ORB_SIZE * 0.5);
@@ -844,7 +842,7 @@ function run() {
           var nowWandMs = Date.now();
           if (nowWandMs - lastWandTickMs < 16) return;
           lastWandTickMs = nowWandMs;
-          var wm = $.NSEvent.mouseLocation;
+          var wm = m;
           var wf = win.frame;
           var wx = wm.x - wf.origin.x;
           var wy = (wf.origin.y + wf.size.height) - wm.y;
@@ -879,7 +877,6 @@ function run() {
           return;
         }
       }
-      var m = $.NSEvent.mouseLocation;
       var f = win.frame;
 
       if (nativeDragging) {
@@ -1216,6 +1213,8 @@ function run() {
         if (wasInsideWin) {
           wasInsideWin = false;
           probeHitPending = false;
+          lastProbeMx = -99999;
+          lastProbeMy = -99999;
           evalPetJs("window.__petNativeLeave && window.__petNativeLeave();");
         }
         return;
@@ -1224,19 +1223,23 @@ function run() {
       var relTopY = (f.origin.y + f.size.height) - m.y;
       var syncFirstEntry = !wasInsideWin;
       wasInsideWin = true;
+      var nowProbeMs = Date.now();
+      if (!syncFirstEntry && !nativeStrolling && relTopX === lastProbeMx && relTopY === lastProbeMy &&
+          nowProbeMs - probeHitLastSent < 80) return;
       var syncHit = checkSyncAlphaMask(relTopX, relTopY, f.size.width, f.size.height);
       if (syncFirstEntry) {
         setWinIgnoresMouse(!syncHit);
       } else if (lastIgnoresMouse && syncHit) {
         setWinIgnoresMouse(false);
       }
-      var nowProbeMs = Date.now();
       if (probeHitPending && nowProbeMs - probeHitLastSent > 320) {
         probeHitPending = false;
       }
       if (!probeHitPending && nowProbeMs - probeHitLastAt >= 18) {
         probeHitLastAt = nowProbeMs;
         probeHitLastSent = nowProbeMs;
+        lastProbeMx = relTopX;
+        lastProbeMy = relTopY;
         probeHitPending = true;
         try {
           if (wv) {
@@ -1265,8 +1268,18 @@ function run() {
     return $.NSScreen.mainScreen.frame.size.height;
   }
 
+  var lastProbeMx = -99999;
+  var lastProbeMy = -99999;
+  var cachedAgyApp = null;
+  var cachedAgyAppAt = 0;
+
   function findAntigravityApp() {
     try {
+      var nowA = Date.now();
+      if (cachedAgyApp && nowA - cachedAgyAppAt < 3000) {
+        if (!cachedAgyApp.isTerminated) return cachedAgyApp;
+      }
+      cachedAgyAppAt = nowA;
       var apps = $.NSWorkspace.sharedWorkspace.runningApplications;
       var count = apps.count;
       var fallback = null;
@@ -1276,11 +1289,12 @@ function run() {
         var urlObj = a.bundleURL;
         var pathStr = urlObj && urlObj.path ? String(ObjC.unwrap(urlObj.path)) : "";
         if (pathStr.indexOf("/Contents/Frameworks/") !== -1 || name.indexOf("Helper") !== -1) continue;
-        if (name === "Antigravity") return a;
+        if (name === "Antigravity") { cachedAgyApp = a; return a; }
         if (!fallback && (pathStr.slice(-16) === "/Antigravity.app" || pathStr.slice(-17) === "/Antigravity.app/")) {
           fallback = a;
         }
       }
+      cachedAgyApp = fallback || null;
       if (fallback) return fallback;
     } catch (e) {}
     return null;
@@ -1500,12 +1514,12 @@ function run() {
       if (!attrs) return;
       var mdate = attrs.objectForKey($.NSFileModificationDate);
       var mSec = mdate ? (Number(mdate.timeIntervalSince1970) || 0) : 0;
-      if (mSec <= lastPrefsMtimeSec) return;
-      lastPrefsMtimeSec = mSec;
+      if (mSec === lastPrefsMtimeSec) return;
       var raw = $.NSString.stringWithContentsOfFileEncodingError(prefsPathStr, $.NSUTF8StringEncoding, null);
       if (!raw) return;
       var p = JSON.parse(String(ObjC.unwrap(raw)));
       if (!p || typeof p !== "object") return;
+      lastPrefsMtimeSec = mSec;
       if (typeof p.boundToAgy === "boolean") {
         boundToAgy = p.boundToAgy;
         if (!boundToAgy) clearSideDock();
@@ -1986,6 +2000,7 @@ function run() {
   cfgPet.userContentController.addScriptMessageHandlerName(handler, "pet");
   var wv = $.WKWebView.alloc.initWithFrameConfiguration($.NSMakeRect(0, 0, initDims.w, initDims.h), cfgPet);
   wv.setValueForKey(false, "drawsBackground");
+  try { wv.setWantsLayer(true); } catch (e) {}
   win.setContentView(wv);
   var bootBust = String(Date.now());
   wv.loadRequest(
@@ -2001,6 +2016,7 @@ function run() {
   cfgPanel.userContentController.addScriptMessageHandlerName(handler, "pet");
   var panelWv = $.WKWebView.alloc.initWithFrameConfiguration($.NSMakeRect(0, 0, PANEL_W, PANEL_H), cfgPanel);
   panelWv.setValueForKey(false, "drawsBackground");
+  try { panelWv.setWantsLayer(true); } catch (e) {}
   panelWin.setContentView(panelWv);
   panelWv.loadRequest(
     $.NSURLRequest.requestWithURLCachePolicyTimeoutInterval(
@@ -2010,6 +2026,41 @@ function run() {
     )
   );
 
+  // macOS display sleep / lock / power sleep suspension (parity with Windows SessionSwitch/PowerMode)
+  var hostPowerSuspended = false;
+  function setMacPowerSuspended(suspended) {
+    var next = Boolean(suspended);
+    if (hostPowerSuspended === next) return;
+    hostPowerSuspended = next;
+    evalPetJs("if(typeof window.__petSetHostSuspended==='function'){window.__petSetHostSuspended(" + (next ? "true" : "false") + ");}");
+    updateMotionTimer();
+  }
+  ObjC.registerSubclass({
+    name: "PetPowerObserver",
+    superclass: "NSObject",
+    methods: {
+      "onSleep:": {
+        types: ["void", ["id"]],
+        implementation: function (_n) { setMacPowerSuspended(true); }
+      },
+      "onWake:": {
+        types: ["void", ["id"]],
+        implementation: function (_n) { setMacPowerSuspended(false); }
+      }
+    }
+  });
+  var powerObserver = null;
+  try {
+    powerObserver = $.PetPowerObserver.alloc.init;
+    var wsNc = $.NSWorkspace.sharedWorkspace.notificationCenter;
+    wsNc.addObserverSelectorNameObject(powerObserver, "onSleep:", $.NSWorkspaceWillSleepNotification, null);
+    wsNc.addObserverSelectorNameObject(powerObserver, "onSleep:", $.NSWorkspaceScreensDidSleepNotification, null);
+    wsNc.addObserverSelectorNameObject(powerObserver, "onSleep:", $.NSWorkspaceSessionDidResignActiveNotification, null);
+    wsNc.addObserverSelectorNameObject(powerObserver, "onWake:", $.NSWorkspaceDidWakeNotification, null);
+    wsNc.addObserverSelectorNameObject(powerObserver, "onWake:", $.NSWorkspaceScreensDidWakeNotification, null);
+    wsNc.addObserverSelectorNameObject(powerObserver, "onWake:", $.NSWorkspaceSessionDidBecomeActiveNotification, null);
+  } catch (e) {}
+
   ObjC.registerSubclass({
     name: "PetTimerTarget",
     superclass: "NSObject",
@@ -2018,12 +2069,14 @@ function run() {
         types: ["void", ["id"]],
         implementation: function (_timer) {
           syncBindingTick();
+          updateMotionTimer();
         }
       },
       "onFastTick:": {
         types: ["void", ["id"]],
         implementation: function (_timer) {
           fastMotionTick();
+          updateMotionTimer();
         }
       }
     }
@@ -2031,22 +2084,29 @@ function run() {
 
   var timerTarget = $.PetTimerTarget.alloc.init;
   var bindTimer = $.NSTimer.timerWithTimeIntervalTargetSelectorUserInfoRepeats(
-    0.15,
+    0.35,
     timerTarget,
     "onTick:",
     null,
     true
   );
-  var fastTimer = $.NSTimer.timerWithTimeIntervalTargetSelectorUserInfoRepeats(
-    0.008,
-    timerTarget,
-    "onFastTick:",
-    null,
-    true
-  );
   var mainLoop = $.NSRunLoop.currentRunLoop;
   mainLoop.addTimerForMode(bindTimer, $.NSRunLoopCommonModes);
-  mainLoop.addTimerForMode(fastTimer, $.NSRunLoopCommonModes);
+  var fastTimer = null;
+  var motionPeriod = 0;
+  function updateMotionTimer() {
+    var active = nativeDragging || dragArmed || nativeStrolling || landCoastActive ||
+      sideDockAnimActive || wasInsideWin || wandActive || isPanelOpen;
+    var next = (!isShowingOnScreen || hostPowerSuspended) ? 0.25 : active ? 0.012 : 0.045;
+    if (motionPeriod === next) return;
+    var timer = $.NSTimer.timerWithTimeIntervalTargetSelectorUserInfoRepeats(
+      next, timerTarget, "onFastTick:", null, true
+    );
+    mainLoop.addTimerForMode(timer, $.NSRunLoopCommonModes);
+    if (fastTimer) fastTimer.invalidate;
+    fastTimer = timer;
+    motionPeriod = next;
+  }
 
   if (isPetVisible) {
     win.orderFrontRegardless;
@@ -2057,5 +2117,6 @@ function run() {
   }
   panelWin.orderOut(null);
   syncBindingTick();
+  updateMotionTimer();
   app.run;
 }

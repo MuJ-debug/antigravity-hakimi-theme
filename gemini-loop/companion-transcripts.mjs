@@ -42,6 +42,7 @@ export function createTranscriptReader(root) {
   async function readLatest() {
     let file = latest?.file;
     let stat;
+    if (!file && Date.now() < nextScanAt) return null;
     if (file && Date.now() < nextScanAt) stat = await fs.stat(file).catch(() => null);
     if (!stat) {
       await visitTranscripts(root, (candidate, metadata) => {
@@ -53,7 +54,10 @@ export function createTranscriptReader(root) {
       // Keep sampling the active file at the original 800 ms cadence.
       nextScanAt = Date.now() + 3000;
     }
-    if (!stat) return null;
+    if (!stat) {
+      latest = undefined;
+      return null;
+    }
     const { mtimeMs, size } = stat;
     if (latest?.file === file && latest.mtimeMs === mtimeMs && latest.size === size) return latest;
     const entry = await readLastEntry(file, size);

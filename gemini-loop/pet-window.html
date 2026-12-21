@@ -258,16 +258,19 @@
       z-index: 15;
       pointer-events: none;
       opacity: 0;
+      visibility: hidden;
       cursor: pointer;
       overflow: hidden;
-      transition: opacity 0.2s ease, transform 0.2s ease, bottom 0.16s ease;
-      -webkit-backdrop-filter: blur(22px) saturate(175%);
-      backdrop-filter: blur(22px) saturate(175%);
+      transition: opacity 0.2s ease, transform 0.2s ease, bottom 0.16s ease, visibility 0s linear 0.2s;
     }
     #quota-pill.show {
       opacity: 1;
+      visibility: visible;
       pointer-events: auto;
       transform: translateX(-50%) translateY(0);
+      transition: opacity 0.2s ease, transform 0.2s ease, bottom 0.16s ease, visibility 0s;
+      -webkit-backdrop-filter: blur(22px) saturate(175%);
+      backdrop-filter: blur(22px) saturate(175%);
     }
     #pomo-pill.show ~ #quota-pill { bottom: 46px; }
     #pet-stage.cat-hovered #pomo-pill.show ~ #quota-pill,
@@ -360,17 +363,23 @@
         inset 0 1px 0 rgba(236, 242, 255, 0.24),
         inset 0 -1px 0 rgba(246, 170, 222, 0.14);
       opacity: 0;
+      visibility: hidden;
       pointer-events: none;
-      transition: opacity 0.16s ease, bottom 0.16s ease;
+      transition: opacity 0.16s ease, bottom 0.16s ease, visibility 0s linear 0.16s;
       z-index: 16;
-      -webkit-backdrop-filter: blur(26px) saturate(185%);
-      backdrop-filter: blur(26px) saturate(185%);
     }
     body.need-relaunch #pet-controls { bottom: 42px; }
     #pet-stage.cat-hovered #pet-controls,
     #pet-controls:hover,
     body.panel-open #pet-controls,
-    #pet-stage.wand-active #pet-controls { opacity: 1; pointer-events: auto; }
+    #pet-stage.wand-active #pet-controls {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+      transition: opacity 0.16s ease, bottom 0.16s ease, visibility 0s;
+      -webkit-backdrop-filter: blur(26px) saturate(185%);
+      backdrop-filter: blur(26px) saturate(185%);
+    }
 
     .gh-btn {
       width: 24px;
@@ -428,9 +437,8 @@
       gap: 7px;
       pointer-events: none;
       opacity: 0;
-      transition: opacity 0.2s ease, transform 0.2s ease;
-      -webkit-backdrop-filter: blur(26px) saturate(185%);
-      backdrop-filter: blur(26px) saturate(185%);
+      visibility: hidden;
+      transition: opacity 0.2s ease, transform 0.2s ease, visibility 0s linear 0.2s;
       box-shadow:
         0 3px 7px -1px rgba(4, 6, 20, 0.40),
         0 6px 12px -2px rgba(8, 10, 32, 0.34),
@@ -457,7 +465,14 @@
     }
     #pet-bubble::before { background: linear-gradient(135deg, #8fb8ff, #d4b8ff); }
     #pet-bubble::after { background: linear-gradient(135deg, #f5a6d8, #ffd98e); }
-    #pet-bubble.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    #pet-bubble.show {
+      opacity: 1;
+      visibility: visible;
+      transform: translateX(-50%) translateY(0);
+      transition: opacity 0.2s ease, transform 0.2s ease, visibility 0s;
+      -webkit-backdrop-filter: blur(26px) saturate(185%);
+      backdrop-filter: blur(26px) saturate(185%);
+    }
     #pet-bubble[data-tone="egg"] {
       border-color: rgba(248, 224, 166, 0.60);
       box-shadow:
@@ -500,16 +515,15 @@
       background-position: 0 0, top center, 0 0, 0 0, 0 0;
       border: 1px solid rgba(253, 230, 138, 0.54);
       color: var(--ink);
-      -webkit-backdrop-filter: blur(26px) saturate(185%);
-      backdrop-filter: blur(26px) saturate(185%);
       box-shadow:
         0 4px 10px -1px rgba(4, 6, 22, 0.46),
         0 2px 8px -1px rgba(253, 230, 138, 0.20),
         inset 0 1px 0 rgba(255, 244, 214, 0.28);
       z-index: 18;
       opacity: 0;
+      visibility: hidden;
       pointer-events: none;
-      transition: opacity 0.22s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.2s ease;
+      transition: opacity 0.22s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.2s ease, visibility 0s linear 0.22s;
     }
     #pet-update-dialog::after {
       content: "";
@@ -526,8 +540,12 @@
     }
     #pet-update-dialog.show {
       opacity: 1;
+      visibility: visible;
       transform: translateX(-50%) translateY(0) scale(1);
       pointer-events: auto;
+      transition: opacity 0.22s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.2s ease, visibility 0s;
+      -webkit-backdrop-filter: blur(26px) saturate(185%);
+      backdrop-filter: blur(26px) saturate(185%);
     }
     #pet-update-dialog.ready-restart {
       border-color: rgba(110, 231, 183, 0.60);
@@ -1586,22 +1604,25 @@
       border: 1px solid rgba(210, 220, 255, 0.36);
       background: linear-gradient(145deg, rgba(14, 17, 40, 0.95), rgba(32, 20, 56, 0.93));
       box-shadow: 0 4px 9px -1px rgba(4, 5, 18, 0.56), 0 0 8px -1px rgba(154, 188, 255, 0.16), inset 0 1px 0 rgba(246, 248, 255, 0.20);
-      -webkit-backdrop-filter: blur(18px) saturate(175%);
-      backdrop-filter: blur(18px) saturate(175%);
       color: #f6f7ff;
       font-size: 11px;
       font-weight: 450;
       line-height: 1.32;
       letter-spacing: 0.01em;
       opacity: 0;
+      visibility: hidden;
       transform: translate3d(0, 3px, 0) scale(0.96);
-      transition: opacity 0.11s ease, transform 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+      transition: opacity 0.11s ease, transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0.11s;
       user-select: none;
       -webkit-user-select: none;
     }
     #pet-ctrl-tip.show {
       opacity: 1;
+      visibility: visible;
       transform: translate3d(0, 0, 0) scale(1);
+      transition: opacity 0.11s ease, transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s;
+      -webkit-backdrop-filter: blur(18px) saturate(175%);
+      backdrop-filter: blur(18px) saturate(175%);
     }
     body.orb-mode #pet-ctrl-tip { display: none !important; }
     #pet-stage.ctrl-tip-open #quota-pill.show,
@@ -2591,6 +2612,20 @@
     let clipXfade = { active: false, start: 0, duration: 110 };
     let microFloatBlend = 0;
     let hitCacheKey = "";
+    let hitCacheSource = null, hitPixels = null;
+    let hoverBoxRect = null;
+    let paintedClip = null, paintedFrame = -1, paintedLeft = false, paintedBitmap = null;
+    let compositeY = 0;
+    const contactCanvas = document.createElement("canvas");
+    contactCanvas.style.cssText = "display:none;position:absolute;bottom:0;left:0;width:100%;z-index:1;pointer-events:none";
+    const contactCtx = contactCanvas.getContext("2d", { alpha: true });
+    let contactShown = false;
+    let contactPaintedW = 0, contactPaintedH = 0, contactPaintedY = 9999;
+    let lastLoopDrawAt = 0;
+    const restLayer = document.createElement("div");
+    restLayer.style.cssText = "position:absolute;inset:0;overflow:hidden;z-index:2;pointer-events:none";
+    restLayer.setAttribute("aria-hidden", "true");
+    let shownRest = null, restShadow = false;
     let viewW = 360;
     let viewH = 240;
     const HAS_PLUS_LIGHTER = (() => {
@@ -3204,7 +3239,7 @@
     const isEmbeddedOnlyHost = () => (IS_EMBEDDED_HOST && !IS_PEEK_PANEL_HOST) || hostPetMode === "embedded";
     const isPeekAuthoritative = () => IS_PEEK_PANEL_HOST && prefs.petDockMode === "composer";
     const canDrivePetLogic = () => !IS_PANEL_VIEW || isPeekAuthoritative();
-    const isPerchedHidden = () => !IS_PANEL_VIEW && (prefs.petDockMode === "composer" || !desktopFloatingActive || isRenderPaused() || !rafId);
+    const isPerchedHidden = () => !IS_PANEL_VIEW && (prefs.petDockMode === "composer" || !desktopFloatingActive || isRenderPaused() || (!rafId && !loopWakeTimer));
 
     function runIncomingPeekEvent(evt) {
       if (!evt || typeof evt !== "object" || !isPeekAuthoritative()) return;
@@ -3356,7 +3391,7 @@
       { id: "q_work", label: "AI 协作完成回复 2 次",     field: "dailyWork",    target: 2, coins: 35, exp: 36 },
     ];
 
-    function getGrowthInfo(exp) {
+    function levelForExp(exp) {
       const e = Math.max(0, Number(exp) || 0);
       let lo = 1, hi = MAX_LEVEL;
       while (lo < hi) {
@@ -3364,7 +3399,12 @@
         if (expForLevel(mid) <= e) lo = mid;
         else hi = mid - 1;
       }
-      const lv = lo;
+      return lo;
+    }
+
+    function getGrowthInfo(exp) {
+      const e = Math.max(0, Number(exp) || 0);
+      const lv = levelForExp(e);
       const isMax = lv >= MAX_LEVEL;
       const curMin = expForLevel(lv);
       const nextMin = isMax ? curMin : expForLevel(lv + 1);
@@ -3393,9 +3433,9 @@
 
     function getEffectiveAura(care, lv) {
       const c = care || prefs.care || {};
-      const curLv = lv || getGrowthInfo(c.exp || 0).lv;
       const prefAura = c.activeAura || "auto";
       if (prefAura === "none") return "none";
+      const curLv = lv || levelForExp(c.exp);
       if (prefAura !== "auto") {
         const st = GROWTH_STAGES.find((s) => s.aura === prefAura);
         if (st && curLv >= st.minLv) return prefAura;
@@ -4437,21 +4477,21 @@
       shockwaves.push({ x: cx, y: cy, r: 12, maxR, alpha: 0.78, color, ground });
     }
 
+    // Preserve the exact vector silhouette and native shadow blur at every scale.
+    const fourPointStar = new Path2D();
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      const r = i % 2 === 0 ? 1 : 0.28;
+      if (!i) fourPointStar.moveTo(1, 0);
+      else fourPointStar.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    fourPointStar.closePath();
     function drawFourPointStar(c, x, y, r, rot) {
       c.save();
       c.translate(x, y);
       c.rotate(rot);
-      c.beginPath();
-      for (let i = 0; i < 8; i++) {
-        const a = (i * Math.PI) / 4;
-        const rad = i % 2 === 0 ? r : r * 0.28;
-        const px = Math.cos(a) * rad;
-        const py = Math.sin(a) * rad;
-        if (i === 0) c.moveTo(px, py);
-        else c.lineTo(px, py);
-      }
-      c.closePath();
-      c.fill();
+      c.scale(r, r);
+      c.fill(fourPointStar);
       c.restore();
     }
 
@@ -4492,40 +4532,139 @@
       }
     }
 
-    let fxDirty = false;
-    function renderFx(now) {
-      const hasPomo = pomoEndAt > Date.now() && pomoTotalMs > 0;
-      const hasEgg = Boolean(activeEggFx.kind && now < activeEggFx.until);
-      if (activeEggFx.kind && now >= activeEggFx.until) activeEggFx.kind = "";
-      const hasWand = Boolean(wandMode && wandPos.inside);
-      const curAura = !IS_PANEL_VIEW ? getEffectiveAura(prefs.care) : "none";
-      const hasCanvasAura = curAura === "aurora_ring" || curAura === "cyber_pulse" || curAura === "royal_prism" || curAura === "antigravity_god" || curAura === "astral_sovereign" || curAura === "supernova_halo" || curAura === "dimension_grid" || curAura === "eternal_genesis";
-      const anyFx =
-        hasPomo ||
-        hasEgg ||
-        hasCanvasAura ||
-        Boolean(thrownTreat) ||
-        hasWand ||
-        wandTrail.length > 0 ||
-        shockwaves.length > 0 ||
-        particles.length > 0 ||
-        floatingTexts.length > 0;
-      const W = viewW || Math.round(prefs.sizePx * 1.5);
-      const H = viewH || prefs.sizePx;
-      if (!anyFx) {
-        if (fxDirty) {
-          bgFxCtx.clearRect(0, 0, W, H);
-          fxCtx.clearRect(0, 0, W, H);
-          fxDirty = false;
+    // Back and front layers have different lifetimes. Clear each once after its last use.
+    let backFxDirty = false, frontFxDirty = false, lastFxAt = 0;
+    const starStampCache = new Map();
+    let starStampDpr = 0;
+    const floorBloomCache = new Map();
+
+    // Pre-bake exact native shadowBlur stars once per (color, radius, blur) at native DPR.
+    function drawGlowStarCached(c, x, y, r, rot, color, blur) {
+      if (typeof document === "undefined" || !c || typeof c.drawImage !== "function") {
+        c.fillStyle = color;
+        if (blur > 0) {
+          c.shadowBlur = blur;
+          c.shadowColor = color;
         }
+        drawFourPointStar(c, x, y, r, rot);
         return;
       }
-      fxDirty = true;
-      bgFxCtx.clearRect(0, 0, W, H);
-      fxCtx.clearRect(0, 0, W, H);
+      const dpr = Math.min(2, (typeof window !== "undefined" && window.devicePixelRatio) || 1);
+      if (starStampDpr !== dpr) {
+        starStampCache.clear();
+        floorBloomCache.clear();
+        starStampDpr = dpr;
+      }
+      const rQ = Math.max(2, Math.round(r * 2) / 2);
+      const bQ = Math.max(0, Math.round(blur));
+      const key = `${color}|${rQ}|${bQ}`;
+      let stamp = starStampCache.get(key);
+      if (!stamp) {
+        const pad = Math.ceil(rQ + bQ * 2.2 + 2);
+        const cssSide = pad * 2;
+        const off = document.createElement("canvas");
+        off.width = Math.max(2, Math.ceil(cssSide * dpr));
+        off.height = Math.max(2, Math.ceil(cssSide * dpr));
+        const oc = off.getContext("2d", { alpha: true });
+        if (oc) {
+          oc.setTransform(dpr, 0, 0, dpr, 0, 0);
+          oc.fillStyle = color;
+          if (bQ > 0) {
+            oc.shadowBlur = bQ;
+            oc.shadowColor = color;
+          }
+          drawFourPointStar(oc, pad, pad, rQ, 0);
+          stamp = { canvas: off, pad, cssSide };
+          if (starStampCache.size >= 96) {
+            const firstKey = starStampCache.keys().next().value;
+            if (firstKey !== undefined) starStampCache.delete(firstKey);
+          }
+          starStampCache.set(key, stamp);
+        }
+      }
+      if (!stamp) {
+        c.fillStyle = color;
+        drawFourPointStar(c, x, y, r, rot);
+        return;
+      }
+      c.save();
+      c.translate(x, y);
+      if (rot) c.rotate(rot);
+      c.drawImage(stamp.canvas, -stamp.pad, -stamp.pad, stamp.cssSide, stamp.cssSide);
+      c.restore();
+    }
+
+    function drawCachedFloorBloom(targetCtx, cacheKey, cx, cy, rx, ry, stops) {
+      if (typeof document === "undefined" || typeof targetCtx.drawImage !== "function") {
+        targetCtx.save();
+        targetCtx.translate(cx, cy);
+        targetCtx.scale(1, ry / Math.max(1, rx));
+        const g = targetCtx.createRadialGradient(0, 0, rx * 0.08, 0, 0, rx * 1.18);
+        for (const [offset, col] of stops) g.addColorStop(offset, col);
+        targetCtx.fillStyle = g;
+        targetCtx.beginPath();
+        targetCtx.arc(0, 0, rx * 1.18, 0, Math.PI * 2);
+        targetCtx.fill();
+        targetCtx.restore();
+        return;
+      }
+      const dpr = Math.min(2, (typeof window !== "undefined" && window.devicePixelRatio) || 1);
+      const rw = Math.max(4, Math.ceil(rx * 1.2 * 2));
+      const rh = Math.max(4, Math.ceil(ry * 1.2 * 2));
+      const key = `${cacheKey}|${rw}x${rh}@${dpr}`;
+      let entry = floorBloomCache.get(key);
+      if (!entry) {
+        const off = document.createElement("canvas");
+        off.width = Math.max(4, Math.ceil(rw * dpr));
+        off.height = Math.max(4, Math.ceil(rh * dpr));
+        const oc = off.getContext("2d", { alpha: true });
+        if (oc) {
+          oc.setTransform(dpr, 0, 0, dpr, 0, 0);
+          oc.translate(rw * 0.5, rh * 0.5);
+          oc.scale(1, ry / Math.max(1, rx));
+          const g = oc.createRadialGradient(0, 0, rx * 0.08, 0, 0, rx * 1.18);
+          for (const [offset, col] of stops) g.addColorStop(offset, col);
+          oc.fillStyle = g;
+          oc.beginPath();
+          oc.arc(0, 0, rx * 1.18, 0, Math.PI * 2);
+          oc.fill();
+          entry = { canvas: off, rw, rh };
+          if (floorBloomCache.size >= 16) floorBloomCache.clear();
+          floorBloomCache.set(key, entry);
+        }
+      }
+      if (entry) {
+        targetCtx.drawImage(entry.canvas, cx - entry.rw * 0.5, cy - entry.rh * 0.5, entry.rw, entry.rh);
+      }
+    }
+
+    function renderFx(now, curAura) {
+      const hasEgg = Boolean(activeEggFx.kind && now < activeEggFx.until);
+      if (activeEggFx.kind && !hasEgg) activeEggFx.kind = "";
+      const hasCanvasAura = mode !== "drag" && (
+        curAura === "aurora_ring" || curAura === "cyber_pulse" || curAura === "royal_prism" ||
+        curAura === "antigravity_god" || curAura === "astral_sovereign" || curAura === "supernova_halo" ||
+        curAura === "dimension_grid" || curAura === "eternal_genesis"
+      );
+      const pomoRemain = pomoEndAt > 0 && pomoTotalMs > 0 ? pomoEndAt - Date.now() : 0;
+      const back = hasCanvasAura || hasEgg || pomoRemain > 0 || shockwaves.some(sw => sw.ground);
+      const front = back || Boolean(thrownTreat) || (wandMode && wandPos.inside) ||
+        wandTrail.length > 0 || shockwaves.length > 0 || particles.length > 0 || floatingTexts.length > 0;
+      const W = viewW || Math.round(prefs.sizePx * 1.5);
+      const H = viewH || prefs.sizePx;
+      if (backFxDirty) bgFxCtx.clearRect(0, 0, W, H);
+      if (frontFxDirty) fxCtx.clearRect(0, 0, W, H);
+      backFxDirty = back;
+      frontFxDirty = front;
+      if (!front) {
+        lastFxAt = 0;
+        return;
+      }
+      const fxStep = lastFxAt > 0 && now > lastFxAt ? Math.max(0.5, Math.min(3.5, (now - lastFxAt) / 16.6667)) : 1;
+      lastFxAt = now;
 
       // 0. Level-Unlocked Toggleable Morph Auras (Lv.3 Aurora Ring / Lv.5 Cyber Pulse / Lv.7 Royal Prism / Lv.10 Antigravity Deity)
-      if (hasCanvasAura && mode !== "drag") {
+      if (hasCanvasAura) {
         const t = now / 1000;
         if (curAura === "aurora_ring") {
           const cx = W * 0.5, cy = H * 0.918, rx = W * 0.195, ry = H * 0.038;
@@ -4555,11 +4694,9 @@
             const px = cx + Math.cos(a) * rx;
             const py = cy + Math.sin(a) * ry;
             c.save();
-            c.fillStyle = i === 0 ? "#67e8f9" : i === 1 ? "#c4b5fd" : "#f9a8d4";
+            const starCol = i === 0 ? "#67e8f9" : i === 1 ? "#c4b5fd" : "#f9a8d4";
             c.globalAlpha = isFront ? (isWorking ? 0.92 : 0.68) : 0.34;
-            c.shadowBlur = isFront ? 8 : 3;
-            c.shadowColor = c.fillStyle;
-            drawFourPointStar(c, px, py, isFront ? 4.4 : 3.2, t * 2);
+            drawGlowStarCached(c, px, py, isFront ? 4.4 : 3.2, t * 2, starCol, isFront ? 8 : 3);
             c.restore();
           }
         } else if (curAura === "royal_prism") {
@@ -4591,14 +4728,12 @@
           const cx = W * 0.5, cy = H * 0.56;
           const pulse = 0.5 + 0.5 * Math.sin(t * 2.0);
           bgFxCtx.save();
-          const ng = bgFxCtx.createRadialGradient(cx, cy, H * 0.05, cx, cy, H * (0.34 + pulse * 0.05));
-          ng.addColorStop(0, `rgba(103, 232, 249, ${(0.18 + pulse * 0.08).toFixed(2)})`);
-          ng.addColorStop(0.52, `rgba(244, 168, 220, ${(0.12 + pulse * 0.06).toFixed(2)})`);
-          ng.addColorStop(1, "rgba(196, 181, 253, 0)");
-          bgFxCtx.fillStyle = ng;
-          bgFxCtx.beginPath();
-          bgFxCtx.arc(cx, cy, H * 0.40, 0, Math.PI * 2);
-          bgFxCtx.fill();
+          bgFxCtx.globalAlpha = 0.72 + pulse * 0.28;
+          drawCachedFloorBloom(bgFxCtx, "supernova", cx, cy, H * 0.34, H * 0.34, [
+            [0, "rgba(103, 232, 249, 0.26)"],
+            [0.52, "rgba(244, 168, 220, 0.18)"],
+            [1, "rgba(196, 181, 253, 0)"],
+          ]);
           bgFxCtx.restore();
           for (let k = 0; k < 4; k++) {
             const a = t * 0.75 + (k * Math.PI) / 2;
@@ -4608,27 +4743,17 @@
             const c = Math.sin(a) >= 0 ? fxCtx : bgFxCtx;
             c.save();
             c.globalAlpha = tw * (Math.sin(a) >= 0 ? 0.85 : 0.45);
-            c.fillStyle = k % 2 === 0 ? "#67e8f9" : "#f9a8d4";
-            c.shadowBlur = 8;
-            c.shadowColor = c.fillStyle;
-            drawFourPointStar(c, sx, sy, 4.2 * (0.75 + tw * 0.35), t * 1.8);
+            drawGlowStarCached(c, sx, sy, 4.2 * (0.75 + tw * 0.35), t * 1.8, k % 2 === 0 ? "#67e8f9" : "#f9a8d4", 8);
             c.restore();
           }
         } else if (curAura === "dimension_grid") {
           // Lv.80 Dimension Weaver: luminous 3D holographic floor sanctuary + 6 diamond nodes
           const cx = W * 0.5, cy = H * 0.916, rx = W * 0.24, ry = H * 0.048;
-          bgFxCtx.save();
-          bgFxCtx.translate(cx, cy);
-          bgFxCtx.scale(1, ry / rx);
-          const dg = bgFxCtx.createRadialGradient(0, 0, rx * 0.10, 0, 0, rx * 1.15);
-          dg.addColorStop(0, "rgba(103, 232, 249, 0.16)");
-          dg.addColorStop(0.6, "rgba(196, 181, 253, 0.08)");
-          dg.addColorStop(1, "rgba(103, 232, 249, 0)");
-          bgFxCtx.fillStyle = dg;
-          bgFxCtx.beginPath();
-          bgFxCtx.arc(0, 0, rx * 1.15, 0, Math.PI * 2);
-          bgFxCtx.fill();
-          bgFxCtx.restore();
+          drawCachedFloorBloom(bgFxCtx, "dimgrid", cx, cy, rx, ry, [
+            [0, "rgba(103, 232, 249, 0.16)"],
+            [0.6, "rgba(196, 181, 253, 0.08)"],
+            [1, "rgba(103, 232, 249, 0)"],
+          ]);
           [true, false].forEach((isBack) => {
             const c = isBack ? bgFxCtx : fxCtx;
             const a0 = isBack ? Math.PI : 0, a1 = isBack ? Math.PI * 2 : Math.PI;
@@ -4660,18 +4785,14 @@
           const ry = H * 0.045;
           const pulse = 0.5 + 0.5 * Math.sin(t * 2.0);
 
-          // Soft radiant floor bloom underneath her boots
+          // Soft radiant floor bloom underneath her boots (cached radial texture modulated by pulse)
           bgFxCtx.save();
-          bgFxCtx.translate(cx, cy);
-          bgFxCtx.scale(1, ry / rx);
-          const fg = bgFxCtx.createRadialGradient(0, 0, rx * 0.08, 0, 0, rx * 1.18);
-          fg.addColorStop(0, isSov ? `rgba(196, 181, 253, ${(0.16 + pulse * 0.06).toFixed(2)})` : `rgba(253, 230, 138, ${(0.15 + pulse * 0.06).toFixed(2)})`);
-          fg.addColorStop(0.55, `rgba(244, 168, 220, ${(0.08 + pulse * 0.04).toFixed(2)})`);
-          fg.addColorStop(1, "rgba(147, 197, 253, 0)");
-          bgFxCtx.fillStyle = fg;
-          bgFxCtx.beginPath();
-          bgFxCtx.arc(0, 0, rx * 1.18, 0, Math.PI * 2);
-          bgFxCtx.fill();
+          bgFxCtx.globalAlpha = 0.72 + pulse * 0.28;
+          drawCachedFloorBloom(bgFxCtx, isSov ? "sov" : (isMax ? "max" : "god"), cx, cy, rx, ry, [
+            [0, isSov ? "rgba(196, 181, 253, 0.22)" : "rgba(253, 230, 138, 0.21)"],
+            [0.55, "rgba(244, 168, 220, 0.12)"],
+            [1, "rgba(147, 197, 253, 0)"],
+          ]);
           bgFxCtx.restore();
 
           [true, false].forEach((isBack) => {
@@ -4697,10 +4818,7 @@
               const sa = ((t * 0.85 + (k * Math.PI * 2) / nNodes) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
               if ((Math.sin(sa) < 0) !== isBack) continue;
               const sx = cx + Math.cos(sa) * rx, sy = cy + Math.sin(sa) * ry;
-              c.fillStyle = k % 2 === 0 ? "#fde68a" : "#f9a8d4";
-              c.shadowBlur = isBack ? 3 : 9;
-              c.shadowColor = c.fillStyle;
-              drawFourPointStar(c, sx, sy, isBack ? 3.2 : 4.8, t * 2);
+              drawGlowStarCached(c, sx, sy, isBack ? 3.2 : 4.8, t * 2, k % 2 === 0 ? "#fde68a" : "#f9a8d4", isBack ? 3 : 9);
             }
             c.restore();
           });
@@ -4708,9 +4826,8 @@
       }
 
       // 1. Focus Pomodoro 3D depth-split luminous floor ring (back half behind legs/boots, front half in front of soles)
-      if (pomoEndAt > Date.now() && pomoTotalMs > 0) {
-        const remain = Math.max(0, pomoEndAt - Date.now());
-        const frac = Math.max(0, Math.min(1, remain / pomoTotalMs));
+      if (pomoRemain > 0) {
+        const frac = Math.min(1, pomoRemain / pomoTotalMs);
         const cx = W / 2, cy = H * 0.926, rx = W * 0.215, ry = H * 0.044;
 
         // Soft starlight floor sanctuary aura strictly behind Hakimi
@@ -5395,7 +5512,7 @@
       }
       if (wandTrail.length > 0) {
         for (let i = wandTrail.length - 1; i >= 0; i--) {
-          wandTrail[i].a -= 0.055;
+          wandTrail[i].a -= 0.055 * fxStep;
           if (wandTrail[i].a <= 0) wandTrail.splice(i, 1);
         }
         if (wandTrail.length > 1) {
@@ -5464,8 +5581,8 @@
       // 5. Shockwaves (ground shockwaves split across back/front 3D depth around boots!)
       for (let i = shockwaves.length - 1; i >= 0; i--) {
         const sw = shockwaves[i];
-        sw.r += (sw.maxR - sw.r) * 0.14 + 1.8;
-        sw.alpha -= 0.030;
+        sw.r += ((sw.maxR - sw.r) * 0.14 + 1.8) * fxStep;
+        sw.alpha -= 0.030 * fxStep;
         if (sw.alpha <= 0 || sw.r >= sw.maxR) { shockwaves.splice(i, 1); continue; }
         if (sw.ground) {
           const rx = sw.r * 1.25;
@@ -5497,22 +5614,20 @@
 
       // 6. Particles (hard cap protects long-running unattended sessions)
       if (particles.length > 120) particles.splice(0, particles.length - 120);
+      const dragMul = fxStep === 1 ? 0.97 : Math.pow(0.97, fxStep);
       for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i];
-        p.x += p.vx;
-        p.y += p.vy;
-        p.vy += p.antiGrav ? -0.025 : (p.shape === "note" || p.shape === "heart" ? -0.008 : 0.022);
-        p.vx *= 0.97;
-        p.rot += p.vrot || 0;
-        p.alpha -= p.decay;
+        p.x += p.vx * fxStep;
+        p.y += p.vy * fxStep;
+        p.vy += (p.antiGrav ? -0.025 : (p.shape === "note" || p.shape === "heart" ? -0.008 : 0.022)) * fxStep;
+        p.vx *= dragMul;
+        p.rot += (p.vrot || 0) * fxStep;
+        p.alpha -= p.decay * fxStep;
         if (p.alpha <= 0) { particles.splice(i, 1); continue; }
         fxCtx.save();
         fxCtx.globalAlpha = Math.max(0, p.alpha);
         if (p.shape === "star4") {
-          fxCtx.shadowColor = p.color;
-          fxCtx.shadowBlur = 6;
-          fxCtx.fillStyle = p.color;
-          drawFourPointStar(fxCtx, p.x, p.y, p.r, p.rot);
+          drawGlowStarCached(fxCtx, p.x, p.y, p.r, p.rot, p.color, 6);
         } else if (p.shape === "heart") {
           fxCtx.fillStyle = p.color;
           drawMiniHeart(fxCtx, p.x, p.y, p.r);
@@ -5535,11 +5650,12 @@
       }
 
       // 7. Floating Text Popups
+      const ftDragMul = fxStep === 1 ? 0.96 : Math.pow(0.96, fxStep);
       for (let i = floatingTexts.length - 1; i >= 0; i--) {
         const ft = floatingTexts[i];
-        ft.y += ft.vy;
-        ft.vy *= 0.96;
-        ft.alpha -= ft.decay;
+        ft.y += ft.vy * fxStep;
+        ft.vy *= ftDragMul;
+        ft.alpha -= ft.decay * fxStep;
         if (ft.alpha <= 0) { floatingTexts.splice(i, 1); continue; }
         fxCtx.save();
         fxCtx.globalAlpha = Math.max(0, ft.alpha);
@@ -5555,9 +5671,10 @@
 
     // --- Canvas Sizing (cached via ResizeObserver — zero per-frame layout reflow!) ---
     function syncCanvasSize() {
-      const dpr = window.devicePixelRatio || 2;
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
       const w = Math.max(1, canvasBox.clientWidth || Math.round(prefs.sizePx * 1.5));
       const h = Math.max(1, canvasBox.clientHeight || prefs.sizePx);
+      hoverBoxRect = null;
       viewW = w;
       viewH = h;
       const targetW = Math.round(w * dpr);
@@ -5580,6 +5697,9 @@
         }
       }
       if (mainResized) {
+        paintedClip = paintedBitmap = null;
+        backFxDirty = frontFxDirty = false;
+        resetCompositeMotion();
         clipXfade.active = false;
         hasDrawnFrame = false;
       }
@@ -5934,7 +6054,11 @@
           }
         };`;
         const wUrl = URL.createObjectURL(new Blob([wCode], { type: "application/javascript" }));
-        decodeWorker = new Worker(wUrl);
+          try {
+            decodeWorker = new Worker(wUrl);
+          } finally {
+            URL.revokeObjectURL(wUrl);
+          }
         decodeWorker.onmessage = (e) => {
           const { id, bmp } = e.data || {};
           const resolver = decodeJobs.get(id);
@@ -5946,6 +6070,7 @@
           }
         };
         decodeWorker.onerror = () => {
+            decodeWorker?.terminate();
           for (const [, resolver] of decodeJobs) resolver(null);
           decodeJobs.clear();
           decodeWorker = null;
@@ -5960,7 +6085,11 @@
       if (decodeWorker) {
         return new Promise((resolve) => {
           const id = ++decodeJobSeq;
-          decodeJobs.set(id, resolve);
+          // A failed worker transfer still has the original compressed blob.
+          decodeJobs.set(id, (bmp) => {
+            if (bmp) resolve(bmp);
+            else createImageBitmap(blob).then(resolve, () => resolve(null));
+          });
           try {
             decodeWorker.postMessage({ id, blob });
           } catch {
@@ -5977,23 +6106,20 @@
 
     let manifest = null;
     const restImg = new Image();
-    restImg.decoding = "sync";
+    restImg.decoding = "async";
     restImg.crossOrigin = "anonymous";
     restImg.onload = () => publishRestAlphaMask(restImg);
     const STATIC_SHEET_VER = "esrgan7";
-    restImg.src = `${BASE}/sheets/rest.png?v=${STATIC_SHEET_VER}`;
     let restBitmap = null;
 
     const drowsyImg = new Image();
-    drowsyImg.decoding = "sync";
+    drowsyImg.decoding = "async";
     drowsyImg.crossOrigin = "anonymous";
-    drowsyImg.src = `${BASE}/sheets/drowsy.png?v=${STATIC_SHEET_VER}`;
     let drowsyBitmap = null;
 
     const sleepImg = new Image();
-    sleepImg.decoding = "sync";
+    sleepImg.decoding = "async";
     sleepImg.crossOrigin = "anonymous";
-    sleepImg.src = `${BASE}/sheets/sleep.png?v=${STATIC_SHEET_VER}`;
     let sleepBitmap = null;
 
     let restAlphaMaskSent = false;
@@ -6005,8 +6131,10 @@
       try {
         hitCtx.clearRect(0, 0, HIT_W, HIT_H);
         hitCtx.drawImage(src, 0, 0, sw, sh, 0, 0, HIT_W, HIT_H);
-        hitCacheKey = "rest";
         const data = hitCtx.getImageData(0, 0, HIT_W, HIT_H).data;
+        hitCacheKey = "rest";
+        hitCacheSource = src;
+        hitPixels = data;
         const total = HIT_W * HIT_H;
         let hex = "";
         for (let i = 0; i < total; i += 4) {
@@ -6021,17 +6149,18 @@
       } catch {}
     }
 
-    if (typeof createImageBitmap === "function" && !IS_PANEL_VIEW) {
-      for (const [fn, assign] of [
-        ["rest.png", (b) => { restBitmap = b; publishRestAlphaMask(b); }],
-        ["drowsy.png", (b) => { drowsyBitmap = b; }],
-        ["sleep.png", (b) => { sleepBitmap = b; }],
+    // Decode each still once. Keep Image as the immediate fallback if bitmap creation fails.
+    if (!IS_PANEL_VIEW) {
+      for (const [img, fn, assign] of [
+        [restImg, "rest.png", (b) => { restBitmap = b; }],
+        [drowsyImg, "drowsy.png", (b) => { drowsyBitmap = b; }],
+        [sleepImg, "sleep.png", (b) => { sleepBitmap = b; }],
       ]) {
-        fetch(`${BASE}/sheets/${fn}?v=${STATIC_SHEET_VER}`)
-          .then((r) => (r.ok ? r.blob() : null))
-          .then((b) => decodeBlobOffThread(b))
-          .then((bmp) => { if (bmp) assign(bmp); })
-          .catch(() => {});
+        img.style.cssText = "position:absolute;top:0;left:0;transform-origin:0 0;will-change:transform";
+        if (typeof createImageBitmap === "function") {
+          img.addEventListener("load", () => createImageBitmap(img).then(assign).catch(() => {}), { once: true });
+        }
+        img.src = BASE + "/sheets/" + fn + "?v=" + STATIC_SHEET_VER;
       }
     }
 
@@ -6061,10 +6190,42 @@
     let lastRestDrawAt = 0;
     let hostSuspended = false;
     let rafId = 0;
+    let loopWakeTimer = 0;
     let hasPlayedStartupEntrance = false;
+
+    function cancelLoopWake() {
+      if (loopWakeTimer) {
+        clearTimeout(loopWakeTimer);
+        loopWakeTimer = 0;
+      }
+    }
+
+    function scheduleNextLoopTick(delayMs) {
+      if (isRenderPaused() || rafId || loopWakeTimer) return;
+      if (delayMs <= 16) {
+        rafId = requestAnimationFrame(loop);
+      } else {
+        loopWakeTimer = setTimeout(() => {
+          loopWakeTimer = 0;
+          if (!isRenderPaused() && !rafId) {
+            rafId = requestAnimationFrame(loop);
+          }
+        }, Math.max(8, Math.round(delayMs - 10)));
+      }
+    }
+
+    function wakeLoopNow() {
+      if (isRenderPaused()) return;
+      if (loopWakeTimer) {
+        clearTimeout(loopWakeTimer);
+        loopWakeTimer = 0;
+        if (!rafId) rafId = requestAnimationFrame(loop);
+      }
+    }
 
     function touchUserActivity() {
       lastUserActivityAt = performance.now();
+      wakeLoopNow();
     }
 
     function isRenderPaused() {
@@ -6088,7 +6249,7 @@
     }
 
     function ensureLoopRunning() {
-      if (isRenderPaused() || rafId) return;
+      if (isRenderPaused() || rafId || loopWakeTimer) return;
       physLastNow = performance.now();
       lastTick = physLastNow;
       lastRestDrawAt = 0;
@@ -6096,10 +6257,14 @@
     }
 
     function pauseLoopAndPurge(reason = "") {
+      cancelLoopWake();
       if (rafId) {
         cancelAnimationFrame(rafId);
         rafId = 0;
       }
+      paintedBitmap = hitCacheSource = null;
+      hitPixels = null;
+      hoverBoxRect = null;
       cancelPendingTransition();
       clipXfade.active = false;
       if (mode === "oneshot") {
@@ -6209,7 +6374,7 @@
           let blob = sheetBlobs.get(key);
           if (!blob) {
             const sheetVer = encodeURIComponent(manifest?.layoutVersion || STATIC_SHEET_VER);
-            const res = await fetch(`${BASE}/sheets/${file}?v=${sheetVer}`);
+            const res = await fetch(`${BASE}/sheets/${file}?v=${sheetVer}`, { cache: "force-cache" });
             if (!res.ok) return null;
             blob = await res.blob();
             if (sheetBlobs.size >= MAX_CACHED_BLOBS) {
@@ -6255,7 +6420,13 @@
       prevFrameCtx.save();
       prevFrameCtx.setTransform(1, 0, 0, 1, 0, 0);
       prevFrameCtx.clearRect(0, 0, prevFrameCanvas.width, prevFrameCanvas.height);
-      prevFrameCtx.drawImage(canvas, 0, 0);
+      if (contactShown) prevFrameCtx.drawImage(contactCanvas, 0, canvas.height - contactCanvas.height);
+      prevFrameCtx.drawImage(canvas, 0, compositeY * canvas.height / viewH);
+      if (shownRest) {
+        const dh = canvas.height * curRestBreathScaleY;
+        prevFrameCtx.drawImage(shownRest, curRestSway * canvas.width / viewW,
+          canvas.height - dh + curRestBreathY * canvas.height / viewH, canvas.width, dh);
+      }
       prevFrameCtx.restore();
       clipXfade = { active: true, start: performance.now(), duration: Math.max(36, durationMs) };
     }
@@ -7551,7 +7722,105 @@
     }
 
     // --- Main High-Refresh Metal GPU Animation & 2nd-Order Spring Loop ---
-    function drawTransformed(now, drawFn) {
+    function drawContactShadow(targetCtx, W, H, extraY) {
+      const liftFactor = Math.max(0, Math.min(1, 1 - Math.abs(extraY) / 42));
+      if (liftFactor > 0.08) {
+        targetCtx.save();
+        const scx = W * 0.5;
+        const scy = H * 0.935;
+        const srx = W * 0.165 * (0.85 + 0.15 * liftFactor);
+        const sry = H * 0.028 * (0.85 + 0.15 * liftFactor);
+        const sg = targetCtx.createRadialGradient(scx, scy, sry * 0.2, scx, scy, srx);
+        sg.addColorStop(0, `rgba(6, 10, 28, ${(0.34 * liftFactor).toFixed(3)})`);
+        sg.addColorStop(0.65, `rgba(6, 10, 28, ${(0.14 * liftFactor).toFixed(3)})`);
+        sg.addColorStop(1, "rgba(6, 10, 28, 0)");
+        targetCtx.fillStyle = sg;
+        targetCtx.translate(scx, scy);
+        targetCtx.scale(1, sry / Math.max(1, srx));
+        targetCtx.beginPath();
+        targetCtx.arc(0, 0, srx, 0, Math.PI * 2);
+        targetCtx.fill();
+        targetCtx.restore();
+      }
+    }
+
+    function resetCompositeMotion() {
+      if (shownRest) {
+        shownRest.remove();
+        shownRest = null;
+      }
+      if (canvas.style.transform) canvas.style.removeProperty("transform");
+      compositeY = 0;
+      if (contactShown) {
+        contactCanvas.style.display = "none";
+        contactShown = false;
+      }
+      contactPaintedY = 9999;
+    }
+
+    // Only the bottom strip changes with lift. Keep it below the sprite and above the back FX.
+    function compositeWorkMotion(W, H, y) {
+      if (compositeY !== y) {
+        compositeY = y;
+        canvas.style.transform = "translate3d(0," + y + "px,0)";
+      }
+      if (!IS_WIN_WEBVIEW || prefs.petShadow === false) {
+        if (contactShown) contactCanvas.style.display = "none";
+        contactShown = false;
+        return;
+      }
+      const strip = Math.ceil(canvas.height * 0.12);
+      const resized = contactCanvas.width !== canvas.width || contactCanvas.height !== strip;
+      if (resized) {
+        contactCanvas.width = canvas.width;
+        contactCanvas.height = strip;
+        contactCanvas.style.height = (strip * 100 / canvas.height) + "%";
+        contactPaintedW = 0;
+      }
+      if (!contactShown) {
+        if (!contactCanvas.isConnected) canvas.before(contactCanvas);
+        contactCanvas.style.display = "block";
+        contactShown = true;
+      }
+      if (!resized && contactPaintedW === canvas.width && contactPaintedH === strip && Math.abs(y - contactPaintedY) < 1.5) {
+        return;
+      }
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      contactCtx.setTransform(1, 0, 0, 1, 0, 0);
+      contactCtx.clearRect(0, 0, canvas.width, strip);
+      contactCtx.setTransform(dpr, 0, 0, dpr, 0, strip - canvas.height + y * dpr);
+      drawContactShadow(contactCtx, W, H, y);
+      contactPaintedW = canvas.width;
+      contactPaintedH = strip;
+      contactPaintedY = y;
+    }
+
+    // Use the decoded, native-size PNG directly so breathing never resamples a
+    // previously scaled canvas. Works on both Windows WebView2 and macOS WKWebView Metal.
+    function compositeRestPose(img, W, H) {
+      const shadow = prefs.petShadow !== false;
+      if (!shownRest) resetCompositeMotion();
+      if (!shownRest || shadow !== restShadow) {
+        ctx.clearRect(0, 0, W, H);
+        if (IS_WIN_WEBVIEW && shadow) drawContactShadow(ctx, W, H, 0);
+        if (restLayer.style) {
+          restLayer.style.filter = !IS_WIN_WEBVIEW && shadow ? "drop-shadow(0 10px 22px rgba(4, 6, 24, 0.48))" : "none";
+        }
+        restShadow = shadow;
+      }
+      if (shownRest !== img) {
+        if (!restLayer.isConnected) canvas.after(restLayer);
+        restLayer.replaceChildren(img);
+        shownRest = img;
+      }
+      const dh = H * curRestBreathScaleY;
+      img.style.transform = "translate3d(" + curRestSway + "px," + (H - dh + curRestBreathY) +
+        "px,0) scale(" + W / img.naturalWidth + "," + dh / img.naturalHeight + ")";
+      paintedBitmap = null;
+      hasDrawnFrame = true;
+    }
+
+    function drawTransformed(now, drawFn, workBitmap = null, still = null) {
       const W = viewW || Math.round(prefs.sizePx * 1.5);
       const H = viewH || prefs.sizePx;
 
@@ -7784,10 +8053,6 @@
         }
       }
 
-      const targetCtx = clipXfade.active ? curFrameCtx : ctx;
-      targetCtx.clearRect(0, 0, W, H);
-      targetCtx.save();
-      targetCtx.globalAlpha = entAlpha;
       const pivotX = W * 0.5;
       const pivotY = H * pivotNormY;
       const offXDraw = extraX + bodyOffX;
@@ -7802,31 +8067,39 @@
       lastRenderScaleX = scaleXDraw;
       lastRenderScaleY = scaleYDraw;
       lastRenderHasTransform = true;
-      targetCtx.translate(pivotX + offXDraw, pivotY + offYDraw);
+      // A held cel still floats every rAF. Composite just that translation when the
+      // springs have settled to identity at canvas precision. All blends and animated
+      // accessories take the original full drawing path and invalidate the held cel.
+      const settled = (workBitmap || still) && !clipXfade.active && !landAnim.active && !entranceAnim.active &&
+        !isDraggingPose && !activeEggFx.kind && !wandMode && !catHovered &&
+        (prefs.care?.equippedAcc || "none") === "none" && entAlpha === 1 &&
+        Math.fround(Math.abs(scaleXDraw)) === 1 && Math.fround(scaleYDraw) === 1 &&
+        Math.abs(totalRot) <= 0.04 && Math.abs(offXDraw) < 1e-7 &&
+        Math.abs(bodyOffY) < 1e-7 && Math.abs(offYDraw) <= 1.11;
+      if (settled && still && !facingLeft && Math.abs(offYDraw) < 1e-7 && still.naturalWidth && still.naturalHeight) {
+        compositeRestPose(still, W, H);
+        return;
+      }
+      const composite = settled && workBitmap;
+      if (composite) {
+        if (shownRest) resetCompositeMotion();
+        compositeWorkMotion(W, H, offYDraw);
+        if (hasDrawnFrame && paintedBitmap === workBitmap && paintedClip === activeClip &&
+            paintedFrame === frameIdx && paintedLeft === facingLeft) return;
+      } else {
+        resetCompositeMotion();
+      }
+      paintedBitmap = null;
+      const targetCtx = clipXfade.active ? curFrameCtx : ctx;
+      targetCtx.clearRect(0, 0, W, H);
+      targetCtx.save();
+      targetCtx.globalAlpha = entAlpha;
+      targetCtx.translate(pivotX + offXDraw, pivotY + (composite ? 0 : offYDraw));
       if (Math.abs(totalRot) > 0.04) targetCtx.rotate(lastRenderRotRad);
       targetCtx.scale(scaleXDraw, scaleYDraw);
       targetCtx.translate(-pivotX, -pivotY);
-      // Lightweight grounded contact shadow on Windows WebView2 (replaces expensive per-frame CSS filter:drop-shadow GPU RenderTarget blur!)
-      if (IS_WIN_WEBVIEW && prefs.petShadow !== false && !isDraggingPose) {
-        const liftFactor = Math.max(0, Math.min(1, 1 - Math.abs(extraY) / 42));
-        if (liftFactor > 0.08) {
-          targetCtx.save();
-          const scx = W * 0.5;
-          const scy = H * 0.935;
-          const srx = W * 0.165 * (0.85 + 0.15 * liftFactor);
-          const sry = H * 0.028 * (0.85 + 0.15 * liftFactor);
-          const sg = targetCtx.createRadialGradient(scx, scy, sry * 0.2, scx, scy, srx);
-          sg.addColorStop(0, `rgba(6, 10, 28, ${(0.34 * liftFactor).toFixed(3)})`);
-          sg.addColorStop(0.65, `rgba(6, 10, 28, ${(0.14 * liftFactor).toFixed(3)})`);
-          sg.addColorStop(1, "rgba(6, 10, 28, 0)");
-          targetCtx.fillStyle = sg;
-          targetCtx.translate(scx, scy);
-          targetCtx.scale(1, sry / Math.max(1, srx));
-          targetCtx.beginPath();
-          targetCtx.arc(0, 0, srx, 0, Math.PI * 2);
-          targetCtx.fill();
-          targetCtx.restore();
-        }
+      if (!composite && IS_WIN_WEBVIEW && prefs.petShadow !== false && !isDraggingPose) {
+        drawContactShadow(targetCtx, W, H, extraY);
       }
       drawAccessoryBehind(targetCtx, W, H, now);
       drawFn(targetCtx, W, H, entAlpha);
@@ -7844,6 +8117,12 @@
         ctx.drawImage(curFrameCanvas, 0, 0);
         ctx.restore();
       }
+      if (composite) {
+        paintedClip = activeClip;
+        paintedFrame = frameIdx;
+        paintedLeft = facingLeft;
+        paintedBitmap = workBitmap;
+      }
       hasDrawnFrame = true;
     }
 
@@ -7858,7 +8137,7 @@
         if (sinceStart < 260 || remain < 260) return { src: halfSrc, sleeping: true };
         return { src: closedSrc, sleeping: true };
       }
-      if (isNightSleepHours() && (prefs.care?.energy ?? 88) < 28) {
+      if ((prefs.care?.energy ?? 88) < 28 && isNightSleepHours()) {
         // Late-night low energy only: half-closed drowsy eyes, slowly nodding shut every ~3.4s
         const nodPhase = now % 3400;
         return { src: nodPhase > 2650 ? closedSrc : halfSrc, sleeping: false };
@@ -7898,17 +8177,21 @@
       if (sleeping && !wandMode && !catHovered && mode === "rest") {
         targetTilt = Math.sin(now / 2600) * 2.4;
       }
+      const period = sleeping ? 4800 : 3400;
+      const phase = (now / period) * Math.PI * 2;
+      const sway = Math.sin(now / (sleeping ? 3100 : 2100)) * (sleeping ? 1.15 : 0.85);
+      const breathWave = 0.5 - 0.5 * Math.cos(phase);
+      const breathScaleY = 1.0 + (sleeping ? 0.022 : 0.017) * breathWave;
+      const breathY = (sleeping ? -1.4 : -2.2) * breathWave;
+      curRestSway = sway;
+      curRestBreathY = breathY;
+      curRestBreathScaleY = breathScaleY;
+      const still = !sleeping && mode === "rest"
+        ? (src === restBitmap || src === restImg ? restImg
+          : src === drowsyBitmap || src === drowsyImg ? drowsyImg : sleepImg)
+        : null;
       drawTransformed(now, (targetCtx, W, H, baseAlpha) => {
-        const period = sleeping ? 4800 : 3400;
-        const phase = (now / period) * Math.PI * 2;
-        const sway = Math.sin(now / (sleeping ? 3100 : 2100)) * (sleeping ? 1.15 : 0.85);
-        const breathWave = 0.5 - 0.5 * Math.cos(phase);
-        const breathScaleY = 1.0 + (sleeping ? 0.022 : 0.017) * breathWave;
-        const breathY = (sleeping ? -1.4 : -2.2) * breathWave;
         const dh = H * breathScaleY;
-        curRestSway = sway;
-        curRestBreathY = breathY;
-        curRestBreathScaleY = breathScaleY;
 
         // Seamless sprite-level drag->rest landing crossfade INSIDE the shared spring transform (zero ghosting!)
         if (landAnim.active && landAnim.fromFrame >= 0 && manifest?.clips?.drag) {
@@ -7977,7 +8260,7 @@
           targetCtx.fill();
           targetCtx.restore();
         }
-      });
+      }, null, still);
     }
 
     function celebratePomodoroDone(info = {}) {
@@ -7986,6 +8269,7 @@
       if (doneId > 0) lastHandledPomoDoneId = doneId;
       pomoEndAt = 0;
       pomoTotalMs = 0;
+      lastPomoShown = false;
       pomoPill.classList.remove("show");
       const W = canvasBox.clientWidth || Math.round(prefs.sizePx * 1.5);
       const H = canvasBox.clientHeight || prefs.sizePx;
@@ -8003,59 +8287,86 @@
       if (IS_PANEL_VIEW || panelOpen) renderQuickPanel();
     }
 
+    let nextChimeCheck = 0;
+    let lastPomoShown = false;
+    let lastPomoText = "";
     function updatePomodoroHud() {
       if (pomoEndAt > 0) {
         const remain = pomoEndAt - Date.now();
         if (remain <= 0) {
           pomoEndAt = 0;
           pomoTotalMs = 0;
-          pomoPill.classList.remove("show");
+          if (lastPomoShown) {
+            lastPomoShown = false;
+            pomoPill.classList.remove("show");
+          }
           if (IS_PANEL_VIEW || panelOpen) renderQuickPanel();
         } else {
           const sec = Math.ceil(remain / 1000);
-          pomoTxt.textContent = `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
-          pomoPill.classList.add("show");
+          const nextTxt = `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
+          if (nextTxt !== lastPomoText) {
+            lastPomoText = nextTxt;
+            pomoTxt.textContent = nextTxt;
+          }
+          if (!lastPomoShown) {
+            lastPomoShown = true;
+            pomoPill.classList.add("show");
+          }
         }
-      } else {
+      } else if (lastPomoShown) {
+        lastPomoShown = false;
         pomoPill.classList.remove("show");
       }
     }
 
     function loop(now) {
       rafId = 0;
+      cancelLoopWake();
       if (isRenderPaused()) {
         pauseLoopAndPurge("loop");
         return;
       }
-      rafId = requestAnimationFrame(loop);
       updatePomodoroHud();
 
-      // Throttle calm stationary rest mode to ~24fps (5x fewer transparent frame commits & zero GPU/CPU waste during 24/7 idle!)
-      const isCalmRest =
-        mode === "rest" &&
-        !clipXfade.active &&
-        !landAnim.active &&
-        !entranceAnim.active &&
-        !wandMode &&
-        !catHovered &&
-        !strollActive &&
-        !dragging &&
-        !nativeDragActive &&
-        !thrownTreat &&
-        particles.length === 0 &&
-        shockwaves.length === 0 &&
-        floatingTexts.length === 0 &&
-        wandTrail.length === 0 &&
-        !(activeEggFx.kind && now < activeEggFx.until) &&
+      // Adaptive frame pacing for both Windows DWM WebView2 and macOS ProMotion WKWebView Metal:
+      // - Interactive physics / drag / wand / hover / bursts: immediate rAF (~60fps cap)
+      // - Settled workloop/oneshot (9-12fps sprites): timer-paced ~30fps (avoids 120-240Hz BeginMainFrame spin!)
+      // - Calm rest (including passive ambient aura motes): timer-paced ~24fps with dt-normalized FX physics
+      let hasActiveParticles = false;
+      for (let i = 0; i < particles.length; i++) {
+        if (!particles[i].passive) { hasActiveParticles = true; break; }
+      }
+      const springsSettled =
         Math.abs(squashX - 1) < 0.002 &&
         Math.abs(squashY - 1) < 0.002 &&
         Math.abs(tiltDeg) < 0.12 &&
         Math.abs(bodyOffX) < 0.12 &&
         Math.abs(bodyOffY) < 0.12;
-      if (isCalmRest && now - lastRestDrawAt < 41) {
+      const needsHighFps =
+        clipXfade.active ||
+        landAnim.active ||
+        entranceAnim.active ||
+        wandMode ||
+        catHovered ||
+        strollActive ||
+        dragging ||
+        nativeDragActive ||
+        Boolean(thrownTreat) ||
+        hasActiveParticles ||
+        shockwaves.length > 0 ||
+        floatingTexts.length > 0 ||
+        wandTrail.length > 0 ||
+        Boolean(activeEggFx.kind && now < activeEggFx.until) ||
+        !springsSettled;
+      const minFrameGap = needsHighFps ? 15 : (mode === "rest" ? 41 : 32);
+      if (lastLoopDrawAt && now - lastLoopDrawAt < minFrameGap) {
+        scheduleNextLoopTick(minFrameGap - (now - lastLoopDrawAt));
         return;
       }
-      renderFx(now);
+      lastLoopDrawAt = now;
+      scheduleNextLoopTick(minFrameGap);
+      const effAuraLoop = getEffectiveAura(prefs.care);
+      renderFx(now, effAuraLoop);
 
       const W = viewW || Math.round(prefs.sizePx * 1.5);
       const H = viewH || prefs.sizePx;
@@ -8069,7 +8380,7 @@
           applyWorkState(currentWorkState);
         }
       }
-      const isSleepy = isNapping || (isNightSleepHours() && (prefs.care?.energy ?? 88) < 28);
+      const isSleepy = isNapping || ((prefs.care?.energy ?? 88) < 28 && isNightSleepHours());
       if (isSleepy && now - lastZzzAt > (isNapping ? 850 : 2400)) {
         lastZzzAt = now;
         particles.push({
@@ -8085,19 +8396,22 @@
           rot: 0,
           vrot: 0,
           glyph: "Z",
+          passive: true,
         });
       }
-      const curD = new Date();
-      if (curD.getMinutes() === 0 && curD.getHours() !== lastChimeHour) {
-        lastChimeHour = curD.getHours();
-        if (mode === "rest" && currentWorkState === "idle") {
-          synthPlay("starChime");
-          showBubble(tt("toast.hourlyChime", { h: String(lastChimeHour).padStart(2, "0") }), "", 5200);
+      if (now >= nextChimeCheck) {
+        const curD = new Date();
+        nextChimeCheck = now + 1000 - curD.getMilliseconds();
+        if (curD.getMinutes() === 0 && curD.getHours() !== lastChimeHour) {
+          lastChimeHour = curD.getHours();
+          if (mode === "rest" && currentWorkState === "idle") {
+            synthPlay("starChime");
+            showBubble(tt("toast.hourlyChime", { h: String(lastChimeHour).padStart(2, "0") }), "", 5200);
+          }
         }
       }
 
       const curBfLoop = getActiveCareBuff(prefs.care);
-      const effAuraLoop = getEffectiveAura(prefs.care);
       if (isNapping && now - (window.__lastNapRegenAt || 0) > 4000) {
         window.__lastNapRegenAt = now;
         if ((prefs.care?.energy ?? 88) < 100) {
@@ -8111,10 +8425,10 @@
         } else if (curBfLoop && curBfLoop.kind === "float") {
           spawnBurst(W * (0.38 + Math.random() * 0.24), H * 0.78, 1, ["#f9a8d4", "#ddd6fe", "#bae6fd"], "bokeh");
         } else if ((curBfLoop && curBfLoop.kind === "resonance") || isPeakResonance(prefs.care)) {
-          particles.push({ x: W * (0.36 + Math.random() * 0.28), y: H * (0.62 + Math.random() * 0.22), vx: (Math.random() - 0.5) * 0.25, vy: -0.45 - Math.random() * 0.25, r: 3.1, alpha: 0.72, decay: 0.009, color: Math.random() < 0.5 ? "#fde68a" : "#6ee7b7", shape: "star4", rot: 0, vrot: 0.04, glyph: "" });
+          particles.push({ x: W * (0.36 + Math.random() * 0.28), y: H * (0.62 + Math.random() * 0.22), vx: (Math.random() - 0.5) * 0.25, vy: -0.45 - Math.random() * 0.25, r: 3.1, alpha: 0.72, decay: 0.009, color: Math.random() < 0.5 ? "#fde68a" : "#6ee7b7", shape: "star4", rot: 0, vrot: 0.04, glyph: "", passive: true });
         } else if (effAuraLoop !== "none") {
           const cols = effAuraLoop === "antigravity_god" ? ["#fde68a", "#f9a8d4"] : ["#bae6fd", "#f5a6d8"];
-          particles.push({ x: W * (0.38 + Math.random() * 0.24), y: H * (0.65 + Math.random() * 0.22), vx: (Math.random() - 0.5) * 0.2, vy: -0.35 - Math.random() * 0.25, r: 2.8, alpha: 0.60, decay: 0.008, color: cols[Math.random() < 0.5 ? 0 : 1], shape: "star4", rot: 0, vrot: 0.03, glyph: "" });
+          particles.push({ x: W * (0.38 + Math.random() * 0.24), y: H * (0.65 + Math.random() * 0.22), vx: (Math.random() - 0.5) * 0.2, vy: -0.35 - Math.random() * 0.25, r: 2.8, alpha: 0.60, decay: 0.008, color: cols[Math.random() < 0.5 ? 0 : 1], shape: "star4", rot: 0, vrot: 0.03, glyph: "", passive: true });
         }
       }
 
@@ -8354,7 +8668,7 @@
           }
         }
         targetCtx.drawImage(curBmp, col * clipFw, row * clipFh, clipFw, clipFh, 0, 0, W, H);
-      });
+      }, mode === "workloop" && !canBlend ? curBmp : null);
     }
 
     // --- Quick Panel & Sync ---
@@ -8868,6 +9182,7 @@
       if (mins <= 0) {
         pomoEndAt = 0;
         pomoTotalMs = 0;
+        lastPomoShown = false;
         pomoPill.classList.remove("show");
         showBubble(tt("toast.pomoStop"), "", 2200);
         broadcastPetUiState();
@@ -11347,10 +11662,12 @@
     let lastRenderHasTransform = false;
 
     function sampleHitAlpha(srcImg, sx, sy, sw, sh, key, nx, ny, forgiving) {
-      if (hitCacheKey !== key) {
+      if (hitCacheKey !== key || hitCacheSource !== srcImg || !hitPixels) {
         hitCtx.clearRect(0, 0, HIT_W, HIT_H);
         hitCtx.drawImage(srcImg, sx, sy, sw, sh, 0, 0, HIT_W, HIT_H);
+        hitPixels = hitCtx.getImageData(0, 0, HIT_W, HIT_H).data;
         hitCacheKey = key;
+        hitCacheSource = srcImg;
       }
       const pad = forgiving ? 2 : 0;
       const fx = nx * HIT_W - 0.5;
@@ -11361,10 +11678,11 @@
       const y0 = Math.max(0, cy0 - pad);
       const x1 = Math.min(HIT_W - 1, cx0 + 1 + pad);
       const y1 = Math.min(HIT_H - 1, cy0 + 1 + pad);
-      const data = hitCtx.getImageData(x0, y0, x1 - x0 + 1, y1 - y0 + 1).data;
       const minA = forgiving ? 16 : 36;
-      for (let i = 3; i < data.length; i += 4) {
-        if (data[i] >= minA) return true;
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) {
+          if (hitPixels[(y * HIT_W + x) * 4 + 3] >= minA) return true;
+        }
       }
       return false;
     }
@@ -11497,16 +11815,15 @@
       );
     }
 
-    function probeInteractiveUi(winX, winY, boxRect, nowPerf) {
+    function probeInteractiveUi(winX, winY, boxRect, nowPerf, rects) {
       if (document.body.classList.contains("orb-mode")) {
         return rectContains(restoreOrb?.getBoundingClientRect(), winX, winY, 4);
       }
       if (updateDialogEl?.classList.contains("show") && rectContains(updateDialogEl.getBoundingClientRect(), winX, winY, 4)) return true;
-      if (pomoPill?.classList.contains("show") && rectContains(pomoPill.getBoundingClientRect(), winX, winY, 3)) return true;
+      if (pomoPill?.classList.contains("show") && rectContains(rects.pomo = pomoPill.getBoundingClientRect(), winX, winY, 3)) return true;
       if (quotaPill?.classList.contains("show") && rectContains(quotaPill.getBoundingClientRect(), winX, winY, 3)) return true;
-      if (relaunchBtn?.classList.contains("show") && rectContains(relaunchBtn.getBoundingClientRect(), winX, winY, 3)) return true;
+      if (relaunchBtn?.classList.contains("show") && rectContains(rects.relaunch = relaunchBtn.getBoundingClientRect(), winX, winY, 3)) return true;
 
-      const cRect = controlsEl ? controlsEl.getBoundingClientRect() : null;
       const dockShown =
         stageEl.classList.contains("cat-hovered") ||
         (controlsEl && controlsEl.matches(":hover")) ||
@@ -11514,7 +11831,9 @@
         stageEl.classList.contains("wand-active") ||
         nowPerf < hoverBridgeGraceUntil;
 
-      if (dockShown && cRect && cRect.width > 0) {
+      const cRect = dockShown && controlsEl && controlsEl.getBoundingClientRect();
+      if (cRect) rects.controls = cRect;
+      if (cRect && cRect.width > 0) {
         if (rectContains(cRect, winX, winY, 2, 4)) return true;
         // Narrow vertical bridge only directly between shoes and revealed pill so mouse stays uninterrupted moving down
         if (catHovered && winX >= cRect.left && winX <= cRect.right && winY >= boxRect.top + boxRect.height * 0.84 && winY <= cRect.top) {
@@ -11624,7 +11943,7 @@
     function processPetHoverMove(winX, winY) {
       if (IS_PANEL_VIEW || dragging || nativeDragActive) return true;
       const nowPerf = performance.now();
-      const boxRect = canvasBox.getBoundingClientRect();
+      const boxRect = hoverBoxRect ??= canvasBox.getBoundingClientRect();
       const W = boxRect.width || Math.round(prefs.sizePx * 1.5);
       const H = boxRect.height || prefs.sizePx;
       const cx = winX - boxRect.left;
@@ -11637,7 +11956,8 @@
       }
 
       const onCat = isPointOnCat(cx, cy);
-      const onUi = probeInteractiveUi(winX, winY, boxRect, nowPerf);
+      const rects = {};
+      const onUi = !onCat && probeInteractiveUi(winX, winY, boxRect, nowPerf, rects);
       if (onCat || onUi) {
         touchUserActivity();
         hoverBridgeGraceUntil = nowPerf + 220;
@@ -11645,7 +11965,7 @@
         hoverBridgeGraceUntil = 0;
       }
       setCatHoverState(onCat || onUi);
-      if (typeof updatePetHoverFromPoint === "function") updatePetHoverFromPoint(winX, winY);
+      if (typeof updatePetHoverFromPoint === "function") updatePetHoverFromPoint(winX, winY, rects);
 
       if (onCat) {
         const nxNorm = (cx / W - 0.5) * 2;
@@ -11669,6 +11989,7 @@
     };
 
     window.__petNativeLeave = function () {
+      hoverBoxRect = null;
       wandPos.inside = false;
       wandPos.near = false;
       hoverBridgeGraceUntil = 0;
@@ -12037,7 +12358,6 @@
       setPanelOpen("toggle");
     });
 
-    setInterval(() => { if (!IS_PANEL_VIEW) applyCareTimeDrift(); }, 300000);
     setInterval(() => {
       if (!canDrivePetLogic()) return;
       if (pomoEndAt > 0) updatePomodoroHud();
@@ -12171,7 +12491,7 @@
       petCtrlTipEl.classList.add("show");
     }
 
-    function updatePetHoverFromPoint(winX, winY) {
+    function updatePetHoverFromPoint(winX, winY, rects = {}) {
       if (IS_PANEL_VIEW || document.body.classList.contains("orb-mode") || dragging || nativeDragActive) {
         if (activePetTipTarget) hidePetTip();
         return;
@@ -12181,7 +12501,7 @@
         document.body.classList.contains("panel-open") ||
         stageEl.classList.contains("wand-active");
       if (dockShown && controlsEl) {
-        const cr = controlsEl.getBoundingClientRect();
+        const cr = rects.controls || controlsEl.getBoundingClientRect();
         if (cr.width > 0 && winX >= cr.left - 2 && winX <= cr.right + 2 && winY >= cr.top - 2 && winY <= cr.bottom + 2) {
           for (let i = 0; i < petCtrlButtons.length; i++) {
             const btn = petCtrlButtons[i];
@@ -12194,14 +12514,14 @@
         }
       }
       if (pomoPill && pomoPill.classList.contains("show")) {
-        const pr = pomoPill.getBoundingClientRect();
+        const pr = rects.pomo || pomoPill.getBoundingClientRect();
         if (pr.width > 0 && winX >= pr.left && winX <= pr.right && winY >= pr.top && winY <= pr.bottom) {
           showPetTipImmediate(pomoPill);
           return;
         }
       }
       if (relaunchBtn && relaunchBtn.classList.contains("show")) {
-        const rr = relaunchBtn.getBoundingClientRect();
+        const rr = rects.relaunch || relaunchBtn.getBoundingClientRect();
         if (rr.width > 0 && winX >= rr.left && winX <= rr.right && winY >= rr.top && winY <= rr.bottom) {
           showPetTipImmediate(relaunchBtn);
           return;

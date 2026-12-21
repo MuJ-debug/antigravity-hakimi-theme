@@ -823,6 +823,20 @@ namespace HakimiFloatingPetWin
         private bool _probeHitPending = false;
         private long _probeHitLastAt = 0;
         private long _probeHitLastSent = 0;
+        private double _lastProbeMouseX = double.NaN;
+        private double _lastProbeMouseY = double.NaN;
+        private POINT _lastIdleCursor;
+        private RECT _panelBounds;
+        private bool _panelBoundsValid;
+        private long _lastIdleGeometryAt;
+        private IntPtr _cachedAgyForeground;
+        private double _cachedDpiScale = 1.0;
+        private long _cachedDpiScaleAt = 0;
+        private HashSet<uint> _cachedAgyPids = new HashSet<uint>();
+        private IntPtr _cachedAgyHwnd = IntPtr.Zero;
+        private long _cachedAgyScanAt = 0;
+        private IntPtr _lastTopmostFgHwnd = IntPtr.Zero;
+        private long _lastTopmostAssertAt = 0;
 
         private int _dragMouseStartX = 0;
         private int _dragMouseStartY = 0;
@@ -898,6 +912,8 @@ namespace HakimiFloatingPetWin
 
             _petWin = new FloatingHostForm(true);
             _panelWin = new FloatingHostForm(false);
+            _panelWin.LocationChanged += delegate { _panelBoundsValid = false; };
+            _panelWin.SizeChanged += delegate { _panelBoundsValid = false; };
 
             // Initial position at bottom-right of primary monitor work area
             var wa = Screen.PrimaryScreen.WorkingArea;
@@ -926,6 +942,8 @@ namespace HakimiFloatingPetWin
             SetPanelWindowPhysicalRect(_savedFullX, Math.Max(wa.Top + 8, _savedFullY - ScalePx(PANEL_H, scale)), ScalePx(PANEL_W, scale), ScalePx(PANEL_H, scale));
 
             _petWin.OnDpiScaleChanged = OnPetDpiChanged;
+            _petWin.LocationChanged += delegate { _lastIdleGeometryAt = 0; };
+            _petWin.SizeChanged += delegate { _lastIdleGeometryAt = 0; };
             _petWin.FormClosed += delegate
             {
                 if (!_internalDisposing && !_companionShutdown && !_userQuitRequested)
@@ -961,7 +979,7 @@ namespace HakimiFloatingPetWin
             }
             catch { }
 
-            _fastTimer = new System.Windows.Forms.Timer { Interval = 8 };
+            _fastTimer = new System.Windows.Forms.Timer { Interval = 30 };
             _fastTimer.Tick += delegate { FastMotionTick(); };
 
             _bindTimer = new System.Windows.Forms.Timer { Interval = 350 };
@@ -2037,8 +2055,12 @@ namespace HakimiFloatingPetWin
         {
             if (!_isPanelOpen || !_panelWin.IsHandleCreated) return;
             if (!_lastPanelIgnoresMouse && IsLeftButtonDown()) return;
-            RECT pf;
-            if (!Native.GetWindowRect(_panelWin.Handle, out pf)) return;
+            if (!_panelBoundsValid)
+            {
+                if (!Native.GetWindowRect(_panelWin.Handle, out _panelBounds)) return;
+                _panelBoundsValid = true;
+            }
+            RECT pf = _panelBounds;
             int padX = ScalePx(PANEL_PAD_X, scale);
             int padT = ScalePx(PANEL_PAD_T, scale);
             int padB = ScalePx(PANEL_PAD_B, scale);
@@ -2055,24 +2077,19 @@ namespace HakimiFloatingPetWin
         {
             if (!_petWin.IsHandleCreated) return;
             Native.SetWindowPos(_petWin.Handle, Native.HWND_TOPMOST, x, y, w, h, Native.SWP_NOACTIVATE);
-            _petWin.SyncWebViewBounds();
         }
 
         private void MovePetWindowOrigin(int x, int y)
         {
             if (!_petWin.IsHandleCreated) return;
             Native.SetWindowPos(_petWin.Handle, IntPtr.Zero, x, y, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOZORDER | Native.SWP_NOACTIVATE);
-            if (_petCtrl != null)
-            {
-                try { _petCtrl.NotifyParentWindowPositionChanged(); } catch { }
-            }
+            // OnLocationChanged already notifies WebView2 for this move.
         }
 
         private void SetPanelWindowPhysicalRect(int x, int y, int w, int h)
         {
             if (!_panelWin.IsHandleCreated) return;
             Native.SetWindowPos(_panelWin.Handle, Native.HWND_TOPMOST, x, y, w, h, Native.SWP_NOACTIVATE);
-            _panelWin.SyncWebViewBounds();
         }
 
         private void ShowPetWindowNoActivate()
@@ -2082,7 +2099,9 @@ namespace HakimiFloatingPetWin
             Native.SetWindowPos(_petWin.Handle, Native.HWND_TOPMOST, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | Native.SWP_SHOWWINDOW);
             if (_petCtrl != null && !_hostPowerSuspended) { try { _petCtrl.put_IsVisible(true); } catch { } }
             _isShowingOnScreen = true;
+            _lastIdleGeometryAt = 0;
             NotifyPetHostSuspended(_hostPowerSuspended || _isOrbMode);
+            UpdateFastTimerPace(true);
         }
 
         private void HidePetWindow()
@@ -2097,6 +2116,7 @@ namespace HakimiFloatingPetWin
         private void ShowPanelWindow()
         {
             if (!_panelWin.IsHandleCreated) return;
+            _panelBoundsValid = false;
             SetPanelIgnoresMouse(false);
             PositionPanelNearPet();
             if (_panelCtrl != null) { try { _panelCtrl.put_IsVisible(true); } catch { } }
@@ -2116,6 +2136,7 @@ namespace HakimiFloatingPetWin
 
         private void OnPetDpiChanged()
         {
+            _cachedDpiScaleAt = 0;
             try
             {
                 RECT r;
@@ -2428,16 +2449,53 @@ namespace HakimiFloatingPetWin
             );
         }
 
+        private void UpdateFastTimerPace(bool active)
+        {
+            int targetMs = active ? 8 : (_isShowingOnScreen ? 30 : 250);
+            if (_fastTimer != null && _fastTimer.Interval != targetMs)
+            {
+                _fastTimer.Interval = targetMs;
+            }
+        }
+
+        private double GetCachedPetDpiScale()
+        {
+            long now = NowMs();
+            if (_cachedDpiScaleAt == 0 || now - _cachedDpiScaleAt >= 2000)
+            {
+                _cachedDpiScale = Native.GetDpiScale(_petWin.Handle);
+                _cachedDpiScaleAt = now;
+            }
+            return _cachedDpiScale > 0 ? _cachedDpiScale : 1.0;
+        }
+
         private void FastMotionTick()
         {
             try
             {
-                if (!_isShowingOnScreen || !_petWin.IsHandleCreated) return;
+                if (!_isShowingOnScreen || !_petWin.IsHandleCreated)
+                {
+                    UpdateFastTimerPace(false);
+                    return;
+                }
+                POINT m;
+                if (!Native.GetCursorPos(out m)) return;
+                bool highRate = _nativeDragging || _dragArmed || _nativeStrolling || _landCoastActive ||
+                    _sideDockAnimActive || _wandActive || _wasInsideWin || _isPanelOpen;
+                UpdateFastTimerPace(highRate);
+                long nowIdleMs = NowMs();
+                if (!highRate && _lastIgnoresMouse && string.IsNullOrEmpty(_sideDockEdge))
+                {
+                    if (m.X == _lastIdleCursor.X && m.Y == _lastIdleCursor.Y &&
+                        nowIdleMs - _lastIdleGeometryAt < 250) return;
+                    _lastIdleCursor = m;
+                    _lastIdleGeometryAt = nowIdleMs;
+                }
+                else _lastIdleGeometryAt = 0;
+
                 RECT f;
                 if (!Native.GetWindowRect(_petWin.Handle, out f)) return;
-                double scale = Native.GetDpiScale(_petWin.Handle);
-                POINT m;
-                Native.GetCursorPos(out m);
+                double scale = GetCachedPetDpiScale();
                 if (_isPanelOpen) SyncPanelHitTestAtPoint(m, scale);
 
                 // Native 120Hz drag auto-promotion: if cursor pressed on Hakimi and moved >=4.5px,
@@ -2519,7 +2577,6 @@ namespace HakimiFloatingPetWin
                         }
                         return;
                     }
-                    long nowIdleMs = NowMs();
                     if (nowIdleMs - _lastIdleHitCheckMs < 18) return;
                     _lastIdleHitCheckMs = nowIdleMs;
                     if (!_lastIgnoresMouse && IsLeftButtonDown()) return;
@@ -2875,6 +2932,7 @@ namespace HakimiFloatingPetWin
                     {
                         _wasInsideWin = false;
                         _probeHitPending = false;
+                        UpdateFastTimerPace(_nativeDragging || _dragArmed || _nativeStrolling || _landCoastActive || _sideDockAnimActive || _wandActive || _isPanelOpen);
                         EvalPetJs("window.__petNativeLeave && window.__petNativeLeave();");
                     }
                     return;
@@ -2884,6 +2942,12 @@ namespace HakimiFloatingPetWin
                 double relTopY = (m.Y - f.Top) / scale;
                 bool syncFirstEntry = !_wasInsideWin;
                 _wasInsideWin = true;
+                if (syncFirstEntry) UpdateFastTimerPace(true);
+                // Compare local coordinates, not screen coordinates. A cel or a hover
+                // control can change underneath a stationary mouse.
+                long nowProbeMs = NowMs();
+                if (!syncFirstEntry && !_nativeStrolling && relTopX == _lastProbeMouseX &&
+                    relTopY == _lastProbeMouseY && nowProbeMs - _probeHitLastSent < 80) return;
                 bool syncHit = CheckSyncAlphaMask(relTopX, relTopY, f.Width / scale, f.Height / scale);
                 if (syncFirstEntry)
                 {
@@ -2894,7 +2958,6 @@ namespace HakimiFloatingPetWin
                     // Instant 0ms synchronous wake-up when cursor moves from transparent margin onto Hakimi's opaque body
                     SetWinIgnoresMouse(false);
                 }
-                long nowProbeMs = NowMs();
                 if (_probeHitPending && nowProbeMs - _probeHitLastSent > 320)
                 {
                     _probeHitPending = false;
@@ -2903,6 +2966,8 @@ namespace HakimiFloatingPetWin
                 {
                     _probeHitLastAt = nowProbeMs;
                     _probeHitLastSent = nowProbeMs;
+                    _lastProbeMouseX = relTopX;
+                    _lastProbeMouseY = relTopY;
                     _probeHitPending = true;
                     try
                     {
@@ -2926,18 +2991,52 @@ namespace HakimiFloatingPetWin
         {
             bestHwnd = IntPtr.Zero;
             bestRect = new RECT();
-            agyPids = new HashSet<uint>();
-            try
+            long now = NowMs();
+
+            // Window selection and process discovery have different lifetimes. Check
+            // ownership on every cache hit (HWNDs can be recycled), and refresh bounds
+            // immediately even while the PID set is cached.
+            IntPtr foreground = Native.GetForegroundWindow();
+            bool sameForeground = foreground == _cachedAgyForeground;
+            _cachedAgyForeground = foreground;
+            long age = now - _cachedAgyScanAt;
+            bool fresh = _cachedAgyScanAt > 0 && sameForeground && age >= 0 && age < (_cachedAgyPids.Count == 0 ? 800 : 3500);
+            if (!fresh)
             {
-                var procs = Process.GetProcessesByName("Antigravity");
-                foreach (var p in procs)
+                var next = new HashSet<uint>();
+                try
                 {
-                    try { agyPids.Add((uint)p.Id); } catch { }
-                    finally { try { p.Dispose(); } catch { } }
+                    foreach (var p in Process.GetProcessesByName("Antigravity"))
+                    {
+                        try { next.Add((uint)p.Id); } catch { }
+                        finally { p.Dispose(); }
+                    }
+                    _cachedAgyPids = next;
+                    _cachedAgyScanAt = now;
+                }
+                catch { }
+            }
+            agyPids = _cachedAgyPids;
+            if (agyPids.Count == 0)
+            {
+                _cachedAgyHwnd = IntPtr.Zero;
+                return false;
+            }
+            if (fresh && _cachedAgyHwnd != IntPtr.Zero && Native.IsWindowVisible(_cachedAgyHwnd) &&
+                !Native.IsIconic(_cachedAgyHwnd))
+            {
+                uint owner;
+                Native.GetWindowThreadProcessId(_cachedAgyHwnd, out owner);
+                RECT cr;
+                if (agyPids.Contains(owner) &&
+                    (Native.DwmGetWindowAttribute(_cachedAgyHwnd, Native.DWMWA_EXTENDED_FRAME_BOUNDS, out cr, Marshal.SizeOf(typeof(RECT))) == 0 ||
+                    Native.GetWindowRect(_cachedAgyHwnd, out cr)) && cr.Width >= 360 && cr.Height >= 260)
+                {
+                    bestHwnd = _cachedAgyHwnd;
+                    bestRect = cr;
+                    return true;
                 }
             }
-            catch { }
-            if (agyPids.Count == 0) return false;
 
             IntPtr foundHwnd = IntPtr.Zero;
             RECT foundRect = new RECT();
@@ -2973,6 +3072,7 @@ namespace HakimiFloatingPetWin
 
             bestHwnd = foundHwnd;
             bestRect = foundRect;
+            _cachedAgyHwnd = foundHwnd;
             return foundHwnd != IntPtr.Zero;
         }
 
@@ -3177,13 +3277,12 @@ namespace HakimiFloatingPetWin
             try
             {
                 string prefsPath = Path.Combine(_baseDir, "prefs.json");
-                if (!File.Exists(prefsPath)) return;
                 DateTime mtime = File.GetLastWriteTimeUtc(prefsPath);
-                if (mtime <= _lastPrefsWriteUtc) return;
-                _lastPrefsWriteUtc = mtime;
+                if (mtime == _lastPrefsWriteUtc || mtime.Year <= 1601) return;
                 string raw = File.ReadAllText(prefsPath, Encoding.UTF8);
                 var obj = _json.DeserializeObject(raw) as Dictionary<string, object>;
                 if (obj == null) return;
+                _lastPrefsWriteUtc = mtime;
                 object v;
                 if (obj.TryGetValue("language", out v) && v is string && !string.IsNullOrEmpty((string)v))
                 {
@@ -3205,10 +3304,6 @@ namespace HakimiFloatingPetWin
                 {
                     string dm = (string)v;
                     _petDockMode = string.Equals(dm, "composer", StringComparison.OrdinalIgnoreCase) ? "composer" : "desktop";
-                }
-                if (obj.TryGetValue("language", out v) && v is string && !string.IsNullOrEmpty((string)v))
-                {
-                    _lang = (string)v;
                 }
                 if (obj.TryGetValue("bgEnabled", out v) && v is bool)
                 {
@@ -3636,6 +3731,19 @@ namespace HakimiFloatingPetWin
             string splashM = GetString(health, "splashMode");
             if (string.IsNullOrEmpty(splashM)) splashM = _splashMode;
 
+            bool splashChanged = (_splashMode != splashM);
+            _autoAttachTheme = autoAttachOn;
+            _splashMode = splashM;
+            ApplyCdpConnectionState(cdpOk);
+            if (splashChanged) UpdateTrayMenuText();
+
+            long curMs = NowMs();
+            if (cdpOk || !_bgEnabled)
+            {
+                _noCdpFirstSeenMs = 0;
+                if (cdpOk) _lastNotifiedNoCdpHwnd = IntPtr.Zero;
+                return;
+            }
             IntPtr agyHwnd;
             RECT agyRect;
             HashSet<uint> agyPids;
@@ -3645,20 +3753,7 @@ namespace HakimiFloatingPetWin
                 _noCdpFirstSeenMs = 0;
                 _lastNotifiedNoCdpHwnd = IntPtr.Zero;
             }
-
-            bool splashChanged = (_splashMode != splashM);
-            _autoAttachTheme = autoAttachOn;
-            _splashMode = splashM;
-            ApplyCdpConnectionState(cdpOk);
-            if (splashChanged) UpdateTrayMenuText();
-
-            long curMs = NowMs();
-            if (!hasAgyWin || cdpOk || !_bgEnabled)
-            {
-                _noCdpFirstSeenMs = 0;
-                if (cdpOk) _lastNotifiedNoCdpHwnd = IntPtr.Zero;
-                return;
-            }
+            if (!hasAgyWin) return;
             if (_noCdpFirstSeenMs == 0)
             {
                 _noCdpFirstSeenMs = curMs;
@@ -3719,8 +3814,15 @@ namespace HakimiFloatingPetWin
                         }
                         else
                         {
-                            // Keep pet topmost above other Windows apps without stealing focus
-                            Native.SetWindowPos(_petWin.Handle, Native.HWND_TOPMOST, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
+                            // Keep pet topmost above other Windows apps only when foreground changes or every 4s (avoids 3Hz DWM z-order thrash)
+                            IntPtr curFg = Native.GetForegroundWindow();
+                            long nowTop = NowMs();
+                            if (curFg != _lastTopmostFgHwnd || nowTop - _lastTopmostAssertAt >= 4000)
+                            {
+                                _lastTopmostFgHwnd = curFg;
+                                _lastTopmostAssertAt = nowTop;
+                                Native.SetWindowPos(_petWin.Handle, Native.HWND_TOPMOST, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
+                            }
                         }
                     }
                     else if (_isShowingOnScreen)
@@ -3780,7 +3882,7 @@ namespace HakimiFloatingPetWin
                                 nx = GetSideDockTargetX(_sideDockEdge, _sideDockPeeking, sMinX, sMaxX, cur.Width);
                                 ny = Math.Max(sMinY, Math.Min(sMaxY, cur.Top + dBottom));
                             }
-                            MovePetWindowOrigin(nx, ny);
+                            if (nx != cur.Left || ny != cur.Top) MovePetWindowOrigin(nx, ny);
                             _savedFullX = nx;
                             _savedFullY = ny;
                             if (_hasSavedOrbPos) { _savedOrbX += dRight; _savedOrbY += dBottom; }
@@ -3879,6 +3981,7 @@ namespace HakimiFloatingPetWin
                     bool hasGrabX = TryGetDouble(body, "grabX", out rawGrabX);
                     bool hasGrabY = TryGetDouble(body, "grabY", out rawGrabY);
                     bool hasGrabTop = TryGetDouble(body, "grabTop", out rawGrabTop);
+                    UpdateFastTimerPace(true);
                     _dragArmed = true;
                     _dragArmSawNativeBtnDown = IsLeftButtonDown();
                     _dragArmAtMs = NowMs();
@@ -3969,6 +4072,7 @@ namespace HakimiFloatingPetWin
                 else if (type == "setWand")
                 {
                     _wandActive = GetBool(body, "active", false);
+                    if (_wandActive) UpdateFastTimerPace(true);
                     _lastWandTickMs = 0;
                     if (!_wandActive)
                     {
@@ -3986,6 +4090,7 @@ namespace HakimiFloatingPetWin
                     if (stActive && !_isPanelOpen && !_isOrbMode && !_nativeDragging && string.IsNullOrEmpty(_sideDockEdge) && (Math.Abs(stVx) > 0.1 || Math.Abs(stVy) > 0.1))
                     {
                         _nativeStrolling = true;
+                    UpdateFastTimerPace(true);
                         _nativeStrollVx = stVx;
                         _nativeStrollVy = stVy;
                         _lastStrollTickMs = NowMs();

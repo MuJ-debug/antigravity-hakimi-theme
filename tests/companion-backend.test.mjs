@@ -599,3 +599,218 @@ test("106-pack v2 cache-buster stamps and dev-branch pack lookup stay consistent
   assert.match(companionSrc, /branch:\s*activeBranch/);
   assert.ok(compareVersions(versionMeta.version, "11.31") > 0, `version ${versionMeta.version} should exceed 11.31`);
 });
+
+test("glass, focus glow, visible wallpaper and sidebar retain original quality while preventing GPU thrash", () => {
+  const src = fs.readFileSync(path.join(source, "loop-companion.mjs"), "utf8");
+  const values = name => [...src.matchAll(new RegExp("--gh-" + name + ": (\\d+)", "g"))].map(m => +m[1]);
+  assert.deepEqual(values("blur-panel"), [30, 36, 26, 28]);
+  assert.deepEqual(values("blur-card"), [22, 26, 20, 22]);
+  assert.deepEqual(values("sat-panel"), [185, 148, 215, 180]);
+  assert.deepEqual(values("sat-card"), [165, 142, 195, 168]);
+  assert.match(src, /backdrop-filter: blur\(42px\) saturate\(170%\)/);
+  assert.match(src, /backdrop-filter: blur\(var\(--gh-blur-card\)\)/);
+  assert.doesNotMatch(src, /\\filter:/);
+  assert.match(src, /html\[data-gh-bg-mounted="1"\]::before\s*\{\s*display:\s*none\s*!important;/);
+  assert.match(src, /html\[data-gh-blur-half="1"\] #\\\$\{BG_LAYER_ID\} \.gh-bg-media-stage[\s\S]{0,400}transform: scale\(2\) translateZ\(0\);[\s\S]{0,200}blur\(calc\(var\(--gh-bg-blur, 0px\) \* 0\.5\)\)/);
+  assert.match(src, /html \.surface-composer:focus-within\s*\{[\s\S]{0,420}0 0 28px rgba\(146, 184, 255, 0\.22\)/);
+  assert.doesNotMatch(src, /\.surface-composer:focus-within::after\s*\{[^}]*animation:\s*ghComposerBreathe/);
+  assert.match(src, /if \(CANVAS_FIT \|\| CANVAS_COVER\) \{\s*const bgAmb[\s\S]{0,120}bgLayer\.appendChild\(bgAmb\)/);
+  assert.match(src, /\[role="listbox"\]:not\(:empty\)/);
+  assert.doesNotMatch(src, /workbenchUnfocusedIdle|CanvasRenderingContext2D\.prototype\.(?:fill|stroke)\s*=/);
+  assert.match(src, /Math\.min\(2\.5, window\.devicePixelRatio/);
+  assert.match(src, /const artStepMs = artActive \? 20 : 48;/);
+  assert.match(src, /geo\.gradient = g/);
+});
+
+test("pet animation still runs physics but only paints changed workloop cels", () => {
+  const html = fs.readFileSync(path.join(source, "pet-window.html"), "utf8");
+  for (const [, script] of html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)) new vm.Script(script);
+  const ctx = { save() {}, restore() {}, translate() {}, scale() {}, rotate() {}, drawImage() {}, setTransform() {},
+    clearRect() { this.clears = (this.clears || 0) + 1; } };
+  const canvas = { width: 360, height: 240, style: { removeProperty(k) { delete this[k]; } } };
+  const env = {
+    ctx, canvas, viewW: 360, viewH: 240, prefs: { care: {}, petShadow: false },
+    mode: "workloop", activeClip: "work_tool", frameIdx: 0, facingLeft: false,
+    dragging: false, nativeDragActive: false, wandMode: false, catHovered: false, strollActive: false,
+    floatOffsetCur: 0, activeEggFx: {}, microFloatBlend: 1, clipXfade: {}, hasDrawnFrame: false,
+    paintedBitmap: null, paintedClip: null, paintedFrame: -1, paintedLeft: false,
+    contactShown: false, contactPaintedW: 0, contactPaintedH: 0, contactPaintedY: 9999,
+    compositeY: 0, IS_WIN_WEBVIEW: true, IS_PANEL_VIEW: false,
+    shownRest: null, restLayer: { isConnected: true, style: {}, replaceChildren() {} },
+    curRestSway: 0, curRestBreathY: 0, curRestBreathScaleY: 1,
+    performance: { now: () => 0 }, getActiveCareBuff() {}, getEffectiveAura() { return "none"; },
+    drawAccessoryBehind() {}, drawAccessoryFront() {}, curFrameCtx: { ...ctx },
+    prevFrameCanvas: canvas, curFrameCanvas: canvas, HAS_PLUS_LIGHTER: true,
+  };
+  const part = (a, b) => html.slice(html.indexOf(a), html.indexOf(b, html.indexOf(a)));
+  const draw = vm.runInNewContext(part("let physLastNow", "function impulseJelly") +
+    part("function drawContactShadow", "function pickRestPoseSource") + "\ndrawTransformed", env);
+  const bitmap = {};
+  const paint = (time, img = bitmap) => draw(time, () => {}, img);
+  for (let i = 0; i < 60; i++) {
+    env.frameIdx = Math.floor(i / 5);
+    paint(1000 + i * 1000 / 60);
+  }
+  assert.equal(ctx.clears, 12);
+  assert.ok(env.compositeY && env.compositeY === env.lastRenderOffY);
+  env.facingLeft = true;
+  paint(2000);
+  env.activeClip = "work_think";
+  paint(2016);
+  paint(2032, {}); // replacement sheet
+  paint(2048, null); // in-cel blend
+  paint(2064);
+  assert.equal(ctx.clears, 17);
+  env.prefs.care.equippedAcc = "halo";
+  paint(2080);
+  paint(2096);
+  assert.equal(ctx.clears, 19);
+  assert.equal(env.compositeY, 0);
+  env.prefs.care.equippedAcc = "none";
+  env.clipXfade = { active: true, start: 2100, duration: 80 };
+  paint(2116);
+  paint(2132);
+  paint(2200);
+  assert.equal(ctx.clears, 22);
+  env.mode = "rest";
+  env.facingLeft = false;
+  env.microFloatBlend = 0;
+  const pose = () => ({ naturalWidth: 600, naturalHeight: 400, style: {}, remove() {} });
+  const open = pose(), blink = pose();
+  const rest = (time, img) => draw(time, () => assert.fail("settled rest painted twice"), null, img);
+  rest(2220, open);
+  const initial = open.style.transform;
+  env.curRestBreathY = -2;
+  env.curRestBreathScaleY = 1.017;
+  rest(2270, open);
+  assert.notEqual(open.style.transform, initial);
+  rest(2320, blink);
+  assert.equal(env.shownRest, blink);
+  assert.equal(ctx.clears, 23);
+  env.catHovered = true;
+  paint(2336, null);
+  assert.equal(env.shownRest, null);
+  assert.equal(ctx.clears, 24);
+});
+
+test("alpha probes reuse one read per sprite and keep strict and forgiving thresholds", () => {
+  const html = fs.readFileSync(path.join(source, "pet-window.html"), "utf8");
+  let reads = 0;
+  const hitCtx = { clearRect() {}, drawImage() {}, getImageData() {
+    reads++;
+    const data = new Uint8Array(8 * 8 * 4);
+    data[(4 * 8 + 4) * 4 + 3] = 32;
+    data[(0 * 8 + 0) * 4 + 3] = 36;
+    return { data };
+  } };
+  const sample = vm.runInNewContext(html.slice(html.indexOf("function sampleHitAlpha"), html.indexOf("function isPointOnCat")) +
+    "\nsampleHitAlpha", { HIT_W: 8, HIT_H: 8, hitCtx, hitCacheKey: "", hitCacheSource: null, hitPixels: null });
+  const src = {};
+  const hit = (x, y, pad, key = "rest") => sample(src, 0, 0, 8, 8, key, x, y, pad);
+  assert.equal(hit(0, 0, false), true);
+  assert.equal(hit(0.5, 0.5, false), false);
+  assert.equal(hit(0.5, 0.5, true), true);
+  assert.equal(hit(1, 1, false), false);
+  assert.equal(reads, 1);
+  hit(0, 0, false, "work:1");
+  assert.equal(reads, 2);
+});
+
+test("versioned WebP sheets support immutable hits, conditional reloads and ranges", async t => {
+  const { run, base } = await readyCompanion(t, await unusedPort(t));
+  const dir = path.join(run.dir, "sheets");
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, "work_tool_0.webp");
+  fs.writeFileSync(file, "test sheet");
+  const url = base + "/sheets/work_tool_0.webp?v=esrgan7";
+  const res = await fetch(url);
+  assert.equal(await res.text(), "test sheet");
+  assert.match(res.headers.get("cache-control"), /max-age=31536000, immutable/);
+  const tag = res.headers.get("etag");
+  assert.ok(tag);
+  const get = headers => fetch(url, { headers });
+  const cached = await get({ "If-None-Match": '"older", ' + tag });
+  assert.equal(cached.status, 304);
+  assert.equal(await cached.text(), "");
+  const partial = await get({ Range: "bytes=1-3" });
+  assert.equal(partial.status, 206);
+  assert.equal(partial.headers.get("etag"), tag);
+  assert.equal(await partial.text(), "est");
+  fs.writeFileSync(file, "replacement");
+  const updated = await get({ "If-None-Match": tag });
+  assert.equal(await updated.text(), "replacement");
+  assert.notEqual(updated.headers.get("etag"), tag);
+});
+
+test("front-only particles never clear the back layer, and both layers clear once on expiry", () => {
+  const html = fs.readFileSync(path.join(source, "pet-window.html"), "utf8");
+  const layer = () => ({
+    clears: 0, clearRect() { this.clears++; }, save() {}, restore() {}, beginPath() {},
+    stroke() {}, ellipse() {}, fillText() {}, translate() {}, scale() {}, arc() {}, fill() {},
+    createRadialGradient() { return { addColorStop() {} }; },
+  });
+  const bgFxCtx = layer(), fxCtx = layer();
+  const env = { bgFxCtx, fxCtx, mode: "rest", pomoEndAt: 0, activeEggFx: {}, wandMode: false, wandTrail: [],
+    drawFourPointStar() {}, forEachDepthEllipseSubArc() {},
+    particles: [], floatingTexts: [], thrownTreat: null, shockwaves: [], viewW: 360, viewH: 240 };
+  const fx = vm.runInNewContext(html.slice(html.indexOf("let backFxDirty"), html.indexOf("function syncCanvasSize")) +
+    "\nrenderFx", env);
+  fx(1, "none");
+  env.floatingTexts.push({ text: "test", alpha: 1, decay: 0.1, vy: 0, y: 10 });
+  fx(20, "none");
+  fx(40, "none");
+  assert.deepEqual([bgFxCtx.clears, fxCtx.clears], [0, 1]);
+  env.floatingTexts.length = 0;
+  fx(60, "aurora_ring");
+  fx(80, "none");
+  fx(100, "none");
+  assert.deepEqual([bgFxCtx.clears, fxCtx.clears], [1, 3]);
+  env.pomoTotalMs = 60000;
+  env.pomoEndAt = Date.now() + env.pomoTotalMs;
+  fx(120, "none");
+  env.pomoEndAt = 0;
+  fx(140, "none");
+  fx(160, "none");
+  assert.deepEqual([bgFxCtx.clears, fxCtx.clears], [2, 4]);
+});
+
+test("holiday drawing wrappers are local to their canvas and detach on removal", () => {
+  const src = fs.readFileSync(path.join(source, "loop-companion.mjs"), "utf8");
+  const proto = { fill() {}, stroke() {} };
+  const snow = Object.create(proto), unrelated = Object.create(proto);
+  const cv = { isConnected: true, parentElement: { getAttribute: () => "holiday-snow-overlay" }, getContext: () => snow };
+  const hooks = new Map();
+  const sync = vm.runInNewContext(src.slice(src.indexOf("function syncSnowCanvases"), src.indexOf("window.__ghSnowState =")) +
+    "\nsyncSnowCanvases", { Path2D: class {}, snowHooks: hooks, document: {
+      querySelectorAll: () => cv.isConnected ? [{ getContext() { throw Error('transferred'); } }, cv] : [],
+    } });
+  const wrapped = snow.fill;
+  sync();
+  assert.equal(wrapped, snow.fill);
+  assert.notEqual(wrapped, unrelated.fill);
+  assert.equal(hooks.size, 1);
+  cv.isConnected = false;
+  sync();
+  assert.equal(snow.fill, proto.fill);
+  assert.equal(snow.stroke, proto.stroke);
+  assert.equal(hooks.size, 0);
+});
+
+test("native hosts pace idle timers and recheck stationary hover", () => {
+  const winCs = fs.readFileSync(path.join(source, "floating-pet-win.cs"), "utf8");
+  const macJs = fs.readFileSync(path.join(source, "floating-pet.js"), "utf8");
+  assert.match(winCs, /private void UpdateFastTimerPace\(bool active\)/);
+  assert.match(winCs, /relTopX == _lastProbeMouseX/);
+  assert.match(winCs, /nowProbeMs - _probeHitLastSent < 80/);
+  assert.match(winCs, /_cachedAgyScanAt/);
+  assert.match(macJs, /cachedAgyAppAt/);
+  assert.match(macJs, /relTopX === lastProbeMx/);
+  assert.match(macJs, /nowProbeMs - probeHitLastSent < 80/);
+  assert.match(macJs, /NSWorkspaceScreensDidSleepNotification/);
+  assert.match(macJs, /setWantsLayer\(true\)/);
+  const petHtml = fs.readFileSync(path.join(source, "pet-window.html"), "utf8");
+  assert.match(petHtml, /function drawGlowStarCached\(/);
+  assert.match(petHtml, /const minFrameGap = needsHighFps \? 15 : \(mode === "rest" \? 41 : 32\);/);
+  assert.match(petHtml, /#pet-bubble\.show\s*\{[\s\S]{0,220}backdrop-filter:\s*blur\(26px\)/);
+  assert.doesNotMatch(petHtml, /#pet-bubble\s*\{[^}]*backdrop-filter:/);
+});
