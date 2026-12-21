@@ -51,7 +51,7 @@ const CHECK_INJECTION_ONLY = process.argv.includes("--check-injection");
   process.env.no_proxy = merged;
 })();
 
-const VERSION = "11.32-dev.4";
+const VERSION = "11.32-dev.5";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -8346,7 +8346,49 @@ function buildInjectionScript(
       --vscode-titleBar-inactiveBackground: transparent !important;
       --vscode-titleBar-activeForeground: #16203d !important;
       --vscode-titleBar-inactiveForeground: rgba(68, 82, 122, 0.72) !important;
+      --editor-line-number-foreground: #6b7a9e !important;
+      --syntax-default-fg: #182342 !important;
+      --syntax-comment: #64748b !important;
+      --syntax-punctuation: #475569 !important;
+      --syntax-operator: #0f4c81 !important;
+      --syntax-variable: #1e293b !important;
+      --syntax-property: #be185d !important;
+      --syntax-deleted: #be123c !important;
+      --syntax-tag: #be185d !important;
+      --syntax-constant: #b45309 !important;
+      --syntax-number: #6d28d9 !important;
+      --syntax-string: #15803d !important;
+      --syntax-inserted: #15803d !important;
+      --syntax-attr-name: #0f766e !important;
+      --syntax-builtin: #0369a1 !important;
+      --syntax-attr-value: #15803d !important;
+      --syntax-keyword: #1d4ed8 !important;
+      --syntax-function: #9a3412 !important;
+      --syntax-class-name: #7c2d12 !important;
+      --syntax-regex: #c2410c !important;
       color: #16203d;
+    }
+    html[data-gh-preset="daylight"] :is(.theme-dark, .dark, .dark-theme) {
+      --syntax-default-fg: #182342 !important;
+      --syntax-comment: #64748b !important;
+      --syntax-punctuation: #475569 !important;
+      --syntax-operator: #0f4c81 !important;
+      --syntax-variable: #1e293b !important;
+      --syntax-property: #be185d !important;
+      --syntax-deleted: #be123c !important;
+      --syntax-tag: #be185d !important;
+      --syntax-constant: #b45309 !important;
+      --syntax-number: #6d28d9 !important;
+      --syntax-string: #15803d !important;
+      --syntax-inserted: #15803d !important;
+      --syntax-attr-name: #0f766e !important;
+      --syntax-builtin: #0369a1 !important;
+      --syntax-attr-value: #15803d !important;
+      --syntax-keyword: #1d4ed8 !important;
+      --syntax-function: #9a3412 !important;
+      --syntax-class-name: #7c2d12 !important;
+      --syntax-regex: #c2410c !important;
+      --editor-line-number-foreground: #6b7a9e !important;
     }
     html[data-gh-preset="daylight"] {
       background: #eef4fe !important;
@@ -8838,11 +8880,12 @@ function buildInjectionScript(
     }
 
     /* Daylight Recessed Glacier-Glass Code Blocks, Blockquotes, Inline Code, Links & Tables */
-    html[data-gh-preset="daylight"] pre {
+    html[data-gh-preset="daylight"] pre,
+    html[data-gh-preset="daylight"] .md-code-surface:not(:where(pre .md-code-surface)) {
       background-image:
         var(--gh-grain-img),
         linear-gradient(90deg, transparent 6%, rgba(86, 162, 255, 0.34) 32%, rgba(244, 194, 96, 0.30) 50%, rgba(232, 144, 206, 0.28) 70%, transparent 94%),
-        linear-gradient(160deg, var(--gh-code-bg) 0%, rgba(247, 246, 255, 0.84) 100%) !important;
+        linear-gradient(160deg, var(--gh-code-bg) 0%, rgba(247, 246, 255, 0.88) 100%) !important;
       border: 1px solid rgba(108, 144, 218, 0.24) !important;
       box-shadow:
         inset 0 2px 8px rgba(48, 72, 148, 0.06),
@@ -8850,6 +8893,13 @@ function buildInjectionScript(
         0 6px 18px rgba(42, 66, 136, 0.07) !important;
       color: #182342 !important;
     }
+    html[data-gh-preset="daylight"] :is(pre, .md-code-surface, .code-block, code[class*="language-"], pre[class*="language-"]) {
+      color: #182342 !important;
+      text-shadow: none !important;
+    }
+    html[data-gh-preset="daylight"] :is(.theme-dark, .theme-light) .token.reference { color: #be185d !important; }
+    html[data-gh-preset="daylight"] :is(.theme-dark, .theme-light) :is(.token.type, .token.definition) { color: #0369a1 !important; }
+    html[data-gh-preset="daylight"] :is(.theme-dark, .theme-light) .token.macro { color: #c2410c !important; }
     html[data-gh-preset="daylight"] pre .md-code-surface > div:first-child {
       border-bottom: 1px solid rgba(108, 144, 218, 0.20) !important;
       background: rgba(244, 249, 255, 0.78) !important;
@@ -8867,9 +8917,20 @@ function buildInjectionScript(
     html[data-gh-preset="daylight"] pre .md-code-surface button:hover {
       background: rgba(88, 142, 242, 0.14) !important;
     }
-    /* Shiki supplies light ink only on a dark host. Avoid filtering nested tokens twice. */
-    html[data-gh-preset="daylight"][data-gh-native-theme="dark"] pre code span[style*="color"]:not(span[style*="color"] span) {
-      filter: brightness(0.43) saturate(1.3) contrast(1.1);
+    /* Antigravity's CodeBlock (.code-block > .code-line > .line-content > span) and DiffRow (.font-mono span)
+       omit <code> tags and emit dark-theme inline token RGB colors on a dark host. Invert luminance while
+       rotating hue +180deg back so white (#f8f8f2) becomes deep ink (#22252a), comments stay muted slate,
+       and every syntax hue (amber, emerald, violet, sapphire, crimson) hits crisp WCAG AAA contrast. */
+    html[data-gh-preset="daylight"][data-gh-native-theme="dark"] :is(
+      pre,
+      .md-code-surface,
+      .code-block,
+      [data-markdown-root] .font-mono,
+      .agy-dialog .font-mono,
+      [role="dialog"] .font-mono,
+      .aux-drawer-popup .font-mono
+    ):not(.monaco-editor):not(.xterm) span[style*="color"]:not(span[style*="color"] span):not(.codicon):not(.google-symbols) {
+      filter: invert(0.88) hue-rotate(180deg) saturate(1.48) contrast(1.14);
     }
     html[data-gh-preset="daylight"] blockquote {
       background-image:

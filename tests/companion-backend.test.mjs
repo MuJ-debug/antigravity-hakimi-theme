@@ -502,6 +502,9 @@ test("daylight Sky-Crystal theme blocks dark-host composer black frame and avoid
   assert.ok(m, "daylight media-stage brightness formula should be present");
   const maxBrightness = Number(m[1]) + 0.78 * Number(m[2]);
   assert.ok(maxBrightness <= 1.0, `daylight max brightness at bgDim=0.78 must stay <= 1.0 (got ${maxBrightness})`);
+  assert.doesNotMatch(src, /pre code span\[style\*="color"\]/, "daylight syntax rule must not depend on a <code> tag omitted by Antigravity CodeBlock");
+  assert.match(src, /html\[data-gh-preset="daylight"\]\[data-gh-native-theme="dark"\][\s\S]{0,360}\.code-block[\s\S]{0,280}span\[style\*="color"\][\s\S]{0,160}invert\(0\.88\)\s+hue-rotate\(180deg\)/);
+  assert.match(src, /html\[data-gh-preset="daylight"\]\s*:is\(\.theme-dark,\s*\.dark,\s*\.dark-theme\)[\s\S]{0,320}--syntax-default-fg:\s*#182342\s*!important;/);
 });
 
 test("action theater grid prevents button squishing and black focus ring", () => {

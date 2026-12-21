@@ -1,17 +1,17 @@
 {
-  "version": "11.32-dev.4",
+  "version": "11.32-dev.5",
   "repo": "hillarybeasley8876-dot/antigravity-hakimi-theme",
   "branch": "dev",
   "zipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/archive/refs/heads/dev.zip",
   "releaseZipUrl": "",
   "codeZipUrl": "",
   "pack106ZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/wallpaper-packs-v1/antigravity-hakimi-106-pack-v2.zip",
-  "updatedAt": "2026-12-21T11:55:00+08:00",
+  "updatedAt": "2026-12-21T13:55:00+08:00",
   "notes": {
-    "zh-CN": "[Dev 分支更新 v11.32-dev.4] macOS 原生 Metal / WKWebView 深度性能优化与 GPU 开关真机补齐：1) 消除桌宠 WebKit.GPU 在静息与工作动画下每秒 24~30 次的 CIFilter drop-shadow 离屏高斯重模糊，统一改为零卷积接触阴影；2) macOS 端 GPU 开关支持无闪烁实时热切换（同步冻结/恢复 4K60 动态壁纸解码、关闭/开启高开销毛玻璃与粒子），且在 Retina 屏下不再注入 --disable-gpu 避免 SwiftShader CPU 软渲染卡顿；3) 壁纸模糊 >=16px 启用 Nyquist 0.25x 四分之一分辨率舞台（1/16 GPU 填充率，0 画质损失），全屏弹窗/灯箱遮挡时自动暂停底层 4K 视频解码并修复 Daylight 灯箱双重全屏模糊；4) 光标静止停留在桌宠透明边缘时自动回落 45ms 并大幅削减跨进程 JXA↔WebKit IPC 探测。",
-    "zh-TW": "[Dev 分支更新 v11.32-dev.4] macOS 原生 Metal / WKWebView 深度效能最佳化與 GPU 開關真機補齊：1) 消除桌寵 WebKit.GPU 於靜息與工作動畫下每秒 24~30 次的 CIFilter drop-shadow 離屏高斯重模糊，統一改為零卷積接觸陰影；2) macOS 端 GPU 開關支援無閃爍即時熱切換（同步凍結/恢復 4K60 動態桌布解碼與高開銷毛玻璃），並避免於 Retina 螢幕注入 --disable-gpu 導致 SwiftShader 卡頓；3) 桌布模糊 >=16px 啟用 Nyquist 0.25x 四分之一解析度舞台（1/16 GPU 填充率，零畫質損失），全螢幕彈窗遮擋時自動暫停底層 4K 影片解碼；4) 游標靜止時大幅降低跨行程 JXA↔WebKit IPC 探測。",
-    "en": "[Dev v11.32-dev.4] Native macOS Metal & WKWebView GPU optimization pass: 1) Eliminated 24-30fps CoreAnimation CIFilter drop-shadow offscreen re-blurs in WebKit.GPU by unifying macOS & Windows on zero-filter contact shadows; 2) Added live flicker-free gpuAcceleration hot-sync on macOS (pausing 4K60 video decode & disabling backdrop-filter shaders instantly when OFF) while keeping Metal compositing alive on Retina instead of forcing slow SwiftShader --disable-gpu; 3) Added zero-loss Nyquist 0.25x blur stage for bgBlur >= 16px (1/16th GPU fill-rate), excluded full-screen media lightboxes from double full-viewport backdrop-filter passes, and auto-paused occluded 4K60 video under full-screen modal backdrops; 4) Dropped JXA↔WebKit stationary cursor IPC & relaxed idle hover timer pacing.",
-    "ja": "[Dev v11.32-dev.4] macOS ネイティブ Metal / WKWebView GPU 最適化：1) WebKit.GPU の毎秒 24〜30 回 CIFilter drop-shadow 再ブラーを排除し軽量接地シャドウに統一；2) macOS の GPU スイッチがリアルタイム即時反映に対応（オフ時は 4K60 動画デコードと重いブラーを即停止し、Retina での低速な SwiftShader --disable-gpu を回避）；3) bgBlur >= 16px で画質劣化ゼロの Nyquist 0.25x ステージ（GPU 負荷 1/16）と全画面モーダル背面の動画自動一時停止を追加；4) 静止カーソル時の JXA↔WebKit IPC を大幅削減。",
-    "ko": "[Dev v11.32-dev.4] macOS 네이티브 Metal / WKWebView GPU 심층 최적화: 1) WebKit.GPU의 초당 24~30회 CIFilter drop-shadow 오프스크린 재블러를 제거하고 제로 필터 접촉 그림자로 통합; 2) macOS GPU 가속 스위치 실시간 핫 싱크 지원(꺼짐 시 4K60 비디오 디코딩 및 무거운 블러 셰이더 즉시 중지, Retina에서 느린 SwiftShader --disable-gpu 방지); 3) bgBlur >= 16px 시 화질 손실 없는 Nyquist 0.25x 스테이지(1/16 GPU 필레이트) 및 전체화면 모달 뒤 비디오 자동 일시정지 추가; 4) 정지 커서 시 JXA↔WebKit IPC 대폭 절감."
+    "zh-CN": "[Dev 分支更新 v11.32-dev.5] 修复「白昼晴空（Daylight）」浅色主题下代码块与 Diff 语法高亮浅白字看不清的问题：1) 适配 Antigravity 无 <code> 标签的 .code-block / .md-code-surface / Diff .font-mono DOM 结构，将暗色宿主下近白色的变量、参数（如 --threshold / MOSS_API_KEY=）反转为高对比深墨色，同时保持注释层级与琥珀/翠绿/深紫/宝石蓝语法色相清晰锐利；2) 完整覆盖 body.theme-dark 的 Prism --syntax-* 变量与行号配色。",
+    "zh-TW": "[Dev 分支更新 v11.32-dev.5] 修復「白晝晴空（Daylight）」淺色主題下程式碼區塊與 Diff 語法高亮淺白字看不清的問題：1) 適配 Antigravity 無 <code> 標籤的 .code-block / .md-code-surface / Diff .font-mono DOM 結構，將暗色宿主下近白色的變數與參數反轉為高對比深墨色並保留語法色相；2) 完整覆寫 body.theme-dark 的 Prism --syntax-* 變數與行號配色。",
+    "en": "[Dev v11.32-dev.5] Fixed unreadable white/pale syntax tokens inside Daylight Porcelain code blocks & diffs on a dark host: 1) Matched Antigravity's <code>-less .code-block / .md-code-surface / diff .font-mono token spans with hue-preserving luminance inversion (invert + hue-rotate 180deg) so white flags/variables become crisp deep ink while preserving comment hierarchy and rich jewel-tone syntax hues; 2) Overrode all Prism .theme-dark --syntax-* variables and line-number ink.",
+    "ja": "[Dev v11.32-dev.5] Daylight ライトテーマのコードブロックおよび Diff で白っぽい構文ハイライト文字が見えにくくなる問題を修正：<code> タグを持たない .code-block / .md-code-surface / Diff トークンに対応し、色相を保った輝度反転と Prism --syntax-* 変数の上書きで高コントラスト表示を実現。",
+    "ko": "[Dev v11.32-dev.5] Daylight 라이트 테마의 코드 블록 및 Diff에서 밝은 구문 강조 글자가 보이지 않던 문제 수정: <code> 태그가 없는 .code-block / .md-code-surface / Diff 토큰 구조를 지원하고 색상 보존 휘도 반전 및 Prism --syntax-* 변수 오버라이드로 선명한 가독성 확보."
   }
 }
