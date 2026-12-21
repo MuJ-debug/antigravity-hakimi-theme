@@ -619,7 +619,8 @@ test("glass, focus glow, visible wallpaper and sidebar retain original quality w
   assert.match(src, /html\[data-gh-blur-half="1"\] #\\\$\{BG_LAYER_ID\} \.gh-bg-media-stage[\s\S]{0,400}transform: scale\(2\) translateZ\(0\);[\s\S]{0,200}blur\(calc\(var\(--gh-bg-blur, 0px\) \* 0\.5\)\)/);
   assert.match(src, /html \.surface-composer:focus-within\s*\{[\s\S]{0,420}0 0 28px rgba\(146, 184, 255, 0\.22\)/);
   assert.doesNotMatch(src, /\.surface-composer:focus-within::after\s*\{[^}]*animation:\s*ghComposerBreathe/);
-  assert.match(src, /if \(CANVAS_FIT \|\| CANVAS_COVER\) \{\s*const bgAmb[\s\S]{0,120}bgLayer\.appendChild\(bgAmb\)/);
+  assert.match(src, /if \(cfg\.framing === "canvas-fit" \|\| cfg\.framing === "canvas-cover"\) \{[\s\S]{0,200}amb\.id = "gemini-hakimi-bg-ambient"/);
+  assert.match(src, /if \(initAmb\) bgLayer\.appendChild\(initAmb\);/);
   assert.match(src, /\[role="listbox"\]:not\(:empty\)/);
   assert.doesNotMatch(src, /workbenchUnfocusedIdle|CanvasRenderingContext2D\.prototype\.(?:fill|stroke)\s*=/);
   assert.match(src, /Math\.min\(2\.5, window\.devicePixelRatio/);
@@ -818,6 +819,82 @@ test("native hosts pace idle timers and recheck stationary hover", () => {
   assert.match(petHtml, /const minFrameGap = needsHighFps \? 15 : \(mode === "rest" \? 41 : 32\);/);
   assert.match(petHtml, /#pet-bubble\.show\s*\{[\s\S]{0,220}backdrop-filter:\s*blur\(26px\)/);
   assert.doesNotMatch(petHtml, /#pet-bubble\s*\{[^}]*backdrop-filter:/);
+});
+
+test("adaptive wallpaper transcoder, smooth cross-fade switching, and Win/Mac hide-stop-timer work across all 5 languages", async t => {
+  const { readMp4Dimensions, computeAdaptiveVideoTarget, normalizeScreenMetrics } = await import("../gemini-loop/wallpaper-transcoder.mjs");
+  const customBg = path.join(source, "..", "themes", "custom", "bg.mp4");
+  if (fs.existsSync(customBg)) {
+    const dims = readMp4Dimensions(customBg);
+    assert.deepEqual(dims, { width: 3840, height: 2160 });
+  }
+
+  assert.deepEqual(normalizeScreenMetrics(2560, 1600), { width: 2560, height: 1600 });
+  assert.equal(normalizeScreenMetrics(100, 100), null);
+
+  const t1080 = computeAdaptiveVideoTarget({ srcW: 3840, srcH: 2160, srcFps: 60, screenW: 1920, screenH: 1080, resMode: "auto" });
+  assert.equal(t1080.needTranscode, true);
+  assert.equal(t1080.targetW, 1920);
+  assert.equal(t1080.targetH, 1080);
+  assert.equal(t1080.targetFps, 30);
+
+  const t2560x1600 = computeAdaptiveVideoTarget({ srcW: 3840, srcH: 2160, srcFps: 24, screenW: 2560, screenH: 1600, resMode: "auto" });
+  assert.equal(t2560x1600.needTranscode, true);
+  assert.equal(t2560x1600.targetW, 2560);
+  assert.equal(t2560x1600.targetH, 1440);
+  assert.equal(t2560x1600.targetFps, 24);
+
+  const t4k = computeAdaptiveVideoTarget({ srcW: 3840, srcH: 2160, srcFps: 60, screenW: 3840, screenH: 2160, resMode: "auto" });
+  assert.equal(t4k.needTranscode, false);
+
+  const tOrig = computeAdaptiveVideoTarget({ srcW: 3840, srcH: 2160, srcFps: 60, screenW: 1920, screenH: 1080, resMode: "original" });
+  assert.equal(tOrig.needTranscode, false);
+
+  const { base } = await readyCompanion(t, await unusedPort(t));
+  const scRes = await (await fetch(base + "/api/screen-metrics", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ width: 2560, height: 1440, dpr: 1.5 }),
+  })).json();
+  assert.equal(scRes.ok, true);
+  assert.deepEqual(scRes.screen, { w: 2560, h: 1440 });
+
+  const wpRes = await (await fetch(base + "/api/wallpaper", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ bgVideoRes: "1080p" }),
+  })).json();
+  assert.equal(wpRes.ok, true);
+  const h1 = await (await fetch(base + "/health")).json();
+  assert.equal(h1.bgVideoRes, "1080p");
+  assert.deepEqual(h1.detectedScreen, { w: 2560, h: 1440 });
+
+  const lcSrc = fs.readFileSync(path.join(source, "loop-companion.mjs"), "utf8");
+  assert.match(lcSrc, /function crossfadeWallpaper\(payload\)/);
+  assert.match(lcSrc, /addEventListener\("wallpaper-swap"/);
+  assert.match(lcSrc, /function freezeStageFramingInline\(/);
+  assert.match(lcSrc, /#\\\$\{BG_LAYER_ID\} \.gh-bg-media-stage\[data-gh-framing="canvas-cover"\] \.gh-bg-media-el/);
+  assert.match(lcSrc, /\/api\/screen-metrics/);
+
+  const winCs = fs.readFileSync(path.join(source, "floating-pet-win.cs"), "utf8");
+  assert.match(winCs, /SetProcessWorkingSetSize/);
+  assert.match(winCs, /TrimWorkingSetAsync\(\)/);
+  assert.match(winCs, /_wv2MaxPrivateMb = _gpuAcceleration \? 760 : 520/);
+  assert.match(winCs, /int targetMs = active \? 8 : 33;/);
+  assert.match(winCs, /HidePetWindow\(\)[\s\S]{0,420}_fastTimer\.Stop\(\)/);
+
+  const macJs = fs.readFileSync(path.join(source, "floating-pet.js"), "utf8");
+  assert.match(macJs, /if \(\(!isShowingOnScreen && !isPanelOpen\) \|\| hostPowerSuspended\) \{[\s\S]{0,120}fastTimer\.invalidate/);
+
+  const petHtml = fs.readFileSync(path.join(source, "pet-window.html"), "utf8");
+  assert.match(petHtml, /data-wp-vres=/);
+
+  for (const lang of ["zh-CN", "zh-TW", "en", "ja", "ko"]) {
+    for (const key of ["wp.videoResLabel", "wp.videoResOpts.auto", "wp.videoResOpts.r1440", "wp.videoResOpts.r1080", "wp.videoResOpts.original", "toast.wpVideoRes"]) {
+      const text = i18n.t(lang, key);
+      assert.ok(typeof text === "string" && text.length > 0 && text !== key, `Missing ${lang} key ${key}`);
+    }
+  }
 });
 
 test("gpuAcceleration preference persists, syncs across Win/Mac hosts & launcher, and localizes in all 5 languages", async t => {

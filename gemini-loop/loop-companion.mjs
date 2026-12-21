@@ -14,6 +14,7 @@ import { companionPort, createEventStreamHub, localRequestUrl, probeCompanion, r
 import { acceptStartup, readShutdownMarker, stopPetArgs, trimAppendLog, writeCompanionShutdownMarker } from "./companion-lifecycle.mjs";
 import { cdpProbeAndMount, cdpSend, listTargets } from "./companion-cdp.mjs";
 import { createTranscriptReader } from "./companion-transcripts.mjs";
+import { VALID_BG_VIDEO_RES, createWallpaperTranscoder, normalizeScreenMetrics } from "./wallpaper-transcoder.mjs";
 import {
   compareVersions,
   readLocalVersionMeta,
@@ -51,7 +52,7 @@ const CHECK_INJECTION_ONLY = process.argv.includes("--check-injection");
   process.env.no_proxy = merged;
 })();
 
-const VERSION = "11.32-dev.7";
+const VERSION = "11.32-dev.8";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -90,6 +91,111 @@ const PET_WIN_SHA_PATH = path.join(BASE_DIR, ".floating-pet-win.sha256");
 const I18N_PATH = path.join(BASE_DIR, "i18n.js");
 const SPLASH_SCRIPT_PATH = path.join(BASE_DIR, "splash-choreography.js");
 const VERSION_JSON_PATH = path.join(BASE_DIR, "version.json");
+const VIDEO_CACHE_DIR = path.join(BASE_DIR, ".video-cache");
+let adaptiveVideoSwapNonce = 0;
+let wallpaperGalleryPushTimer = null;
+function scheduleWallpaperGalleryBroadcast() {
+  if (wallpaperGalleryPushTimer) return;
+  wallpaperGalleryPushTimer = setTimeout(() => {
+    wallpaperGalleryPushTimer = null;
+    try { broadcastWallpaperGallery(); } catch {}
+  }, 240);
+}
+const wallpaperTranscoder = createWallpaperTranscoder({
+  cacheDir: VIDEO_CACHE_DIR,
+  log: (msg) => console.log(`[loop-companion] ${msg}`),
+  onStateChange: () => scheduleWallpaperGalleryBroadcast(),
+  onReady: (meta) => {
+    try {
+      const activeWp = resolveActiveWallpaper(currentPrefs);
+      scheduleWallpaperGalleryBroadcast();
+      if (
+        activeWp &&
+        meta?.wpId === activeWp.id &&
+        currentPrefs.bgEnabled !== false &&
+        currentPrefs.bgMode !== "image"
+      ) {
+        adaptiveVideoSwapNonce += 1;
+        triggerWallpaperTransitionOrRemount("adaptive-ready", true);
+      }
+    } catch {}
+  },
+});
+
+function getActiveVideoAdaptStatus(triggerBackground = false) {
+  try {
+    const activeWp = resolveActiveWallpaper(currentPrefs);
+    if (!activeWp || !activeWp.hasVideo || !activeWp.videoPath) {
+      return {
+        mode: VALID_BG_VIDEO_RES.includes(currentPrefs.bgVideoRes) ? currentPrefs.bgVideoRes : "auto",
+        screenW: Number(currentPrefs.detectedScreen?.w) || 0,
+        screenH: Number(currentPrefs.detectedScreen?.h) || 0,
+        activeWpId: activeWp?.id || "",
+        ready: false,
+        usingAdapted: false,
+        transcoding: false,
+        srcW: 0,
+        srcH: 0,
+        targetW: 0,
+        targetH: 0,
+        targetFps: 0,
+        originalBytes: 0,
+        cachedBytes: 0,
+        engine: "",
+        error: "",
+      };
+    }
+    const res = wallpaperTranscoder.resolveVideoForServing({
+      wpId: activeWp.id,
+      srcPath: activeWp.videoPath,
+      screenW: Number(currentPrefs.detectedScreen?.w) || 0,
+      screenH: Number(currentPrefs.detectedScreen?.h) || 0,
+      resMode: VALID_BG_VIDEO_RES.includes(currentPrefs.bgVideoRes) ? currentPrefs.bgVideoRes : "auto",
+      triggerBackground: Boolean(triggerBackground && !CHECK_INJECTION_ONLY),
+    });
+    return res.status;
+  } catch {
+    return wallpaperTranscoder.getStatus();
+  }
+}
+
+function buildWallpaperSwapPayload(reason = "switch") {
+  const activeWp = resolveActiveWallpaper(currentPrefs);
+  const bgEnabled = currentPrefs.bgEnabled !== false;
+  const hasVideo = Boolean(bgEnabled && currentPrefs.bgMode === "video" && activeWp.hasVideo);
+  const assetVersion = getAssetVersion(activeWp);
+  const framing = activeWp.framing || "center";
+  const focalX = Number.isFinite(Number(activeWp.focalX)) ? Number(activeWp.focalX) : 0.5;
+  const customWallpaper = Boolean(framing !== "right-ear-safe" || (activeWp.id === "default" && currentPrefs.customWallpaper));
+  return {
+    reason,
+    bgEnabled,
+    bgWallpaperId: activeWp.id,
+    bgMode: currentPrefs.bgMode || "video",
+    bgVideoRes: VALID_BG_VIDEO_RES.includes(currentPrefs.bgVideoRes) ? currentPrefs.bgVideoRes : "auto",
+    hasVideo,
+    framing,
+    focalX,
+    customWallpaper,
+    assetVersion,
+    imgUrl: `http://127.0.0.1:${PORT}/theme/bg.jpg?v=${assetVersion}`,
+    videoUrl: `http://127.0.0.1:${PORT}/theme/bg.mp4?v=${assetVersion}`,
+  };
+}
+
+function triggerWallpaperTransitionOrRemount(reason = "switch", prevBgEnabled = true) {
+  const nowBgEnabled = currentPrefs.bgEnabled !== false;
+  if (prevBgEnabled && nowBgEnabled && cdpConnected && sseClients.size > 0) {
+    const payload = buildWallpaperSwapPayload(reason);
+    broadcastEvent("wallpaper-swap", payload);
+    // Keep registeredVersions warm while letting next tick confirm any newly opened windows.
+    return true;
+  }
+  registeredVersions.clear();
+  scheduleNextTick(5);
+  tick().catch(() => {});
+  return false;
+}
 let splashSourceCache = { mtimeMs: 0, code: "" };
 function getSplashScriptSource() {
   try {
@@ -370,6 +476,8 @@ function buildWallpaperGalleryPayload() {
     selectedId: resolveActiveWallpaper(currentPrefs).id,
     bgMode: currentPrefs.bgMode,
     bgEnabled: currentPrefs.bgEnabled !== false,
+    bgVideoRes: VALID_BG_VIDEO_RES.includes(currentPrefs.bgVideoRes) ? currentPrefs.bgVideoRes : "auto",
+    videoAdapt: getActiveVideoAdaptStatus(false),
     bgRotateMode: VALID_BG_ROTATE_MODES.includes(currentPrefs.bgRotateMode) ? currentPrefs.bgRotateMode : "off",
     bgRotateOrder: VALID_BG_ROTATE_ORDERS.includes(currentPrefs.bgRotateOrder) ? currentPrefs.bgRotateOrder : "random",
     bgRotateIntervalMin: VALID_BG_ROTATE_INTERVALS.includes(Number(currentPrefs.bgRotateIntervalMin))
@@ -419,6 +527,7 @@ function rotateWallpaperNow({ reason = "manual", orderOverride = "", skipInject 
     const candidates = pool.filter((id) => id !== prevId);
     nextId = candidates[Math.floor(Math.random() * candidates.length)] || pool[0];
   }
+  const prevBgEnabled = currentPrefs.bgEnabled !== false;
   currentPrefs.bgWallpaperId = nextId;
   currentPrefs.bgLastRotatedAt = Date.now();
   if (reason === "manual" && currentPrefs.bgEnabled === false) {
@@ -430,9 +539,7 @@ function rotateWallpaperNow({ reason = "manual", orderOverride = "", skipInject 
   broadcastWallpaperGallery();
   console.log(`[loop-companion] Wallpaper rotated (${reason}/${order}): ${prevId} -> ${nextId}`);
   if (!skipInject) {
-    registeredVersions.clear();
-    scheduleNextTick(5);
-    tick().catch(() => {});
+    triggerWallpaperTransitionOrRemount("rotate", prevBgEnabled);
   }
   return {
     ok: true,
@@ -1123,6 +1230,8 @@ function loadPrefs() {
     devSyncedSha: "",
     bgEnabled: true,
     bgMode: "video",
+    bgVideoRes: "auto",
+    detectedScreen: null,
     bgWallpaperId: "default",
     bgRotateMode: "off",
     bgRotateOrder: "random",
@@ -1199,6 +1308,11 @@ function loadPrefs() {
       }
       if (typeof j?.bgEnabled === "boolean") defaults.bgEnabled = j.bgEnabled;
       if (j?.bgMode === "video" || j?.bgMode === "image") defaults.bgMode = j.bgMode;
+      if (VALID_BG_VIDEO_RES.includes(j?.bgVideoRes)) defaults.bgVideoRes = j.bgVideoRes;
+      if (j?.detectedScreen && typeof j.detectedScreen === "object") {
+        const normSc = normalizeScreenMetrics(j.detectedScreen.w, j.detectedScreen.h);
+        if (normSc) defaults.detectedScreen = { w: normSc.width, h: normSc.height };
+      }
       if (typeof j?.bgWallpaperId === "string" && isValidWallpaperId(j.bgWallpaperId)) {
         defaults.bgWallpaperId = j.bgWallpaperId === "local_custom" && !hasLocalCustomAssets() ? "default" : j.bgWallpaperId;
       }
@@ -1945,6 +2059,8 @@ function buildBugDiagnosticBundle(opts = {}) {
       language: currentPrefs.language || "zh-CN",
       bgEnabled: Boolean(currentPrefs.bgEnabled),
       bgMode: currentPrefs.bgMode,
+      bgVideoRes: VALID_BG_VIDEO_RES.includes(currentPrefs.bgVideoRes) ? currentPrefs.bgVideoRes : "auto",
+      detectedScreen: currentPrefs.detectedScreen || null,
       bgWallpaperId: currentPrefs.bgWallpaperId || "default",
       bgRotateMode: currentPrefs.bgRotateMode || "off",
       bgRotateOrder: currentPrefs.bgRotateOrder || "random",
@@ -4126,7 +4242,7 @@ async function launchNativePet(recovery) {
   }
 }
 
-function serveFileWithRange(req, res, filePath, contentType) {
+function serveFileWithRange(req, res, filePath, contentType, cacheControlOverride = "") {
   let stat;
   try {
     stat = fs.statSync(filePath);
@@ -4140,7 +4256,7 @@ function serveFileWithRange(req, res, filePath, contentType) {
 
   const isCodeDoc = /^(?:text\/html|application\/javascript)/i.test(String(contentType || ""));
   const hasVersionQuery = !isCodeDoc && /[?&]v=[^&\s]+/.test(String(req.url || ""));
-  const cacheHeader = isCodeDoc ? "no-store" : (hasVersionQuery ? "public, max-age=31536000, immutable" : "public, max-age=300");
+  const cacheHeader = cacheControlOverride || (isCodeDoc ? "no-store" : (hasVersionQuery ? "public, max-age=31536000, immutable" : "public, max-age=300"));
 
   // Versioned sheets normally hit the immutable browser cache. Reloads and
   // unversioned clients can still validate without opening a multi-MB stream.
@@ -4402,6 +4518,9 @@ function createHttpServer() {
           petHostMode: USE_EMBEDDED_PET ? "embedded" : "native",
           bgEnabled: currentPrefs.bgEnabled !== false,
           bgMode: currentPrefs.bgMode || "video",
+          bgVideoRes: VALID_BG_VIDEO_RES.includes(currentPrefs.bgVideoRes) ? currentPrefs.bgVideoRes : "auto",
+          detectedScreen: currentPrefs.detectedScreen || null,
+          videoAdapt: getActiveVideoAdaptStatus(false),
           bgDim: currentPrefs.bgDim,
           bgBlur: currentPrefs.bgBlur,
           themePreset: currentPrefs.themePreset,
@@ -5437,9 +5556,7 @@ function createHttpServer() {
         }
         if (bgModeChangedByPreset) {
           broadcastWallpaperGallery();
-          registeredVersions.clear();
-          scheduleNextTick(5);
-          tick().catch(() => {});
+          triggerWallpaperTransitionOrRemount("perf-preset", currentPrefs.bgEnabled !== false);
         }
         if (typeof body.gpuAcceleration === "boolean") {
           currentPrefs.gpuAcceleration = body.gpuAcceleration;
@@ -5977,10 +6094,40 @@ function createHttpServer() {
       return;
     }
 
+    if (reqUrl.pathname === "/api/screen-metrics") {
+      if (req.method === "POST") {
+        const body = await readJsonBody(req);
+        const norm = normalizeScreenMetrics(body?.width, body?.height);
+        if (norm) {
+          const prevW = Number(currentPrefs.detectedScreen?.w) || 0;
+          const prevH = Number(currentPrefs.detectedScreen?.h) || 0;
+          if (prevW !== norm.width || prevH !== norm.height) {
+            currentPrefs.detectedScreen = { w: norm.width, h: norm.height };
+            savePrefs(currentPrefs);
+            broadcastEvent("prefs", publicPrefs(currentPrefs));
+          }
+          const shouldKick = currentPrefs.bgEnabled !== false && currentPrefs.bgMode !== "image";
+          const videoAdapt = getActiveVideoAdaptStatus(shouldKick);
+          broadcastWallpaperGallery();
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ ok: true, screen: currentPrefs.detectedScreen, videoAdapt }));
+          return;
+        }
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ ok: false, screen: currentPrefs.detectedScreen || null, videoAdapt: getActiveVideoAdaptStatus(false) }));
+        return;
+      }
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ ok: true, screen: currentPrefs.detectedScreen || null, videoAdapt: getActiveVideoAdaptStatus(false) }));
+      return;
+    }
+
     if (reqUrl.pathname === "/api/wallpaper") {
       if (req.method === "POST") {
         const body = await readJsonBody(req);
+        const prevBgEnabled = currentPrefs.bgEnabled !== false;
         let needReinject = false;
+        let needBgSwap = false;
         let needMaterialPush = false;
         const explicitBgMode = body.bgMode === "video" || body.bgMode === "image";
         if (typeof body.bgEnabled === "boolean") {
@@ -5989,14 +6136,18 @@ function createHttpServer() {
         }
         if (explicitBgMode) {
           currentPrefs.bgMode = body.bgMode;
-          needReinject = true;
+          needBgSwap = true;
+        }
+        if (VALID_BG_VIDEO_RES.includes(body.bgVideoRes) && body.bgVideoRes !== currentPrefs.bgVideoRes) {
+          currentPrefs.bgVideoRes = body.bgVideoRes;
+          needBgSwap = true;
         }
         if (typeof body.bgWallpaperId === "string" && isValidWallpaperId(body.bgWallpaperId)) {
           const nextWpId = body.bgWallpaperId === "local_custom" && !hasLocalCustomAssets() ? "default" : body.bgWallpaperId;
           currentPrefs.bgWallpaperId = nextWpId;
           currentPrefs.bgLastRotatedAt = Date.now();
           lastManualWallpaperPickAt = Date.now();
-          needReinject = true;
+          needBgSwap = true;
           setTimeout(() => { upgradeOutdatedWallpaperPacksIfNeeded().catch(() => {}); }, 250);
         }
         if (VALID_BG_ROTATE_MODES.includes(body.bgRotateMode)) {
@@ -6053,16 +6204,21 @@ function createHttpServer() {
         ) {
           syncDerivedPerfPreset();
         }
+        if (needBgSwap && currentPrefs.bgEnabled !== false && currentPrefs.bgMode !== "image") {
+          getActiveVideoAdaptStatus(true);
+        }
         savePrefs(currentPrefs);
         broadcastEvent("prefs", publicPrefs(currentPrefs));
         broadcastWallpaperGallery();
         if (needMaterialPush && !needReinject) {
           await pushThemeMaterialToAntigravity(currentPrefs);
         }
-        if (needReinject) {
+        if (needReinject && prevBgEnabled !== (currentPrefs.bgEnabled !== false)) {
           registeredVersions.clear();
           scheduleNextTick(5);
           tick().catch(() => {});
+        } else if (needBgSwap || needReinject) {
+          triggerWallpaperTransitionOrRemount("wallpaper-change", prevBgEnabled);
         }
       }
       const activeWp = resolveActiveWallpaper(currentPrefs);
@@ -6141,6 +6297,7 @@ function createHttpServer() {
           fs.mkdirSync(path.dirname(USER_BG_PATH), { recursive: true });
           const dest = isVideo ? USER_BG_VIDEO_PATH : USER_BG_PATH;
           await fs.promises.copyFile(picked, dest);
+          const prevBgEnabledPick = currentPrefs.bgEnabled !== false;
           currentPrefs.bgEnabled = true;
           currentPrefs.bgMode = isVideo ? "video" : "image";
           currentPrefs.bgWallpaperId = "local_custom";
@@ -6148,11 +6305,11 @@ function createHttpServer() {
           currentPrefs.bgLastRotatedAt = Date.now();
           lastManualWallpaperPickAt = Date.now();
           syncDerivedPerfPreset();
+          if (isVideo) getActiveVideoAdaptStatus(true);
           savePrefs(currentPrefs);
           broadcastEvent("prefs", publicPrefs(currentPrefs));
           broadcastWallpaperGallery();
-          registeredVersions.clear();
-          tick().catch(() => {});
+          triggerWallpaperTransitionOrRemount("pick-wallpaper", prevBgEnabledPick);
           res.writeHead(200, { "Content-Type": "application/json" });
           res.end(
             JSON.stringify({
@@ -6274,7 +6431,15 @@ function createHttpServer() {
         res.end("Video not installed");
         return;
       }
-      serveFileWithRange(req, res, activeWp.videoPath, "video/mp4");
+      const resolved = wallpaperTranscoder.resolveVideoForServing({
+        wpId: activeWp.id,
+        srcPath: activeWp.videoPath,
+        screenW: Number(currentPrefs.detectedScreen?.w) || 0,
+        screenH: Number(currentPrefs.detectedScreen?.h) || 0,
+        resMode: VALID_BG_VIDEO_RES.includes(currentPrefs.bgVideoRes) ? currentPrefs.bgVideoRes : "auto",
+        triggerBackground: true,
+      });
+      serveFileWithRange(req, res, resolved.filePath || activeWp.videoPath, "video/mp4", resolved.pending ? "no-store" : "");
       return;
     }
 
@@ -6492,7 +6657,24 @@ function getAssetVersion(activeWp = resolveActiveWallpaper(currentPrefs)) {
   const jpgMtime = mtime(activeWp.imagePath);
   const mp4Mtime = activeWp.hasVideo ? mtime(activeWp.videoPath) : 0;
   const plateMtime = mtime(path.join(PLATES_DIR, "sidebar-plate.png"));
-  return `${activeWp.id}-${activeWp.framing}-${jpgMtime}-${mp4Mtime}-${plateMtime}-${currentPrefs.bgEnabled ? 1 : 0}-${currentPrefs.bgMode}`;
+  const resMode = VALID_BG_VIDEO_RES.includes(currentPrefs.bgVideoRes) ? currentPrefs.bgVideoRes : "auto";
+  let adaptTag = "raw";
+  if (activeWp.hasVideo && activeWp.videoPath && currentPrefs.bgMode !== "image") {
+    try {
+      const st = wallpaperTranscoder.resolveVideoForServing({
+        wpId: activeWp.id,
+        srcPath: activeWp.videoPath,
+        screenW: Number(currentPrefs.detectedScreen?.w) || 0,
+        screenH: Number(currentPrefs.detectedScreen?.h) || 0,
+        resMode,
+        triggerBackground: false,
+      });
+      if (st?.adapted && st.status?.targetW && st.status?.cachedBytes) {
+        adaptTag = `adp-${st.status.targetW}x${st.status.targetH}-${st.status.cachedBytes}`;
+      }
+    } catch {}
+  }
+  return `${activeWp.id}-${activeWp.framing}-${jpgMtime}-${mp4Mtime}-${plateMtime}-${currentPrefs.bgEnabled ? 1 : 0}-${currentPrefs.bgMode}-${resMode}-${adaptTag}-${adaptiveVideoSwapNonce}`;
 }
 
 // --- v6.0 Restrained Architectural & Mathematical Composition Engine ---
@@ -6970,15 +7152,15 @@ function buildInjectionScript(
   const SIDEBAR_I18N = ${JSON.stringify(Object.fromEntries(I18N.SUPPORTED_LANGS.map((l) => [l, I18N.UI[l].sidebar])))};
   let sidebarLang = ${JSON.stringify(currentPrefs.language || "zh-CN")};
   let sidebarUpdateState = ${JSON.stringify(publicUpdateStatus())};
-  const BG_URL = "http://127.0.0.1:${PORT}/theme/bg.jpg?v=${assetVersion}";
-  const BG_VIDEO_URL = "http://127.0.0.1:${PORT}/theme/bg.mp4?v=${assetVersion}";
+  let BG_URL = "http://127.0.0.1:${PORT}/theme/bg.jpg?v=${assetVersion}";
+  let BG_VIDEO_URL = "http://127.0.0.1:${PORT}/theme/bg.mp4?v=${assetVersion}";
   const BG_ENABLED = ${bgEnabled ? "true" : "false"};
-  const HAS_BG_VIDEO = ${bgEnabled && hasBgVideo ? "true" : "false"};
-  const BG_FRAMING = ${JSON.stringify(activeWallpaper.framing || "center")};
-  const BG_FOCAL_X = ${Number.isFinite(Number(activeWallpaper.focalX)) ? Number(activeWallpaper.focalX) : 0.5};
-  const CANVAS_FIT = BG_FRAMING === "canvas-fit";
-  const CANVAS_COVER = BG_FRAMING === "canvas-cover";
-  const CUSTOM_WALLPAPER = ${activeWallpaper.framing !== "right-ear-safe" || (activeWallpaper.id === "default" && currentPrefs.customWallpaper) ? "true" : "false"};
+  let HAS_BG_VIDEO = ${bgEnabled && hasBgVideo ? "true" : "false"};
+  let BG_FRAMING = ${JSON.stringify(activeWallpaper.framing || "center")};
+  let BG_FOCAL_X = ${Number.isFinite(Number(activeWallpaper.focalX)) ? Number(activeWallpaper.focalX) : 0.5};
+  let CANVAS_FIT = BG_FRAMING === "canvas-fit";
+  let CANVAS_COVER = BG_FRAMING === "canvas-cover";
+  let CUSTOM_WALLPAPER = ${activeWallpaper.framing !== "right-ear-safe" || (activeWallpaper.id === "default" && currentPrefs.customWallpaper) ? "true" : "false"};
   const HOST_PLATFORM = ${JSON.stringify(process.platform)};
   const CODEX_SLIDER_ID = "gh-codex-effort";
   const CTX_DOCK_ID = "gh-ctx-dock";
@@ -7589,9 +7771,21 @@ function buildInjectionScript(
       z-index: 1;
       pointer-events: none;
       transform: translateZ(0);
-      background: \${CANVAS_FIT || CANVAS_COVER ? "transparent" : "linear-gradient(90deg, rgb(9, 10, 28) 0%, rgb(14, 17, 34) 58%, rgb(22, 25, 56) 100%)"};
+      background: linear-gradient(90deg, rgb(9, 10, 28) 0%, rgb(14, 17, 34) 58%, rgb(22, 25, 56) 100%);
       filter: brightness(var(--gh-bg-dim, 0.52)) contrast(1.04) saturate(1.02) blur(var(--gh-bg-blur, 0px));
-      transition: filter 0.25s ease;
+      transition: filter 0.25s ease, opacity 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+      opacity: 1;
+    }
+    #\${BG_LAYER_ID} .gh-bg-media-stage[data-gh-framing="canvas-fit"],
+    #\${BG_LAYER_ID} .gh-bg-media-stage[data-gh-framing="canvas-cover"] {
+      background: transparent;
+    }
+    #\${BG_LAYER_ID} .gh-bg-media-stage.gh-bg-stage-incoming {
+      z-index: 2;
+      opacity: 0;
+    }
+    #\${BG_LAYER_ID} .gh-bg-media-stage.gh-bg-stage-incoming.gh-bg-stage-visible {
+      opacity: 1;
     }
     /* Nyquist 0.5x stage blur for 6px <= bgBlur < 16px, and 0.25x stage blur for bgBlur >= 16px (1/16 GPU fill-rate, zero visual loss). Crisp 0-5px stays 1:1 native 4K. */
     html[data-gh-blur-half="1"] #\${BG_LAYER_ID} .gh-bg-media-stage {
@@ -7618,7 +7812,8 @@ function buildInjectionScript(
       transform: none;
     }
     html[data-gh-gpu="0"] #\${BG_LAYER_ID} .gh-bg-media-stage,
-    html[data-gh-gpu="0"] #gemini-hakimi-bg-ambient {
+    html[data-gh-gpu="0"] #gemini-hakimi-bg-ambient,
+    html[data-gh-gpu="0"] .gh-bg-ambient-el {
       will-change: auto !important;
     }
     html[data-gh-gpu="0"] *,
@@ -7634,10 +7829,12 @@ function buildInjectionScript(
       transform: none !important;
       filter: brightness(var(--gh-bg-dim, 0.52)) !important;
     }
-    html[data-gh-gpu="0"] #gemini-hakimi-bg-ambient {
+    html[data-gh-gpu="0"] #gemini-hakimi-bg-ambient,
+    html[data-gh-gpu="0"] .gh-bg-ambient-el {
       display: none !important;
     }
-    #gemini-hakimi-bg-ambient {
+    #gemini-hakimi-bg-ambient,
+    .gh-bg-ambient-el {
       position: absolute;
       inset: auto;
       left: -32px;
@@ -7646,7 +7843,7 @@ function buildInjectionScript(
       height: calc(25% + 16px);
       z-index: 0;
       pointer-events: none;
-      background-image: url('\${BG_URL}');
+      background-image: var(--gh-stage-img, url('\${BG_URL}'));
       background-position: center center;
       background-size: cover;
       background-repeat: no-repeat;
@@ -7654,41 +7851,75 @@ function buildInjectionScript(
       transform-origin: 0 0;
       transform: scale(4) translateZ(0);
       opacity: 0.85;
+      transition: opacity 0.52s cubic-bezier(0.22, 1, 0.36, 1);
     }
-    #\${BG_VIDEO_ID},
-    #gemini-hakimi-bg-img {
+    .gh-bg-ambient-el.gh-bg-stage-incoming {
+      opacity: 0;
+    }
+    .gh-bg-ambient-el.gh-bg-stage-incoming.gh-bg-stage-visible {
+      opacity: 0.85;
+    }
+    #\${BG_LAYER_ID} .gh-bg-media-el {
       position: absolute;
       z-index: 1;
-      left: \${CANVAS_FIT || CANVAS_COVER ? "calc(32px + var(--gh-bg-fit-x, 0px))" : "0"};
-      right: \${CANVAS_FIT || CANVAS_COVER ? "auto" : "0"};
-      bottom: \${CANVAS_FIT || CANVAS_COVER ? "auto" : "0"};
-      top: \${CANVAS_FIT || CANVAS_COVER ? "calc(32px + var(--gh-bg-fit-y, 0px))" : "calc(32px + var(--gh-bg-ear-safe, 0px))"};
-      width: \${CANVAS_FIT || CANVAS_COVER ? "var(--gh-bg-fit-w, calc(100% - 64px))" : "100%"};
-      height: \${CANVAS_FIT || CANVAS_COVER ? "var(--gh-bg-fit-h, calc(100% - 64px))" : "calc(100% - 32px - var(--gh-bg-ear-safe, 0px))"};
+      left: 0;
+      right: 0;
+      bottom: 0;
+      top: calc(32px + var(--gh-bg-ear-safe, 0px));
+      width: 100%;
+      height: calc(100% - 32px - var(--gh-bg-ear-safe, 0px));
       object-fit: cover;
-      object-position: \${CANVAS_FIT ? "center center" : "var(--gh-bg-obj-pos, var(--gh-bg-pos, right center))"};
-      background-image: url('\${BG_URL}');
-      background-position: \${CANVAS_FIT ? "center center" : "var(--gh-bg-obj-pos, var(--gh-bg-pos, right center))"};
+      object-position: var(--gh-bg-obj-pos, var(--gh-bg-pos, right center));
+      background-image: var(--gh-stage-img, url('\${BG_URL}'));
+      background-position: var(--gh-bg-obj-pos, var(--gh-bg-pos, right center));
       background-size: cover;
       background-repeat: no-repeat;
-      -webkit-mask-image: \${CANVAS_FIT || CANVAS_COVER ? "var(--gh-bg-fit-mask, none)" : "var(--gh-bg-ear-mask, none)"};
-      mask-image: \${CANVAS_FIT || CANVAS_COVER ? "var(--gh-bg-fit-mask, none)" : "var(--gh-bg-ear-mask, none)"};
-      \${CANVAS_FIT ? "-webkit-mask-composite: source-in; mask-composite: intersect;" : ""}
+      -webkit-mask-image: var(--gh-bg-ear-mask, none);
+      mask-image: var(--gh-bg-ear-mask, none);
       display: block;
     }
-    html[data-gh-blur-half="1"]:not([data-gh-gpu="0"]) #\${BG_VIDEO_ID},
-    html[data-gh-blur-half="1"]:not([data-gh-gpu="0"]) #gemini-hakimi-bg-img {
-      left: \${CANVAS_FIT || CANVAS_COVER ? "calc(16px + var(--gh-bg-fit-x, 0px) * 0.5)" : "0"};
-      top: \${CANVAS_FIT || CANVAS_COVER ? "calc(16px + var(--gh-bg-fit-y, 0px) * 0.5)" : "calc(16px + var(--gh-bg-ear-safe, 0px) * 0.5)"};
-      width: \${CANVAS_FIT || CANVAS_COVER ? "calc(var(--gh-bg-fit-w, calc(200% - 64px)) * 0.5)" : "100%"};
-      height: \${CANVAS_FIT || CANVAS_COVER ? "calc(var(--gh-bg-fit-h, calc(200% - 64px)) * 0.5)" : "calc(100% - 16px - var(--gh-bg-ear-safe, 0px) * 0.5)"};
+    #\${BG_LAYER_ID} .gh-bg-media-stage[data-gh-framing="canvas-fit"] .gh-bg-media-el,
+    #\${BG_LAYER_ID} .gh-bg-media-stage[data-gh-framing="canvas-cover"] .gh-bg-media-el {
+      left: calc(32px + var(--gh-bg-fit-x, 0px));
+      right: auto;
+      bottom: auto;
+      top: calc(32px + var(--gh-bg-fit-y, 0px));
+      width: var(--gh-bg-fit-w, calc(100% - 64px));
+      height: var(--gh-bg-fit-h, calc(100% - 64px));
+      -webkit-mask-image: var(--gh-bg-fit-mask, none);
+      mask-image: var(--gh-bg-fit-mask, none);
     }
-    html[data-gh-blur-quarter="1"]:not([data-gh-gpu="0"]) #\${BG_VIDEO_ID},
-    html[data-gh-blur-quarter="1"]:not([data-gh-gpu="0"]) #gemini-hakimi-bg-img {
-      left: \${CANVAS_FIT || CANVAS_COVER ? "calc(8px + var(--gh-bg-fit-x, 0px) * 0.25)" : "0"};
-      top: \${CANVAS_FIT || CANVAS_COVER ? "calc(8px + var(--gh-bg-fit-y, 0px) * 0.25)" : "calc(8px + var(--gh-bg-ear-safe, 0px) * 0.25)"};
-      width: \${CANVAS_FIT || CANVAS_COVER ? "calc(var(--gh-bg-fit-w, calc(400% - 64px)) * 0.25)" : "100%"};
-      height: \${CANVAS_FIT || CANVAS_COVER ? "calc(var(--gh-bg-fit-h, calc(400% - 64px)) * 0.25)" : "calc(100% - 8px - var(--gh-bg-ear-safe, 0px) * 0.25)"};
+    #\${BG_LAYER_ID} .gh-bg-media-stage[data-gh-framing="canvas-fit"] .gh-bg-media-el {
+      object-position: center center;
+      background-position: center center;
+      -webkit-mask-composite: source-in;
+      mask-composite: intersect;
+    }
+    html[data-gh-blur-half="1"]:not([data-gh-gpu="0"]) #\${BG_LAYER_ID} .gh-bg-media-el {
+      left: 0;
+      top: calc(16px + var(--gh-bg-ear-safe, 0px) * 0.5);
+      width: 100%;
+      height: calc(100% - 16px - var(--gh-bg-ear-safe, 0px) * 0.5);
+    }
+    html[data-gh-blur-half="1"]:not([data-gh-gpu="0"]) #\${BG_LAYER_ID} .gh-bg-media-stage[data-gh-framing="canvas-fit"] .gh-bg-media-el,
+    html[data-gh-blur-half="1"]:not([data-gh-gpu="0"]) #\${BG_LAYER_ID} .gh-bg-media-stage[data-gh-framing="canvas-cover"] .gh-bg-media-el {
+      left: calc(16px + var(--gh-bg-fit-x, 0px) * 0.5);
+      top: calc(16px + var(--gh-bg-fit-y, 0px) * 0.5);
+      width: calc(var(--gh-bg-fit-w, calc(200% - 64px)) * 0.5);
+      height: calc(var(--gh-bg-fit-h, calc(200% - 64px)) * 0.5);
+    }
+    html[data-gh-blur-quarter="1"]:not([data-gh-gpu="0"]) #\${BG_LAYER_ID} .gh-bg-media-el {
+      left: 0;
+      top: calc(8px + var(--gh-bg-ear-safe, 0px) * 0.25);
+      width: 100%;
+      height: calc(100% - 8px - var(--gh-bg-ear-safe, 0px) * 0.25);
+    }
+    html[data-gh-blur-quarter="1"]:not([data-gh-gpu="0"]) #\${BG_LAYER_ID} .gh-bg-media-stage[data-gh-framing="canvas-fit"] .gh-bg-media-el,
+    html[data-gh-blur-quarter="1"]:not([data-gh-gpu="0"]) #\${BG_LAYER_ID} .gh-bg-media-stage[data-gh-framing="canvas-cover"] .gh-bg-media-el {
+      left: calc(8px + var(--gh-bg-fit-x, 0px) * 0.25);
+      top: calc(8px + var(--gh-bg-fit-y, 0px) * 0.25);
+      width: calc(var(--gh-bg-fit-w, calc(400% - 64px)) * 0.25);
+      height: calc(var(--gh-bg-fit-h, calc(400% - 64px)) * 0.25);
     }
 
     /* Non-blocking Easter Egg Starlight Resonance Veil */
@@ -12665,130 +12896,355 @@ function buildInjectionScript(
   }
   let workbenchSleeping = false;
 
-  // Mount 4K Seamless Looping Live Wallpaper Video Layer (or edge-safe blurred static image layer)
+  // Mount 4K Seamless Looping Live Wallpaper Video Layer (with silky cross-fade transitions on wallpaper swap)
   let bgLayer = null;
   let bgVideo = null;
   let onBgVisibility = null;
+  let bgSwapSeq = 0;
+  let bgSwapTimers = [];
+  let bgVideoFallbackDone = false;
+
+  const isBgVideoPausedByState = () => {
+    if (isWorkbenchMinimized()) return true;
+    if (document.documentElement.dataset.ghGpu === "0") return true;
+    if (
+      document.documentElement.dataset.ghVidUnfocus === "1" &&
+      typeof document.hasFocus === "function" &&
+      !document.hasFocus()
+    ) {
+      return true;
+    }
+    return Boolean(
+      document.querySelector(
+        '[data-modal-shell][data-testid="modal-backdrop"]:not([data-closed]), .aux-drawer-backdrop:not([data-closed]), [data-slot="dialog-overlay"]:not([data-state="closed"])'
+      )
+    );
+  };
+
+  const ensureBgPlay = () => {
+    if (instanceDisposed || bgVideoFallbackDone || window.__ghSplashActive || isBgVideoPausedByState()) return;
+    if (bgVideo && bgVideo.paused) {
+      bgVideo.play().catch((err) => {
+        if (err && err.name === "NotSupportedError") {
+          fallbackActiveBgVideoToStatic("NotSupportedError");
+        }
+      });
+    }
+  };
+  const pauseBgForSleep = () => {
+    if (bgVideo && !bgVideo.paused) {
+      try { bgVideo.pause(); } catch {}
+    }
+  };
+  const syncBgVideoState = () => {
+    if (isBgVideoPausedByState()) {
+      pauseBgForSleep();
+    } else {
+      ensureBgPlay();
+    }
+  };
+  window.__ghSyncBgVideoState = syncBgVideoState;
+
+  function disposeVideoNode(vid) {
+    if (!vid) return;
+    try {
+      vid.pause();
+      vid.removeAttribute("src");
+      vid.load();
+    } catch {}
+    try { vid.remove(); } catch {}
+  }
+
+  function fallbackActiveBgVideoToStatic(reason, stageEl = null, vidEl = null) {
+    const targetVid = vidEl || bgVideo;
+    const targetStage = stageEl || targetVid?.parentElement;
+    if (instanceDisposed || !targetStage || !targetStage.isConnected) return;
+    if (targetVid === bgVideo) {
+      if (bgVideoFallbackDone) return;
+      bgVideoFallbackDone = true;
+      bgVideo = null;
+    }
+    disposeVideoNode(targetVid);
+    let fallbackImg = targetStage.querySelector("#gemini-hakimi-bg-img, .gh-bg-media-el");
+    if (!fallbackImg) {
+      fallbackImg = document.createElement("div");
+      fallbackImg.id = "gemini-hakimi-bg-img";
+      fallbackImg.className = "gh-bg-media-el";
+      targetStage.appendChild(fallbackImg);
+    }
+    fallbackImg.dataset.ghVideoFallback = "1";
+    if (bgLayer) bgLayer.dataset.ghVideoFallback = "1";
+    try {
+      console.warn("[Hakimi] Background video decode unsupported (" + String(reason || "error") + "); using static wallpaper without re-injection.");
+    } catch {}
+  }
+
+  function freezeStageFramingInline(stageEl) {
+    if (!stageEl) return;
+    const rootStyle = document.documentElement.style;
+    for (const prop of [
+      "--gh-bg-fit-x",
+      "--gh-bg-fit-y",
+      "--gh-bg-fit-w",
+      "--gh-bg-fit-h",
+      "--gh-bg-fit-mask",
+      "--gh-bg-obj-pos",
+      "--gh-bg-pos",
+      "--gh-bg-ear-safe",
+      "--gh-bg-ear-mask",
+    ]) {
+      const val = rootStyle.getPropertyValue(prop);
+      if (val) stageEl.style.setProperty(prop, val);
+    }
+  }
+
+  function buildBgStageElements(cfg, incoming) {
+    const stage = document.createElement("div");
+    stage.className = "gh-bg-media-stage" + (incoming ? " gh-bg-stage-incoming" : "");
+    stage.dataset.ghFraming = cfg.framing || "center";
+    stage.style.setProperty("--gh-stage-img", 'url("' + cfg.imgUrl + '")');
+
+    let amb = null;
+    if (cfg.framing === "canvas-fit" || cfg.framing === "canvas-cover") {
+      amb = document.createElement("div");
+      amb.id = "gemini-hakimi-bg-ambient";
+      amb.className = "gh-bg-ambient-el" + (incoming ? " gh-bg-stage-incoming" : "");
+      amb.style.setProperty("--gh-stage-img", 'url("' + cfg.imgUrl + '")');
+    }
+
+    let vid = null;
+    if (cfg.hasVideo) {
+      vid = document.createElement("video");
+      vid.id = BG_VIDEO_ID;
+      vid.className = "gh-bg-media-el";
+      vid.autoplay = !willPlayBootSplash && !isBgVideoPausedByState();
+      vid.loop = true;
+      vid.muted = true;
+      vid.playsInline = true;
+      vid.preload = "auto";
+      vid.src = cfg.videoUrl;
+      const clearPoster = () => {
+        if (!vid || !vid.isConnected) return;
+        if (vid.videoWidth > 0 && vid.videoHeight > 0) {
+          vid.style.backgroundImage = "none";
+        } else if (vid.readyState >= 2) {
+          fallbackActiveBgVideoToStatic("no-video-track", stage, vid);
+        }
+      };
+      vid.addEventListener("playing", clearPoster);
+      vid.addEventListener("loadeddata", clearPoster);
+      vid.addEventListener("canplay", () => {
+        if (vid === bgVideo) ensureBgPlay();
+      });
+      vid.addEventListener("error", () => {
+        const code = vid?.error?.code || 0;
+        fallbackActiveBgVideoToStatic("media-error-" + code, stage, vid);
+      });
+      stage.appendChild(vid);
+    } else {
+      const imgDiv = document.createElement("div");
+      imgDiv.id = "gemini-hakimi-bg-img";
+      imgDiv.className = "gh-bg-media-el";
+      stage.appendChild(imgDiv);
+    }
+    return { stage, amb, vid };
+  }
+
+  function crossfadeWallpaper(payload) {
+    if (instanceDisposed || !BG_ENABLED || !bgLayer || !bgLayer.isConnected || !payload || typeof payload !== "object") return;
+    const seq = ++bgSwapSeq;
+    const nextFraming = typeof payload.framing === "string" && payload.framing ? payload.framing : "center";
+    const nextFocalX = Number.isFinite(Number(payload.focalX)) ? Number(payload.focalX) : 0.5;
+    const nextImgUrl = typeof payload.imgUrl === "string" && payload.imgUrl ? payload.imgUrl : BG_URL;
+    const nextVideoUrl = typeof payload.videoUrl === "string" && payload.videoUrl ? payload.videoUrl : BG_VIDEO_URL;
+    const nextHasVideo = Boolean(payload.hasVideo);
+
+    // Strip any unrevealed stale incoming stages from rapid clicking
+    bgLayer.querySelectorAll(".gh-bg-stage-incoming:not(.gh-bg-stage-visible)").forEach((el) => {
+      el.querySelectorAll("video").forEach(disposeVideoNode);
+      try { el.remove(); } catch {}
+    });
+
+    const outgoingStages = Array.from(bgLayer.querySelectorAll(".gh-bg-media-stage"));
+    const outgoingAmbs = Array.from(bgLayer.querySelectorAll(".gh-bg-ambient-el, #gemini-hakimi-bg-ambient"));
+    for (const st of outgoingStages) {
+      freezeStageFramingInline(st);
+      st.style.zIndex = "1";
+      st.querySelectorAll("[id]").forEach((n) => n.removeAttribute("id"));
+    }
+    for (const amb of outgoingAmbs) {
+      amb.removeAttribute("id");
+    }
+
+    BG_URL = nextImgUrl;
+    BG_VIDEO_URL = nextVideoUrl;
+    HAS_BG_VIDEO = nextHasVideo;
+    BG_FRAMING = nextFraming;
+    BG_FOCAL_X = nextFocalX;
+    CANVAS_FIT = nextFraming === "canvas-fit";
+    CANVAS_COVER = nextFraming === "canvas-cover";
+    CUSTOM_WALLPAPER = Boolean(payload.customWallpaper);
+    bgVideoFallbackDone = false;
+    delete bgLayer.dataset.ghVideoFallback;
+
+    // Recompute framing CSS custom properties immediately for the incoming wallpaper
+    lastFramingFitSig = "";
+    lastFramingBgPos = "";
+    lastFramingObjPos = "";
+    lastFramingEarSafe = "";
+    if (typeof updateBgFraming === "function") updateBgFraming();
+
+    const { stage: inStage, amb: inAmb, vid: inVid } = buildBgStageElements(
+      { framing: nextFraming, imgUrl: nextImgUrl, videoUrl: nextVideoUrl, hasVideo: nextHasVideo },
+      true
+    );
+    bgVideo = inVid;
+    if (inAmb) bgLayer.insertBefore(inAmb, bgLayer.firstChild);
+    bgLayer.appendChild(inStage);
+
+    if (typeof payload.assetVersion === "string" && payload.assetVersion) {
+      window.__geminiHakimiLoopVersion =
+        "${VERSION}:" +
+        payload.assetVersion +
+        ":" +
+        (USE_EMBEDDED_PET ? "emb" : "nat") +
+        ":" +
+        (payload.bgEnabled !== false ? "bg1" : "bg0") +
+        ":" +
+        (payload.bgEnabled !== false && nextHasVideo ? "v1" : "v0") +
+        ":${COMPANION_MTIME}:${process.pid}";
+    }
+
+    let revealed = false;
+    const revealNow = () => {
+      if (revealed || instanceDisposed) return;
+      revealed = true;
+      if (seq !== bgSwapSeq) {
+        if (inVid) disposeVideoNode(inVid);
+        try { inStage.remove(); } catch {}
+        try { inAmb?.remove(); } catch {}
+        return;
+      }
+      if (inVid) syncBgVideoState();
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          if (instanceDisposed || seq !== bgSwapSeq) return;
+          inStage.classList.add("gh-bg-stage-visible");
+          if (inAmb) inAmb.classList.add("gh-bg-stage-visible");
+          const cleanupTimer = setTimeout(() => {
+            if (instanceDisposed) return;
+            for (const oldSt of outgoingStages) {
+              oldSt.querySelectorAll("video").forEach(disposeVideoNode);
+              try { oldSt.remove(); } catch {}
+            }
+            for (const oldAmb of outgoingAmbs) {
+              try { oldAmb.remove(); } catch {}
+            }
+            if (seq === bgSwapSeq) {
+              inStage.classList.remove("gh-bg-stage-incoming", "gh-bg-stage-visible");
+              inStage.style.zIndex = "";
+              if (inAmb) inAmb.classList.remove("gh-bg-stage-incoming", "gh-bg-stage-visible");
+            }
+          }, 580);
+          bgSwapTimers.push(cleanupTimer);
+        });
+      });
+    };
+
+    const safetyTimer = setTimeout(revealNow, 900);
+    bgSwapTimers.push(safetyTimer);
+    if (inVid) {
+      const onVidReady = () => { clearTimeout(safetyTimer); revealNow(); };
+      if (inVid.readyState >= 2) {
+        onVidReady();
+      } else {
+        inVid.addEventListener("loadeddata", onVidReady, { once: true });
+        inVid.addEventListener("canplay", onVidReady, { once: true });
+        inVid.addEventListener("error", onVidReady, { once: true });
+      }
+      if (isBgVideoPausedByState()) {
+        const pre = new Image();
+        pre.onload = onVidReady;
+        pre.onerror = onVidReady;
+        pre.src = nextImgUrl;
+      }
+    } else {
+      const pre = new Image();
+      const onImgReady = () => { clearTimeout(safetyTimer); revealNow(); };
+      pre.onload = () => {
+        if (typeof pre.decode === "function") pre.decode().then(onImgReady, onImgReady);
+        else onImgReady();
+      };
+      pre.onerror = onImgReady;
+      pre.src = nextImgUrl;
+    }
+  }
+  window.__ghCrossfadeWallpaper = crossfadeWallpaper;
+
   if (BG_ENABLED) {
     bgLayer = document.createElement("div");
     bgLayer.id = BG_LAYER_ID;
-    const bgStage = document.createElement("div");
-    bgStage.className = "gh-bg-media-stage";
-    if (CANVAS_FIT || CANVAS_COVER) {
-      const bgAmb = document.createElement("div");
-      bgAmb.id = "gemini-hakimi-bg-ambient";
-      bgLayer.appendChild(bgAmb);
-    }
+    const smoothMount = Boolean(hadPriorThemeMount && !willPlayBootSplash);
+    const { stage: initStage, amb: initAmb, vid: initVid } = buildBgStageElements(
+      { framing: BG_FRAMING, imgUrl: BG_URL, videoUrl: BG_VIDEO_URL, hasVideo: HAS_BG_VIDEO },
+      smoothMount
+    );
+    bgVideo = initVid;
+    if (initAmb) bgLayer.appendChild(initAmb);
+    bgLayer.appendChild(initStage);
+    document.body.insertBefore(bgLayer, document.body.firstChild);
+    document.documentElement.dataset.ghBgMounted = "1";
 
-    if (HAS_BG_VIDEO) {
-      let bgVideoFallbackDone = false;
-      const fallbackBgVideoToStatic = (reason) => {
-        if (bgVideoFallbackDone || instanceDisposed || !bgStage || !bgStage.isConnected) return;
-        bgVideoFallbackDone = true;
-        if (bgVideo) {
-          try {
-            bgVideo.pause();
-            bgVideo.removeAttribute("src");
-            bgVideo.load();
-            bgVideo.remove();
-          } catch {}
-          bgVideo = null;
-        }
-        let fallbackImg = document.getElementById("gemini-hakimi-bg-img");
-        if (!fallbackImg) {
-          fallbackImg = document.createElement("div");
-          fallbackImg.id = "gemini-hakimi-bg-img";
-          bgStage.appendChild(fallbackImg);
-        }
-        fallbackImg.dataset.ghVideoFallback = "1";
-        if (bgLayer) bgLayer.dataset.ghVideoFallback = "1";
-        try {
-          console.warn("[Hakimi] Background video decode unsupported (" + String(reason || "error") + "); using static wallpaper without re-injection.");
-        } catch {}
-      };
+    window.addEventListener("focus", syncBgVideoState);
+    window.addEventListener("blur", syncBgVideoState);
+    onBgVisibility = syncBgVideoState;
+    document.addEventListener("visibilitychange", onBgVisibility);
+    if (HAS_BG_VIDEO) syncBgVideoState();
 
-      bgVideo = document.createElement("video");
-      bgVideo.id = BG_VIDEO_ID;
-      const isBgVideoPausedByState = () => {
-        if (isWorkbenchMinimized()) return true;
-        if (document.documentElement.dataset.ghGpu === "0") return true;
-        if (
-          document.documentElement.dataset.ghVidUnfocus === "1" &&
-          typeof document.hasFocus === "function" &&
-          !document.hasFocus()
-        ) {
-          return true;
-        }
-        return Boolean(
-          document.querySelector(
-            '[data-modal-shell][data-testid="modal-backdrop"]:not([data-closed]), .aux-drawer-backdrop:not([data-closed]), [data-slot="dialog-overlay"]:not([data-state="closed"])'
-          )
-        );
-      };
-      bgVideo.autoplay = !willPlayBootSplash && !isBgVideoPausedByState();
-      bgVideo.loop = true;
-      bgVideo.muted = true;
-      bgVideo.playsInline = true;
-      bgVideo.preload = "auto";
-      bgVideo.src = BG_VIDEO_URL;
-
-      const ensureBgPlay = () => {
-        if (instanceDisposed || bgVideoFallbackDone || window.__ghSplashActive || isBgVideoPausedByState()) return;
-        if (bgVideo && bgVideo.paused) {
-          bgVideo.play().catch((err) => {
-            if (err && err.name === "NotSupportedError") {
-              fallbackBgVideoToStatic("NotSupportedError");
-            }
-          });
-        }
-      };
-      const pauseBgForSleep = () => {
-        if (bgVideo && !bgVideo.paused) {
-          try { bgVideo.pause(); } catch {}
-        }
-      };
-      const syncBgVideoState = () => {
-        if (isBgVideoPausedByState()) {
-          pauseBgForSleep();
-        } else {
-          ensureBgPlay();
-        }
-      };
-      window.__ghSyncBgVideoState = syncBgVideoState;
-      window.addEventListener("focus", syncBgVideoState);
-      window.addEventListener("blur", syncBgVideoState);
-      const clearVideoPosterBackdrop = () => {
-        if (!bgVideo) return;
-        if (bgVideo.videoWidth > 0 && bgVideo.videoHeight > 0) {
-          bgVideo.style.backgroundImage = "none";
-        } else if (bgVideo.readyState >= 2) {
-          fallbackBgVideoToStatic("no-video-track");
-        }
-      };
-      bgVideo.addEventListener("playing", clearVideoPosterBackdrop);
-      bgVideo.addEventListener("loadeddata", clearVideoPosterBackdrop);
-      bgVideo.addEventListener("canplay", ensureBgPlay);
-      bgVideo.addEventListener("error", () => {
-        const code = bgVideo?.error?.code || 0;
-        fallbackBgVideoToStatic("media-error-" + code);
+    if (smoothMount) {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          if (instanceDisposed) return;
+          initStage.classList.add("gh-bg-stage-visible");
+          if (initAmb) initAmb.classList.add("gh-bg-stage-visible");
+          const t = setTimeout(() => {
+            initStage.classList.remove("gh-bg-stage-incoming", "gh-bg-stage-visible");
+            if (initAmb) initAmb.classList.remove("gh-bg-stage-incoming", "gh-bg-stage-visible");
+          }, 560);
+          bgSwapTimers.push(t);
+        });
       });
-      onBgVisibility = syncBgVideoState;
-      document.addEventListener("visibilitychange", onBgVisibility);
-
-      bgStage.appendChild(bgVideo);
-      bgLayer.appendChild(bgStage);
-      document.body.insertBefore(bgLayer, document.body.firstChild);
-      document.documentElement.dataset.ghBgMounted = "1";
-      syncBgVideoState();
-    } else {
-      const bgImg = document.createElement("div");
-      bgImg.id = "gemini-hakimi-bg-img";
-      bgStage.appendChild(bgImg);
-      bgLayer.appendChild(bgStage);
-      document.body.insertBefore(bgLayer, document.body.firstChild);
-      document.documentElement.dataset.ghBgMounted = "1";
     }
   }
+
+  let lastReportedScreenSig = "";
+  let screenReportTimer = null;
+  function reportScreenMetrics(force = false) {
+    if (instanceDisposed) return;
+    try {
+      const dpr = Math.max(1, Math.min(4, Number(window.devicePixelRatio) || 1));
+      const sw = Math.round((Number(window.screen?.width) || Number(window.innerWidth) || 0) * dpr);
+      const sh = Math.round((Number(window.screen?.height) || Number(window.innerHeight) || 0) * dpr);
+      if (sw < 640 || sh < 360) return;
+      const sig = sw + "x" + sh;
+      if (!force && sig === lastReportedScreenSig) return;
+      lastReportedScreenSig = sig;
+      fetch("http://127.0.0.1:${PORT}/api/screen-metrics", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ width: sw, height: sh, dpr }),
+      }).catch(() => {});
+    } catch {}
+  }
+  function scheduleScreenMetricsReport() {
+    if (screenReportTimer) clearTimeout(screenReportTimer);
+    screenReportTimer = setTimeout(() => {
+      screenReportTimer = null;
+      reportScreenMetrics(false);
+    }, 600);
+  }
+  window.addEventListener("resize", scheduleScreenMetricsReport);
+  reportScreenMetrics(true);
 
   // Cleanly remove any legacy sparkles layer (wallpaper itself provides natural animation)
   document.getElementById(SPARKLES_ID)?.remove();
@@ -17158,6 +17614,11 @@ function buildInjectionScript(
           applySyncedPetVisibility(JSON.parse(ev.data));
         } catch {}
       });
+      sidebarEs.addEventListener("wallpaper-swap", (ev) => {
+        try {
+          crossfadeWallpaper(JSON.parse(ev.data));
+        } catch {}
+      });
       sidebarEs.addEventListener("composer-snap-hover", (ev) => {
         try {
           const d = JSON.parse(ev.data);
@@ -21021,6 +21482,11 @@ ${getSplashScriptSource()}
       window.removeEventListener("blur", window.__ghSyncBgVideoState);
     }
     window.removeEventListener("resize", scheduleBgFraming);
+    window.removeEventListener("resize", scheduleScreenMetricsReport);
+    if (screenReportTimer) { clearTimeout(screenReportTimer); screenReportTimer = null; }
+    for (const tm of bgSwapTimers) clearTimeout(tm);
+    bgSwapTimers.length = 0;
+    delete window.__ghCrossfadeWallpaper;
     document.getElementById(SIDEBAR_ART_ID)?.remove();
     document.getElementById(SIDEBAR_CTRL_ID)?.remove();
     document.getElementById(SIDEBAR_STYLE_POP_ID)?.remove();

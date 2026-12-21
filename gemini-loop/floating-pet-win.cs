@@ -335,6 +335,12 @@ namespace HakimiFloatingPetWin
         [DllImport("kernel32.dll", SetLastError = true)]
         public static extern bool CloseHandle(IntPtr hObject);
 
+        [DllImport("kernel32.dll")]
+        public static extern IntPtr GetCurrentProcess();
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        public static extern bool SetProcessWorkingSetSize(IntPtr hProcess, IntPtr dwMinimumWorkingSetSize, IntPtr dwMaximumWorkingSetSize);
+
         [DllImport("dwmapi.dll")]
         public static extern int DwmExtendFrameIntoClientArea(IntPtr hwnd, ref MARGINS pMarInset);
 
@@ -742,7 +748,11 @@ namespace HakimiFloatingPetWin
         private long _lastMemCheckMs = 0;
         private volatile bool _memCheckInFlight = false;
         private int _memHighStrikes = 0;
-        private readonly int _wv2MaxPrivateMb = 1280;
+        private int _wv2MaxPrivateMb = 760;
+        private long _lastWsTrimMs = 0;
+        private int _lastMotionCursorX = -99999;
+        private int _lastMotionCursorY = -99999;
+        private long _lastMotionMoveMs = 0;
 
         private readonly System.Windows.Forms.Timer _fastTimer;
         private readonly System.Windows.Forms.Timer _bindTimer;
@@ -970,11 +980,12 @@ namespace HakimiFloatingPetWin
             _petProcessFailedHandler = new ActionProcessFailedHandler(OnPetProcessFailed);
             _panelProcessFailedHandler = new ActionProcessFailedHandler(OnPanelProcessFailed);
 
+            _wv2MaxPrivateMb = _gpuAcceleration ? 760 : 520;
             try
             {
                 string rawMaxMb = Environment.GetEnvironmentVariable("HAKIMI_WIN_WV2_MAX_MB");
                 int parsedMaxMb;
-                if (!string.IsNullOrEmpty(rawMaxMb) && int.TryParse(rawMaxMb.Trim(), out parsedMaxMb) && parsedMaxMb >= 512)
+                if (!string.IsNullOrEmpty(rawMaxMb) && int.TryParse(rawMaxMb.Trim(), out parsedMaxMb) && parsedMaxMb >= 384)
                 {
                     _wv2MaxPrivateMb = parsedMaxMb;
                 }
@@ -988,7 +999,7 @@ namespace HakimiFloatingPetWin
             }
             catch { }
 
-            _fastTimer = new System.Windows.Forms.Timer { Interval = 30 };
+            _fastTimer = new System.Windows.Forms.Timer { Interval = 33 };
             _fastTimer.Tick += delegate { FastMotionTick(); };
 
             _bindTimer = new System.Windows.Forms.Timer { Interval = 350 };
@@ -1752,7 +1763,7 @@ namespace HakimiFloatingPetWin
             }
             _petCtrl = ctrl;
             ConfigureController(ctrl, _petWin, _isPetVisible && !_hostPowerSuspended, "http://127.0.0.1:" + _port + "/pet-window.html", _petMsgHandler, _petProcessFailedHandler, out _petWv);
-            _fastTimer.Start();
+            if ((_isShowingOnScreen || _isPanelOpen) && !_hostPowerSuspended) UpdateFastTimerPace(true);
             _bindTimer.Start();
             SyncBindingTick();
             Log("Pet WebView2 mounted (port=" + _port + ", boundToAgy=" + _boundToAgy + ")");
@@ -1833,7 +1844,7 @@ namespace HakimiFloatingPetWin
                 if (_petCtrl != null) { try { _petCtrl.put_IsVisible(_isShowingOnScreen); } catch { } }
                 if (_panelCtrl != null && _isPanelOpen) { try { _panelCtrl.put_IsVisible(true); } catch { } }
                 NotifyPetHostSuspended(!_isShowingOnScreen || _isOrbMode);
-                try { _fastTimer.Start(); } catch { }
+                if (_isShowingOnScreen || _isPanelOpen) UpdateFastTimerPace(true);
             }
         }
 
@@ -2149,6 +2160,21 @@ namespace HakimiFloatingPetWin
             UpdateFastTimerPace(true);
         }
 
+        private void TrimWorkingSetAsync()
+        {
+            long now = NowMs();
+            if (now - _lastWsTrimMs < 30000) return;
+            _lastWsTrimMs = now;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    Native.SetProcessWorkingSetSize(Native.GetCurrentProcess(), new IntPtr(-1), new IntPtr(-1));
+                }
+                catch { }
+            });
+        }
+
         private void HidePetWindow()
         {
             if (!_petWin.IsHandleCreated) return;
@@ -2156,6 +2182,11 @@ namespace HakimiFloatingPetWin
             if (_petCtrl != null) { try { _petCtrl.put_IsVisible(false); } catch { } }
             Native.ShowWindow(_petWin.Handle, Native.SW_HIDE);
             _isShowingOnScreen = false;
+            if (!_isPanelOpen && _fastTimer != null)
+            {
+                try { _fastTimer.Stop(); } catch { }
+            }
+            TrimWorkingSetAsync();
         }
 
         private void ShowPanelWindow()
@@ -2169,6 +2200,7 @@ namespace HakimiFloatingPetWin
             Native.SetWindowPos(_panelWin.Handle, Native.HWND_TOPMOST, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_SHOWWINDOW);
             Native.SetForegroundWindow(_panelWin.Handle);
             if (_panelCtrl != null) { try { _panelCtrl.MoveFocus(0); } catch { } }
+            if (!_hostPowerSuspended) UpdateFastTimerPace(true);
         }
 
         private void HidePanelWindow()
@@ -2177,6 +2209,10 @@ namespace HakimiFloatingPetWin
             SetPanelIgnoresMouse(false);
             if (_panelCtrl != null) { try { _panelCtrl.put_IsVisible(false); } catch { } }
             Native.ShowWindow(_panelWin.Handle, Native.SW_HIDE);
+            if (!_isShowingOnScreen && _fastTimer != null)
+            {
+                try { _fastTimer.Stop(); } catch { }
+            }
         }
 
         private void OnPetDpiChanged()
@@ -2496,10 +2532,23 @@ namespace HakimiFloatingPetWin
 
         private void UpdateFastTimerPace(bool active)
         {
-            int targetMs = active ? 8 : (_isShowingOnScreen ? 30 : 250);
-            if (_fastTimer != null && _fastTimer.Interval != targetMs)
+            if (_fastTimer == null) return;
+            if (_hostPowerSuspended || (!_isShowingOnScreen && !_isPanelOpen))
+            {
+                if (_fastTimer.Enabled)
+                {
+                    try { _fastTimer.Stop(); } catch { }
+                }
+                return;
+            }
+            int targetMs = active ? 8 : 33;
+            if (_fastTimer.Interval != targetMs)
             {
                 _fastTimer.Interval = targetMs;
+            }
+            if (!_fastTimer.Enabled)
+            {
+                try { _fastTimer.Start(); } catch { }
             }
         }
 
@@ -2525,10 +2574,17 @@ namespace HakimiFloatingPetWin
                 }
                 POINT m;
                 if (!Native.GetCursorPos(out m)) return;
-                bool highRate = _nativeDragging || _dragArmed || _nativeStrolling || _landCoastActive ||
-                    _sideDockAnimActive || _wandActive || _wasInsideWin || _isPanelOpen;
-                UpdateFastTimerPace(highRate);
                 long nowIdleMs = NowMs();
+                if (m.X != _lastMotionCursorX || m.Y != _lastMotionCursorY)
+                {
+                    _lastMotionCursorX = m.X;
+                    _lastMotionCursorY = m.Y;
+                    _lastMotionMoveMs = nowIdleMs;
+                }
+                bool cursorMovingInside = _wasInsideWin && (nowIdleMs - _lastMotionMoveMs < 240);
+                bool highRate = _nativeDragging || _dragArmed || _nativeStrolling || _landCoastActive ||
+                    _sideDockAnimActive || _wandActive || cursorMovingInside || _isPanelOpen;
+                UpdateFastTimerPace(highRate);
                 if (!highRate && _lastIgnoresMouse && string.IsNullOrEmpty(_sideDockEdge))
                 {
                     if (m.X == _lastIdleCursor.X && m.Y == _lastIdleCursor.Y &&

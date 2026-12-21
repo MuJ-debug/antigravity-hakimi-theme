@@ -2396,9 +2396,11 @@
       wallpaperGalleryState = {
         selectedId: payload.selectedId || prefs.bgWallpaperId || "default",
         rotatableCount: typeof payload.rotatableCount === "number" ? payload.rotatableCount : undefined,
+        videoAdapt: payload.videoAdapt && typeof payload.videoAdapt === "object" ? payload.videoAdapt : wallpaperGalleryState.videoAdapt || null,
         items: payload.items,
       };
       if (payload.selectedId) prefs.bgWallpaperId = payload.selectedId;
+      if (["auto", "1440p", "1080p", "original"].includes(payload.bgVideoRes)) prefs.bgVideoRes = payload.bgVideoRes;
       if (["off", "on_launch", "interval"].includes(payload.bgRotateMode)) prefs.bgRotateMode = payload.bgRotateMode;
       if (["random", "sequential"].includes(payload.bgRotateOrder)) prefs.bgRotateOrder = payload.bgRotateOrder;
       if ([15, 30, 60, 180].includes(Number(payload.bgRotateIntervalMin))) {
@@ -3643,6 +3645,7 @@
       language: "zh-CN",
       bgEnabled: true,
       bgMode: "video",
+      bgVideoRes: "auto",
       bgWallpaperId: "default",
       bgRotateMode: "off",
       bgRotateOrder: "random",
@@ -3761,6 +3764,7 @@
     const CLIENT_PERF_PROFILES = {
       high: {
         bgMode: "video",
+      bgVideoRes: "auto",
         perfVideoPauseUnfocused: false,
         perfGlassQuality: "high",
         perfPetFps: 60,
@@ -3774,6 +3778,7 @@
       },
       medium: {
         bgMode: "video",
+      bgVideoRes: "auto",
         perfVideoPauseUnfocused: true,
         perfGlassQuality: "lite",
         perfPetFps: 30,
@@ -10446,6 +10451,41 @@
                 <button class="qp-chip ${prefs.bgEnabled === false ? "active" : ""}" data-wpmode="off">${tt("wp.modeOff")}</button>
               </div>
             </div>
+            ${isVideoMode ? (() => {
+              const curVres = ["auto", "1440p", "1080p", "original"].includes(prefs.bgVideoRes) ? prefs.bgVideoRes : "auto";
+              const va = wallpaperGalleryState.videoAdapt || null;
+              let vaHint = tt("wp.videoResHintDefault");
+              if (va && va.transcoding && va.targetW > 0) {
+                vaHint = tt("wp.videoResTranscoding", { res: `${va.targetW}×${va.targetH}` });
+              } else if (va && va.usingAdapted && va.targetW > 0 && va.cachedBytes > 0) {
+                const savePct = va.originalBytes > va.cachedBytes ? Math.max(1, Math.round((1 - va.cachedBytes / va.originalBytes) * 100)) : 0;
+                vaHint = tt("wp.videoResAdapted", {
+                  res: `${va.targetW}×${va.targetH}@${va.targetFps || 30}fps`,
+                  mb: (va.cachedBytes / 1048576).toFixed(1),
+                  pct: savePct,
+                });
+              } else if (curVres === "original") {
+                vaHint = tt("wp.videoResOriginalHint");
+              } else if (va && va.screenW > 0 && va.srcW > 0 && va.targetW >= va.srcW) {
+                vaHint = tt("wp.videoResNative", { scr: `${va.screenW}×${va.screenH}`, src: `${va.srcW}×${va.srcH}` });
+              }
+              return `
+                <div class="qp-row" style="flex-direction:column;align-items:stretch;gap:3px;padding:1px 0 0;">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                    <span style="font-size:10.5px;color:var(--wp-label);">${tt("wp.videoResLabel")}</span>
+                    <div class="qp-seg">
+                      ${[
+                        ["auto", tt("wp.videoResOpts.auto")],
+                        ["1440p", tt("wp.videoResOpts.r1440")],
+                        ["1080p", tt("wp.videoResOpts.r1080")],
+                        ["original", tt("wp.videoResOpts.original")],
+                      ].map(([rv, rlbl]) => `<button class="qp-chip ${curVres === rv ? "active" : ""}" data-wp-vres="${rv}" type="button">${rlbl}</button>`).join("")}
+                    </div>
+                  </div>
+                  <div style="font-size:9.3px;color:var(--ink-muted);line-height:1.32;">${escapeHtmlText(vaHint)}</div>
+                </div>
+              `;
+            })() : ""}
             ${showDlBar ? `
               <div class="wp-dl-box">
                 <div style="font-size:9.6px;color:${curDl.error ? "var(--accent-rose)" : "var(--wp-hint)"};line-height:1.35;">
@@ -10743,6 +10783,20 @@
                       <div class="qp-seg">
                         <button class="qp-chip ${curBgDecode === "video" ? "active" : ""}" data-perf-bgmode="video" type="button">${tt("set.perfBgVideo")}</button>
                         <button class="qp-chip ${curBgDecode === "image" ? "active" : ""}" data-perf-bgmode="image" type="button">${tt("set.perfBgImage")}</button>
+                      </div>
+                    </div>
+                    <div class="qp-row" style="padding:1px 0;">
+                      <span>${tt("wp.videoResLabel")}</span>
+                      <div class="qp-seg">
+                        ${(() => {
+                          const curPerfVres = ["auto", "1440p", "1080p", "original"].includes(prefs.bgVideoRes) ? prefs.bgVideoRes : "auto";
+                          return [
+                            ["auto", tt("wp.videoResOpts.auto")],
+                            ["1440p", tt("wp.videoResOpts.r1440")],
+                            ["1080p", tt("wp.videoResOpts.r1080")],
+                            ["original", tt("wp.videoResOpts.original")],
+                          ].map(([rv, rlbl]) => `<button class="qp-chip ${curPerfVres === rv ? "active" : ""}" data-wp-vres="${rv}" type="button">${rlbl}</button>`).join("");
+                        })()}
                       </div>
                     </div>
                     <div class="qp-row" style="padding:1px 0;"><span>${tt("set.perfVidUnfocusLabel")}</span>${switchHtml('data-perf-bool="perfVideoPauseUnfocused"', Boolean(prefs.perfVideoPauseUnfocused))}</div>
@@ -11053,6 +11107,16 @@
               showBubble(tt(modeVal === "video" ? "toast.wpVideo" : "toast.wpImage"), "", 2000);
             }
           }
+          renderQuickPanel();
+        });
+      });
+      qpBody.querySelectorAll("[data-wp-vres]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const vres = btn.dataset.wpVres;
+          if (!["auto", "1440p", "1080p", "original"].includes(vres)) return;
+          prefs.bgVideoRes = vres;
+          enqueueCompanionPost(`${BASE}/api/wallpaper`, { bgVideoRes: vres });
+          showBubble(tt("toast.wpVideoRes", { label: tt("wp.videoResOpts." + (vres === "1440p" ? "r1440" : vres === "1080p" ? "r1080" : vres)) }), "", 2600);
           renderQuickPanel();
         });
       });

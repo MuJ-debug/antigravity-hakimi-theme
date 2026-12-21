@@ -2127,11 +2127,19 @@ function run() {
   var fastTimer = null;
   var motionPeriod = 0;
   function updateMotionTimer() {
+    if ((!isShowingOnScreen && !isPanelOpen) || hostPowerSuspended) {
+      if (fastTimer) {
+        fastTimer.invalidate;
+        fastTimer = null;
+      }
+      motionPeriod = 0;
+      return;
+    }
     var cursorMovingInside = wasInsideWin && (Date.now() - lastMotionMoveMs < 240);
     var active = nativeDragging || dragArmed || nativeStrolling || landCoastActive ||
       sideDockAnimActive || cursorMovingInside || wandActive || isPanelOpen;
-    var next = (!isShowingOnScreen || hostPowerSuspended) ? 0.25 : active ? 0.012 : 0.045;
-    if (motionPeriod === next) return;
+    var next = active ? 0.012 : 0.033;
+    if (motionPeriod === next && fastTimer) return;
     var timer = $.NSTimer.timerWithTimeIntervalTargetSelectorUserInfoRepeats(
       next, timerTarget, "onFastTick:", null, true
     );

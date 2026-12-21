@@ -1,17 +1,17 @@
 {
-  "version": "11.32-dev.7",
+  "version": "11.32-dev.8",
   "repo": "hillarybeasley8876-dot/antigravity-hakimi-theme",
   "branch": "dev",
   "zipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/archive/refs/heads/dev.zip",
   "releaseZipUrl": "",
   "codeZipUrl": "",
   "pack106ZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/wallpaper-packs-v1/antigravity-hakimi-106-pack-v2.zip",
-  "updatedAt": "2026-12-21T18:15:00+08:00",
+  "updatedAt": "2026-12-22T01:45:00+08:00",
   "notes": {
-    "zh-CN": "[Dev 分支更新 v11.32-dev.7] 1. 新增「高配 / 中配 / 低配」电脑硬件性能预设与 11 项自定义优化参数折叠抽屉（零重启即时热切）；2. 侧边栏工具栏重构为 4 按钮：将「玻璃质感 / 背景模糊 / 背景亮度」三项收纳进统一外观浮层菜单（💎），并新增常驻设置按钮（⚙️），即使在哈基米关闭隐藏状态下也可随时一键唤出完整设置面板。",
-    "zh-TW": "[Dev 分支更新 v11.32-dev.7] 1. 新增「高配 / 中配 / 低配」電腦硬體效能預設與 11 項自訂最佳化參數抽屜（免重啟即時熱切）；2. 側邊欄工具列精簡為 4 按鈕：將「玻璃質感 / 背景模糊 / 背景亮度」收納進統一外觀浮層選單（💎），並新增常駐設定按鈕（⚙️），即使關閉隱藏桌寵也能隨時開啟完整設定面板。",
-    "en": "[Dev v11.32-dev.7] 1. Added High / Medium / Low hardware tier presets plus an 11-parameter Custom Optimization drawer (zero-restart live hot-swap); 2. Streamlined the sidebar bar from 5 to 4 icon buttons by folding Material / Blur / Brightness into one unified Appearance popover (💎) and adding an always-available Settings button (⚙️) that opens the full Control Panel even when Hakimi is hidden.",
-    "ja": "[Dev v11.32-dev.7] 1. PCスペック別の「高配 / 中配 / 低配」プリセットと 11 項目のカスタム最適化ドロワーを追加；2. サイドバーを 5→4 ボタンに整理し、「質感・ぼかし・明るさ」を統合外観ポップオーバー（💎）へ集約、さらにハキミ非表示時でも常に設定パネルを開ける常駐設定ボタン（⚙️）を追加。",
-    "ko": "[Dev v11.32-dev.7] 1. PC 사양별「고사양 / 중사양 / 저사양」프리셋 및 11종 맞춤 최적화 설정 추가; 2. 사이드바 아이콘을 5→4개로 정리하여「질감 / 흐림 / 밝기」를 통합 외관 팝오버(💎)로 수납하고, 하키미 숨김 상태에서도 언제든 설정 패널을 열 수 있는 상주 설정 버튼(⚙️) 추가."
+    "zh-CN": "[Dev 分支更新 v11.32-dev.8] 1) 动态壁纸屏幕分辨率自动适配与转码缓存（默认自动匹配屏幕，支持 自动/2K/1080p/原画 切换）：自动识别物理屏幕分辨率并在后台按原比例转码为 8-bit H.264、CFR、零 B 帧、1s 关键帧缓存（优先 ffmpeg，无依赖回退 WinRT MediaTranscoder / macOS AVFoundation 硬件编码），60fps 4K 壁纸体积与解码压力大幅下降；2) 全场景壁纸平滑淡入淡出过渡（520ms 交叉淡化，跨构图/动静态/轮播/转码热切均零闪烁、不重载侧边栏）；3) 桌宠深度节能优化：隐藏时真正停止快速定时器（Win/Mac 双端），Windows 隐藏时异步修剪工作集内存并将看门狗阈值智能收紧至 520MB(软件)/760MB(GPU)；4) 包含高/中/低配性能预设与 4 按钮侧边栏。",
+    "zh-TW": "[Dev 分支更新 v11.32-dev.8] 1) 動態桌布螢幕解析度自動適配與轉碼快取（支援 自動/2K/1080p/原畫 切換）：自動辨識物理螢幕解析度並於背景轉碼為 8-bit H.264、CFR、零 B 影格、1s 關鍵影格快取（優先 ffmpeg，無依賴自動回退 WinRT / macOS AVFoundation 硬體編碼）；2) 全場景桌布平滑交叉淡化過渡（520ms 淡入淡出，切換零閃爍且不重載側欄）；3) 桌寵隱藏時徹底停止高頻計時器（Win/Mac），Windows 隱藏自動修剪工作集並收緊記憶體看門狗至 520MB/760MB；4) 含高/中/低配效能預設與 4 按鈕側邊欄。",
+    "en": "[Dev v11.32-dev.8] 1) Screen-resolution adaptive live wallpaper transcoding & caching (Auto Screen / 2K / 1080p / Original): detects physical display resolution and transcodes 4K live wallpapers in background to aspect-preserving 8-bit H.264 CFR bf=0 1s-GOP MP4s (ffmpeg first, zero-dependency WinRT MediaTranscoder & macOS AVFoundation hardware fallbacks); 2) Smooth 520ms cross-fade wallpaper transitions across gallery switches, video/image toggles, rotations & adaptive hot-swaps with zero flash and no sidebar reload; 3) True native timer stop on hide (Win & Mac), async Windows working-set trim on hide & tightened 520MB/760MB memory watchdog; 4) Includes High/Medium/Low hardware presets & 4-button sidebar.",
+    "ja": "[Dev v11.32-dev.8] 1) 画面解像度に合わせたライブ壁紙の自動トランスコード＆キャッシュ（画面自動 / 2K / 1080p / 原画）：物理解像度を検出し 8-bit H.264・CFR・Bフレームなし・1秒GOP へバックグラウンド変換（ffmpeg 優先、WinRT / macOS AVFoundation ハードウェア変換へ自動フォールバック）；2) 壁紙切替・動画/静止画切替・ローテーション時の 520ms なめらかクロスフェード（暗転・サイドバー再読込ゼロ）；3) 非表示時のネイティブタイマー完全停止（Win/Mac）、Windows 非表示時ワーキングセット解放＆メモリ監視 520MB/760MB 最適化；4) 高/中/低スペックプリセット＆4ボタンサイドバー同梱。",
+    "ko": "[Dev v11.32-dev.8] 1) 모니터 해상도 자동 맞춤 라이브 배경화면 트랜스코딩·캐시(화면 자동 / 2K / 1080p / 원본): 물리 해상도를 감지해 백그라운드에서 8-bit H.264 CFR bf=0 1초 GOP로 변환(ffmpeg 우선, WinRT / macOS AVFoundation 무의존 하드웨어 인코딩 자동 폴백); 2) 배경 전환·영상/정지 전환·자동 순환 시 520ms 부드러운 크로스페이드(깜빡임·사이드바 재로딩 없음); 3) 숨김 시 Win/Mac 고속 타이머 완전 정지, Windows 숨김 시 작업 집합 메모리 정리 및 워치독 520MB/760MB 강화; 4) 고/중/저사양 프리셋 및 4버튼 사이드바 포함."
   }
 }

@@ -1624,6 +1624,7 @@ export function shouldPreserveRelPath(relPosix, destPath, preserveCustomWallpape
   relPosix = relPosix.toLowerCase();
   if (/(?:^|\/)(?:\.git|node_modules|__macosx)(?:\/|$)/.test(relPosix)) return true;
   if (relPosix === "gemini-loop/docs/index.bleve" || relPosix.startsWith("gemini-loop/docs/index.bleve/")) return true;
+  if (relPosix === "gemini-loop/.video-cache" || relPosix.startsWith("gemini-loop/.video-cache/")) return true;
   const base = path.posix.basename(relPosix);
   if (base === ".ds_store" || base === "thumbs.db" || base === "desktop.ini" || base.startsWith("._")) return true;
   if (base.endsWith(".bleve")) return true;
