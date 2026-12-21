@@ -51,7 +51,7 @@ const CHECK_INJECTION_ONLY = process.argv.includes("--check-injection");
   process.env.no_proxy = merged;
 })();
 
-const VERSION = "11.32-dev.3";
+const VERSION = "11.32-dev.4";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -4181,9 +4181,10 @@ async function pushBgDimToAntigravity(bgDim) {
 async function pushBgBlurToAntigravity(bgBlur) {
   const blurNum = Number(bgBlur) || 0;
   const scale = bgScaleForBlur(blurNum);
-  const halfFlag = blurNum >= 6 ? "1" : "0";
+  const halfFlag = blurNum >= 6 && blurNum < 16 ? "1" : "0";
+  const quarterFlag = blurNum >= 16 ? "1" : "0";
   await evalInAllAppTargets(
-    `document.documentElement.style.setProperty("--gh-bg-blur", "${blurNum}px"); document.documentElement.style.setProperty("--gh-bg-scale", "${scale}"); document.documentElement.dataset.ghBlurHalf = "${halfFlag}"; try { localStorage.setItem("__gh_bg_blur__", "${blurNum}"); } catch {}`
+    `document.documentElement.style.setProperty("--gh-bg-blur", "${blurNum}px"); document.documentElement.style.setProperty("--gh-bg-scale", "${scale}"); document.documentElement.dataset.ghBlurHalf = "${halfFlag}"; document.documentElement.dataset.ghBlurQuarter = "${quarterFlag}"; try { localStorage.setItem("__gh_bg_blur__", "${blurNum}"); } catch {}`
   );
 }
 
@@ -5197,6 +5198,9 @@ function createHttpServer() {
         }
         if (typeof body.gpuAcceleration === "boolean") {
           currentPrefs.gpuAcceleration = body.gpuAcceleration;
+          evalInAllAppTargets(
+            `document.documentElement.dataset.ghGpu = "${currentPrefs.gpuAcceleration ? "1" : "0"}"; if (typeof window.__ghSyncBgVideoState === "function") window.__ghSyncBgVideoState();`
+          ).catch(() => {});
         }
         if (body.orbPosWin === null) {
           currentPrefs.orbPosWin = null;
@@ -6770,7 +6774,8 @@ function buildInjectionScript(
   document.documentElement.style.setProperty("--gh-bg-dim", "${initialDim}");
   document.documentElement.style.setProperty("--gh-bg-blur", "${initialBlur}px");
   document.documentElement.style.setProperty("--gh-bg-scale", "${initialScale}");
-  document.documentElement.dataset.ghBlurHalf = "${Number(initialBlur) >= 6 ? "1" : "0"}";
+  document.documentElement.dataset.ghBlurHalf = "${Number(initialBlur) >= 6 && Number(initialBlur) < 16 ? "1" : "0"}";
+  document.documentElement.dataset.ghBlurQuarter = "${Number(initialBlur) >= 16 ? "1" : "0"}";
   document.documentElement.style.setProperty("--gh-bg-w", "100vw");
   document.documentElement.style.setProperty("--gh-bg-pos", CUSTOM_WALLPAPER ? "center center" : "right center");
   document.documentElement.style.setProperty("--gh-hole-clip", "none");
@@ -7280,7 +7285,7 @@ function buildInjectionScript(
       filter: brightness(var(--gh-bg-dim, 0.52)) contrast(1.04) saturate(1.02) blur(var(--gh-bg-blur, 0px));
       transition: filter 0.25s ease;
     }
-    /* Nyquist 0.5x stage blur for bgBlur >= 6px: mathematically equivalent Gaussian blur at 1/4 GPU fill-rate (Windows D3D11 + macOS Metal). Crisp 0-5px stays 1:1 native 4K. */
+    /* Nyquist 0.5x stage blur for 6px <= bgBlur < 16px, and 0.25x stage blur for bgBlur >= 16px (1/16 GPU fill-rate, zero visual loss). Crisp 0-5px stays 1:1 native 4K. */
     html[data-gh-blur-half="1"] #\${BG_LAYER_ID} .gh-bg-media-stage {
       inset: auto;
       left: -32px;
@@ -7291,24 +7296,55 @@ function buildInjectionScript(
       transform: scale(2) translateZ(0);
       filter: brightness(var(--gh-bg-dim, 0.52)) contrast(1.04) saturate(1.02) blur(calc(var(--gh-bg-blur, 0px) * 0.5));
     }
-    html[data-gh-gpu="0"]:not([data-gh-blur-half="1"]) #\${BG_LAYER_ID} .gh-bg-media-stage {
+    html[data-gh-blur-quarter="1"] #\${BG_LAYER_ID} .gh-bg-media-stage {
+      inset: auto;
+      left: -32px;
+      top: -32px;
+      width: calc(25% + 16px);
+      height: calc(25% + 16px);
+      transform-origin: 0 0;
+      transform: scale(4) translateZ(0);
+      filter: brightness(var(--gh-bg-dim, 0.52)) contrast(1.04) saturate(1.02) blur(calc(var(--gh-bg-blur, 0px) * 0.25));
+    }
+    html[data-gh-gpu="0"]:not([data-gh-blur-half="1"]):not([data-gh-blur-quarter="1"]) #\${BG_LAYER_ID} .gh-bg-media-stage {
       transform: none;
     }
     html[data-gh-gpu="0"] #\${BG_LAYER_ID} .gh-bg-media-stage,
     html[data-gh-gpu="0"] #gemini-hakimi-bg-ambient {
       will-change: auto !important;
     }
+    html[data-gh-gpu="0"] *,
+    html[data-gh-gpu="0"] *::before,
+    html[data-gh-gpu="0"] *::after {
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
+    }
+    html[data-gh-gpu="0"] #\${BG_LAYER_ID} .gh-bg-media-stage {
+      inset: -32px !important;
+      width: auto !important;
+      height: auto !important;
+      transform: none !important;
+      filter: brightness(var(--gh-bg-dim, 0.52)) !important;
+    }
+    html[data-gh-gpu="0"] #gemini-hakimi-bg-ambient {
+      display: none !important;
+    }
     #gemini-hakimi-bg-ambient {
       position: absolute;
-      inset: -32px;
+      inset: auto;
+      left: -32px;
+      top: -32px;
+      width: calc(25% + 16px);
+      height: calc(25% + 16px);
       z-index: 0;
       pointer-events: none;
       background-image: url('\${BG_URL}');
       background-position: center center;
       background-size: cover;
       background-repeat: no-repeat;
-      filter: blur(34px) saturate(1.12) brightness(calc(var(--gh-bg-dim, 0.52) * 0.42));
-      transform: scale(1.06) translateZ(0);
+      filter: blur(9px) saturate(1.12) brightness(calc(var(--gh-bg-dim, 0.52) * 0.42));
+      transform-origin: 0 0;
+      transform: scale(4) translateZ(0);
       opacity: 0.85;
     }
     #\${BG_VIDEO_ID},
@@ -7332,12 +7368,19 @@ function buildInjectionScript(
       \${CANVAS_FIT ? "-webkit-mask-composite: source-in; mask-composite: intersect;" : ""}
       display: block;
     }
-    html[data-gh-blur-half="1"] #\${BG_VIDEO_ID},
-    html[data-gh-blur-half="1"] #gemini-hakimi-bg-img {
+    html[data-gh-blur-half="1"]:not([data-gh-gpu="0"]) #\${BG_VIDEO_ID},
+    html[data-gh-blur-half="1"]:not([data-gh-gpu="0"]) #gemini-hakimi-bg-img {
       left: \${CANVAS_FIT || CANVAS_COVER ? "calc(16px + var(--gh-bg-fit-x, 0px) * 0.5)" : "0"};
       top: \${CANVAS_FIT || CANVAS_COVER ? "calc(16px + var(--gh-bg-fit-y, 0px) * 0.5)" : "calc(16px + var(--gh-bg-ear-safe, 0px) * 0.5)"};
       width: \${CANVAS_FIT || CANVAS_COVER ? "calc(var(--gh-bg-fit-w, calc(200% - 64px)) * 0.5)" : "100%"};
       height: \${CANVAS_FIT || CANVAS_COVER ? "calc(var(--gh-bg-fit-h, calc(200% - 64px)) * 0.5)" : "calc(100% - 16px - var(--gh-bg-ear-safe, 0px) * 0.5)"};
+    }
+    html[data-gh-blur-quarter="1"]:not([data-gh-gpu="0"]) #\${BG_VIDEO_ID},
+    html[data-gh-blur-quarter="1"]:not([data-gh-gpu="0"]) #gemini-hakimi-bg-img {
+      left: \${CANVAS_FIT || CANVAS_COVER ? "calc(8px + var(--gh-bg-fit-x, 0px) * 0.25)" : "0"};
+      top: \${CANVAS_FIT || CANVAS_COVER ? "calc(8px + var(--gh-bg-fit-y, 0px) * 0.25)" : "calc(8px + var(--gh-bg-ear-safe, 0px) * 0.25)"};
+      width: \${CANVAS_FIT || CANVAS_COVER ? "calc(var(--gh-bg-fit-w, calc(400% - 64px)) * 0.25)" : "100%"};
+      height: \${CANVAS_FIT || CANVAS_COVER ? "calc(var(--gh-bg-fit-h, calc(400% - 64px)) * 0.25)" : "calc(100% - 8px - var(--gh-bg-ear-safe, 0px) * 0.25)"};
     }
 
     /* Non-blocking Easter Egg Starlight Resonance Veil */
@@ -7747,9 +7790,9 @@ function buildInjectionScript(
     /* Modals, Plugin Detail Dialogs, Slide-Over Sheets & Settings Dialog: High-Readability Frosted Glass */
     html .agy-dialog,
     html .bg-background.rounded-2xl.shadow-2xl,
-    html [data-modal-shell][role="dialog"],
+    html [data-modal-shell][role="dialog"]:not([data-testid="media-modal"]),
     html [data-modal-shell][role="alertdialog"],
-    html [role="dialog"]:not([data-hover-card-popup]):not(.compact-tooltip),
+    html [role="dialog"]:not([data-hover-card-popup]):not(.compact-tooltip):not([data-testid="media-modal"]),
     html [role="alertdialog"],
     html .aux-drawer-popup,
     html [data-testid="webview-prompt-card"],
@@ -7844,6 +7887,11 @@ function buildInjectionScript(
         0 20px 48px rgba(6, 8, 24, 0.64),
         inset 0 1px 0 rgba(236, 242, 255, 0.22),
         inset 0 -1px 0 rgba(246, 168, 218, 0.14) !important;
+    }
+    html :is(.agy-overlay, [role="menu"], [role="listbox"], .bg-popover, [data-hover-card-popup], [data-select-popup], [role="tooltip"], .compact-tooltip, [popover]):is([data-closed], [data-state="closed"], [aria-hidden="true"], [hidden]) {
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
+      pointer-events: none !important;
     }
 
     html [class~="hover:bg-muted"]:hover,
@@ -8426,8 +8474,14 @@ function buildInjectionScript(
     html[data-gh-preset="daylight"][data-gh-blur-half="1"] #\${BG_LAYER_ID} .gh-bg-media-stage {
       filter: brightness(calc(0.65 + var(--gh-bg-dim, 0.52) * 0.40)) contrast(0.92) saturate(1.08) blur(calc(var(--gh-bg-blur, 0px) * 0.5));
     }
+    html[data-gh-preset="daylight"][data-gh-blur-quarter="1"] #\${BG_LAYER_ID} .gh-bg-media-stage {
+      filter: brightness(calc(0.65 + var(--gh-bg-dim, 0.52) * 0.40)) contrast(0.92) saturate(1.08) blur(calc(var(--gh-bg-blur, 0px) * 0.25));
+    }
+    html[data-gh-preset="daylight"][data-gh-gpu="0"] #\${BG_LAYER_ID} .gh-bg-media-stage {
+      filter: brightness(calc(0.65 + var(--gh-bg-dim, 0.52) * 0.40)) !important;
+    }
     html[data-gh-preset="daylight"] #gemini-hakimi-bg-ambient {
-      filter: blur(36px) saturate(1.12) brightness(calc(0.70 + var(--gh-bg-dim, 0.52) * 0.34));
+      filter: blur(9px) saturate(1.12) brightness(calc(0.70 + var(--gh-bg-dim, 0.52) * 0.34));
       opacity: 0.62;
     }
     html[data-gh-preset="daylight"] #\${BG_LAYER_ID}::before {
@@ -8646,8 +8700,8 @@ function buildInjectionScript(
        and generic .bg-card styles on nested dialogs and portalled menus. */
     @layer ghDaylightSurfaces {
       html[data-gh-preset="daylight"] :is(
-        .agy-dialog, .bg-background.rounded-2xl.shadow-2xl, [data-modal-shell][role="dialog"],
-        [role="dialog"], [role="alertdialog"], .aux-drawer-popup, [data-testid="webview-prompt-card"],
+        .agy-dialog, .bg-background.rounded-2xl.shadow-2xl, [data-modal-shell][role="dialog"]:not([data-testid="media-modal"]),
+        [role="dialog"]:not([data-testid="media-modal"]), [role="alertdialog"], .aux-drawer-popup, [data-testid="webview-prompt-card"],
         [data-testid="webview-device-chooser-bubble"], [role="menu"], [role="listbox"]:not(:empty), .bg-popover,
         .agy-overlay, [data-hover-card-popup], [data-select-popup], [role="tooltip"].surface-glass,
         .compact-tooltip, [popover]
@@ -10313,8 +10367,6 @@ function buildInjectionScript(
       border: 1px solid rgba(208, 216, 255, 0.36);
       background: linear-gradient(145deg, rgba(15, 17, 40, 0.96), rgba(32, 20, 56, 0.94));
       box-shadow: 0 8px 22px rgba(4, 5, 18, 0.64), 0 0 12px rgba(156, 188, 255, 0.16), inset 0 1px 0 rgba(246, 248, 255, 0.18);
-      -webkit-backdrop-filter: blur(16px) saturate(165%);
-      backdrop-filter: blur(16px) saturate(165%);
       color: #f4f6ff;
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC", sans-serif;
       font-size: 11.5px;
@@ -10322,13 +10374,17 @@ function buildInjectionScript(
       line-height: 1.45;
       letter-spacing: 0.01em;
       opacity: 0;
+      visibility: hidden;
       transform: translate3d(0, 4px, 0) scale(0.96);
-      transition: opacity 0.11s ease, transform 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+      transition: opacity 0.11s ease, transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.11s;
       user-select: none;
       -webkit-user-select: none;
     }
     #\${HOVER_TIP_ID}.gh-tip-show {
       opacity: 1;
+      visibility: visible;
+      -webkit-backdrop-filter: blur(16px) saturate(165%);
+      backdrop-filter: blur(16px) saturate(165%);
       transform: translate3d(0, 0, 0) scale(1);
     }
     html[data-gh-bg="0"] #\${HOVER_TIP_ID} {
@@ -12170,7 +12226,16 @@ function buildInjectionScript(
 
       bgVideo = document.createElement("video");
       bgVideo.id = BG_VIDEO_ID;
-      bgVideo.autoplay = !willPlayBootSplash && !isWorkbenchMinimized();
+      const isBgVideoPausedByState = () => {
+        if (isWorkbenchMinimized()) return true;
+        if (document.documentElement.dataset.ghGpu === "0") return true;
+        return Boolean(
+          document.querySelector(
+            '[data-modal-shell][data-testid="modal-backdrop"]:not([data-closed]), .aux-drawer-backdrop:not([data-closed]), [data-slot="dialog-overlay"]:not([data-state="closed"])'
+          )
+        );
+      };
+      bgVideo.autoplay = !willPlayBootSplash && !isBgVideoPausedByState();
       bgVideo.loop = true;
       bgVideo.muted = true;
       bgVideo.playsInline = true;
@@ -12178,7 +12243,7 @@ function buildInjectionScript(
       bgVideo.src = BG_VIDEO_URL;
 
       const ensureBgPlay = () => {
-        if (instanceDisposed || bgVideoFallbackDone || window.__ghSplashActive || isWorkbenchMinimized()) return;
+        if (instanceDisposed || bgVideoFallbackDone || window.__ghSplashActive || isBgVideoPausedByState()) return;
         if (bgVideo && bgVideo.paused) {
           bgVideo.play().catch((err) => {
             if (err && err.name === "NotSupportedError") {
@@ -12192,6 +12257,14 @@ function buildInjectionScript(
           try { bgVideo.pause(); } catch {}
         }
       };
+      const syncBgVideoState = () => {
+        if (isBgVideoPausedByState()) {
+          pauseBgForSleep();
+        } else {
+          ensureBgPlay();
+        }
+      };
+      window.__ghSyncBgVideoState = syncBgVideoState;
       const clearVideoPosterBackdrop = () => {
         if (!bgVideo) return;
         if (bgVideo.videoWidth > 0 && bgVideo.videoHeight > 0) {
@@ -12207,20 +12280,14 @@ function buildInjectionScript(
         const code = bgVideo?.error?.code || 0;
         fallbackBgVideoToStatic("media-error-" + code);
       });
-      onBgVisibility = () => {
-        if (isWorkbenchMinimized()) {
-          pauseBgForSleep();
-        } else {
-          ensureBgPlay();
-        }
-      };
+      onBgVisibility = syncBgVideoState;
       document.addEventListener("visibilitychange", onBgVisibility);
 
       bgStage.appendChild(bgVideo);
       bgLayer.appendChild(bgStage);
       document.body.insertBefore(bgLayer, document.body.firstChild);
       document.documentElement.dataset.ghBgMounted = "1";
-      if (!isWorkbenchMinimized()) ensureBgPlay();
+      syncBgVideoState();
     } else {
       const bgImg = document.createElement("div");
       bgImg.id = "gemini-hakimi-bg-img";
@@ -12468,6 +12535,7 @@ function buildInjectionScript(
       frameTimer = null;
       if (instanceDisposed || window.__ghSplashActive || workbenchSleeping) return;
       updateBgFraming();
+      if (typeof window.__ghSyncBgVideoState === "function") window.__ghSyncBgVideoState();
       if (BG_ENABLED) ensureSidebarArtMounted();
       syncSnowCanvases();
       const needsPeek = sidebarVisible && petDockMode === "composer" && !document.getElementById(COMPOSER_PEEK_ID);
@@ -16416,7 +16484,8 @@ function buildInjectionScript(
             const sc = b <= 0 ? 1 : b <= 6 ? 1.03 : b <= 14 ? 1.06 : 1.09;
             document.documentElement.style.setProperty("--gh-bg-blur", b + "px");
             document.documentElement.style.setProperty("--gh-bg-scale", String(sc));
-            document.documentElement.dataset.ghBlurHalf = b >= 6 ? "1" : "0";
+            document.documentElement.dataset.ghBlurHalf = b >= 6 && b < 16 ? "1" : "0";
+            document.documentElement.dataset.ghBlurQuarter = b >= 16 ? "1" : "0";
           }
           if (typeof p?.themePreset === "string" && p.themePreset !== document.documentElement.dataset.ghPreset) {
             document.documentElement.dataset.ghPreset = p.themePreset;
@@ -16450,6 +16519,7 @@ function buildInjectionScript(
           }
           if (typeof p?.gpuAcceleration === "boolean") {
             document.documentElement.dataset.ghGpu = p.gpuAcceleration ? "1" : "0";
+            if (typeof window.__ghSyncBgVideoState === "function") window.__ghSyncBgVideoState();
           }
           if (typeof p?.soundEnabled === "boolean") {
             peekSoundEnabled = p.soundEnabled;
@@ -19869,10 +19939,12 @@ function buildInjectionScript(
   window.__ghOnSplashEnd = () => {
     if (instanceDisposed) return;
     try {
-      if (bgVideo && bgVideo.paused && BG_ENABLED && HAS_BG_VIDEO) {
+      updateBgFraming();
+      if (typeof window.__ghSyncBgVideoState === "function") {
+        window.__ghSyncBgVideoState();
+      } else if (bgVideo && bgVideo.paused && BG_ENABLED && HAS_BG_VIDEO && document.documentElement.dataset.ghGpu !== "0") {
         bgVideo.play().catch(() => {});
       }
-      updateBgFraming();
       if (BG_ENABLED) ensureSidebarArtMounted();
       detectTaskState();
       triggerAutoQuotaBootCheck(900);
@@ -20229,6 +20301,7 @@ ${getSplashScriptSource()}
     delete document.documentElement.dataset.ghBg;
     delete document.documentElement.dataset.ghBgMounted;
     delete document.documentElement.dataset.ghBlurHalf;
+    delete document.documentElement.dataset.ghBlurQuarter;
     delete document.documentElement.dataset.ghNativeTheme;
     delete document.documentElement.dataset.ghPreset;
     delete document.documentElement.dataset.ghTexture;
@@ -20238,6 +20311,7 @@ ${getSplashScriptSource()}
     if (autoQuotaBootTimer) clearTimeout(autoQuotaBootTimer);
     if (weeklySyncTimer) clearTimeout(weeklySyncTimer);
     clearInterval(periodicWeeklyInterval);
+    delete window.__ghSyncBgVideoState;
     delete window.__ghRefreshQuotaSilent;
     delete window.__ghScanQuotaNow;
     delete window.__ghReportComposerRectNow;

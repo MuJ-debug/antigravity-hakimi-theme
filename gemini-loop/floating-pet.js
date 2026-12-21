@@ -254,11 +254,18 @@ function run() {
   var sideDockLastTickMs = 0;
   var dragMagnetEdge = ""; // "" | "left" | "right"
 
+  var currentGpuAccel = initialPrefs.gpuAcceleration !== false;
   // Persistent JXA block callback prevents ObjC bridge TypeError crash when WebKit finishes evaluateJavaScript
   var noopJsEvalHandler = function (_res, _err) {};
   function evalPetJs(code) {
     try {
       if (wv) wv.evaluateJavaScriptCompletionHandler(code, noopJsEvalHandler);
+    } catch (e) {}
+  }
+  function evalAllPetJs(code) {
+    evalPetJs(code);
+    try {
+      if (panelWv) panelWv.evaluateJavaScriptCompletionHandler(code, noopJsEvalHandler);
     } catch (e) {}
   }
 
@@ -377,6 +384,10 @@ function run() {
   var probeHitPending = false;
   var probeHitLastAt = 0;
   var probeHitLastSent = 0;
+  var probeHitStaticMiss = false;
+  var lastMotionMx = -99999;
+  var lastMotionMy = -99999;
+  var lastMotionMoveMs = 0;
   var dragMouseStartX = 0;
   var dragMouseStartY = 0;
   var dragWinStartX = 0;
@@ -638,8 +649,9 @@ function run() {
       var raw = (res === undefined || res === null) ? null : ((typeof res === "number" || typeof res === "string") ? res : ObjC.unwrap(res));
       if (raw === undefined || raw === null) return;
       var v = Number(raw);
-      if (v === 1 || v === 0) {
-        setWinIgnoresMouse(v === 0);
+      if (v === 1 || v === 0 || v === 2) {
+        probeHitStaticMiss = (v === 2);
+        setWinIgnoresMouse(v !== 1);
       }
     } catch (e) {}
   };
@@ -818,6 +830,11 @@ function run() {
     try {
       if (!isShowingOnScreen) return;
       var m = $.NSEvent.mouseLocation;
+      if (m.x !== lastMotionMx || m.y !== lastMotionMy) {
+        lastMotionMx = m.x;
+        lastMotionMy = m.y;
+        lastMotionMoveMs = Date.now();
+      }
       if (isPanelOpen) syncPanelHitTestAtPoint(m.x, m.y);
       if (dragArmed && !nativeDragging) {
         setWinIgnoresMouse(false);
@@ -1220,6 +1237,7 @@ function run() {
         if (wasInsideWin) {
           wasInsideWin = false;
           probeHitPending = false;
+          probeHitStaticMiss = false;
           lastProbeMx = -99999;
           lastProbeMy = -99999;
           evalPetJs("window.__petNativeLeave && window.__petNativeLeave();");
@@ -1233,6 +1251,9 @@ function run() {
       var nowProbeMs = Date.now();
       if (!syncFirstEntry && !nativeStrolling && relTopX === lastProbeMx && relTopY === lastProbeMy &&
           nowProbeMs - probeHitLastSent < 80) return;
+      var stationaryProbeGap = probeHitStaticMiss ? 1200 : (lastIgnoresMouse ? 260 : 520);
+      if (!syncFirstEntry && !nativeStrolling && relTopX === lastProbeMx && relTopY === lastProbeMy &&
+          nowProbeMs - probeHitLastSent < stationaryProbeGap) return;
       var syncHit = checkSyncAlphaMask(relTopX, relTopY, f.size.width, f.size.height);
       if (syncFirstEntry) {
         setWinIgnoresMouse(!syncHit);
@@ -1530,6 +1551,10 @@ function run() {
       if (typeof p.boundToAgy === "boolean") {
         boundToAgy = p.boundToAgy;
         if (!boundToAgy) clearSideDock();
+      }
+      if (typeof p.gpuAcceleration === "boolean" && p.gpuAcceleration !== currentGpuAccel) {
+        currentGpuAccel = p.gpuAcceleration;
+        evalAllPetJs("window.__petSetGpuAccel && window.__petSetGpuAccel(" + (currentGpuAccel ? "true" : "false") + ");");
       }
       petEnabledOverall = typeof p.petVisible === "boolean" ? p.petVisible : true;
       currentDockMode = p.petDockMode === "composer" ? "composer" : "desktop";
@@ -2102,8 +2127,9 @@ function run() {
   var fastTimer = null;
   var motionPeriod = 0;
   function updateMotionTimer() {
+    var cursorMovingInside = wasInsideWin && (Date.now() - lastMotionMoveMs < 240);
     var active = nativeDragging || dragArmed || nativeStrolling || landCoastActive ||
-      sideDockAnimActive || wasInsideWin || wandActive || isPanelOpen;
+      sideDockAnimActive || cursorMovingInside || wandActive || isPanelOpen;
     var next = (!isShowingOnScreen || hostPowerSuspended) ? 0.25 : active ? 0.012 : 0.045;
     if (motionPeriod === next) return;
     var timer = $.NSTimer.timerWithTimeIntervalTargetSelectorUserInfoRepeats(

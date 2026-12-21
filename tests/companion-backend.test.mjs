@@ -876,11 +876,33 @@ test("gpuAcceleration preference persists, syncs across Win/Mac hosts & launcher
   const macJs = fs.readFileSync(path.join(source, "floating-pet.js"), "utf8");
   assert.match(macJs, /HAKIMI_GPU_ACCEL/);
   assert.match(macJs, /if \(initialPrefs\.gpuAcceleration !== false\) \{ try \{ wv\.setWantsLayer\(true\); \}/);
+  assert.match(macJs, /window\.__petSetGpuAccel/);
+  assert.match(macJs, /stationaryProbeGap/);
+  assert.match(macJs, /cursorMovingInside/);
+
+  const macGpuHelpers = vm.runInNewContext(
+    relaunchSrc.slice(relaunchSrc.indexOf("function tokenizeCommandLine"), relaunchSrc.indexOf("function registerCustomUserDataDirFromArgs")) +
+    "\n({ applyGpuAccelerationArgs })",
+    { fs, path, BASE_DIR: run.dir, IS_WIN: false, IS_MAC: true, process: { platform: "darwin", env: {} } }
+  );
+  assert.deepEqual(
+    Array.from(macGpuHelpers.applyGpuAccelerationArgs(["--remote-debugging-port=0", "--disable-gpu", "--foo"], false)),
+    ["--remote-debugging-port=0", "--foo"]
+  );
 
   const petHtml = fs.readFileSync(path.join(source, "pet-window.html"), "utf8");
   assert.match(petHtml, /data-opt="gpuAcceleration"/);
   assert.match(petHtml, /dataset\.ghGpu\s*=/);
-  assert.match(petHtml, /const settled = prefs\.gpuAcceleration !== false &&/);
+  assert.match(petHtml, /window\.__petSetGpuAccel\s*=\s*function/);
+  assert.match(petHtml, /const settled = \(prefs\.gpuAcceleration !== false \|\| !IS_WIN_WEBVIEW\) &&/);
+  assert.match(petHtml, /const effAuraLoop = prefs\.gpuAcceleration === false \? "none" : getEffectiveAura\(prefs\.care\);/);
+  assert.doesNotMatch(petHtml, /#pet-canvas\s*\{[^}]*drop-shadow/);
+  assert.doesNotMatch(petHtml, /restLayer\.style\.filter\s*=\s*[^;]*drop-shadow/);
+
+  const lcSrc = fs.readFileSync(path.join(source, "loop-companion.mjs"), "utf8");
+  assert.match(lcSrc, /html\[data-gh-blur-quarter="1"\] #\\\$\{BG_LAYER_ID\} \.gh-bg-media-stage[\s\S]{0,400}transform: scale\(4\) translateZ\(0\)/);
+  assert.match(lcSrc, /window\.__ghSyncBgVideoState\s*=\s*syncBgVideoState/);
+  assert.match(lcSrc, /:not\(\[data-testid="media-modal"\]\)/);
 
   for (const lang of ["zh-CN", "zh-TW", "en", "ja", "ko"]) {
     for (const key of ["set.gpuAccelLabel", "set.gpuAccelHint", "set.gpuRelaunchBtn", "toast.gpuAccelOn", "toast.gpuAccelOff"]) {

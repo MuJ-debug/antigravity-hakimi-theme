@@ -174,7 +174,7 @@
     #fx-canvas { z-index: 4; }
     #pet-canvas {
       z-index: 2;
-      filter: drop-shadow(0 10px 22px rgba(4, 6, 24, 0.48));
+      filter: none;
       transform: translateZ(0);
       backface-visibility: hidden;
     }
@@ -184,6 +184,7 @@
       transform: none;
     }
     html[data-gh-gpu="0"] #pet-canvas {
+      filter: none !important;
       transform: none;
     }
 
@@ -763,6 +764,17 @@
       z-index: 30;
       flex-direction: column;
       overflow: hidden;
+    }
+    html[data-gh-gpu="0"] #pet-bubble.show,
+    html[data-gh-gpu="0"] #pet-controls,
+    html[data-gh-gpu="0"] #quota-pill.show,
+    html[data-gh-gpu="0"] #pet-update-dialog.show,
+    html[data-gh-gpu="0"] #pet-ctrl-tip.show,
+    html[data-gh-gpu="0"] #quick-panel,
+    html[data-gh-gpu="0"] #restore-orb {
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
+      filter: none !important;
     }
     html[data-gh-pet-shadow="0"] #quick-panel {
       box-shadow:
@@ -3717,6 +3729,17 @@
       document.documentElement.dataset.ghGpu = p?.gpuAcceleration !== false ? "1" : "0";
     }
     applyMaterialAttrs(prefs);
+    window.__petSetGpuAccel = function (enabled) {
+      const next = enabled !== false;
+      if ((prefs.gpuAcceleration !== false) === next && (document.documentElement.dataset.ghGpu !== "0") === next) return;
+      prefs.gpuAcceleration = next;
+      applyMaterialAttrs(prefs);
+      if (typeof syncCanvasSize === "function") syncCanvasSize();
+      if (IS_PANEL_VIEW || panelOpen) {
+        try { renderQuickPanel(); } catch {}
+      }
+      if (typeof wakeLoop === "function") wakeLoop();
+    };
 
     function ensureCareObj() {
       const defBag = { fish_jerky: 2, star_can: 0, nebula_coffee: 1, zero_g_drink: 0, catnip_ball: 1, aurora_musicbox: 0, royal_feast: 0, singularity_elixir: 0 };
@@ -5678,7 +5701,8 @@
 
     // --- Canvas Sizing (cached via ResizeObserver — zero per-frame layout reflow!) ---
     function syncCanvasSize() {
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const maxDpr = prefs.gpuAcceleration === false ? 1.5 : 2;
+      const dpr = Math.min(maxDpr, window.devicePixelRatio || 1);
       const w = Math.max(1, canvasBox.clientWidth || Math.round(prefs.sizePx * 1.5));
       const h = Math.max(1, canvasBox.clientHeight || prefs.sizePx);
       hoverBoxRect = null;
@@ -7735,11 +7759,11 @@
         targetCtx.save();
         const scx = W * 0.5;
         const scy = H * 0.935;
-        const srx = W * 0.165 * (0.85 + 0.15 * liftFactor);
-        const sry = H * 0.028 * (0.85 + 0.15 * liftFactor);
-        const sg = targetCtx.createRadialGradient(scx, scy, sry * 0.2, scx, scy, srx);
-        sg.addColorStop(0, `rgba(6, 10, 28, ${(0.34 * liftFactor).toFixed(3)})`);
-        sg.addColorStop(0.65, `rgba(6, 10, 28, ${(0.14 * liftFactor).toFixed(3)})`);
+        const srx = W * 0.18 * (0.85 + 0.15 * liftFactor);
+        const sry = H * 0.031 * (0.85 + 0.15 * liftFactor);
+        const sg = targetCtx.createRadialGradient(scx, scy, sry * 0.18, scx, scy, srx);
+        sg.addColorStop(0, `rgba(6, 10, 28, ${(0.38 * liftFactor).toFixed(3)})`);
+        sg.addColorStop(0.62, `rgba(6, 10, 28, ${(0.16 * liftFactor).toFixed(3)})`);
         sg.addColorStop(1, "rgba(6, 10, 28, 0)");
         targetCtx.fillStyle = sg;
         targetCtx.translate(scx, scy);
@@ -7771,7 +7795,7 @@
         compositeY = y;
         canvas.style.transform = "translate3d(0," + y + "px,0)";
       }
-      if (!IS_WIN_WEBVIEW || prefs.petShadow === false) {
+      if (prefs.petShadow === false) {
         if (contactShown) contactCanvas.style.display = "none";
         contactShown = false;
         return;
@@ -7792,7 +7816,8 @@
       if (!resized && contactPaintedW === canvas.width && contactPaintedH === strip && Math.abs(y - contactPaintedY) < 1.5) {
         return;
       }
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const maxDpr = prefs.gpuAcceleration === false ? 1.5 : 2;
+      const dpr = Math.min(maxDpr, window.devicePixelRatio || 1);
       contactCtx.setTransform(1, 0, 0, 1, 0, 0);
       contactCtx.clearRect(0, 0, canvas.width, strip);
       contactCtx.setTransform(dpr, 0, 0, dpr, 0, strip - canvas.height + y * dpr);
@@ -7803,15 +7828,16 @@
     }
 
     // Use the decoded, native-size PNG directly so breathing never resamples a
-    // previously scaled canvas. Works on both Windows WebView2 and macOS WKWebView Metal.
+    // previously scaled canvas, and draw a static contact shadow once on #pet-canvas
+    // so WebKit.GPU / CoreAnimation never re-runs CIFilter drop-shadow 24 times/sec.
     function compositeRestPose(img, W, H) {
       const shadow = prefs.petShadow !== false;
       if (!shownRest) resetCompositeMotion();
       if (!shownRest || shadow !== restShadow) {
         ctx.clearRect(0, 0, W, H);
-        if (IS_WIN_WEBVIEW && shadow) drawContactShadow(ctx, W, H, 0);
+        if (shadow) drawContactShadow(ctx, W, H, 0);
         if (restLayer.style) {
-          restLayer.style.filter = !IS_WIN_WEBVIEW && shadow ? "drop-shadow(0 10px 22px rgba(4, 6, 24, 0.48))" : "none";
+          restLayer.style.filter = "none";
         }
         restShadow = shadow;
       }
@@ -8077,7 +8103,7 @@
       // A held cel still floats every rAF. Composite just that translation when the
       // springs have settled to identity at canvas precision. All blends and animated
       // accessories take the original full drawing path and invalidate the held cel.
-      const settled = prefs.gpuAcceleration !== false && (workBitmap || still) && !clipXfade.active && !landAnim.active && !entranceAnim.active &&
+      const settled = (prefs.gpuAcceleration !== false || !IS_WIN_WEBVIEW) && (workBitmap || still) && !clipXfade.active && !landAnim.active && !entranceAnim.active &&
         !isDraggingPose && !activeEggFx.kind && !wandMode && !catHovered &&
         (prefs.care?.equippedAcc || "none") === "none" && entAlpha === 1 &&
         Math.fround(Math.abs(scaleXDraw)) === 1 && Math.fround(scaleYDraw) === 1 &&
@@ -8105,7 +8131,7 @@
       if (Math.abs(totalRot) > 0.04) targetCtx.rotate(lastRenderRotRad);
       targetCtx.scale(scaleXDraw, scaleYDraw);
       targetCtx.translate(-pivotX, -pivotY);
-      if (!composite && IS_WIN_WEBVIEW && prefs.petShadow !== false && !isDraggingPose) {
+      if (!composite && prefs.petShadow !== false && !isDraggingPose) {
         drawContactShadow(targetCtx, W, H, extraY);
       }
       drawAccessoryBehind(targetCtx, W, H, now);
@@ -8366,13 +8392,14 @@
         Boolean(activeEggFx.kind && now < activeEggFx.until) ||
         !springsSettled;
       const minFrameGap = needsHighFps ? 15 : (mode === "rest" ? 41 : 32);
-      if (lastLoopDrawAt && now - lastLoopDrawAt < minFrameGap) {
-        scheduleNextLoopTick(minFrameGap - (now - lastLoopDrawAt));
+      const effectiveFrameGap = prefs.gpuAcceleration === false ? Math.max(minFrameGap, mode === "rest" ? 50 : 33) : minFrameGap;
+      if (lastLoopDrawAt && now - lastLoopDrawAt < effectiveFrameGap) {
+        scheduleNextLoopTick(effectiveFrameGap - (now - lastLoopDrawAt));
         return;
       }
       lastLoopDrawAt = now;
-      scheduleNextLoopTick(minFrameGap);
-      const effAuraLoop = getEffectiveAura(prefs.care);
+      scheduleNextLoopTick(effectiveFrameGap);
+      const effAuraLoop = prefs.gpuAcceleration === false ? "none" : getEffectiveAura(prefs.care);
       renderFx(now, effAuraLoop);
 
       const W = viewW || Math.round(prefs.sizePx * 1.5);
@@ -8425,7 +8452,7 @@
           mutateCare({ energy: 4, hunger: -1 });
         }
       }
-      if (now - lastAuraMoteAt > (curBfLoop ? 320 : 1200)) {
+      if (prefs.gpuAcceleration !== false && now - lastAuraMoteAt > (curBfLoop ? 320 : 1200)) {
         lastAuraMoteAt = now;
         if (curBfLoop && curBfLoop.kind === "zoomie") {
           spawnBurst(W * (0.4 + Math.random() * 0.2), H * (0.4 + Math.random() * 0.35), 1, ["#67e8f9", "#a5b4fc"], "star4");
@@ -10664,7 +10691,7 @@
           else if (key === "splashEnabled") showBubble(tt(val ? "toast.splashOn" : "toast.splashOff"), "", 2600);
           else if (key === "codexEffortSlider") showBubble(tt(val ? "toast.codexSliderOn" : "toast.codexSliderOff"), "", 2400);
           else if (key === "petShadow") { applyMaterialAttrs(prefs); showBubble(tt(val ? "toast.petShadowOn" : "toast.petShadowOff"), "", 2400); }
-          else if (key === "gpuAcceleration") { gpuToggleDirty = true; applyMaterialAttrs(prefs); showBubble(tt(val ? "toast.gpuAccelOn" : "toast.gpuAccelOff"), "", 3600); renderQuickPanel(); }
+          else if (key === "gpuAcceleration") { gpuToggleDirty = true; applyMaterialAttrs(prefs); syncCanvasSize(); showBubble(tt(val ? "toast.gpuAccelOn" : "toast.gpuAccelOff"), "", 3600); renderQuickPanel(); }
           else if (key === "autoStroll") showBubble(tt(val ? "toast.strollOn" : "toast.strollOff"), "", 2200);
           else if (key === "soundEnabled" && val) playSound("nya");
         });
@@ -12003,7 +12030,9 @@
       const wy = Number(winY);
       if (!Number.isFinite(wx) || !Number.isFinite(wy)) return 0;
       if (dragging || nativeDragActive) return 1;
-      return processPetHoverMove(wx, wy) ? 1 : 0;
+      if (processPetHoverMove(wx, wy)) return 1;
+      const calmStatic = mode === "rest" && !strollActive && !updateDialogEl?.classList.contains("show");
+      return calmStatic ? 2 : 0;
     };
 
     window.__petNativeLeave = function () {

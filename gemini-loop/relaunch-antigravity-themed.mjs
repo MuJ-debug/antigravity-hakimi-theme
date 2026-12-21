@@ -726,7 +726,13 @@ function applyGpuAccelerationArgs(args, gpuEnabled) {
     const low = String(tok || "").toLowerCase();
     return low !== "--disable-gpu" && low !== "--disable-gpu-compositing" && low !== "--disable-accelerated-2d-canvas";
   });
-  if (gpuEnabled === false) {
+  const isMacPlatform = typeof IS_MAC === "boolean"
+    ? IS_MAC
+    : (!IS_WIN && typeof process !== "undefined" && process.platform === "darwin");
+  const forceMacSw = typeof process !== "undefined" && process.env && process.env.HAKIMI_MAC_FORCE_DISABLE_GPU === "1";
+  // On macOS 4K/5K Retina, Chromium --disable-gpu drops Electron onto single-threaded CPU SwiftShader;
+  // keep Metal window compositing alive and let html[data-gh-gpu="0"] disable 4K video decode & blur shaders live.
+  if (gpuEnabled === false && (!isMacPlatform || forceMacSw)) {
     cleaned.push("--disable-gpu");
   }
   return cleaned;
