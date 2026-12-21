@@ -1,17 +1,17 @@
 {
-  "version": "11.32-dev.9",
+  "version": "11.32-dev.10",
   "repo": "hillarybeasley8876-dot/antigravity-hakimi-theme",
   "branch": "dev",
   "zipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/archive/refs/heads/dev.zip",
   "releaseZipUrl": "",
   "codeZipUrl": "",
   "pack106ZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/wallpaper-packs-v1/antigravity-hakimi-106-pack-v2.zip",
-  "updatedAt": "2026-12-22T02:05:00+08:00",
+  "updatedAt": "2026-12-22T02:10:00+08:00",
   "notes": {
-    "zh-CN": "[Dev 分支更新 v11.32-dev.9] 主题切换全局平滑淡化过渡：1) Antigravity 工作台在「晶曜 / 丝绒 / 极光 / 星昼浅瓷」四套主题间切换时启用 GPU 合成交叉淡入（420ms View Transition，深浅切换零白闪、无明暗顿挫，兼容浏览器内嵌孔位与软件模式 CSS 过渡回退）；2) 桌宠面板、气泡、控制条与悬浮球注册 CSS @property 色彩变量过渡，渐变卡片与磨砂面板同步 420ms 柔和晕染变色，切换完毕自动回收过渡状态、空闲零开销；3) 保留 v11.32-dev.8 的屏幕分辨率自动适配转码与壁纸 520ms 交叉淡化过渡。",
-    "zh-TW": "[Dev 分支更新 v11.32-dev.9] 主題切換全域平滑淡化過渡：1) Antigravity 工作台在「晶曜 / 絲絨 / 極光 / 星晝淺瓷」四套主題間切換時啟用 GPU 合成交叉淡入（420ms View Transition，深淺切換零白閃且相容軟體模式 CSS 回退）；2) 桌寵面板、氣泡與懸浮球註冊 CSS @property 色彩變數過渡，漸層面板同步 420ms 柔和暈染變色，閒置零開銷；3) 延續 v11.32-dev.8 的螢幕解析度自動轉碼與桌布 520ms 交叉淡化。",
-    "en": "[Dev v11.32-dev.9] Smooth theme preset cross-dissolve transitions: 1) Antigravity workbench switches between Crystal, Velvet, Aurora, and Daylight Porcelain with a 420ms GPU-composited View Transition dissolve (zero dark-to-light flash, automatic CSS morph fallback for software mode or active browser holes); 2) Pet Quick Panel, bubbles, controls, and orb interpolate multi-stop gradients smoothly via CSS @property color transitions for 420ms with zero idle overhead; 3) Includes v11.32-dev.8 adaptive screen-resolution wallpaper transcoding and 520ms wallpaper cross-fade.",
-    "ja": "[Dev v11.32-dev.9] テーマ切替のなめらかクロスフェード対応：1) 晶曜・ベルベット・オーロラ・星昼（ライト）切替時に 420ms の GPU 合成 View Transition で自然に溶け込むように移行（暗転・白飛びなし、ソフト描画モード用 CSS フォールバック対応）；2) ペットパネルや吹き出しも CSS @property でグラデーション色を 420ms 補間し待機負荷ゼロ；3) v11.32-dev.8 の画面解像度自動変換＆壁紙 520ms クロスフェードを内包。",
-    "ko": "[Dev v11.32-dev.9] 테마 전환 전역 부드러운 페이드 트랜지션 추가: 1) 크리스탈/벨벳/오로라/별낮 라이트 테마 전환 시 420ms GPU 합성 View Transition으로 깜빡임 없이 자연스럽게 전환(소프트웨어 모드/브라우저 홀 CSS 폴백 지원); 2) 펫 퀵 패널·말풍선·오브도 CSS @property 색상 보간으로 그라데이션이 420ms 부드럽게 변화하며 유휴 부하 0; 3) v11.32-dev.8 화면 해상도 자동 트랜스코딩 및 배경 520ms 크로스페이드 포함."
+    "zh-CN": "[Dev 分支更新 v11.32-dev.10] 零卡顿纯 GPU 主题与壁纸淡化过渡重构：1) 彻底移除会导致全屏双倍毛玻璃重绘与掉帧的 startViewTransition 和 @property 逐帧渐变重绘，改用单层纯 GPU 合成 opacity 轻雾过渡幕（75ms 淡入遮蔽单次样式切换 + 250ms 顺滑淡出，无重排、无双倍模糊、满帧丝滑）；2) 桌宠面板改用内嵌零重绘 opacity 过渡层，不触发 34px 磨砂逐帧重算且保持外框透明；3) 壁纸淡化切图时立即暂停旧视频解码器冻结末帧，消除双视频并发解码卡顿。",
+    "zh-TW": "[Dev 分支更新 v11.32-dev.10] 零卡頓純 GPU 主題與桌布淡化過渡重構：1) 移除導致全螢幕雙倍霧面重繪的 startViewTransition 與 @property 逐影格漸層重繪，改以單層純 GPU 合成 opacity 輕霧過渡幕（75ms 淡入遮蔽單次樣式切換 + 250ms 滑順淡出，零重排滿幀流暢）；2) 桌寵面板改用內嵌零重繪 opacity 過渡層，不觸發磨砂逐影格重算；3) 桌布淡化切換時立即暫停舊影片解碼器凍結末影格，避免雙影片併發解碼卡頓。",
+    "en": "[Dev v11.32-dev.10] Zero-jank pure-GPU theme & wallpaper fade transitions: 1) Replaces full-screen startViewTransition readbacks and per-frame @property gradient/backdrop-filter repaints with a single pure-GPU opacity veil (75ms ease-in hiding the single CSS commit + 250ms silky ease-out, zero layout/repaint jank); 2) Switches pet Quick Panel to an inner zero-repaint GPU opacity veil; 3) Immediately pauses outgoing video decoders during wallpaper cross-fade to prevent dual-decoder stutter.",
+    "ja": "[Dev v11.32-dev.10] カクつきゼロの純 GPU テーマ＆壁紙フェード最適化：1) 全画面二重ぼかし再描画の原因だった startViewTransition と @property 毎フレーム再描画を撤廃し、単一レイヤーの純 GPU opacity ベール（75ms 幕入れ→1回スタイル確定→250ms なめらかフェードアウト）へ刷新；2) ペットパネルも軽量 opacity ベール化；3) 壁紙切替時に旧動画デコーダを即座に一時停止して負荷を半減。",
+    "ko": "[Dev v11.32-dev.10] 끊김 없는 순수 GPU 테마·배경 페이드 트랜지션 리팩터링: 1) 전체 화면 이중 블러 재그리기를 유발하던 startViewTransition과 @property 프레임별 재합성을 제거하고, 단일 순수 GPU opacity 베일(75ms 페이드인→단일 스타일 커밋→250ms 부드러운 페이드아웃)로 교체; 2) 펫 퀵 패널도 무재그리기 opacity 베일 적용; 3) 배경 전환 시 이전 영상 디코더를 즉시 일시정지해 이중 디코딩 끊김 제거."
   }
 }

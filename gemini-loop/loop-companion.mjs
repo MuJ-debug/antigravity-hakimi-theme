@@ -52,7 +52,7 @@ const CHECK_INJECTION_ONLY = process.argv.includes("--check-injection");
   process.env.no_proxy = merged;
 })();
 
-const VERSION = "11.32-dev.9";
+const VERSION = "11.32-dev.10";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -7130,6 +7130,7 @@ function buildInjectionScript(
   const BG_VIDEO_ID = "gemini-hakimi-bg-video";
   const SPARKLES_ID = "gemini-hakimi-sparkles-layer";
   const FX_VEIL_ID = "gemini-hakimi-fx-veil";
+  const THEME_VEIL_ID = "gemini-hakimi-theme-veil";
   const THEME_STYLE_ID = "gemini-hakimi-theme-style";
   const PEEK_STYLE_ID = "gemini-hakimi-peek-style";
   const COMPOSER_PEEK_ID = "gemini-hakimi-composer-peek";
@@ -7773,35 +7774,19 @@ function buildInjectionScript(
       transform: translateZ(0);
       background: linear-gradient(90deg, rgb(9, 10, 28) 0%, rgb(14, 17, 34) 58%, rgb(22, 25, 56) 100%);
       filter: brightness(var(--gh-bg-dim, 0.52)) contrast(1.04) saturate(1.02) blur(var(--gh-bg-blur, 0px));
-      transition: filter 0.36s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+      transition: filter 0.30s ease, opacity 0.38s cubic-bezier(0.22, 1, 0.36, 1);
       opacity: 1;
     }
-    /* Silky cross-dissolve for theme preset switches (crystal / velvet / aurora / daylight).
-       Only active while html[data-gh-theme-vt="1"] or html[data-gh-theme-morph="1"] — zero steady-state cost. */
-    @keyframes ghThemeReveal {
-      from { opacity: 0; }
-      to { opacity: 1; }
-    }
-    html[data-gh-theme-vt="1"]::view-transition-old(root) {
-      animation: none;
-      mix-blend-mode: normal;
-      z-index: 1;
-    }
-    html[data-gh-theme-vt="1"]::view-transition-new(root) {
-      animation: ghThemeReveal 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
-      mix-blend-mode: normal;
-      z-index: 2;
-    }
-    html[data-gh-theme-morph="1"] #\${BG_LAYER_ID}::before,
-    html[data-gh-theme-morph="1"] #\${BG_LAYER_ID}::after,
-    html[data-gh-theme-morph="1"] #\${BG_LAYER_ID} .gh-bg-media-stage,
-    html[data-gh-theme-morph="1"] .surface-composer,
-    html[data-gh-theme-morph="1"] [role="navigation"],
-    html[data-gh-theme-morph="1"] [data-main-content-header],
-    html[data-gh-theme-morph="1"] #\${SIDEBAR_CTRL_ID},
-    html[data-gh-theme-morph="1"] #\${SIDEBAR_STYLE_POP_ID},
-    html[data-gh-theme-morph="1"] #\${CTX_DOCK_ID} {
-      transition: background-color 380ms cubic-bezier(0.22, 1, 0.36, 1), color 320ms ease, border-color 320ms ease, box-shadow 380ms ease, filter 380ms ease, opacity 380ms ease !important;
+    /* Pure GPU-compositor opacity veil for silky 120fps theme switches (zero startViewTransition readback, zero per-frame backdrop-filter repaint). */
+    #\${THEME_VEIL_ID} {
+      position: fixed;
+      inset: 0;
+      z-index: 2147483000;
+      pointer-events: none;
+      opacity: 0;
+      transform: translateZ(0);
+      will-change: opacity;
+      clip-path: var(--gh-hole-clip, none);
     }
     #\${BG_LAYER_ID} .gh-bg-media-stage[data-gh-framing="canvas-fit"],
     #\${BG_LAYER_ID} .gh-bg-media-stage[data-gh-framing="canvas-cover"] {
@@ -13153,6 +13138,10 @@ function buildInjectionScript(
         return;
       }
       if (inVid) syncBgVideoState();
+      // Pause outgoing videos immediately so only one hardware decoder runs while freezing their last frame
+      for (const oldSt of outgoingStages) {
+        oldSt.querySelectorAll("video").forEach((v) => { try { if (!v.paused) v.pause(); } catch {} });
+      }
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
           if (instanceDisposed || seq !== bgSwapSeq) return;
@@ -13172,7 +13161,7 @@ function buildInjectionScript(
               inStage.style.zIndex = "";
               if (inAmb) inAmb.classList.remove("gh-bg-stage-incoming", "gh-bg-stage-visible");
             }
-          }, 580);
+          }, 430);
           bgSwapTimers.push(cleanupTimer);
         });
       });
@@ -13526,67 +13515,73 @@ function buildInjectionScript(
   }
 
   let titleBarSyncTimer = null;
-  let activeThemeVt = null;
-  let themeTransitionTimer = null;
+  let themeSwapSeq = 0;
+  let themeSwapTimers = [];
+  function clearThemeSwapTimers() {
+    for (const tm of themeSwapTimers) clearTimeout(tm);
+    themeSwapTimers.length = 0;
+  }
   function applyThemePresetSmooth(rawPreset) {
     const nextPreset = ["crystal", "velvet", "aurora", "daylight"].includes(rawPreset) ? rawPreset : "";
     if (!nextPreset || instanceDisposed) return;
-    if (document.documentElement.dataset.ghPreset === nextPreset) return;
+    const prevPreset = document.documentElement.dataset.ghPreset || "";
+    if (prevPreset === nextPreset) return;
     const commitPresetDom = () => {
       document.documentElement.dataset.ghPreset = nextPreset;
       try { syncNativeTitleBarOverlay(); } catch {}
       try { if (typeof sidebarStylePopOpen !== "undefined" && sidebarStylePopOpen && typeof renderSidebarStylePop === "function") renderSidebarStylePop(); } catch {}
     };
-    if (themeTransitionTimer) {
-      clearTimeout(themeTransitionTimer);
-      themeTransitionTimer = null;
-    }
-    if (activeThemeVt) {
-      try { activeThemeVt.skipTransition(); } catch {}
-      activeThemeVt = null;
-    }
+    const seq = ++themeSwapSeq;
+    clearThemeSwapTimers();
     const reducedMotion = Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-    const canViewTransition =
-      typeof document.startViewTransition === "function" &&
-      document.documentElement.dataset.ghGpu !== "0" &&
-      document.documentElement.dataset.ghBrowserHole !== "1" &&
-      !reducedMotion &&
-      !isWorkbenchMinimized() &&
-      !window.__ghSplashActive;
-    if (canViewTransition) {
-      delete document.documentElement.dataset.ghThemeMorph;
-      document.documentElement.dataset.ghThemeVt = "1";
-      try {
-        const vt = document.startViewTransition(() => {
-          commitPresetDom();
+    if (reducedMotion || isWorkbenchMinimized() || window.__ghSplashActive || !document.body) {
+      document.getElementById(THEME_VEIL_ID)?.remove();
+      commitPresetDom();
+      return;
+    }
+    const crossingLightDark = (prevPreset === "daylight") !== (nextPreset === "daylight");
+    const peakOpacity = crossingLightDark ? 0.84 : 0.36;
+    const inMs = crossingLightDark ? 75 : 55;
+    const outMs = crossingLightDark ? 250 : 200;
+    const veilBg = prevPreset === "daylight"
+      ? "linear-gradient(135deg, rgba(242, 247, 255, 0.96), rgba(248, 241, 254, 0.94))"
+      : prevPreset === "velvet"
+        ? "linear-gradient(135deg, rgba(11, 15, 36, 0.96), rgba(28, 16, 40, 0.94))"
+        : prevPreset === "aurora"
+          ? "linear-gradient(135deg, rgba(14, 28, 68, 0.94), rgba(52, 20, 66, 0.92))"
+          : "linear-gradient(135deg, rgba(13, 22, 54, 0.95), rgba(38, 18, 56, 0.93))";
+
+    let veil = document.getElementById(THEME_VEIL_ID);
+    if (!veil) {
+      veil = document.createElement("div");
+      veil.id = THEME_VEIL_ID;
+      document.body.appendChild(veil);
+    }
+    veil.style.background = veilBg;
+    veil.style.transition = "opacity " + inMs + "ms cubic-bezier(0.4, 0, 0.2, 1)";
+    requestAnimationFrame(() => {
+      if (instanceDisposed || seq !== themeSwapSeq) return;
+      veil.style.opacity = String(peakOpacity);
+      const tCommit = setTimeout(() => {
+        if (instanceDisposed || seq !== themeSwapSeq) return;
+        // Single CSS recalc happens behind the pure-GPU veil — zero double backdrop-filter, zero lag!
+        commitPresetDom();
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            if (instanceDisposed || seq !== themeSwapSeq) return;
+            veil.style.transition = "opacity " + outMs + "ms cubic-bezier(0.22, 1, 0.36, 1)";
+            veil.style.opacity = "0";
+            const tDone = setTimeout(() => {
+              if (seq === themeSwapSeq) {
+                try { veil.remove(); } catch {}
+              }
+            }, outMs + 40);
+            themeSwapTimers.push(tDone);
+          });
         });
-        activeThemeVt = vt;
-        const clearVt = () => {
-          if (activeThemeVt === vt) activeThemeVt = null;
-          delete document.documentElement.dataset.ghThemeVt;
-        };
-        if (vt && vt.finished && typeof vt.finished.finally === "function") {
-          vt.finished.finally(clearVt);
-        }
-        themeTransitionTimer = setTimeout(() => {
-          themeTransitionTimer = null;
-          clearVt();
-        }, 650);
-        return;
-      } catch {
-        delete document.documentElement.dataset.ghThemeVt;
-      }
-    }
-    if (!reducedMotion) {
-      document.documentElement.dataset.ghThemeMorph = "1";
-      commitPresetDom();
-      themeTransitionTimer = setTimeout(() => {
-        themeTransitionTimer = null;
-        delete document.documentElement.dataset.ghThemeMorph;
-      }, 440);
-    } else {
-      commitPresetDom();
-    }
+      }, inMs);
+      themeSwapTimers.push(tCommit);
+    });
   }
   window.__ghApplyThemePreset = applyThemePresetSmooth;
 
@@ -13628,10 +13623,8 @@ function buildInjectionScript(
   }
   function scheduleTitleBarSync(delayMs = 30) {
     if (titleBarSyncTimer) clearTimeout(titleBarSyncTimer);
-    if (themeTransitionTimer) { clearTimeout(themeTransitionTimer); themeTransitionTimer = null; }
-    if (activeThemeVt) { try { activeThemeVt.skipTransition(); } catch {} activeThemeVt = null; }
-    delete document.documentElement.dataset.ghThemeVt;
-    delete document.documentElement.dataset.ghThemeMorph;
+    clearThemeSwapTimers();
+    document.getElementById(THEME_VEIL_ID)?.remove();
     delete window.__ghApplyThemePreset;
     titleBarSyncTimer = setTimeout(() => {
       titleBarSyncTimer = null;
@@ -21562,10 +21555,8 @@ ${getSplashScriptSource()}
     clearTimeout(tboTimer1);
     clearTimeout(tboTimer2);
     if (titleBarSyncTimer) clearTimeout(titleBarSyncTimer);
-    if (themeTransitionTimer) { clearTimeout(themeTransitionTimer); themeTransitionTimer = null; }
-    if (activeThemeVt) { try { activeThemeVt.skipTransition(); } catch {} activeThemeVt = null; }
-    delete document.documentElement.dataset.ghThemeVt;
-    delete document.documentElement.dataset.ghThemeMorph;
+    clearThemeSwapTimers();
+    document.getElementById(THEME_VEIL_ID)?.remove();
     delete window.__ghApplyThemePreset;
     rootThemeObserver.disconnect();
     try {
