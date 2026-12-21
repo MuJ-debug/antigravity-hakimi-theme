@@ -916,3 +916,257 @@ test("gpuAcceleration preference persists, syncs across Win/Mac hosts & launcher
     }
   }
 });
+
+test("high/medium/low hardware presets and custom optimization parameters persist, auto-derive custom tier, compile inline scripts, and localize in all 5 languages", async t => {
+  const { run, base } = await readyCompanion(t, await unusedPort(t));
+  const themeRoot = path.resolve(run.dir, "..");
+  const customThemeDir = path.join(themeRoot, "themes", "custom");
+  fs.mkdirSync(customThemeDir, { recursive: true });
+  fs.writeFileSync(path.join(customThemeDir, "bg.jpg"), Buffer.alloc(2048, 7));
+  fs.writeFileSync(path.join(customThemeDir, "bg.mp4"), Buffer.alloc(70000, 9));
+
+  const postPrefs = async (patch) => {
+    const res = await fetch(base + "/api/pet-prefs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(patch),
+    });
+    assert.equal(res.status, 200);
+    return res.json();
+  };
+  const postWp = async (patch) => {
+    const res = await fetch(base + "/api/wallpaper", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(patch),
+    });
+    assert.equal(res.status, 200);
+    return res.json();
+  };
+
+  // 1. Default High tier state
+  const h0 = await (await fetch(base + "/health")).json();
+  assert.equal(h0.perfPreset, "high");
+  assert.equal(h0.perfGlassQuality, "high");
+  assert.equal(h0.perfVideoPauseUnfocused, false);
+  assert.equal(h0.perfPetFps, 60);
+  assert.equal(h0.perfSidebarArt, "full");
+  assert.equal(h0.perfAuraParticles, "full");
+  assert.equal(h0.perfSnowFx, true);
+  assert.equal(h0.gpuAcceleration, true);
+
+  // 2. Switch to Medium tier -> updates all 11 knobs while preserving gpuAcceleration
+  const medRes = await postPrefs({ perfPreset: "medium" });
+  assert.equal(medRes.perfPreset, "medium");
+  assert.equal(medRes.bgMode, "video");
+  assert.equal(medRes.perfVideoPauseUnfocused, true);
+  assert.equal(medRes.perfGlassQuality, "lite");
+  assert.equal(medRes.perfPetFps, 30);
+  assert.equal(medRes.perfSidebarArt, "eco");
+  assert.equal(medRes.perfAuraParticles, "lite");
+  assert.equal(medRes.specularGlow, false);
+  assert.equal(medRes.textureEnabled, true);
+  assert.equal(medRes.petShadow, true);
+  assert.equal(medRes.perfSnowFx, true);
+  assert.equal(medRes.splashMode, "fast");
+  assert.equal(medRes.splashEnabled, true);
+  assert.equal(medRes.gpuAcceleration, true);
+
+  // 3. Tweak a single custom parameter -> auto-derives "custom"; revert -> snaps back to "medium"
+  const customRes = await postPrefs({ perfGlassQuality: "off" });
+  assert.equal(customRes.perfPreset, "custom");
+  assert.equal(customRes.perfGlassQuality, "off");
+  const snapBackRes = await postPrefs({ perfGlassQuality: "lite" });
+  assert.equal(snapBackRes.perfPreset, "medium");
+
+  // 4. Switch to Low tier -> switches wallpaper to 2K static ("image") and turns off heavy FX
+  const lowRes = await postPrefs({ perfPreset: "low" });
+  assert.equal(lowRes.perfPreset, "low");
+  assert.equal(lowRes.bgMode, "image");
+  assert.equal(lowRes.perfVideoPauseUnfocused, true);
+  assert.equal(lowRes.perfGlassQuality, "off");
+  assert.equal(lowRes.perfPetFps, 20);
+  assert.equal(lowRes.perfSidebarArt, "off");
+  assert.equal(lowRes.perfAuraParticles, "off");
+  assert.equal(lowRes.specularGlow, false);
+  assert.equal(lowRes.textureEnabled, false);
+  assert.equal(lowRes.petShadow, false);
+  assert.equal(lowRes.perfSnowFx, false);
+  assert.equal(lowRes.splashMode, "off");
+  assert.equal(lowRes.splashEnabled, false);
+  assert.equal(lowRes.gpuAcceleration, true);
+  const savedLow = JSON.parse(fs.readFileSync(path.join(run.dir, "prefs.json"), "utf8"));
+  assert.equal(savedLow.perfPreset, "low");
+  assert.equal(savedLow.bgMode, "image");
+
+  // 5. Switch back to High tier -> restores 4K video decoding ("video") when wallpaper hasVideo=true
+  const highRes = await postPrefs({ perfPreset: "high" });
+  assert.equal(highRes.perfPreset, "high");
+  assert.equal(highRes.bgMode, "video");
+  assert.equal(highRes.perfGlassQuality, "high");
+  assert.equal(highRes.perfPetFps, 60);
+  assert.equal(highRes.perfSidebarArt, "full");
+  assert.equal(highRes.perfAuraParticles, "full");
+  assert.equal(highRes.perfSnowFx, true);
+  assert.equal(highRes.splashMode, "full");
+
+  // 6. Changing bgMode to "image" via /api/wallpaper while active wallpaper hasVideo=true derives "custom"
+  await postWp({ bgMode: "image" });
+  const hAfterImg = await (await fetch(base + "/health")).json();
+  assert.equal(hAfterImg.bgMode, "image");
+  assert.equal(hAfterImg.perfPreset, "custom");
+
+  // 6b. Rotating from an image-only wallpaper (high + image) to a video wallpaper reconciles bgMode="video" & stays "high"
+  const galleryDir = path.join(themeRoot, "themes", "gallery");
+  fs.mkdirSync(galleryDir, { recursive: true });
+  fs.writeFileSync(path.join(galleryDir, "img_only.jpg"), Buffer.alloc(2048, 3));
+  fs.writeFileSync(path.join(galleryDir, "catalog.json"), JSON.stringify({
+    wallpapers: [
+      { id: "default", builtin: true, bundledVideo: true, imageRelPath: "themes/custom/bg.jpg", videoRelPath: "themes/custom/bg.mp4" },
+      { id: "img_only", builtin: true, bundledVideo: false, imageRelPath: "themes/gallery/img_only.jpg", videoRelPath: "" },
+    ],
+  }));
+  await postWp({ bgWallpaperId: "img_only", bgMode: "image" });
+  await postPrefs({ perfPreset: "high" });
+  const hImgHigh = await (await fetch(base + "/health")).json();
+  assert.equal(hImgHigh.perfPreset, "high");
+  assert.equal(hImgHigh.bgMode, "image");
+  const rotRes = await (await fetch(base + "/api/wallpaper/rotate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ order: "sequential" }),
+  })).json();
+  assert.equal(rotRes.ok, true);
+  assert.equal(rotRes.nextId, "default");
+  const hAfterRot = await (await fetch(base + "/health")).json();
+  assert.equal(hAfterRot.bgMode, "video");
+  assert.equal(hAfterRot.perfPreset, "high");
+
+  // 6c. Upgrade-era prefs.json without perfPreset preserves all existing user fields (no TDZ reset),
+  // and mismatched persisted perfPreset="high" with low knobs validates to "custom".
+  const upgPort = await unusedPort(t);
+  const upgRun = isolatedCompanion(t, upgPort, { HAKIMI_WIN_WATCHDOG: "1" });
+  await upgRun.closed;
+  fs.unlinkSync(path.join(upgRun.dir, ".companion-shutdown"));
+  fs.writeFileSync(path.join(upgRun.dir, "prefs.json"), JSON.stringify({
+    language: "en",
+    sizePx: 320,
+    bgWallpaperId: "default",
+    perfPreset: "high",
+    perfPetFps: 20,
+    perfGlassQuality: "off",
+  }));
+  const upgChild = spawn(process.execPath, ["--import", "./guard.mjs", "loop-companion.mjs"], {
+    cwd: upgRun.dir,
+    windowsHide: true,
+    timeout: 12000,
+    stdio: ["ignore", "pipe", "pipe", "ipc"],
+    env: { ...process.env, APPDATA: upgRun.dir, LOCALAPPDATA: upgRun.dir, USERPROFILE: upgRun.dir, HOME: upgRun.dir,
+      HAKIMI_PORT: String(upgPort), PET_HOST_MODE: "embedded", HAKIMI_WIN_WATCHDOG: "", HAKIMI_RESTART_PID: "" },
+  });
+  t.after(() => { try { upgChild.kill(); } catch {} });
+  let upgHealth = null;
+  for (let i = 0; i < 80 && !upgHealth; i++) {
+    await delay(40);
+    upgHealth = await probeCompanion(upgPort);
+  }
+  assert.ok(upgHealth);
+  assert.equal(upgHealth.language, "en");
+  assert.equal(upgHealth.perfPreset, "custom");
+  const upgPrefs = await (await fetch(`http://127.0.0.1:${upgPort}/api/pet-prefs`)).json();
+  assert.equal(upgPrefs.sizePx, 320);
+  upgChild.kill();
+  await once(upgChild, "close");
+
+  // 7. Compile pet-window.html inline <script> via vm.Script & verify DPR / particle gating / 4-button sidebar
+  const petHtml = fs.readFileSync(path.join(source, "pet-window.html"), "utf8");
+  const scriptBlocks = [...petHtml.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)];
+  assert.ok(scriptBlocks.length >= 1, "Expected inline script in pet-window.html");
+  for (const [, code] of scriptBlocks) {
+    assert.doesNotThrow(() => new vm.Script(code, { filename: "pet-window-inline.js" }));
+  }
+  assert.equal((petHtml.match(/\bparticles\.push\(/g) || []).length, 2);
+  const dprHelper = vm.runInNewContext(
+    petHtml.slice(petHtml.indexOf("function resolvePetMaxDpr"), petHtml.indexOf("function applyMaterialAttrs")) +
+    "\nresolvePetMaxDpr",
+    { prefs: { gpuAcceleration: false, perfPetFps: 20 } }
+  );
+  assert.equal(dprHelper({ gpuAcceleration: false, perfPetFps: 20 }), 1);
+  assert.equal(dprHelper({ gpuAcceleration: false, perfPetFps: 60 }), 1.5);
+  assert.equal(dprHelper({ gpuAcceleration: true, perfPetFps: 60 }), 2);
+
+  assert.match(petHtml, /data-perf-tier=/);
+  assert.match(petHtml, /data-perf-glass=/);
+  assert.match(petHtml, /data-perf-fps=/);
+  assert.match(petHtml, /data-perf-art=/);
+  assert.match(petHtml, /data-perf-fx=/);
+  assert.match(petHtml, /data-perf-bool=/);
+
+  const lcSrc = fs.readFileSync(path.join(source, "loop-companion.mjs"), "utf8");
+  assert.match(lcSrc, /html\[data-gh-glass="lite"\]/);
+  assert.match(lcSrc, /html\[data-gh-glass="off"\]/);
+  assert.match(lcSrc, /dataset\.ghVidUnfocus/);
+  assert.match(lcSrc, /window\.__ghSyncPerfPipelines/);
+  assert.match(lcSrc, /SIDEBAR_STYLE_POP_ID/);
+  assert.match(lcSrc, /styleBtn\.dataset\.ghRole = "style"/);
+  assert.match(lcSrc, /cfgBtn\.dataset\.ghRole = "settings"/);
+  assert.match(lcSrc, /openPeekPanel\(true, \{ anchor: "sidebar", tab: "settings" \}\)/);
+  assert.doesNotMatch(lcSrc, /row\.appendChild\(matBtn\)/);
+  assert.doesNotMatch(lcSrc, /row\.appendChild\(blurBtn\)/);
+  assert.doesNotMatch(lcSrc, /row\.appendChild\(dimBtn\)/);
+
+  // 8. Verify 5-language localization coverage for all new performance preset & custom keys
+  const perfI18nKeys = [
+    "set.perfTitle",
+    "set.perfQuickLabel",
+    "set.perfMoreBtn",
+    "set.perfExpandBtn",
+    "set.perfFoldBtn",
+    "set.perfTiers.high",
+    "set.perfTiers.medium",
+    "set.perfTiers.low",
+    "set.perfTiers.custom",
+    "set.perfDescHigh",
+    "set.perfDescMedium",
+    "set.perfDescLow",
+    "set.perfDescCustom",
+    "set.perfBgDecodeLabel",
+    "set.perfBgVideo",
+    "set.perfBgImage",
+    "set.perfVidUnfocusLabel",
+    "set.perfGlassLabel",
+    "set.perfGlassOpts.high",
+    "set.perfGlassOpts.lite",
+    "set.perfGlassOpts.off",
+    "set.perfFpsLabel",
+    "set.perfFpsOpts.f60",
+    "set.perfFpsOpts.f30",
+    "set.perfFpsOpts.f20",
+    "set.perfSidebarArtLabel",
+    "set.perfArtOpts.full",
+    "set.perfArtOpts.eco",
+    "set.perfArtOpts.off",
+    "set.perfAuraFxLabel",
+    "set.perfFxOpts.full",
+    "set.perfFxOpts.lite",
+    "set.perfFxOpts.off",
+    "set.perfSnowLabel",
+    "toast.perfHigh",
+    "toast.perfMedium",
+    "toast.perfLow",
+    "toast.perfCustomUpdated",
+    "toast.wpVideoMode",
+    "toast.wpImageMode",
+    "sidebar.styleTitle",
+    "sidebar.settingsTitle",
+    "sidebar.stylePresetLabel",
+    "sidebar.styleBlurLabel",
+    "sidebar.styleDimLabel",
+  ];
+  for (const lang of ["zh-CN", "zh-TW", "en", "ja", "ko"]) {
+    for (const key of perfI18nKeys) {
+      const text = i18n.t(lang, key);
+      assert.ok(typeof text === "string" && text.length > 0 && text !== key, `Missing ${lang} key ${key}`);
+    }
+  }
+});

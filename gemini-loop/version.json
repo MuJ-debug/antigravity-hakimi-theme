@@ -1,17 +1,17 @@
 {
-  "version": "11.32-dev.6",
+  "version": "11.32-dev.7",
   "repo": "hillarybeasley8876-dot/antigravity-hakimi-theme",
   "branch": "dev",
   "zipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/archive/refs/heads/dev.zip",
   "releaseZipUrl": "",
   "codeZipUrl": "",
   "pack106ZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/wallpaper-packs-v1/antigravity-hakimi-106-pack-v2.zip",
-  "updatedAt": "2026-12-21T15:35:00+08:00",
+  "updatedAt": "2026-12-21T18:15:00+08:00",
   "notes": {
-    "zh-CN": "[Dev 分支更新 v11.32-dev.6] 修复内置浏览器地址栏（Omnibox）与权限目标编辑框文字重影问题：保留 .text-transparent 叠加输入层与选区的透明态，避免未聚焦地址栏同时绘制完整 https:// URL 与格式化域名展示层导致双层文字重叠。",
-    "zh-TW": "[Dev 分支更新 v11.32-dev.6] 修復內建瀏覽器網址列（Omnibox）與權限目標編輯框文字重影問題：保留 .text-transparent 疊加輸入層與選取範圍的透明態，避免未聚焦網址列雙層文字重疊。",
-    "en": "[Dev v11.32-dev.6] Fixed double-rendered overlapping URL text in Antigravity's built-in Browser omnibox (and inline permission target editors) under Daylight Porcelain by preserving `.text-transparent` and `.text-transparent::selection` on overlaid input layers.",
-    "ja": "[Dev v11.32-dev.6] 内蔵ブラウザのアドレスバー（Omnibox）および権限ターゲット編集欄で文字が二重に重なって表示される問題を修正（`.text-transparent` オーバーレイ入力層の透過と選択範囲透過を保持）。",
-    "ko": "[Dev v11.32-dev.6] 내장 브라우저 주소창(Omnibox) 및 권한 대상 편집기에서 텍스트가 이중으로 겹쳐 보이던 문제 수정(`.text-transparent` 오버레이 입력 레이어 및 선택 영역 투명도 유지)."
+    "zh-CN": "[Dev 分支更新 v11.32-dev.7] 1. 新增「高配 / 中配 / 低配」电脑硬件性能预设与 11 项自定义优化参数折叠抽屉（零重启即时热切）；2. 侧边栏工具栏重构为 4 按钮：将「玻璃质感 / 背景模糊 / 背景亮度」三项收纳进统一外观浮层菜单（💎），并新增常驻设置按钮（⚙️），即使在哈基米关闭隐藏状态下也可随时一键唤出完整设置面板。",
+    "zh-TW": "[Dev 分支更新 v11.32-dev.7] 1. 新增「高配 / 中配 / 低配」電腦硬體效能預設與 11 項自訂最佳化參數抽屜（免重啟即時熱切）；2. 側邊欄工具列精簡為 4 按鈕：將「玻璃質感 / 背景模糊 / 背景亮度」收納進統一外觀浮層選單（💎），並新增常駐設定按鈕（⚙️），即使關閉隱藏桌寵也能隨時開啟完整設定面板。",
+    "en": "[Dev v11.32-dev.7] 1. Added High / Medium / Low hardware tier presets plus an 11-parameter Custom Optimization drawer (zero-restart live hot-swap); 2. Streamlined the sidebar bar from 5 to 4 icon buttons by folding Material / Blur / Brightness into one unified Appearance popover (💎) and adding an always-available Settings button (⚙️) that opens the full Control Panel even when Hakimi is hidden.",
+    "ja": "[Dev v11.32-dev.7] 1. PCスペック別の「高配 / 中配 / 低配」プリセットと 11 項目のカスタム最適化ドロワーを追加；2. サイドバーを 5→4 ボタンに整理し、「質感・ぼかし・明るさ」を統合外観ポップオーバー（💎）へ集約、さらにハキミ非表示時でも常に設定パネルを開ける常駐設定ボタン（⚙️）を追加。",
+    "ko": "[Dev v11.32-dev.7] 1. PC 사양별「고사양 / 중사양 / 저사양」프리셋 및 11종 맞춤 최적화 설정 추가; 2. 사이드바 아이콘을 5→4개로 정리하여「질감 / 흐림 / 밝기」를 통합 외관 팝오버(💎)로 수납하고, 하키미 숨김 상태에서도 언제든 설정 패널을 열 수 있는 상주 설정 버튼(⚙️) 추가."
   }
 }

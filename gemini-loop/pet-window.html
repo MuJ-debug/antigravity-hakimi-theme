@@ -776,6 +776,31 @@
       backdrop-filter: none !important;
       filter: none !important;
     }
+    html[data-gh-glass="lite"] #quick-panel,
+    html[data-gh-glass="lite"] #pet-update-dialog.show {
+      -webkit-backdrop-filter: blur(14px) saturate(150%);
+      backdrop-filter: blur(14px) saturate(150%);
+    }
+    html[data-gh-glass="lite"] #pet-bubble.show,
+    html[data-gh-glass="lite"] #pet-controls,
+    html[data-gh-glass="lite"] #pomo-pill.show,
+    html[data-gh-glass="lite"] #quota-pill.show,
+    html[data-gh-glass="lite"] #pet-ctrl-tip.show,
+    html[data-gh-glass="lite"] #restore-orb {
+      -webkit-backdrop-filter: blur(8px) saturate(135%);
+      backdrop-filter: blur(8px) saturate(135%);
+    }
+    html[data-gh-glass="off"] #pet-bubble.show,
+    html[data-gh-glass="off"] #pet-controls,
+    html[data-gh-glass="off"] #pomo-pill.show,
+    html[data-gh-glass="off"] #quota-pill.show,
+    html[data-gh-glass="off"] #pet-update-dialog.show,
+    html[data-gh-glass="off"] #pet-ctrl-tip.show,
+    html[data-gh-glass="off"] #quick-panel,
+    html[data-gh-glass="off"] #restore-orb {
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
+    }
     html[data-gh-pet-shadow="0"] #quick-panel {
       box-shadow:
         inset 0 0 0 4px rgba(12, 16, 40, 0.26),
@@ -3252,12 +3277,17 @@
     let lastHandledPomoDoneId = 0;
     const pendingPeekRunEvents = [];
     const isEmbeddedOnlyHost = () => (IS_EMBEDDED_HOST && !IS_PEEK_PANEL_HOST) || hostPetMode === "embedded";
-    const isPeekAuthoritative = () => IS_PEEK_PANEL_HOST && prefs.petDockMode === "composer";
+    const isPeekAuthoritative = () => IS_PEEK_PANEL_HOST && (prefs.petDockMode === "composer" || prefs.petVisible === false);
     const canDrivePetLogic = () => !IS_PANEL_VIEW || isPeekAuthoritative();
     const isPerchedHidden = () => !IS_PANEL_VIEW && (prefs.petDockMode === "composer" || !desktopFloatingActive || isRenderPaused() || (!rafId && !loopWakeTimer));
 
     function runIncomingPeekEvent(evt) {
-      if (!evt || typeof evt !== "object" || !isPeekAuthoritative()) return;
+      if (!evt || typeof evt !== "object") return;
+      if (evt.kind === "cmd" && (evt.cmd === "openTab" || evt.cmd === "uiState")) {
+        execPetCmd(evt.cmd, evt.arg ?? null);
+        return;
+      }
+      if (!isPeekAuthoritative()) return;
       if (evt.kind === "egg" && evt.eggId) {
         scheduleComboReaction(() => {
           triggerEasterEgg(
@@ -3631,6 +3661,13 @@
       codexEffortSlider: true,
       petShadow: true,
       gpuAcceleration: true,
+      perfPreset: "high",
+      perfGlassQuality: "high",
+      perfVideoPauseUnfocused: false,
+      perfPetFps: 60,
+      perfSidebarArt: "full",
+      perfAuraParticles: "full",
+      perfSnowFx: true,
       soundEnabled: true,
       showBubbles: true,
       autoStroll: false,
@@ -3678,6 +3715,7 @@
     let activeEggCat = "all";
     let activeClipCat = "all";
     let showClipsDrawer = true;
+    let perfDrawerOpenState = null;
     let currentStrollClip = "move_step";
     const recentAmbientClips = [];
 
@@ -3720,13 +3758,123 @@
     let activeEggFx = { kind: "", start: 0, until: 0 };
     let floatOffsetCur = 0;
 
+    const CLIENT_PERF_PROFILES = {
+      high: {
+        bgMode: "video",
+        perfVideoPauseUnfocused: false,
+        perfGlassQuality: "high",
+        perfPetFps: 60,
+        perfSidebarArt: "full",
+        perfAuraParticles: "full",
+        specularGlow: true,
+        textureEnabled: true,
+        petShadow: true,
+        perfSnowFx: true,
+        splashMode: "full",
+      },
+      medium: {
+        bgMode: "video",
+        perfVideoPauseUnfocused: true,
+        perfGlassQuality: "lite",
+        perfPetFps: 30,
+        perfSidebarArt: "eco",
+        perfAuraParticles: "lite",
+        specularGlow: false,
+        textureEnabled: true,
+        petShadow: true,
+        perfSnowFx: true,
+        splashMode: "fast",
+      },
+      low: {
+        bgMode: "image",
+        perfVideoPauseUnfocused: true,
+        perfGlassQuality: "off",
+        perfPetFps: 20,
+        perfSidebarArt: "off",
+        perfAuraParticles: "off",
+        specularGlow: false,
+        textureEnabled: false,
+        petShadow: false,
+        perfSnowFx: false,
+        splashMode: "off",
+      },
+    };
+
+    function activeWpSupportsVideo(wpId = prefs.bgWallpaperId) {
+      const items = Array.isArray(wallpaperGalleryState.items) ? wallpaperGalleryState.items : [];
+      if (!items.length) return true;
+      const targetId = wpId || wallpaperGalleryState.selectedId || "default";
+      const found = items.find((w) => w.id === targetId) || items[0];
+      return found ? Boolean(found.hasVideo) : true;
+    }
+
+    function inferClientPerfPreset(p = prefs) {
+      if (!p || typeof p !== "object") return "high";
+      const hasVid = activeWpSupportsVideo(p.bgWallpaperId);
+      const effSplash = ["full", "fast", "off"].includes(p.splashMode) ? p.splashMode : (p.splashEnabled === false ? "off" : "full");
+      const effGlass = ["high", "lite", "off"].includes(p.perfGlassQuality) ? p.perfGlassQuality : "high";
+      const effFps = [60, 30, 20].includes(Number(p.perfPetFps)) ? Number(p.perfPetFps) : 60;
+      const effArt = ["full", "eco", "off"].includes(p.perfSidebarArt) ? p.perfSidebarArt : "full";
+      const effFx = ["full", "lite", "off"].includes(p.perfAuraParticles) ? p.perfAuraParticles : "full";
+      const effVidPause = Boolean(p.perfVideoPauseUnfocused);
+      const effSpec = p.specularGlow !== false;
+      const effTex = p.textureEnabled !== false;
+      const effShadow = p.petShadow !== false;
+      const effSnow = p.perfSnowFx !== false;
+      const effBgMode = p.bgMode === "image" ? "image" : "video";
+      for (const tier of ["high", "medium", "low"]) {
+        const prof = CLIENT_PERF_PROFILES[tier];
+        const bgOk =
+          p.bgEnabled === false ||
+          (prof.bgMode === "image"
+            ? effBgMode === "image"
+            : (!hasVid || effBgMode === "video"));
+        if (
+          bgOk &&
+          effVidPause === prof.perfVideoPauseUnfocused &&
+          effGlass === prof.perfGlassQuality &&
+          effFps === prof.perfPetFps &&
+          effArt === prof.perfSidebarArt &&
+          effFx === prof.perfAuraParticles &&
+          effSpec === prof.specularGlow &&
+          effTex === prof.textureEnabled &&
+          effShadow === prof.petShadow &&
+          effSnow === prof.perfSnowFx &&
+          effSplash === prof.splashMode
+        ) {
+          return tier;
+        }
+      }
+      return "custom";
+    }
+
+    function resolveDisplayedPerfTier(p = prefs) {
+      if (p?.perfPreset === "custom") return "custom";
+      return inferClientPerfPreset(p);
+    }
+
+    function resolvePetMaxDpr(p = prefs) {
+      const gpuCap = p?.gpuAcceleration === false ? 1.5 : 2;
+      const fps = Number(p?.perfPetFps) || 60;
+      const fpsCap = fps <= 20 ? 1 : fps <= 30 ? 1.5 : 2;
+      return Math.min(gpuCap, fpsCap);
+    }
+
     function applyMaterialAttrs(p) {
       const preset = MATERIAL_PRESETS.includes(p?.themePreset) ? p.themePreset : "crystal";
+      const glass = ["high", "lite", "off"].includes(p?.perfGlassQuality) ? p.perfGlassQuality : "high";
+      const fx = ["full", "lite", "off"].includes(p?.perfAuraParticles) ? p.perfAuraParticles : "full";
       document.documentElement.dataset.ghPreset = preset;
       document.documentElement.dataset.ghTexture = p?.textureEnabled !== false ? "1" : "0";
       document.documentElement.dataset.ghSpecular = p?.specularGlow !== false ? "1" : "0";
       document.documentElement.dataset.ghPetShadow = p?.petShadow !== false ? "1" : "0";
       document.documentElement.dataset.ghGpu = p?.gpuAcceleration !== false ? "1" : "0";
+      document.documentElement.dataset.ghGlass = glass;
+      document.documentElement.dataset.ghFx = fx;
+      if (fx === "off") {
+        if (typeof particles !== "undefined" && Array.isArray(particles)) particles.length = 0;
+        if (typeof shockwaves !== "undefined" && Array.isArray(shockwaves)) shockwaves.length = 0;
+      }
     }
     applyMaterialAttrs(prefs);
     window.__petSetGpuAccel = function (enabled) {
@@ -3853,6 +4001,20 @@
       if (qpRank) qpRank.textContent = `Lv.${g.lv} ${g.stage.name}`;
     }
 
+    let prefsWriteChain = Promise.resolve();
+    function enqueueCompanionPost(url, payload) {
+      prefsWriteChain = prefsWriteChain
+        .then(() =>
+          fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          })
+        )
+        .catch(() => {});
+      return prefsWriteChain;
+    }
+
     function savePrefsPatch(patch) {
       const prevLv = getBondRank(prefs.affinity || 0).lv;
       Object.assign(prefs, patch);
@@ -3865,11 +4027,7 @@
         spawnBurst(W / 2, H * 0.45, 22, ["#93c5fd", "#f5a6d8", "#fde68a", "#ffffff"], "star4");
         synthPlay("konamiFanfare");
       }
-      fetch(`${BASE}/api/pet-prefs`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(patch),
-      }).catch(() => {});
+      enqueueCompanionPost(`${BASE}/api/pet-prefs`, patch);
     }
 
     if (quickPanelEl) {
@@ -4474,10 +4632,17 @@
       squashVy = Math.max(-8.0, Math.min(8.0, squashVy + vy));
     }
 
+    function pushFxParticle(pt, isPassive = false) {
+      if (isRenderPaused() || prefs.perfAuraParticles === "off") return;
+      if (prefs.perfAuraParticles === "lite" && (isPassive || Math.random() < 0.55)) return;
+      particles.push(pt);
+    }
+
     function spawnBurst(cx, cy, count = 10, colors = ["#93c5fd", "#ddd6fe", "#f5a6d8", "#fef3c7"], shape = "bokeh", antiGrav = false) {
-      if (isRenderPaused()) return;
-      for (let i = 0; i < count; i++) {
-        const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.55;
+      if (isRenderPaused() || prefs.perfAuraParticles === "off") return;
+      const effCount = prefs.perfAuraParticles === "lite" ? Math.max(1, Math.ceil(count * 0.45)) : count;
+      for (let i = 0; i < effCount; i++) {
+        const ang = (Math.PI * 2 * i) / effCount + (Math.random() - 0.5) * 0.55;
         const spd = 0.85 + Math.random() * 2.2;
         particles.push({
           x: cx,
@@ -4503,7 +4668,7 @@
     }
 
     function spawnShockwave(cx, cy, maxR = 96, color = "rgba(196, 218, 255, 0.58)", ground = false) {
-      if (isRenderPaused()) return;
+      if (isRenderPaused() || prefs.perfAuraParticles === "off") return;
       shockwaves.push({ x: cx, y: cy, r: 12, maxR, alpha: 0.78, color, ground });
     }
 
@@ -4579,7 +4744,7 @@
         drawFourPointStar(c, x, y, r, rot);
         return;
       }
-      const dpr = Math.min(2, (typeof window !== "undefined" && window.devicePixelRatio) || 1);
+      const dpr = Math.min(resolvePetMaxDpr(), (typeof window !== "undefined" && window.devicePixelRatio) || 1);
       if (starStampDpr !== dpr) {
         starStampCache.clear();
         floorBloomCache.clear();
@@ -4638,7 +4803,12 @@
         targetCtx.restore();
         return;
       }
-      const dpr = Math.min(2, (typeof window !== "undefined" && window.devicePixelRatio) || 1);
+      const dpr = Math.min(resolvePetMaxDpr(), (typeof window !== "undefined" && window.devicePixelRatio) || 1);
+      if (starStampDpr !== dpr) {
+        starStampCache.clear();
+        floorBloomCache.clear();
+        starStampDpr = dpr;
+      }
       const rw = Math.max(4, Math.ceil(rx * 1.2 * 2));
       const rh = Math.max(4, Math.ceil(ry * 1.2 * 2));
       const key = `${cacheKey}|${rw}x${rh}@${dpr}`;
@@ -5505,7 +5675,7 @@
         drawFourPointStar(fxCtx, tx, ty, 7.5, p * 9);
         fxCtx.restore();
         if (Math.random() < 0.55) {
-          particles.push({ x: tx, y: ty, vx: (Math.random() - 0.5) * 0.8, vy: 0.4, r: 2.0, alpha: 0.85, decay: 0.04, color: thrownTreat.color, shape: "bokeh", rot: 0, vrot: 0, glyph: "" });
+          pushFxParticle({ x: tx, y: ty, vx: (Math.random() - 0.5) * 0.8, vy: 0.4, r: 2.0, alpha: 0.85, decay: 0.04, color: thrownTreat.color, shape: "bokeh", rot: 0, vrot: 0, glyph: "" });
         }
         if (p >= 1) {
           const doneCb = thrownTreat.onCatch;
@@ -5523,7 +5693,7 @@
           if (wandTrail.length > 18) wandTrail.shift();
           if (movedWand && now - wandLastDustAt > 55) {
             wandLastDustAt = now;
-            particles.push({
+            pushFxParticle({
               x: wandPos.x + (Math.random() - 0.5) * 8,
               y: wandPos.y + (Math.random() - 0.5) * 8,
               vx: (Math.random() - 0.5) * 0.6,
@@ -5701,7 +5871,7 @@
 
     // --- Canvas Sizing (cached via ResizeObserver — zero per-frame layout reflow!) ---
     function syncCanvasSize() {
-      const maxDpr = prefs.gpuAcceleration === false ? 1.5 : 2;
+      const maxDpr = resolvePetMaxDpr();
       const dpr = Math.min(maxDpr, window.devicePixelRatio || 1);
       const w = Math.max(1, canvasBox.clientWidth || Math.round(prefs.sizePx * 1.5));
       const h = Math.max(1, canvasBox.clientHeight || prefs.sizePx);
@@ -5728,6 +5898,9 @@
         }
       }
       if (mainResized) {
+        starStampCache.clear();
+        floorBloomCache.clear();
+        starStampDpr = dpr;
         paintedClip = paintedBitmap = null;
         backFxDirty = frontFxDirty = false;
         resetCompositeMotion();
@@ -7816,7 +7989,7 @@
       if (!resized && contactPaintedW === canvas.width && contactPaintedH === strip && Math.abs(y - contactPaintedY) < 1.5) {
         return;
       }
-      const maxDpr = prefs.gpuAcceleration === false ? 1.5 : 2;
+      const maxDpr = resolvePetMaxDpr();
       const dpr = Math.min(maxDpr, window.devicePixelRatio || 1);
       contactCtx.setTransform(1, 0, 0, 1, 0, 0);
       contactCtx.clearRect(0, 0, canvas.width, strip);
@@ -7963,7 +8136,7 @@
             const landCols = ["#e0e7ff", "#bae6fd", "#f5a6d8", "#fde68a"];
             for (let side = -1; side <= 1; side += 2) {
               for (let i = 0; i < 4; i++) {
-                particles.push({
+                pushFxParticle({
                   x: W * (0.5 + side * (0.04 + Math.random() * 0.03)),
                   y: H * 0.90,
                   vx: side * (1.15 + Math.random() * 1.4) + landAnim.vx * 0.08,
@@ -8392,7 +8565,13 @@
         Boolean(activeEggFx.kind && now < activeEggFx.until) ||
         !springsSettled;
       const minFrameGap = needsHighFps ? 15 : (mode === "rest" ? 41 : 32);
-      const effectiveFrameGap = prefs.gpuAcceleration === false ? Math.max(minFrameGap, mode === "rest" ? 50 : 33) : minFrameGap;
+      const fpsCap = Number(prefs.perfPetFps) || 60;
+      const tierMinGap = fpsCap <= 20
+        ? Math.max(minFrameGap, mode === "rest" ? 66 : 48)
+        : fpsCap <= 30
+          ? Math.max(minFrameGap, mode === "rest" ? 45 : 32)
+          : minFrameGap;
+      const effectiveFrameGap = prefs.gpuAcceleration === false ? Math.max(tierMinGap, mode === "rest" ? 50 : 33) : tierMinGap;
       if (lastLoopDrawAt && now - lastLoopDrawAt < effectiveFrameGap) {
         scheduleNextLoopTick(effectiveFrameGap - (now - lastLoopDrawAt));
         return;
@@ -8400,7 +8579,8 @@
       lastLoopDrawAt = now;
       scheduleNextLoopTick(effectiveFrameGap);
       const effAuraLoop = prefs.gpuAcceleration === false ? "none" : getEffectiveAura(prefs.care);
-      renderFx(now, effAuraLoop);
+      const activeAuraLoop = prefs.perfAuraParticles === "off" ? "none" : effAuraLoop;
+      renderFx(now, activeAuraLoop);
 
       const W = viewW || Math.round(prefs.sizePx * 1.5);
       const H = viewH || prefs.sizePx;
@@ -8415,9 +8595,9 @@
         }
       }
       const isSleepy = isNapping || ((prefs.care?.energy ?? 88) < 28 && isNightSleepHours());
-      if (isSleepy && now - lastZzzAt > (isNapping ? 850 : 2400)) {
+      if (isSleepy && prefs.perfAuraParticles !== "off" && now - lastZzzAt > (isNapping ? 850 : 2400)) {
         lastZzzAt = now;
-        particles.push({
+        pushFxParticle({
           x: W * (0.55 + Math.random() * 0.06),
           y: H * 0.28,
           vx: 0.25,
@@ -8431,7 +8611,7 @@
           vrot: 0,
           glyph: "Z",
           passive: true,
-        });
+        }, false);
       }
       if (now >= nextChimeCheck) {
         const curD = new Date();
@@ -8452,17 +8632,17 @@
           mutateCare({ energy: 4, hunger: -1 });
         }
       }
-      if (prefs.gpuAcceleration !== false && now - lastAuraMoteAt > (curBfLoop ? 320 : 1200)) {
+      if (prefs.gpuAcceleration !== false && prefs.perfAuraParticles === "full" && now - lastAuraMoteAt > (curBfLoop ? 320 : 1200)) {
         lastAuraMoteAt = now;
         if (curBfLoop && curBfLoop.kind === "zoomie") {
           spawnBurst(W * (0.4 + Math.random() * 0.2), H * (0.4 + Math.random() * 0.35), 1, ["#67e8f9", "#a5b4fc"], "star4");
         } else if (curBfLoop && curBfLoop.kind === "float") {
           spawnBurst(W * (0.38 + Math.random() * 0.24), H * 0.78, 1, ["#f9a8d4", "#ddd6fe", "#bae6fd"], "bokeh");
         } else if ((curBfLoop && curBfLoop.kind === "resonance") || isPeakResonance(prefs.care)) {
-          particles.push({ x: W * (0.36 + Math.random() * 0.28), y: H * (0.62 + Math.random() * 0.22), vx: (Math.random() - 0.5) * 0.25, vy: -0.45 - Math.random() * 0.25, r: 3.1, alpha: 0.72, decay: 0.009, color: Math.random() < 0.5 ? "#fde68a" : "#6ee7b7", shape: "star4", rot: 0, vrot: 0.04, glyph: "", passive: true });
+          pushFxParticle({ x: W * (0.36 + Math.random() * 0.28), y: H * (0.62 + Math.random() * 0.22), vx: (Math.random() - 0.5) * 0.25, vy: -0.45 - Math.random() * 0.25, r: 3.1, alpha: 0.72, decay: 0.009, color: Math.random() < 0.5 ? "#fde68a" : "#6ee7b7", shape: "star4", rot: 0, vrot: 0.04, glyph: "", passive: true }, true);
         } else if (effAuraLoop !== "none") {
           const cols = effAuraLoop === "antigravity_god" ? ["#fde68a", "#f9a8d4"] : ["#bae6fd", "#f5a6d8"];
-          particles.push({ x: W * (0.38 + Math.random() * 0.24), y: H * (0.65 + Math.random() * 0.22), vx: (Math.random() - 0.5) * 0.2, vy: -0.35 - Math.random() * 0.25, r: 2.8, alpha: 0.60, decay: 0.008, color: cols[Math.random() < 0.5 ? 0 : 1], shape: "star4", rot: 0, vrot: 0.03, glyph: "", passive: true });
+          pushFxParticle({ x: W * (0.38 + Math.random() * 0.24), y: H * (0.65 + Math.random() * 0.22), vx: (Math.random() - 0.5) * 0.2, vy: -0.35 - Math.random() * 0.25, r: 2.8, alpha: 0.60, decay: 0.008, color: cols[Math.random() < 0.5 ? 0 : 1], shape: "star4", rot: 0, vrot: 0.03, glyph: "", passive: true }, true);
         }
       }
 
@@ -8491,7 +8671,7 @@
           if (now - strollLastStepAt >= 120) {
             strollLastStepAt = now;
             if (Math.random() < 0.45) {
-              particles.push({
+              pushFxParticle({
                 x: W * 0.5,
                 y: H * 0.86,
                 vx: -strollDirX * 0.45,
@@ -8504,7 +8684,7 @@
                 rot: 0,
                 vrot: 0.04,
                 glyph: "",
-              });
+              }, true);
             }
           }
         } else {
@@ -9186,7 +9366,7 @@
       if (Math.random() < 0.45) {
         const W = canvasBox.clientWidth || Math.round(prefs.sizePx * 1.5);
         const H = canvasBox.clientHeight || prefs.sizePx;
-        particles.push({
+        pushFxParticle({
           x: W * (0.44 + Math.random() * 0.12),
           y: H * 0.28,
           vx: (Math.random() - 0.5) * 0.4,
@@ -9199,7 +9379,7 @@
           rot: 0,
           vrot: 0.08,
           glyph: "",
-        });
+        }, true);
         if (DB && prefs.showBubbles !== false && !bubbleEl.classList.contains("show") && Math.random() < 0.14) {
           showBubble(DB.pickAction("typing"), "", 2400);
         }
@@ -10329,7 +10509,21 @@
             </div>
           </div>
         `;
+        const curWpPerfTier = resolveDisplayedPerfTier(prefs);
         qpBody.innerHTML = `
+          <div class="qp-row" style="gap:6px;">
+            <span>⚡ ${tt("set.perfQuickLabel")}</span>
+            <div style="display:inline-flex;align-items:center;gap:4px;">
+              <div class="qp-seg">
+                ${[
+                  ["high", tt("set.perfTiers.high")],
+                  ["medium", tt("set.perfTiers.medium")],
+                  ["low", tt("set.perfTiers.low")],
+                ].map(([tid, tlbl]) => `<button class="qp-chip ${curWpPerfTier === tid ? "active" : ""}" data-perf-tier="${tid}" type="button">${tlbl}</button>`).join("")}
+              </div>
+              <button class="qp-chip ${curWpPerfTier === "custom" ? "active" : ""}" data-cmd="open-perf-custom" type="button" style="padding:2px 6px;font-size:10px;">${curWpPerfTier === "custom" ? tt("set.perfTiers.custom") : tt("set.perfMoreBtn")}</button>
+            </div>
+          </div>
           <div class="qp-row">
             <span>${tt("wp.splashModeLabel")}</span>
             <div style="display:inline-flex;align-items:center;gap:5px;">
@@ -10511,6 +10705,106 @@
               </div>
             ` : ""}
           </div>
+          <div class="qp-glass-box" style="display:flex;flex-direction:column;gap:6px;">
+            ${(() => {
+              const curPerfTier = resolveDisplayedPerfTier(prefs);
+              const perfDrawerOpen = perfDrawerOpenState !== null ? perfDrawerOpenState : curPerfTier === "custom";
+              const curGlass = ["high", "lite", "off"].includes(prefs.perfGlassQuality) ? prefs.perfGlassQuality : "high";
+              const curFps = [60, 30, 20].includes(Number(prefs.perfPetFps)) ? Number(prefs.perfPetFps) : 60;
+              const curArt = ["full", "eco", "off"].includes(prefs.perfSidebarArt) ? prefs.perfSidebarArt : "full";
+              const curFx = ["full", "lite", "off"].includes(prefs.perfAuraParticles) ? prefs.perfAuraParticles : "full";
+              const curSplashPerf = ["full", "fast", "off"].includes(prefs.splashMode) ? prefs.splashMode : (prefs.splashEnabled === false ? "off" : "full");
+              const curBgDecode = prefs.bgMode === "image" ? "image" : "video";
+              const perfDescKey = curPerfTier === "high"
+                ? "set.perfDescHigh"
+                : curPerfTier === "medium"
+                  ? "set.perfDescMedium"
+                  : curPerfTier === "low"
+                    ? "set.perfDescLow"
+                    : "set.perfDescCustom";
+              return `
+                <div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;gap:6px;">
+                  <span style="font-weight:550;">⚡ ${tt("set.perfTitle")}</span>
+                  <button class="qp-chip ${perfDrawerOpen ? "active" : ""}" data-cmd="toggle-perf-drawer" type="button" style="padding:2px 8px;font-size:10px;">${perfDrawerOpen ? tt("set.perfFoldBtn") : tt("set.perfExpandBtn")}</button>
+                </div>
+                <div class="qp-seg" style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px;width:100%;">
+                  ${[
+                    ["high", "🚀 " + tt("set.perfTiers.high")],
+                    ["medium", "⚖️ " + tt("set.perfTiers.medium")],
+                    ["low", "🍃 " + tt("set.perfTiers.low")],
+                    ["custom", "🎛️ " + tt("set.perfTiers.custom")],
+                  ].map(([tid, tlbl]) => `<button class="qp-chip ${curPerfTier === tid ? "active" : ""}" data-perf-tier="${tid}" type="button" style="justify-content:center;padding:3.5px 4px;font-size:10px;">${tlbl}</button>`).join("")}
+                </div>
+                <div style="font-size:9.6px;color:var(--ink-muted);line-height:1.36;">${tt(perfDescKey)}</div>
+                ${perfDrawerOpen ? `
+                  <div style="display:flex;flex-direction:column;gap:5px;padding-top:5px;border-top:1px solid var(--line-soft);">
+                    <div class="qp-row" style="padding:1px 0;">
+                      <span>${tt("set.perfBgDecodeLabel")}</span>
+                      <div class="qp-seg">
+                        <button class="qp-chip ${curBgDecode === "video" ? "active" : ""}" data-perf-bgmode="video" type="button">${tt("set.perfBgVideo")}</button>
+                        <button class="qp-chip ${curBgDecode === "image" ? "active" : ""}" data-perf-bgmode="image" type="button">${tt("set.perfBgImage")}</button>
+                      </div>
+                    </div>
+                    <div class="qp-row" style="padding:1px 0;"><span>${tt("set.perfVidUnfocusLabel")}</span>${switchHtml('data-perf-bool="perfVideoPauseUnfocused"', Boolean(prefs.perfVideoPauseUnfocused))}</div>
+                    <div class="qp-row" style="padding:1px 0;">
+                      <span>${tt("set.perfGlassLabel")}</span>
+                      <div class="qp-seg">
+                        ${[
+                          ["high", tt("set.perfGlassOpts.high")],
+                          ["lite", tt("set.perfGlassOpts.lite")],
+                          ["off", tt("set.perfGlassOpts.off")],
+                        ].map(([v, lbl]) => `<button class="qp-chip ${curGlass === v ? "active" : ""}" data-perf-glass="${v}" type="button">${lbl}</button>`).join("")}
+                      </div>
+                    </div>
+                    <div class="qp-row" style="padding:1px 0;">
+                      <span>${tt("set.perfFpsLabel")}</span>
+                      <div class="qp-seg">
+                        ${[
+                          [60, tt("set.perfFpsOpts.f60")],
+                          [30, tt("set.perfFpsOpts.f30")],
+                          [20, tt("set.perfFpsOpts.f20")],
+                        ].map(([v, lbl]) => `<button class="qp-chip ${curFps === v ? "active" : ""}" data-perf-fps="${v}" type="button">${lbl}</button>`).join("")}
+                      </div>
+                    </div>
+                    <div class="qp-row" style="padding:1px 0;">
+                      <span>${tt("set.perfSidebarArtLabel")}</span>
+                      <div class="qp-seg">
+                        ${[
+                          ["full", tt("set.perfArtOpts.full")],
+                          ["eco", tt("set.perfArtOpts.eco")],
+                          ["off", tt("set.perfArtOpts.off")],
+                        ].map(([v, lbl]) => `<button class="qp-chip ${curArt === v ? "active" : ""}" data-perf-art="${v}" type="button">${lbl}</button>`).join("")}
+                      </div>
+                    </div>
+                    <div class="qp-row" style="padding:1px 0;">
+                      <span>${tt("set.perfAuraFxLabel")}</span>
+                      <div class="qp-seg">
+                        ${[
+                          ["full", tt("set.perfFxOpts.full")],
+                          ["lite", tt("set.perfFxOpts.lite")],
+                          ["off", tt("set.perfFxOpts.off")],
+                        ].map(([v, lbl]) => `<button class="qp-chip ${curFx === v ? "active" : ""}" data-perf-fx="${v}" type="button">${lbl}</button>`).join("")}
+                      </div>
+                    </div>
+                    <div class="qp-row" style="padding:1px 0;"><span>${tt("wp.specularLabel")}</span>${switchHtml('data-perf-bool="specularGlow"', prefs.specularGlow !== false)}</div>
+                    <div class="qp-row" style="padding:1px 0;"><span>${tt("wp.textureLabel")}</span>${switchHtml('data-perf-bool="textureEnabled"', prefs.textureEnabled !== false)}</div>
+                    <div class="qp-row" style="padding:1px 0;"><span>${tt("set.petShadowLabel")}</span>${switchHtml('data-perf-bool="petShadow"', prefs.petShadow !== false)}</div>
+                    <div class="qp-row" style="padding:1px 0;"><span>${tt("set.perfSnowLabel")}</span>${switchHtml('data-perf-bool="perfSnowFx"', prefs.perfSnowFx !== false)}</div>
+                    <div class="qp-row" style="padding:1px 0;">
+                      <span>${tt("set.splashLabel")}</span>
+                      <div class="qp-seg">
+                        ${[
+                          ["full", tt("set.splashModes.full")],
+                          ["fast", tt("set.splashModes.fast")],
+                          ["off", tt("set.splashModes.off")],
+                        ].map(([v, lbl]) => `<button class="qp-chip ${curSplashPerf === v ? "active" : ""}" data-splashmode="${v}" type="button">${lbl}</button>`).join("")}
+                      </div>
+                    </div>
+                  </div>
+                ` : ""}
+              `;
+            })()}
+          </div>
           <div class="qp-row"><span>${tt("set.autoAttachLabel")}</span>${switchHtml('data-opt="autoAttachTheme"', prefs.autoAttachTheme !== false)}</div>
           <div class="qp-row"><span>${tt("set.autoExitLabel")}</span>${switchHtml('data-opt="autoExitWithAgy"', Boolean(prefs.autoExitWithAgy))}</div>
           <div class="qp-row">
@@ -10690,7 +10984,12 @@
           else if (key === "autoExitWithAgy") showBubble(tt(val ? "toast.autoExitOn" : "toast.autoExitOff"), "", 3000);
           else if (key === "splashEnabled") showBubble(tt(val ? "toast.splashOn" : "toast.splashOff"), "", 2600);
           else if (key === "codexEffortSlider") showBubble(tt(val ? "toast.codexSliderOn" : "toast.codexSliderOff"), "", 2400);
-          else if (key === "petShadow") { applyMaterialAttrs(prefs); showBubble(tt(val ? "toast.petShadowOn" : "toast.petShadowOff"), "", 2400); }
+          else if (key === "petShadow") {
+            prefs.perfPreset = inferClientPerfPreset(prefs);
+            applyMaterialAttrs(prefs);
+            showBubble(tt(val ? "toast.petShadowOn" : "toast.petShadowOff"), "", 2400);
+            renderQuickPanel();
+          }
           else if (key === "gpuAcceleration") { gpuToggleDirty = true; applyMaterialAttrs(prefs); syncCanvasSize(); showBubble(tt(val ? "toast.gpuAccelOn" : "toast.gpuAccelOff"), "", 3600); renderQuickPanel(); }
           else if (key === "autoStroll") showBubble(tt(val ? "toast.strollOn" : "toast.strollOff"), "", 2200);
           else if (key === "soundEnabled" && val) playSound("nya");
@@ -10701,6 +11000,7 @@
           const m = btn.dataset.splashmode;
           prefs.splashMode = m;
           prefs.splashEnabled = m !== "off";
+          prefs.perfPreset = inferClientPerfPreset(prefs);
           savePrefsPatch({ splashMode: m, splashEnabled: m !== "off" });
           const toastKey = m === "full" ? "toast.splashModeFull" : m === "fast" ? "toast.splashModeFast" : "toast.splashModeOff";
           showBubble(tt(toastKey), "", 2500);
@@ -10712,7 +11012,7 @@
           const v = btn.dataset.preset;
           prefs.themePreset = v;
           applyMaterialAttrs(prefs);
-          fetch(`${BASE}/api/wallpaper`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ themePreset: v }) }).catch(() => {});
+          enqueueCompanionPost(`${BASE}/api/wallpaper`, { themePreset: v });
           showBubble(tt("toast.presetToast", { name: tt("wp.presetsFull." + v) || v }), "", 2000);
           renderQuickPanel();
         });
@@ -10721,9 +11021,11 @@
         inp.addEventListener("change", () => {
           const key = inp.dataset.mat, val = !!inp.checked;
           prefs[key] = val;
+          prefs.perfPreset = inferClientPerfPreset(prefs);
           applyMaterialAttrs(prefs);
-          fetch(`${BASE}/api/wallpaper`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ [key]: val }) }).catch(() => {});
+          enqueueCompanionPost(`${BASE}/api/wallpaper`, { [key]: val });
           showBubble(tt(key === "textureEnabled" ? (val ? "toast.texOn" : "toast.texOff") : (val ? "toast.specOn" : "toast.specOff")), "", 1800);
+          renderQuickPanel();
         });
       });
       qpBody.querySelectorAll("[data-wpmode]").forEach((btn) => {
@@ -10731,8 +11033,9 @@
           const modeVal = btn.dataset.wpmode;
           if (modeVal === "off") {
             prefs.bgEnabled = false;
+            prefs.perfPreset = inferClientPerfPreset(prefs);
             wpDropdownOpen = false;
-            fetch(`${BASE}/api/wallpaper`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ bgEnabled: false }) }).catch(() => {});
+            enqueueCompanionPost(`${BASE}/api/wallpaper`, { bgEnabled: false });
             showBubble(tt("toast.wpOff"), "", 2000);
           } else {
             const targetWpId = wpPreviewFocusId || prefs.bgWallpaperId || wallpaperGalleryState.selectedId || "default";
@@ -10740,11 +11043,8 @@
             prefs.bgWallpaperId = targetWpId;
             prefs.bgEnabled = true;
             prefs.bgMode = modeVal;
-            fetch(`${BASE}/api/wallpaper`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ bgWallpaperId: targetWpId, bgMode: modeVal, bgEnabled: true }),
-            }).catch(() => {});
+            prefs.perfPreset = inferClientPerfPreset(prefs);
+            enqueueCompanionPost(`${BASE}/api/wallpaper`, { bgWallpaperId: targetWpId, bgMode: modeVal, bgEnabled: true });
             const activeItem = (wallpaperGalleryState.items || []).find((w) => w.id === targetWpId);
             const needDl = activeItem && ((modeVal === "video" && !activeItem.hasVideo) || (modeVal === "image" && !activeItem.hasImage));
             if (needDl) {
@@ -10770,11 +11070,7 @@
           wpPreviewFocusId = "";
           prefs.bgWallpaperId = wpId;
           prefs.bgEnabled = true;
-          fetch(`${BASE}/api/wallpaper`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ bgWallpaperId: wpId, bgEnabled: true }),
-          }).catch(() => {});
+          enqueueCompanionPost(`${BASE}/api/wallpaper`, { bgWallpaperId: wpId, bgEnabled: true });
           const pickedItem = (wallpaperGalleryState.items || []).find((w) => w.id === wpId);
           const wpName = pickedItem ? getWallpaperLocalized(pickedItem, "names") : wpId;
           const needDl = pickedItem && ((prefs.bgMode !== "image" && !pickedItem.hasVideo) || (prefs.bgMode === "image" && !pickedItem.hasImage));
@@ -10796,11 +11092,8 @@
           prefs.bgWallpaperId = wpId;
           prefs.bgEnabled = true;
           prefs.bgMode = scope === "image" ? "image" : "video";
-          fetch(`${BASE}/api/wallpaper`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ bgWallpaperId: wpId, bgMode: prefs.bgMode, bgEnabled: true }),
-          }).catch(() => {});
+          prefs.perfPreset = inferClientPerfPreset(prefs);
+          enqueueCompanionPost(`${BASE}/api/wallpaper`, { bgWallpaperId: wpId, bgMode: prefs.bgMode, bgEnabled: true });
           fetch(`${BASE}/api/wallpaper/download`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -10850,11 +11143,7 @@
           const modeVal = btn.dataset.wpRotMode;
           if (!["off", "on_launch", "interval"].includes(modeVal)) return;
           prefs.bgRotateMode = modeVal;
-          fetch(`${BASE}/api/wallpaper`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ bgRotateMode: modeVal }),
-          }).catch(() => {});
+          enqueueCompanionPost(`${BASE}/api/wallpaper`, { bgRotateMode: modeVal });
           if (modeVal === "off") {
             showBubble(tt("wp.rotateModeOffToast"), "", 2200);
           } else if (modeVal === "on_launch") {
@@ -10870,11 +11159,7 @@
           const ord = btn.dataset.wpRotOrder;
           if (!["random", "sequential"].includes(ord)) return;
           prefs.bgRotateOrder = ord;
-          fetch(`${BASE}/api/wallpaper`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ bgRotateOrder: ord }),
-          }).catch(() => {});
+          enqueueCompanionPost(`${BASE}/api/wallpaper`, { bgRotateOrder: ord });
           renderQuickPanel();
         });
       });
@@ -10883,11 +11168,7 @@
           const mins = Number(btn.dataset.wpRotInt);
           if (![15, 30, 60, 180].includes(mins)) return;
           prefs.bgRotateIntervalMin = mins;
-          fetch(`${BASE}/api/wallpaper`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ bgRotateIntervalMin: mins }),
-          }).catch(() => {});
+          enqueueCompanionPost(`${BASE}/api/wallpaper`, { bgRotateIntervalMin: mins });
           showBubble(tt("wp.rotateModeIntervalToast", { m: mins }), "", 2400);
           renderQuickPanel();
         });
@@ -10896,7 +11177,7 @@
         btn.addEventListener("click", () => {
           const dimVal = Number(btn.dataset.wpdim);
           prefs.bgDim = dimVal;
-          fetch(`${BASE}/api/wallpaper`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ bgDim: dimVal }) }).catch(() => {});
+          enqueueCompanionPost(`${BASE}/api/wallpaper`, { bgDim: dimVal });
           showBubble(tt("toast.dimToast", { label: tt("wp.dims." + dimVal) || Math.round(dimVal * 100) + "%" }), "", 1600);
           renderQuickPanel();
         });
@@ -10905,7 +11186,7 @@
         btn.addEventListener("click", () => {
           const blurVal = Number(btn.dataset.wpblur);
           prefs.bgBlur = blurVal;
-          fetch(`${BASE}/api/wallpaper`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ bgBlur: blurVal }) }).catch(() => {});
+          enqueueCompanionPost(`${BASE}/api/wallpaper`, { bgBlur: blurVal });
           showBubble(`${tt("wp.blurLabel")}: ${tt("wp.blurs." + blurVal) || blurVal + "px"}`, "", 1600);
           renderQuickPanel();
         });
@@ -10985,10 +11266,136 @@
       qpBody.querySelector("#bug-copy-btn")?.addEventListener("click", () => submitBugReport("copy"));
       qpBody.querySelector("#bug-export-btn")?.addEventListener("click", () => submitBugReport("export"));
 
+      qpBody.querySelectorAll("[data-perf-tier]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const tier = btn.dataset.perfTier;
+          if (!["high", "medium", "low", "custom"].includes(tier)) return;
+          if (tier === "custom") {
+            perfDrawerOpenState = true;
+            prefs.perfPreset = "custom";
+            savePrefsPatch({ perfPreset: "custom" });
+            renderQuickPanel();
+            return;
+          }
+          const prof = CLIENT_PERF_PROFILES[tier];
+          if (!prof) return;
+          const prevDpr = resolvePetMaxDpr(prefs);
+          if (prof.bgMode === "image") {
+            if (prefs.bgEnabled !== false) prefs.bgMode = "image";
+          } else if (activeWpSupportsVideo(prefs.bgWallpaperId) && prefs.bgEnabled !== false) {
+            prefs.bgMode = "video";
+          }
+          prefs.perfVideoPauseUnfocused = prof.perfVideoPauseUnfocused;
+          prefs.perfGlassQuality = prof.perfGlassQuality;
+          prefs.perfPetFps = prof.perfPetFps;
+          prefs.perfSidebarArt = prof.perfSidebarArt;
+          prefs.perfAuraParticles = prof.perfAuraParticles;
+          prefs.specularGlow = prof.specularGlow;
+          prefs.textureEnabled = prof.textureEnabled;
+          prefs.petShadow = prof.petShadow;
+          prefs.perfSnowFx = prof.perfSnowFx;
+          prefs.splashMode = prof.splashMode;
+          prefs.splashEnabled = prof.splashMode !== "off";
+          prefs.perfPreset = tier;
+          applyMaterialAttrs(prefs);
+          if (!IS_PANEL_VIEW && resolvePetMaxDpr(prefs) !== prevDpr) syncCanvasSize();
+          savePrefsPatch({ perfPreset: tier });
+          const toastKey = tier === "high" ? "toast.perfHigh" : tier === "medium" ? "toast.perfMedium" : "toast.perfLow";
+          showBubble(tt(toastKey), "success", 2400);
+          renderQuickPanel();
+        });
+      });
+      qpBody.querySelectorAll("[data-perf-bgmode]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const modeVal = btn.dataset.perfBgmode === "image" ? "image" : "video";
+          prefs.bgMode = modeVal;
+          prefs.bgEnabled = true;
+          prefs.perfPreset = inferClientPerfPreset(prefs);
+          enqueueCompanionPost(`${BASE}/api/wallpaper`, { bgMode: modeVal, bgEnabled: true });
+          showBubble(tt(modeVal === "video" ? "toast.wpVideoMode" : "toast.wpImageMode"), "", 2200);
+          renderQuickPanel();
+        });
+      });
+      qpBody.querySelectorAll("[data-perf-glass]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const v = btn.dataset.perfGlass;
+          if (!["high", "lite", "off"].includes(v)) return;
+          prefs.perfGlassQuality = v;
+          prefs.perfPreset = inferClientPerfPreset(prefs);
+          applyMaterialAttrs(prefs);
+          savePrefsPatch({ perfGlassQuality: v });
+          showBubble(tt("toast.perfCustomUpdated"), "", 2000);
+          renderQuickPanel();
+        });
+      });
+      qpBody.querySelectorAll("[data-perf-fps]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const v = Number(btn.dataset.perfFps);
+          if (![60, 30, 20].includes(v)) return;
+          const prevDpr = resolvePetMaxDpr(prefs);
+          prefs.perfPetFps = v;
+          prefs.perfPreset = inferClientPerfPreset(prefs);
+          if (!IS_PANEL_VIEW && resolvePetMaxDpr(prefs) !== prevDpr) syncCanvasSize();
+          savePrefsPatch({ perfPetFps: v });
+          showBubble(tt("toast.perfCustomUpdated"), "", 2000);
+          renderQuickPanel();
+        });
+      });
+      qpBody.querySelectorAll("[data-perf-art]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const v = btn.dataset.perfArt;
+          if (!["full", "eco", "off"].includes(v)) return;
+          prefs.perfSidebarArt = v;
+          prefs.perfPreset = inferClientPerfPreset(prefs);
+          savePrefsPatch({ perfSidebarArt: v });
+          showBubble(tt("toast.perfCustomUpdated"), "", 2000);
+          renderQuickPanel();
+        });
+      });
+      qpBody.querySelectorAll("[data-perf-fx]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const v = btn.dataset.perfFx;
+          if (!["full", "lite", "off"].includes(v)) return;
+          prefs.perfAuraParticles = v;
+          prefs.perfPreset = inferClientPerfPreset(prefs);
+          applyMaterialAttrs(prefs);
+          savePrefsPatch({ perfAuraParticles: v });
+          showBubble(tt("toast.perfCustomUpdated"), "", 2000);
+          renderQuickPanel();
+        });
+      });
+      qpBody.querySelectorAll("[data-perf-bool]").forEach((inp) => {
+        inp.addEventListener("change", () => {
+          const key = inp.dataset.perfBool;
+          if (!["perfVideoPauseUnfocused", "specularGlow", "textureEnabled", "petShadow", "perfSnowFx"].includes(key)) return;
+          const val = Boolean(inp.checked);
+          prefs[key] = val;
+          prefs.perfPreset = inferClientPerfPreset(prefs);
+          applyMaterialAttrs(prefs);
+          savePrefsPatch({ [key]: val });
+          if (key === "petShadow") showBubble(tt(val ? "toast.petShadowOn" : "toast.petShadowOff"), "", 2200);
+          else if (key === "textureEnabled") showBubble(tt(val ? "toast.texOn" : "toast.texOff"), "", 1800);
+          else if (key === "specularGlow") showBubble(tt(val ? "toast.specOn" : "toast.specOff"), "", 1800);
+          else showBubble(tt("toast.perfCustomUpdated"), "", 2000);
+          renderQuickPanel();
+        });
+      });
+
       qpBody.querySelectorAll("[data-cmd]").forEach((btn) => {
         btn.addEventListener("click", () => {
           const cmd = btn.dataset.cmd;
           if (cmd === "dim") cycleBrightnessWithFeedback();
+          else if (cmd === "open-perf-custom") {
+            activeTab = "settings";
+            perfDrawerOpenState = true;
+            renderQuickPanel();
+          }
+          else if (cmd === "toggle-perf-drawer") {
+            const curTier = resolveDisplayedPerfTier(prefs);
+            const curOpen = perfDrawerOpenState !== null ? perfDrawerOpenState : curTier === "custom";
+            perfDrawerOpenState = !curOpen;
+            renderQuickPanel();
+          }
           else if (cmd === "check-update") triggerUpdateCheck(true);
           else if (cmd === "apply-update") triggerUpdateInstall();
           else if (cmd === "restart-update") triggerUpdateRestart();
@@ -11455,8 +11862,12 @@
     function applyPrefsFromServer(p) {
       if (!p) return;
       const oldSize = prefs.sizePx;
+      const oldMaxDpr = resolvePetMaxDpr(prefs);
       Object.assign(prefs, p);
       applyMaterialAttrs(prefs);
+      if (!IS_PANEL_VIEW && resolvePetMaxDpr(prefs) !== oldMaxDpr) {
+        syncCanvasSize();
+      }
       updateStaticChromeLang();
 
       if (!IS_PANEL_VIEW) {
@@ -11944,7 +12355,7 @@
           impulseJelly(0.055, -0.048, 0.48, -0.48);
           const cols = ["#f9a8d4", "#fde68a", "#bae6fd"];
           for (let i = 0; i < 2; i++) {
-            particles.push({
+            pushFxParticle({
               x: cx + (Math.random() - 0.5) * 8,
               y: cy + (Math.random() - 0.5) * 6,
               vx: dx * 0.08 + (Math.random() - 0.5) * 0.65,

@@ -51,7 +51,7 @@ const CHECK_INJECTION_ONLY = process.argv.includes("--check-injection");
   process.env.no_proxy = merged;
 })();
 
-const VERSION = "11.32-dev.6";
+const VERSION = "11.32-dev.7";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -215,7 +215,7 @@ function hasLocalCustomAssets() {
   return fs.existsSync(USER_BG_VIDEO_PATH) || fs.existsSync(USER_BG_PATH);
 }
 
-function resolveWallpaperEntry(id) {
+function resolveWallpaperEntry(id, prefsOverride = undefined) {
   const catalog = loadWallpaperCatalog();
   if (id === "local_custom" && hasLocalCustomAssets()) {
     const hasImg = fs.existsSync(USER_BG_PATH);
@@ -244,7 +244,12 @@ function resolveWallpaperEntry(id) {
   const hasImage = Boolean(imagePath && fs.existsSync(imagePath));
   const videoBytes = videoPath && fs.existsSync(videoPath) ? fs.statSync(videoPath).size : 0;
   const hasVideo = Boolean(videoBytes > 65536);
-  const isUserOverriddenDefault = found.id === "default" && Boolean(currentPrefs?.customWallpaper);
+  const customWpFlag = Boolean(
+    prefsOverride && typeof prefsOverride === "object"
+      ? prefsOverride.customWallpaper
+      : false
+  );
+  const isUserOverriddenDefault = found.id === "default" && customWpFlag;
   const needsPackUpgrade = Boolean(
     hasVideo &&
     !isUserOverriddenDefault &&
@@ -267,7 +272,7 @@ function resolveWallpaperEntry(id) {
 
 function resolveActiveWallpaper(prefs = currentPrefs) {
   const wantedId = typeof prefs?.bgWallpaperId === "string" ? prefs.bgWallpaperId : "default";
-  return resolveWallpaperEntry(wantedId);
+  return resolveWallpaperEntry(wantedId, prefs);
 }
 
 function getRotatableWallpaperIds(bgMode = currentPrefs?.bgMode || "video") {
@@ -419,6 +424,7 @@ function rotateWallpaperNow({ reason = "manual", orderOverride = "", skipInject 
   if (reason === "manual" && currentPrefs.bgEnabled === false) {
     currentPrefs.bgEnabled = true;
   }
+  reconcileWallpaperWithPerfPreset({ alignBgModeToTier: true });
   savePrefs(currentPrefs);
   broadcastEvent("prefs", publicPrefs(currentPrefs));
   broadcastWallpaperGallery();
@@ -543,6 +549,11 @@ async function startWallpaperVideoDownload(id, rawScope = "full", opts = {}) {
       state.downloading = false;
       state.progressPct = 100;
       state.error = "";
+      if (scope === "full" && currentPrefs.bgWallpaperId === id) {
+        reconcileWallpaperWithPerfPreset({ alignBgModeToTier: true });
+        savePrefs(currentPrefs);
+        broadcastEvent("prefs", publicPrefs(currentPrefs));
+      }
       broadcastWallpaperGallery();
       if (currentPrefs.bgWallpaperId === id && currentPrefs.bgEnabled !== false) {
         registeredVersions.clear();
@@ -670,6 +681,93 @@ const DIM_LEVELS = [0.38, 0.52, 0.68, 0.78];
 const BLUR_LEVELS = [0, 6, 14, 24];
 const THEME_PRESETS = ["crystal", "velvet", "aurora", "daylight"];
 const VALID_SPLASH_MODES = ["full", "fast", "off"];
+const VALID_PERF_PRESETS = ["high", "medium", "low", "custom"];
+const VALID_PERF_GLASS = ["high", "lite", "off"];
+const VALID_PERF_PET_FPS = [60, 30, 20];
+const VALID_PERF_SIDEBAR_ART = ["full", "eco", "off"];
+const VALID_PERF_AURA_PARTICLES = ["full", "lite", "off"];
+
+const PERF_PRESET_PROFILES = {
+  high: {
+    bgMode: "video",
+    perfVideoPauseUnfocused: false,
+    perfGlassQuality: "high",
+    perfPetFps: 60,
+    perfSidebarArt: "full",
+    perfAuraParticles: "full",
+    specularGlow: true,
+    textureEnabled: true,
+    petShadow: true,
+    perfSnowFx: true,
+    splashMode: "full",
+  },
+  medium: {
+    bgMode: "video",
+    perfVideoPauseUnfocused: true,
+    perfGlassQuality: "lite",
+    perfPetFps: 30,
+    perfSidebarArt: "eco",
+    perfAuraParticles: "lite",
+    specularGlow: false,
+    textureEnabled: true,
+    petShadow: true,
+    perfSnowFx: true,
+    splashMode: "fast",
+  },
+  low: {
+    bgMode: "image",
+    perfVideoPauseUnfocused: true,
+    perfGlassQuality: "off",
+    perfPetFps: 20,
+    perfSidebarArt: "off",
+    perfAuraParticles: "off",
+    specularGlow: false,
+    textureEnabled: false,
+    petShadow: false,
+    perfSnowFx: false,
+    splashMode: "off",
+  },
+};
+
+function inferPerfPresetFromPrefs(p, activeHasVideo = true) {
+  if (!p || typeof p !== "object") return "high";
+  const effSplash = VALID_SPLASH_MODES.includes(p.splashMode) ? p.splashMode : (p.splashEnabled === false ? "off" : "full");
+  const effGlass = VALID_PERF_GLASS.includes(p.perfGlassQuality) ? p.perfGlassQuality : "high";
+  const effFps = VALID_PERF_PET_FPS.includes(Number(p.perfPetFps)) ? Number(p.perfPetFps) : 60;
+  const effArt = VALID_PERF_SIDEBAR_ART.includes(p.perfSidebarArt) ? p.perfSidebarArt : "full";
+  const effFx = VALID_PERF_AURA_PARTICLES.includes(p.perfAuraParticles) ? p.perfAuraParticles : "full";
+  const effVidPause = Boolean(p.perfVideoPauseUnfocused);
+  const effSpec = p.specularGlow !== false;
+  const effTex = p.textureEnabled !== false;
+  const effShadow = p.petShadow !== false;
+  const effSnow = p.perfSnowFx !== false;
+  const effBgMode = p.bgMode === "image" ? "image" : "video";
+
+  for (const tier of ["high", "medium", "low"]) {
+    const prof = PERF_PRESET_PROFILES[tier];
+    const bgOk =
+      p.bgEnabled === false ||
+      (prof.bgMode === "image"
+        ? effBgMode === "image"
+        : (!activeHasVideo || effBgMode === "video"));
+    if (
+      bgOk &&
+      effVidPause === prof.perfVideoPauseUnfocused &&
+      effGlass === prof.perfGlassQuality &&
+      effFps === prof.perfPetFps &&
+      effArt === prof.perfSidebarArt &&
+      effFx === prof.perfAuraParticles &&
+      effSpec === prof.specularGlow &&
+      effTex === prof.textureEnabled &&
+      effShadow === prof.petShadow &&
+      effSnow === prof.perfSnowFx &&
+      effSplash === prof.splashMode
+    ) {
+      return tier;
+    }
+  }
+  return "custom";
+}
 const VALID_FESTIVAL_MODES = [
   "auto",
   "none",
@@ -1047,6 +1145,13 @@ function loadPrefs() {
     codexEffortSlider: true,
     petShadow: true,
     gpuAcceleration: true,
+    perfPreset: "high",
+    perfGlassQuality: "high",
+    perfVideoPauseUnfocused: false,
+    perfPetFps: 60,
+    perfSidebarArt: "full",
+    perfAuraParticles: "full",
+    perfSnowFx: true,
     orbPosWin: null,
     orbPosMac: null,
     soundEnabled: true,
@@ -1127,6 +1232,20 @@ function loadPrefs() {
       if (typeof j?.codexEffortSlider === "boolean") defaults.codexEffortSlider = j.codexEffortSlider;
       if (typeof j?.petShadow === "boolean") defaults.petShadow = j.petShadow;
       if (typeof j?.gpuAcceleration === "boolean") defaults.gpuAcceleration = j.gpuAcceleration;
+      if (VALID_PERF_GLASS.includes(j?.perfGlassQuality)) defaults.perfGlassQuality = j.perfGlassQuality;
+      if (typeof j?.perfVideoPauseUnfocused === "boolean") defaults.perfVideoPauseUnfocused = j.perfVideoPauseUnfocused;
+      if (VALID_PERF_PET_FPS.includes(Number(j?.perfPetFps))) defaults.perfPetFps = Number(j.perfPetFps);
+      if (VALID_PERF_SIDEBAR_ART.includes(j?.perfSidebarArt)) defaults.perfSidebarArt = j.perfSidebarArt;
+      if (VALID_PERF_AURA_PARTICLES.includes(j?.perfAuraParticles)) defaults.perfAuraParticles = j.perfAuraParticles;
+      if (typeof j?.perfSnowFx === "boolean") defaults.perfSnowFx = j.perfSnowFx;
+      if (j?.perfPreset === "custom") {
+        defaults.perfPreset = "custom";
+      } else {
+        defaults.perfPreset = inferPerfPresetFromPrefs(
+          defaults,
+          resolveWallpaperEntry(defaults.bgWallpaperId, defaults).hasVideo
+        );
+      }
       if (j?.orbPosWin && Number.isFinite(Number(j.orbPosWin.x)) && Number.isFinite(Number(j.orbPosWin.y))) {
         defaults.orbPosWin = { x: Math.round(Number(j.orbPosWin.x)), y: Math.round(Number(j.orbPosWin.y)) };
       }
@@ -1844,6 +1963,13 @@ function buildBugDiagnosticBundle(opts = {}) {
       splashEnabled: currentPrefs.splashEnabled !== false,
       petShadow: currentPrefs.petShadow !== false,
       gpuAcceleration: currentPrefs.gpuAcceleration !== false,
+      perfPreset: currentPrefs.perfPreset || "high",
+      perfGlassQuality: currentPrefs.perfGlassQuality || "high",
+      perfVideoPauseUnfocused: Boolean(currentPrefs.perfVideoPauseUnfocused),
+      perfPetFps: Number(currentPrefs.perfPetFps) || 60,
+      perfSidebarArt: currentPrefs.perfSidebarArt || "full",
+      perfAuraParticles: currentPrefs.perfAuraParticles || "full",
+      perfSnowFx: currentPrefs.perfSnowFx !== false,
       soundEnabled: Boolean(currentPrefs.soundEnabled),
       showBubbles: Boolean(currentPrefs.showBubbles),
       autoStroll: Boolean(currentPrefs.autoStroll),
@@ -4192,9 +4318,42 @@ async function pushThemeMaterialToAntigravity(prefs) {
   const preset = THEME_PRESETS.includes(prefs.themePreset) ? prefs.themePreset : "crystal";
   const tex = prefs.textureEnabled !== false ? "1" : "0";
   const spec = prefs.specularGlow !== false ? "1" : "0";
+  const shadow = prefs.petShadow !== false ? "1" : "0";
+  const glass = VALID_PERF_GLASS.includes(prefs.perfGlassQuality) ? prefs.perfGlassQuality : "high";
+  const vidUnfocus = prefs.perfVideoPauseUnfocused ? "1" : "0";
+  const art = VALID_PERF_SIDEBAR_ART.includes(prefs.perfSidebarArt) ? prefs.perfSidebarArt : "full";
+  const fx = VALID_PERF_AURA_PARTICLES.includes(prefs.perfAuraParticles) ? prefs.perfAuraParticles : "full";
+  const snow = prefs.perfSnowFx !== false ? "1" : "0";
+  const fps = VALID_PERF_PET_FPS.includes(Number(prefs.perfPetFps)) ? Number(prefs.perfPetFps) : 60;
   await evalInAllAppTargets(
-    `document.documentElement.dataset.ghPreset = "${preset}"; document.documentElement.dataset.ghTexture = "${tex}"; document.documentElement.dataset.ghSpecular = "${spec}";`
+    `document.documentElement.dataset.ghPreset = "${preset}"; document.documentElement.dataset.ghTexture = "${tex}"; document.documentElement.dataset.ghSpecular = "${spec}"; document.documentElement.dataset.ghPetShadow = "${shadow}"; document.documentElement.dataset.ghGlass = "${glass}"; document.documentElement.dataset.ghVidUnfocus = "${vidUnfocus}"; document.documentElement.dataset.ghArt = "${art}"; document.documentElement.dataset.ghFx = "${fx}"; document.documentElement.dataset.ghSnow = "${snow}"; document.documentElement.dataset.ghFps = "${fps}"; if (typeof window.__ghSyncBgVideoState === "function") window.__ghSyncBgVideoState(); if (typeof window.__ghSyncPerfPipelines === "function") window.__ghSyncPerfPipelines();`
   );
+}
+
+function syncDerivedPerfPreset() {
+  let hasVid = true;
+  try {
+    const aw = resolveActiveWallpaper(currentPrefs);
+    hasVid = Boolean(aw?.hasVideo);
+  } catch {}
+  currentPrefs.perfPreset = inferPerfPresetFromPrefs(currentPrefs, hasVid);
+}
+
+function reconcileWallpaperWithPerfPreset({ alignBgModeToTier = false } = {}) {
+  const activeWp = resolveActiveWallpaper(currentPrefs);
+  if (alignBgModeToTier && currentPrefs.bgEnabled !== false) {
+    if (currentPrefs.perfPreset === "low") {
+      currentPrefs.bgMode = "image";
+    } else if (
+      (currentPrefs.perfPreset === "high" || currentPrefs.perfPreset === "medium") &&
+      activeWp.hasVideo
+    ) {
+      currentPrefs.bgMode = "video";
+    }
+  }
+  if (currentPrefs.perfPreset !== "custom") {
+    currentPrefs.perfPreset = inferPerfPresetFromPrefs(currentPrefs, Boolean(activeWp?.hasVideo));
+  }
 }
 
 function recordEasterEggUnlock(eggId) {
@@ -4241,6 +4400,8 @@ function createHttpServer() {
           version: VERSION,
           platform: process.platform,
           petHostMode: USE_EMBEDDED_PET ? "embedded" : "native",
+          bgEnabled: currentPrefs.bgEnabled !== false,
+          bgMode: currentPrefs.bgMode || "video",
           bgDim: currentPrefs.bgDim,
           bgBlur: currentPrefs.bgBlur,
           themePreset: currentPrefs.themePreset,
@@ -4254,6 +4415,13 @@ function createHttpServer() {
           codexEffortSlider: currentPrefs.codexEffortSlider !== false,
           petShadow: currentPrefs.petShadow !== false,
           gpuAcceleration: currentPrefs.gpuAcceleration !== false,
+          perfPreset: currentPrefs.perfPreset || "high",
+          perfGlassQuality: currentPrefs.perfGlassQuality || "high",
+          perfVideoPauseUnfocused: Boolean(currentPrefs.perfVideoPauseUnfocused),
+          perfPetFps: Number(currentPrefs.perfPetFps) || 60,
+          perfSidebarArt: currentPrefs.perfSidebarArt || "full",
+          perfAuraParticles: currentPrefs.perfAuraParticles || "full",
+          perfSnowFx: currentPrefs.perfSnowFx !== false,
           macosLauncherPath: findMacosLauncherPath(),
           language: currentPrefs.language || "zh-CN",
           workState: currentWorkState,
@@ -5196,8 +5364,86 @@ function createHttpServer() {
         if (typeof body.petShadow === "boolean") {
           currentPrefs.petShadow = body.petShadow;
         }
+        let perfKnobTouched =
+          body.splashMode !== undefined ||
+          body.splashEnabled !== undefined ||
+          typeof body.petShadow === "boolean" ||
+          typeof body.textureEnabled === "boolean" ||
+          typeof body.specularGlow === "boolean";
+        if (typeof body.textureEnabled === "boolean") {
+          currentPrefs.textureEnabled = body.textureEnabled;
+        }
+        if (typeof body.specularGlow === "boolean") {
+          currentPrefs.specularGlow = body.specularGlow;
+        }
+        if (VALID_PERF_GLASS.includes(body.perfGlassQuality)) {
+          currentPrefs.perfGlassQuality = body.perfGlassQuality;
+          perfKnobTouched = true;
+        }
+        if (typeof body.perfVideoPauseUnfocused === "boolean") {
+          currentPrefs.perfVideoPauseUnfocused = body.perfVideoPauseUnfocused;
+          perfKnobTouched = true;
+        }
+        if (body.perfPetFps !== undefined && VALID_PERF_PET_FPS.includes(Number(body.perfPetFps))) {
+          currentPrefs.perfPetFps = Number(body.perfPetFps);
+          perfKnobTouched = true;
+        }
+        if (VALID_PERF_SIDEBAR_ART.includes(body.perfSidebarArt)) {
+          currentPrefs.perfSidebarArt = body.perfSidebarArt;
+          perfKnobTouched = true;
+        }
+        if (VALID_PERF_AURA_PARTICLES.includes(body.perfAuraParticles)) {
+          currentPrefs.perfAuraParticles = body.perfAuraParticles;
+          perfKnobTouched = true;
+        }
+        if (typeof body.perfSnowFx === "boolean") {
+          currentPrefs.perfSnowFx = body.perfSnowFx;
+          perfKnobTouched = true;
+        }
+        let bgModeChangedByPreset = false;
+        if (body.perfPreset === "high" || body.perfPreset === "medium" || body.perfPreset === "low") {
+          const prof = PERF_PRESET_PROFILES[body.perfPreset];
+          const activeWp = resolveActiveWallpaper(currentPrefs);
+          if (prof.bgMode === "image") {
+            if (currentPrefs.bgEnabled !== false && currentPrefs.bgMode !== "image") {
+              currentPrefs.bgMode = "image";
+              bgModeChangedByPreset = true;
+            }
+          } else if (activeWp.hasVideo && currentPrefs.bgEnabled !== false && currentPrefs.bgMode !== "video") {
+            currentPrefs.bgMode = "video";
+            bgModeChangedByPreset = true;
+          }
+          currentPrefs.perfVideoPauseUnfocused = prof.perfVideoPauseUnfocused;
+          currentPrefs.perfGlassQuality = prof.perfGlassQuality;
+          currentPrefs.perfPetFps = prof.perfPetFps;
+          currentPrefs.perfSidebarArt = prof.perfSidebarArt;
+          currentPrefs.perfAuraParticles = prof.perfAuraParticles;
+          currentPrefs.specularGlow = prof.specularGlow;
+          currentPrefs.textureEnabled = prof.textureEnabled;
+          currentPrefs.petShadow = prof.petShadow;
+          currentPrefs.perfSnowFx = prof.perfSnowFx;
+          currentPrefs.splashMode = prof.splashMode;
+          currentPrefs.splashEnabled = prof.splashMode !== "off";
+          currentPrefs.perfPreset = body.perfPreset;
+          perfKnobTouched = false;
+        } else if (body.perfPreset === "custom") {
+          currentPrefs.perfPreset = "custom";
+        } else if (perfKnobTouched) {
+          syncDerivedPerfPreset();
+        }
+        if (perfKnobTouched || body.perfPreset) {
+          registeredVersions.clear();
+          pushThemeMaterialToAntigravity(currentPrefs).catch(() => {});
+        }
+        if (bgModeChangedByPreset) {
+          broadcastWallpaperGallery();
+          registeredVersions.clear();
+          scheduleNextTick(5);
+          tick().catch(() => {});
+        }
         if (typeof body.gpuAcceleration === "boolean") {
           currentPrefs.gpuAcceleration = body.gpuAcceleration;
+          registeredVersions.clear();
           evalInAllAppTargets(
             `document.documentElement.dataset.ghGpu = "${currentPrefs.gpuAcceleration ? "1" : "0"}"; if (typeof window.__ghSyncBgVideoState === "function") window.__ghSyncBgVideoState();`
           ).catch(() => {});
@@ -5736,11 +5982,12 @@ function createHttpServer() {
         const body = await readJsonBody(req);
         let needReinject = false;
         let needMaterialPush = false;
+        const explicitBgMode = body.bgMode === "video" || body.bgMode === "image";
         if (typeof body.bgEnabled === "boolean") {
           currentPrefs.bgEnabled = body.bgEnabled;
           needReinject = true;
         }
-        if (body.bgMode === "video" || body.bgMode === "image") {
+        if (explicitBgMode) {
           currentPrefs.bgMode = body.bgMode;
           needReinject = true;
         }
@@ -5789,6 +6036,22 @@ function createHttpServer() {
         if (VALID_SPLASH_MODES.includes(body.splashMode)) {
           currentPrefs.splashMode = body.splashMode;
           currentPrefs.splashEnabled = body.splashMode !== "off";
+        }
+        if (
+          !explicitBgMode &&
+          (typeof body.bgWallpaperId === "string" || body.bgEnabled === true)
+        ) {
+          reconcileWallpaperWithPerfPreset({ alignBgModeToTier: true });
+        }
+        if (
+          explicitBgMode ||
+          typeof body.bgEnabled === "boolean" ||
+          typeof body.bgWallpaperId === "string" ||
+          typeof body.textureEnabled === "boolean" ||
+          typeof body.specularGlow === "boolean" ||
+          VALID_SPLASH_MODES.includes(body.splashMode)
+        ) {
+          syncDerivedPerfPreset();
         }
         savePrefs(currentPrefs);
         broadcastEvent("prefs", publicPrefs(currentPrefs));
@@ -5884,6 +6147,7 @@ function createHttpServer() {
           currentPrefs.customWallpaper = true;
           currentPrefs.bgLastRotatedAt = Date.now();
           lastManualWallpaperPickAt = Date.now();
+          syncDerivedPerfPreset();
           savePrefs(currentPrefs);
           broadcastEvent("prefs", publicPrefs(currentPrefs));
           broadcastWallpaperGallery();
@@ -6723,6 +6987,7 @@ function buildInjectionScript(
   const FILE_CTX_MENU_ID = "gh-file-ctx-menu";
   const HOVER_TIP_ID = "gh-hover-tip";
   const SIDEBAR_CTRL_ID = "gemini-hakimi-sidebar-ctrl";
+  const SIDEBAR_STYLE_POP_ID = "gemini-hakimi-sidebar-style-pop";
   const MAC_UPD_TOAST_ID = "gh-mac-agy-update-toast";
   let splashMode = ${JSON.stringify(VALID_SPLASH_MODES.includes(currentPrefs.splashMode) ? currentPrefs.splashMode : (currentPrefs.splashEnabled === false ? "off" : "full"))};
   let codexEffortSliderEnabled = ${currentPrefs.codexEffortSlider !== false ? "true" : "false"};
@@ -6786,6 +7051,12 @@ function buildInjectionScript(
   document.documentElement.dataset.ghSpecular = "${specularGlow ? "1" : "0"}";
   document.documentElement.dataset.ghPetShadow = "${currentPrefs.petShadow !== false ? "1" : "0"}";
   document.documentElement.dataset.ghGpu = "${currentPrefs.gpuAcceleration !== false ? "1" : "0"}";
+  document.documentElement.dataset.ghGlass = "${VALID_PERF_GLASS.includes(currentPrefs.perfGlassQuality) ? currentPrefs.perfGlassQuality : "high"}";
+  document.documentElement.dataset.ghVidUnfocus = "${currentPrefs.perfVideoPauseUnfocused ? "1" : "0"}";
+  document.documentElement.dataset.ghArt = "${VALID_PERF_SIDEBAR_ART.includes(currentPrefs.perfSidebarArt) ? currentPrefs.perfSidebarArt : "full"}";
+  document.documentElement.dataset.ghFx = "${VALID_PERF_AURA_PARTICLES.includes(currentPrefs.perfAuraParticles) ? currentPrefs.perfAuraParticles : "full"}";
+  document.documentElement.dataset.ghSnow = "${currentPrefs.perfSnowFx !== false ? "1" : "0"}";
+  document.documentElement.dataset.ghFps = "${VALID_PERF_PET_FPS.includes(Number(currentPrefs.perfPetFps)) ? Number(currentPrefs.perfPetFps) : 60}";
 
   // Sample the host before its body is made transparent by the wallpaper.
   let nativeBodyDark = null;
@@ -7058,6 +7329,33 @@ function buildInjectionScript(
     html[data-gh-specular="0"] {
       --gh-spec-core: transparent;
       --gh-spec-mid: transparent;
+    }
+    html[data-gh-glass="lite"] {
+      --gh-blur-panel: calc(11px);
+      --gh-sat-panel: calc(132%);
+      --gh-blur-card: calc(0px);
+      --gh-sat-card: calc(100%);
+    }
+    html[data-gh-glass="lite"] .agy-user-bubble,
+    html[data-gh-glass="lite"] .bg-card:not(:is(.surface-composer-card, .animate-overview-panel, .agy-dialog, [role="dialog"], [role="alertdialog"], [data-modal-shell], .agy-overlay, [data-hover-card-popup], [data-select-popup])) {
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
+    }
+    html[data-gh-glass="lite"] :is(.agy-dialog, [role="dialog"], [role="alertdialog"], .aux-drawer-popup, [role="menu"], [role="listbox"]:not(:empty), .bg-popover, .agy-overlay, [data-hover-card-popup], [data-select-popup]) {
+      -webkit-backdrop-filter: blur(14px) saturate(135%) !important;
+      backdrop-filter: blur(14px) saturate(135%) !important;
+    }
+    html[data-gh-glass="off"] *,
+    html[data-gh-glass="off"] *::before,
+    html[data-gh-glass="off"] *::after {
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
+    }
+    html[data-gh-art="off"] #gemini-hakimi-sidebar-art {
+      display: none !important;
+    }
+    html[data-gh-snow="0"] [data-testid="holiday-snow-overlay"] {
+      display: none !important;
     }
     html[data-gh-minimized="1"] *,
     html[data-gh-minimized="1"] *::before,
@@ -10816,11 +11114,112 @@ function buildInjectionScript(
     }
     #\${SIDEBAR_CTRL_ID} > button[data-gh-role="toggle"] { color: var(--gh-ctrl-base); }
     #\${SIDEBAR_CTRL_ID} > button[data-gh-role="wallpaper"] { color: var(--gh-ctrl-accent); }
-    #\${SIDEBAR_CTRL_ID} > button[data-perched="1"] { color: var(--gh-ctrl-perched); }
+    #\${SIDEBAR_CTRL_ID} > button[data-perched="1"],
+    #\${SIDEBAR_CTRL_ID} > button[data-pop-open="1"],
+    #\${SIDEBAR_CTRL_ID} > button[data-panel-open="1"] {
+      color: var(--gh-ctrl-perched);
+      background: var(--gh-ctrl-wash);
+      opacity: 1 !important;
+    }
     #\${SIDEBAR_CTRL_ID} > button:not([data-gh-role="update"]):hover {
       color: var(--gh-ctrl-hover);
       background: var(--gh-ctrl-wash);
       opacity: 1 !important;
+    }
+    #\${SIDEBAR_STYLE_POP_ID} {
+      position: fixed;
+      z-index: 2147483644;
+      width: 224px;
+      padding: 8px 9px;
+      border-radius: 12px;
+      box-sizing: border-box;
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+      border: 1px solid rgba(204, 216, 255, 0.24);
+      background: linear-gradient(145deg, rgba(16, 20, 44, 0.90), rgba(32, 20, 52, 0.88));
+      box-shadow: 0 10px 26px rgba(4, 6, 22, 0.48), inset 0 1px 0 rgba(242, 246, 255, 0.16);
+      -webkit-backdrop-filter: blur(22px) saturate(170%);
+      backdrop-filter: blur(22px) saturate(170%);
+      color: rgba(238, 242, 255, 0.94);
+      font-size: 11px;
+      user-select: none;
+    }
+    #\${SIDEBAR_STYLE_POP_ID}.gh-style-pop-open { display: flex; }
+    #\${SIDEBAR_STYLE_POP_ID} .gh-sp-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    #\${SIDEBAR_STYLE_POP_ID} .gh-sp-lbl {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 10.5px;
+      color: rgba(214, 224, 252, 0.78);
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    #\${SIDEBAR_STYLE_POP_ID} .gh-sp-seg {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 3px;
+      flex: 1;
+      min-width: 0;
+    }
+    #\${SIDEBAR_STYLE_POP_ID} .gh-sp-chip {
+      padding: 2.5px 2px;
+      border-radius: 6px;
+      border: 1px solid rgba(196, 210, 255, 0.16);
+      background: rgba(255, 255, 255, 0.05);
+      color: rgba(226, 234, 255, 0.80);
+      font-size: 9.8px;
+      line-height: 1.25;
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      cursor: pointer;
+      transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+    }
+    #\${SIDEBAR_STYLE_POP_ID} .gh-sp-chip:hover {
+      background: rgba(255, 255, 255, 0.12);
+      color: #fff;
+    }
+    #\${SIDEBAR_STYLE_POP_ID} .gh-sp-chip.active {
+      border-color: rgba(246, 184, 228, 0.56);
+      background: linear-gradient(135deg, rgba(112, 162, 255, 0.34), rgba(242, 158, 216, 0.34));
+      color: #fff;
+      font-weight: 550;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${SIDEBAR_STYLE_POP_ID} {
+      border-color: rgba(126, 146, 228, 0.38);
+      background: linear-gradient(145deg, rgba(248, 251, 255, 0.96), rgba(255, 244, 252, 0.95));
+      box-shadow: 0 10px 26px rgba(72, 88, 164, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+      color: #24224c;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${SIDEBAR_STYLE_POP_ID} .gh-sp-lbl {
+      color: #4b587c;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${SIDEBAR_STYLE_POP_ID} .gh-sp-chip {
+      border-color: rgba(124, 148, 218, 0.24);
+      background: rgba(96, 132, 226, 0.06);
+      color: #3a466b;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${SIDEBAR_STYLE_POP_ID} .gh-sp-chip:hover {
+      background: rgba(96, 132, 226, 0.14);
+      color: #1c2444;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${SIDEBAR_STYLE_POP_ID} .gh-sp-chip.active {
+      border-color: rgba(102, 138, 236, 0.56);
+      background: linear-gradient(135deg, rgba(96, 152, 252, 0.22), rgba(232, 146, 206, 0.24));
+      color: #1b2246;
+    }
+    html[data-gh-glass="off"] #\${SIDEBAR_STYLE_POP_ID},
+    html[data-gh-gpu="0"] #\${SIDEBAR_STYLE_POP_ID} {
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
     }
     #\${SIDEBAR_CTRL_ID} [data-gh-sw-track] {
       background: rgba(156,168,204,0.18);
@@ -11235,7 +11634,7 @@ function buildInjectionScript(
   document.body.appendChild(fxVeil);
   let fxVeilTimer = null;
   function triggerThemeResonance(fxName) {
-    if (!fxName || !fxVeil) return;
+    if (!fxName || !fxVeil || document.documentElement.dataset.ghFx === "off") return;
     const clsMap = {
       zerog: "fx-zerog",
       konami: "fx-konami",
@@ -12166,6 +12565,7 @@ function buildInjectionScript(
   ]);
 
   const onSnowKeyDown = (ev) => {
+    if (document.documentElement.dataset.ghSnow === "0") return;
     if (!isInsideComposer(ev.target)) return;
     if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
     if (NON_TYPING_KEYS.has(ev.key)) return;
@@ -12179,6 +12579,7 @@ function buildInjectionScript(
     bumpSnowTyping(0.25, 4);
   };
   const onSnowInput = (ev) => {
+    if (document.documentElement.dataset.ghSnow === "0") return;
     if (!isInsideComposer(ev.target)) return;
     snowLength = null;
     bumpSnowTyping(0.25, 3);
@@ -12189,6 +12590,13 @@ function buildInjectionScript(
 
   function syncSnowCanvases() {
     if (typeof Path2D === "undefined") return;
+    if (document.documentElement?.dataset?.ghSnow === "0") {
+      for (const [cv, restore] of snowHooks) {
+        try { restore(); } catch {}
+        snowHooks.delete(cv);
+      }
+      return;
+    }
     for (const [cv, restore] of snowHooks) {
       if (!cv.isConnected || cv.parentElement?.getAttribute("data-testid") !== "holiday-snow-overlay") {
         restore();
@@ -12304,6 +12712,13 @@ function buildInjectionScript(
       const isBgVideoPausedByState = () => {
         if (isWorkbenchMinimized()) return true;
         if (document.documentElement.dataset.ghGpu === "0") return true;
+        if (
+          document.documentElement.dataset.ghVidUnfocus === "1" &&
+          typeof document.hasFocus === "function" &&
+          !document.hasFocus()
+        ) {
+          return true;
+        }
         return Boolean(
           document.querySelector(
             '[data-modal-shell][data-testid="modal-backdrop"]:not([data-closed]), .aux-drawer-backdrop:not([data-closed]), [data-slot="dialog-overlay"]:not([data-state="closed"])'
@@ -12340,6 +12755,8 @@ function buildInjectionScript(
         }
       };
       window.__ghSyncBgVideoState = syncBgVideoState;
+      window.addEventListener("focus", syncBgVideoState);
+      window.addEventListener("blur", syncBgVideoState);
       const clearVideoPosterBackdrop = () => {
         if (!bgVideo) return;
         if (bgVideo.videoWidth > 0 && bgVideo.videoHeight > 0) {
@@ -13486,7 +13903,9 @@ function buildInjectionScript(
     if (artWrap.style.height !== nextHPx) artWrap.style.height = nextHPx;
     if (artWrap.style.opacity !== targetOpacity) artWrap.style.opacity = targetOpacity;
 
-    const dpr = Math.min(2.5, window.devicePixelRatio || 2);
+    const artMode = document.documentElement.dataset.ghArt || "full";
+    const baseArtDpr = Math.min(2.5, window.devicePixelRatio || 2);
+    const dpr = artMode === "eco" ? Math.min(1.25, baseArtDpr) : baseArtDpr;
     const wInt = Math.round(sbRect.width);
     const hInt = Math.round(bandH);
     const targetCW = Math.round(wInt * dpr);
@@ -13509,6 +13928,15 @@ function buildInjectionScript(
 
   function ensureSidebarArtMounted() {
     if (instanceDisposed || window.__ghMountGen !== MOUNT_GEN || !BG_ENABLED || window.__ghSplashActive) return;
+    if (document.documentElement.dataset.ghArt === "off") {
+      cancelArtSchedule();
+      if (akMistCanvas) {
+        try { akMistCanvas.width = 0; akMistCanvas.height = 0; } catch {}
+        akMistCanvas = null;
+        akMistKey = "";
+      }
+      return;
+    }
     const sb = findSidebarNav();
     if (!sb) return;
     let existing = document.getElementById(SIDEBAR_ART_ID);
@@ -13573,7 +14001,7 @@ function buildInjectionScript(
 
   function renderSidebarArtFrame(now) {
     artRaf = 0;
-    if (instanceDisposed || window.__ghMountGen !== MOUNT_GEN || !BG_ENABLED) {
+    if (instanceDisposed || window.__ghMountGen !== MOUNT_GEN || !BG_ENABLED || document.documentElement.dataset.ghArt === "off") {
       cancelArtSchedule();
       return;
     }
@@ -13593,13 +14021,15 @@ function buildInjectionScript(
       scheduleArtFrame(250);
       return;
     }
-    const artActive = artMouseActive || artHoverGlow > 0.001 || artSpinBoost > 0.001;
+    const isEcoArt = document.documentElement.dataset.ghArt === "eco";
+    const artActive = (!isEcoArt && artMouseActive) || artHoverGlow > 0.001 || artSpinBoost > 0.001;
     const artStepMs = artActive ? 20 : 48;
-    if (artLastTs && now - artLastTs < artStepMs) {
-      scheduleArtFrame(artStepMs - (now - artLastTs));
+    const effArtStepMs = isEcoArt ? (artActive ? 36 : 72) : artStepMs;
+    if (artLastTs && now - artLastTs < effArtStepMs) {
+      scheduleArtFrame(effArtStepMs - (now - artLastTs));
       return;
     }
-    scheduleArtFrame(artStepMs);
+    scheduleArtFrame(effArtStepMs);
 
     const dt = artLastTs ? Math.min(0.06, (now - artLastTs) / 1000) : 0.016;
     artLastTs = now;
@@ -13906,6 +14336,11 @@ function buildInjectionScript(
 
   const onArtPointerMove = (ev) => {
     if (!artCanvas || !artCachedRect) return;
+    const curArtMode = document.documentElement.dataset.ghArt || "full";
+    if (curArtMode === "off" || curArtMode === "eco") {
+      if (artMouseActive) artMouseActive = false;
+      return;
+    }
     if (ev.clientX > artCachedRect.right + 48 || ev.clientY < artCachedRect.top - 48 || ev.clientY > artCachedRect.bottom + 48) {
       if (artMouseActive) artMouseActive = false;
       return;
@@ -13953,8 +14388,8 @@ function buildInjectionScript(
       });
     }
   };
-  const onArtVisibility = () => {
-    if (isWorkbenchMinimized()) {
+    const onArtVisibility = () => {
+    if (isWorkbenchMinimized() || document.documentElement.dataset.ghArt === "off") {
       cancelArtSchedule();
       if (akMistCanvas) {
         try { akMistCanvas.width = 0; akMistCanvas.height = 0; } catch {}
@@ -13967,6 +14402,27 @@ function buildInjectionScript(
       artLastTs = 0;
       artRaf = requestAnimationFrame(renderSidebarArtFrame);
     }
+  };
+
+  window.__ghSyncPerfPipelines = () => {
+    try {
+      if (document.documentElement.dataset.ghSpecular === "0" && typeof clearSpecEl === "function") {
+        clearSpecEl();
+      }
+      syncSnowCanvases();
+      if (BG_ENABLED) {
+        if (document.documentElement.dataset.ghArt === "off") {
+          cancelArtSchedule();
+          if (akMistCanvas) {
+            try { akMistCanvas.width = 0; akMistCanvas.height = 0; } catch {}
+            akMistCanvas = null;
+            akMistKey = "";
+          }
+        } else {
+          ensureSidebarArtMounted();
+        }
+      }
+    } catch {}
   };
 
   if (BG_ENABLED) {
@@ -14106,6 +14562,168 @@ function buildInjectionScript(
   window.addEventListener("scroll", hideHoverTip, true);
   window.addEventListener("blur", hideHoverTip);
 
+  let sidebarStylePopOpen = false;
+  let styleMatClicks = 0;
+  let styleMatClickAt = 0;
+  let styleDimClicks = 0;
+  let styleDimClickAt = 0;
+  let sidebarWriteChain = Promise.resolve();
+  function enqueueSidebarWallpaperPost(payload) {
+    const p = sidebarWriteChain.then(() =>
+      fetch("http://127.0.0.1:${PORT}/api/wallpaper", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      })
+    );
+    sidebarWriteChain = p.catch(() => {});
+    return p;
+  }
+
+  function closeSidebarStylePop() {
+    sidebarStylePopOpen = false;
+    const pop = document.getElementById(SIDEBAR_STYLE_POP_ID);
+    if (pop) pop.classList.remove("gh-style-pop-open");
+    const stBtn = document.querySelector("#" + SIDEBAR_CTRL_ID + ' [data-gh-role="style"]');
+    if (stBtn) stBtn.dataset.popOpen = "0";
+  }
+
+  function positionSidebarStylePop() {
+    const pop = document.getElementById(SIDEBAR_STYLE_POP_ID);
+    const row = document.getElementById(SIDEBAR_CTRL_ID);
+    if (!pop || !row || !sidebarStylePopOpen) return;
+    const rr = row.getBoundingClientRect();
+    const popW = pop.offsetWidth || 224;
+    const popH = pop.offsetHeight || 96;
+    let left = Math.round(rr.right - popW);
+    if (left < 6) left = Math.max(6, Math.round(rr.left));
+    left = Math.max(6, Math.min(window.innerWidth - popW - 6, left));
+    let top = Math.round(rr.top - popH - 6);
+    if (top < 6) top = Math.min(window.innerHeight - popH - 6, Math.round(rr.bottom + 6));
+    pop.style.left = left + "px";
+    pop.style.top = top + "px";
+  }
+
+  function renderSidebarStylePop() {
+    let pop = document.getElementById(SIDEBAR_STYLE_POP_ID);
+    if (!sidebarStylePopOpen) {
+      if (pop) pop.classList.remove("gh-style-pop-open");
+      return;
+    }
+    if (!pop) {
+      pop = document.createElement("div");
+      pop.id = SIDEBAR_STYLE_POP_ID;
+      document.body.appendChild(pop);
+    }
+    const L = SIDEBAR_I18N[sidebarLang] || SIDEBAR_I18N["zh-CN"] || {};
+    const pNames = L.stylePresets || { crystal: "晶曜", velvet: "丝绒", aurora: "极光", daylight: "星昼" };
+    const bNames = L.styleBlurs || { "0": "清晰", "6": "微雾", "14": "柔和", "24": "深模糊" };
+    const dNames = L.styleDims || { "0.38": "极暗", "0.52": "偏暗", "0.68": "适中", "0.78": "较亮" };
+    const curPreset = document.documentElement.dataset.ghPreset || "crystal";
+    const curBlur = Math.round(parseFloat(document.documentElement.style.getPropertyValue("--gh-bg-blur")) || 0);
+    const curDim = Number((parseFloat(document.documentElement.style.getPropertyValue("--gh-bg-dim")) || 0.52).toFixed(2));
+    pop.innerHTML =
+      '<div class="gh-sp-row">' +
+        '<span class="gh-sp-lbl" data-sp-egg="twinstar">' +
+          '<svg width="11.5" height="11.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 21 9 12 22 3 9 12 2"/><line x1="3" y1="9" x2="21" y2="9"/></svg>' +
+          '<span>' + (L.stylePresetLabel || "质感") + '</span>' +
+        '</span>' +
+        '<div class="gh-sp-seg">' +
+          ["crystal", "velvet", "aurora", "daylight"].map((k) =>
+            '<button type="button" class="gh-sp-chip' + (curPreset === k ? " active" : "") + '" data-sp-preset="' + k + '">' + (pNames[k] || k) + '</button>'
+          ).join("") +
+        '</div>' +
+      '</div>' +
+      '<div class="gh-sp-row">' +
+        '<span class="gh-sp-lbl">' +
+          '<svg width="11.5" height="11.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>' +
+          '<span>' + (L.styleBlurLabel || "模糊") + '</span>' +
+        '</span>' +
+        '<div class="gh-sp-seg">' +
+          [0, 6, 14, 24].map((v) =>
+            '<button type="button" class="gh-sp-chip' + (curBlur === v ? " active" : "") + '" data-sp-blur="' + v + '">' + (bNames[String(v)] || (v + "px")) + '</button>'
+          ).join("") +
+        '</div>' +
+      '</div>' +
+      '<div class="gh-sp-row">' +
+        '<span class="gh-sp-lbl" data-sp-egg="midnight">' +
+          '<svg width="11.5" height="11.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>' +
+          '<span>' + (L.styleDimLabel || "亮度") + '</span>' +
+        '</span>' +
+        '<div class="gh-sp-seg">' +
+          [0.38, 0.52, 0.68, 0.78].map((v) =>
+            '<button type="button" class="gh-sp-chip' + (Math.abs(curDim - v) < 0.02 ? " active" : "") + '" data-sp-dim="' + v + '">' + (dNames[String(v)] || Math.round(v * 100) + "%") + '</button>'
+          ).join("") +
+        '</div>' +
+      '</div>';
+
+    pop.querySelectorAll("[data-sp-preset]").forEach((b) => {
+      b.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        const val = b.dataset.spPreset;
+        document.documentElement.dataset.ghPreset = val;
+        renderSidebarStylePop();
+        enqueueSidebarWallpaperPost({ themePreset: val }).catch(() => {});
+      });
+    });
+    pop.querySelectorAll("[data-sp-blur]").forEach((b) => {
+      b.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        const val = Number(b.dataset.spBlur);
+        const sc = val <= 0 ? 1 : val <= 6 ? 1.03 : val <= 14 ? 1.06 : 1.09;
+        document.documentElement.style.setProperty("--gh-bg-blur", val + "px");
+        document.documentElement.style.setProperty("--gh-bg-scale", String(sc));
+        document.documentElement.dataset.ghBlurHalf = val >= 6 && val < 16 ? "1" : "0";
+        document.documentElement.dataset.ghBlurQuarter = val >= 16 ? "1" : "0";
+        renderSidebarStylePop();
+        enqueueSidebarWallpaperPost({ bgBlur: val }).catch(() => {});
+      });
+    });
+    pop.querySelectorAll("[data-sp-dim]").forEach((b) => {
+      b.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        const val = Number(b.dataset.spDim);
+        document.documentElement.style.setProperty("--gh-bg-dim", String(val));
+        renderSidebarStylePop();
+        enqueueSidebarWallpaperPost({ bgDim: val }).catch(() => {});
+      });
+    });
+    pop.querySelectorAll("[data-sp-egg]").forEach((el) => {
+      el.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        const kind = el.dataset.spEgg;
+        const now = Date.now();
+        if (kind === "twinstar") {
+          styleMatClicks = now - styleMatClickAt < 1400 ? styleMatClicks + 1 : 1;
+          styleMatClickAt = now;
+          if (styleMatClicks >= 5) {
+            styleMatClicks = 0;
+            triggerThemeResonance("twinstar");
+            fetch("http://127.0.0.1:${PORT}/api/easter-egg", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ eggId: "twinstar", themeFx: "twinstar", source: "agy" }),
+            }).catch(() => {});
+          }
+        } else if (kind === "midnight") {
+          styleDimClicks = now - styleDimClickAt < 1400 ? styleDimClicks + 1 : 1;
+          styleDimClickAt = now;
+          if (styleDimClicks >= 5) {
+            styleDimClicks = 0;
+            triggerThemeResonance("midnight");
+            fetch("http://127.0.0.1:${PORT}/api/easter-egg", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ eggId: "midnight", themeFx: "midnight", source: "agy" }),
+            }).catch(() => {});
+          }
+        }
+      });
+    });
+    pop.classList.add("gh-style-pop-open");
+    positionSidebarStylePop();
+  }
+
   function renderSidebarState(row) {
     if (!row) return;
     const wpEl = row.querySelector('[data-gh-role="wallpaper"]');
@@ -14122,13 +14740,18 @@ function buildInjectionScript(
       wpEl.style.opacity = sidebarBgEnabled ? "1" : "0.68";
     }
     const perched = sidebarVisible && petDockMode === "composer";
-    // Hide mat/blur/dim icons when wallpaper is disabled OR when perched on composer (halo provides them)
-    ["mat", "blur", "dim"].forEach((role) => {
-      const el = row.querySelector('[data-gh-role="' + role + '"]');
-      if (el) {
-        el.style.display = (!sidebarBgEnabled || perched) ? "none" : "flex";
-      }
-    });
+    const styleEl = row.querySelector('[data-gh-role="style"]');
+    if (styleEl) {
+      styleEl.style.display = sidebarBgEnabled ? "flex" : "none";
+      styleEl.dataset.popOpen = sidebarStylePopOpen ? "1" : "0";
+      if (!sidebarBgEnabled && sidebarStylePopOpen) closeSidebarStylePop();
+    }
+    const cfgEl = row.querySelector('[data-gh-role="settings"]');
+    if (cfgEl) {
+      cfgEl.style.display = "flex";
+      cfgEl.dataset.panelOpen = (typeof peekPanelOpen !== "undefined" && peekPanelOpen && typeof peekPanelAnchor !== "undefined" && peekPanelAnchor === "sidebar") ? "1" : "0";
+      cfgEl.style.opacity = (cfgEl.dataset.panelOpen === "1" || sidebarBgEnabled) ? "1" : "0.78";
+    }
     const dockBtn = row.querySelector('[data-gh-role="dock"]');
     if (dockBtn) {
       dockBtn.style.display = sidebarVisible ? "flex" : "none";
@@ -14284,11 +14907,7 @@ function buildInjectionScript(
       sidebarBgEnabled = !prev;
       sidebarBgPending = true;
       renderSidebarState(row);
-      fetch("http://127.0.0.1:${PORT}/api/wallpaper", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ bgEnabled: sidebarBgEnabled }),
-      })
+      enqueueSidebarWallpaperPost({ bgEnabled: sidebarBgEnabled })
         .then((r) => r.json())
         .then((d) => {
           if (typeof d?.bgEnabled === "boolean") sidebarBgEnabled = d.bgEnabled;
@@ -14326,61 +14945,53 @@ function buildInjectionScript(
         .catch(() => flashSidebarOfflineTip(dockBtn));
     });
 
-    const dimBtn = document.createElement("button");
-    dimBtn.type = "button";
-    dimBtn.title = "切换背景亮度（极暗 / 偏暗 / 适中 / 较亮）";
-    dimBtn.innerHTML =
-      '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
-    dimBtn.style.cssText =
-      "width:23px;height:30px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:6px;border:none;cursor:pointer;transition:background 0.14s ease,color 0.14s ease;";
-    dimBtn.addEventListener("click", () => {
-      fetch("http://127.0.0.1:${PORT}/api/bg-dim", { method: "POST" }).catch(() => flashSidebarOfflineTip(dimBtn));
+    const styleBtn = document.createElement("button");
+    styleBtn.type = "button";
+    styleBtn.dataset.ghRole = "style";
+    styleBtn.title = "外观快捷调节（玻璃质感 / 背景模糊 / 背景亮度）";
+    styleBtn.innerHTML =
+      '<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 21 9 12 22 3 9 12 2"/><line x1="3" y1="9" x2="21" y2="9"/></svg>';
+    styleBtn.style.cssText =
+      "width:23px;height:30px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:6px;border:none;cursor:pointer;transition:background 0.14s ease,color 0.14s ease,opacity 0.14s ease;";
+    styleBtn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      hideHoverTip();
+      if (!sidebarStylePopOpen && peekPanelOpen && peekPanelAnchor === "sidebar") {
+        closePeekPanel(false);
+      }
+      sidebarStylePopOpen = !sidebarStylePopOpen;
+      styleBtn.dataset.popOpen = sidebarStylePopOpen ? "1" : "0";
+      renderSidebarStylePop();
     });
 
-    const blurBtn = document.createElement("button");
-    blurBtn.type = "button";
-    blurBtn.title = "切换背景模糊（清晰 / 微雾 / 柔和 / 深模糊）";
-    blurBtn.innerHTML =
-      '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>';
-    blurBtn.style.cssText =
-      "width:22px;height:30px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:6px;border:none;cursor:pointer;transition:background 0.14s ease,color 0.14s ease;";
-    blurBtn.addEventListener("click", () => {
-      fetch("http://127.0.0.1:${PORT}/api/bg-blur", { method: "POST" }).catch(() => flashSidebarOfflineTip(blurBtn));
-    });
-
-    let matClicks = 0;
-    let matClickAt = 0;
-    const matBtn = document.createElement("button");
-    matBtn.type = "button";
-    matBtn.title = "切换玻璃质感（晶曜 / 丝绒 / 极光 / 星昼）· 连点 5 下触发彩蛋";
-    matBtn.innerHTML =
-      '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 21 9 12 22 3 9 12 2"/><line x1="3" y1="9" x2="21" y2="9"/></svg>';
-    matBtn.style.cssText =
-      "width:22px;height:30px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:6px;border:none;cursor:pointer;transition:background 0.14s ease,color 0.14s ease;";
-    matBtn.addEventListener("click", () => {
-      const now = Date.now();
-      if (now - matClickAt < 1400) matClicks += 1;
-      else matClicks = 1;
-      matClickAt = now;
-      if (matClicks >= 5) {
-        matClicks = 0;
-        triggerThemeResonance("twinstar");
-        fetch("http://127.0.0.1:${PORT}/api/easter-egg", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ eggId: "twinstar", themeFx: "twinstar", source: "agy" }),
-        }).catch(() => {});
+    const cfgBtn = document.createElement("button");
+    cfgBtn.type = "button";
+    cfgBtn.dataset.ghRole = "settings";
+    cfgBtn.title = "打开 / 收起哈基米设置面板";
+    cfgBtn.innerHTML =
+      '<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
+    cfgBtn.style.cssText =
+      "width:23px;height:30px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:6px;border:none;cursor:pointer;transition:background 0.14s ease,color 0.14s ease,opacity 0.14s ease;";
+    cfgBtn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      hideHoverTip();
+      if (sidebarStylePopOpen) closeSidebarStylePop();
+      if (peekPanelOpen && peekPanelAnchor === "sidebar") {
+        closePeekPanel(false);
         return;
       }
-      fetch("http://127.0.0.1:${PORT}/api/theme-preset", { method: "POST" }).catch(() => flashSidebarOfflineTip(matBtn));
+      if (agvPanelOpen) {
+        agvPanelOpen = false;
+        window.__ghAgvPanelOpen = false;
+        if (typeof embeddedClosePanel === "function") embeddedClosePanel();
+      }
+      fetch("http://127.0.0.1:${PORT}/api/panel-close", { method: "POST" }).catch(() => {});
+      openPeekPanel(true, { anchor: "sidebar", tab: "settings" });
     });
 
     row.style.flexWrap = "nowrap";
     row.style.rowGap = "4px";
     toggleBtn.dataset.ghRole = "toggle";
-    matBtn.dataset.ghRole = "mat";
-    blurBtn.dataset.ghRole = "blur";
-    dimBtn.dataset.ghRole = "dim";
 
     const updBtn = document.createElement("button");
     updBtn.type = "button";
@@ -14400,9 +15011,8 @@ function buildInjectionScript(
     row.appendChild(toggleBtn);
     row.appendChild(dockBtn);
     row.appendChild(wpBtn);
-    row.appendChild(matBtn);
-    row.appendChild(blurBtn);
-    row.appendChild(dimBtn);
+    row.appendChild(styleBtn);
+    row.appendChild(cfgBtn);
     row.appendChild(updBtn);
     renderSidebarState(row);
     applySidebarI18n(row);
@@ -14415,9 +15025,8 @@ function buildInjectionScript(
     const L = SIDEBAR_I18N[sidebarLang] || SIDEBAR_I18N["zh-CN"] || {};
     const tg = rowEl.querySelector('[data-gh-role="toggle"]');
     const wp = rowEl.querySelector('[data-gh-role="wallpaper"]');
-    const mt = rowEl.querySelector('[data-gh-role="mat"]');
-    const bl = rowEl.querySelector('[data-gh-role="blur"]');
-    const dm = rowEl.querySelector('[data-gh-role="dim"]');
+    const st = rowEl.querySelector('[data-gh-role="style"]');
+    const cg = rowEl.querySelector('[data-gh-role="settings"]');
     const up = rowEl.querySelector('[data-gh-role="update"]');
     if (wp && L.wallpaperTitle) {
       setGhTip(wp, L.wallpaperTitle);
@@ -14433,9 +15042,9 @@ function buildInjectionScript(
       }
       if (tg.__ghLabelNode && L.hakimi) tg.__ghLabelNode.nodeValue = L.hakimi;
     }
-    if (mt && L.matTitle) setGhTip(mt, L.matTitle);
-    if (bl && L.blurTitle) setGhTip(bl, L.blurTitle);
-    if (dm && L.dimTitle) setGhTip(dm, L.dimTitle);
+    if (st) setGhTip(st, L.styleTitle || "外观快捷调节（玻璃质感 / 背景模糊 / 背景亮度）");
+    if (cg) setGhTip(cg, L.settingsTitle || "打开 / 收起哈基米设置面板");
+    if (sidebarStylePopOpen) renderSidebarStylePop();
     if (up) {
       const st = sidebarUpdateState || {};
       const isReadyRestart = Boolean(st.pendingRestart || st.stage === "ready_to_restart");
@@ -14674,7 +15283,8 @@ function buildInjectionScript(
       const fh = Number(meta?.frameHeight) || (isCompact ? 300 : 400);
       const framesPerSheet = Number(meta?.framesPerSheet) || (isCompact ? 72 : 48);
       const totalFrames = Number(meta?.frames) || framesPerSheet;
-      const fps = Number(meta?.fps) || (isCompact ? 9.1 : 12.13);
+      const fpsCap = Math.max(10, Number(document.documentElement.dataset.ghFps) || 60);
+      const fps = Math.min(fpsCap, Number(meta?.fps) || (isCompact ? 9.1 : 12.13));
       const sxOff = Math.round(fw * (80 / 600));
       const syOff = Math.round(fh * (3 / 400));
       const sw = Math.round(fw * (440 / 600));
@@ -15050,36 +15660,53 @@ function buildInjectionScript(
   const PEEK_PANEL_W = 420;
   const PEEK_PANEL_H = 400;
   let peekPanelHost = document.getElementById(PEEK_PANEL_HOST_ID);
+  let peekPanelAnchor = (peekPanelHost && peekPanelHost.dataset.ghAnchor === "sidebar") ? "sidebar" : "composer";
   let peekPanelOpen = Boolean(
     peekPanelHost &&
     peekPanelHost.style.display === "block" &&
-    sidebarVisible &&
-    petDockMode === "composer"
+    (peekPanelAnchor === "sidebar" || (sidebarVisible && petDockMode === "composer"))
   );
-  if (peekPanelHost && !peekPanelOpen && (!sidebarVisible || petDockMode !== "composer")) {
+  if (peekPanelHost && !peekPanelOpen && peekPanelAnchor !== "sidebar" && (!sidebarVisible || petDockMode !== "composer")) {
     peekPanelHost.remove();
     peekPanelHost = null;
   }
 
   function syncPeekPanelOrbState() {
     const orb = document.querySelector("#" + COMPOSER_PEEK_ID + ' .gh-peek-orb[data-gh-peek-role="panel"]');
-    if (orb) orb.dataset.panelOpen = peekPanelOpen ? "1" : "0";
+    if (orb) orb.dataset.panelOpen = (peekPanelOpen && peekPanelAnchor === "composer") ? "1" : "0";
+    const cfg = document.querySelector("#" + SIDEBAR_CTRL_ID + ' [data-gh-role="settings"]');
+    if (cfg) {
+      cfg.dataset.panelOpen = (peekPanelOpen && peekPanelAnchor === "sidebar") ? "1" : "0";
+      cfg.style.opacity = (cfg.dataset.panelOpen === "1" || sidebarBgEnabled) ? "1" : "0.78";
+    }
   }
 
   function positionPeekPanel() {
     if (!peekPanelHost || !peekPanelOpen) return;
-    const wrap = document.getElementById(COMPOSER_PEEK_ID);
-    const comp = findActiveComposer();
-    const r = wrap ? wrap.getBoundingClientRect() : (comp ? comp.getBoundingClientRect() : null);
     let left = Math.round((window.innerWidth - PEEK_PANEL_W) / 2);
     let top = Math.round(window.innerHeight - PEEK_PANEL_H - 140);
-    if (r && r.width > 10) {
-      const m = getPeekMetrics();
-      const halfH = Math.round(m.catH * 0.5);
-      const haloTop = r.top + halfH + m.orb3Y - 15;
-      left = Math.round(r.left + r.width / 2 - PEEK_PANEL_W / 2);
-      // Anchor cleanly above the top edge of the center panel orb so the orb remains clickable to toggle closed!
-      top = Math.round(haloTop - PEEK_PANEL_H - 2);
+    if (peekPanelAnchor === "sidebar") {
+      const ctrl = document.getElementById(SIDEBAR_CTRL_ID);
+      if (ctrl) {
+        const cr = ctrl.getBoundingClientRect();
+        if (cr.width > 10) {
+          left = Math.round(cr.left);
+          top = Math.round(cr.top - PEEK_PANEL_H - 8);
+          if (top < 6) top = Math.round(cr.bottom + 8);
+        }
+      }
+    } else {
+      const wrap = document.getElementById(COMPOSER_PEEK_ID);
+      const comp = findActiveComposer();
+      const r = wrap ? wrap.getBoundingClientRect() : (comp ? comp.getBoundingClientRect() : null);
+      if (r && r.width > 10) {
+        const m = getPeekMetrics();
+        const halfH = Math.round(m.catH * 0.5);
+        const haloTop = r.top + halfH + m.orb3Y - 15;
+        left = Math.round(r.left + r.width / 2 - PEEK_PANEL_W / 2);
+        // Anchor cleanly above the top edge of the center panel orb so the orb remains clickable to toggle closed!
+        top = Math.round(haloTop - PEEK_PANEL_H - 2);
+      }
     }
     const maxLeft = Math.max(4, window.innerWidth - PEEK_PANEL_W - 4);
     const maxTop = Math.max(4, window.innerHeight - PEEK_PANEL_H - 4);
@@ -15107,8 +15734,8 @@ function buildInjectionScript(
     }
   }
 
-  function dispatchToPeekEngine(evt) {
-    if (!sidebarVisible || petDockMode !== "composer") return;
+  function dispatchToPeekEngine(evt, allowAnyAnchor = false) {
+    if (!allowAnyAnchor && (!sidebarVisible || petDockMode !== "composer")) return;
     ensurePeekPanelHost();
     if (peekEventQueue.length >= 16) peekEventQueue.shift();
     peekEventQueue.push(evt);
@@ -15124,7 +15751,7 @@ function buildInjectionScript(
     }
   }
 
-  function ensurePeekPanelHost() {
+  function ensurePeekPanelHost(initialTab = "") {
     if (peekPanelHost && peekPanelHost.isConnected) return peekPanelHost;
     const existing = document.getElementById(PEEK_PANEL_HOST_ID);
     if (existing) {
@@ -15142,7 +15769,8 @@ function buildInjectionScript(
     host.id = PEEK_PANEL_HOST_ID;
     host.dataset.ghCodeRev = PEEK_CODE_REV;
     const frame = document.createElement("iframe");
-    frame.src = PEEK_PANEL_ORIGIN + "/pet-window.html?view=panel&host=peek&v=" + encodeURIComponent(PEEK_CODE_REV);
+    const tabParam = initialTab ? "&tab=" + encodeURIComponent(initialTab) : "";
+    frame.src = PEEK_PANEL_ORIGIN + "/pet-window.html?view=panel&host=peek" + tabParam + "&v=" + encodeURIComponent(PEEK_CODE_REV);
     frame.allow = "autoplay";
     frame.setAttribute("allowtransparency", "true");
     frame.style.cssText =
@@ -15176,9 +15804,11 @@ function buildInjectionScript(
     }
   }
 
-  function openPeekPanel(mode = true) {
+  function openPeekPanel(mode = true, opts = {}) {
+    const reqAnchor = opts && opts.anchor === "sidebar" ? "sidebar" : "composer";
+    const reqTab = opts && typeof opts.tab === "string" ? opts.tab : "";
     if (mode === "toggle") {
-      if (peekPanelOpen) {
+      if (peekPanelOpen && peekPanelAnchor === reqAnchor) {
         closePeekPanel(false);
         return;
       }
@@ -15188,13 +15818,22 @@ function buildInjectionScript(
       closePeekPanel(false);
       return;
     }
-    if (!sidebarVisible || petDockMode !== "composer") return;
-    const wrap = document.getElementById(COMPOSER_PEEK_ID);
-    if (wrap) {
-      wrap.classList.remove("gh-peek-dodge");
-      peekDodgeActive = false;
+    if (reqAnchor === "composer" && (!sidebarVisible || petDockMode !== "composer")) return;
+    if (sidebarStylePopOpen) closeSidebarStylePop();
+    peekPanelAnchor = reqAnchor;
+    if (reqAnchor === "composer") {
+      const wrap = document.getElementById(COMPOSER_PEEK_ID);
+      if (wrap) {
+        wrap.classList.remove("gh-peek-dodge");
+        peekDodgeActive = false;
+      }
     }
-    const host = ensurePeekPanelHost();
+    const hadHost = Boolean(peekPanelHost && peekPanelHost.isConnected);
+    const host = ensurePeekPanelHost(reqTab);
+    host.dataset.ghAnchor = reqAnchor;
+    if (hadHost && reqTab) {
+      dispatchToPeekEngine({ kind: "cmd", cmd: "openTab", arg: { tab: reqTab } }, true);
+    }
     peekPanelOpen = true;
     host.style.display = "block";
     positionPeekPanel();
@@ -15235,12 +15874,14 @@ function buildInjectionScript(
     }
   };
   const onPeekPanelKeyDown = (ev) => {
-    if (peekPanelOpen && ev.key === "Escape") {
-      closePeekPanel(false);
+    if (ev.key === "Escape") {
+      if (sidebarStylePopOpen) closeSidebarStylePop();
+      if (peekPanelOpen) closePeekPanel(false);
     }
   };
   const onPeekPanelResize = () => {
     if (peekPanelOpen) positionPeekPanel();
+    if (sidebarStylePopOpen) positionSidebarStylePop();
   };
   window.addEventListener("message", onPeekPanelMessage);
   document.addEventListener("keydown", onPeekPanelKeyDown, true);
@@ -15627,6 +16268,7 @@ function buildInjectionScript(
         "#" + COMPOSER_PEEK_ID +
         ", #" + COMPOSER_SNAP_ID +
         ", #" + SIDEBAR_CTRL_ID +
+        ", #" + SIDEBAR_STYLE_POP_ID +
         ", #" + CTX_DOCK_ID +
         ", #" + CODEX_SLIDER_ID +
         ", #gh-hover-tip, #gemini-hakimi-pet-host, #gemini-hakimi-panel-host, #" + PEEK_PANEL_HOST_ID + ", #" + PEEK_TOAST_ID + ", #" + FILE_CTX_MENU_ID
@@ -15897,7 +16539,7 @@ function buildInjectionScript(
 
   function cleanupComposerPeek() {
     renderComposerSnapPreview(false);
-    if (!window.__ghKeepPeekPanelOnRemount) {
+    if (!window.__ghKeepPeekPanelOnRemount && !(peekPanelOpen && peekPanelAnchor === "sidebar")) {
       closePeekPanel(true);
       if (peekToastTimer) { clearTimeout(peekToastTimer); peekToastTimer = null; }
       document.getElementById(PEEK_TOAST_ID)?.remove();
@@ -15925,7 +16567,12 @@ function buildInjectionScript(
   function ensureComposerPeek(composer = undefined) {
     const existing = document.getElementById(COMPOSER_PEEK_ID);
     if (!sidebarVisible || petDockMode !== "composer") {
-      if (existing || peekPanelHost || document.getElementById(PEEK_PANEL_HOST_ID)) cleanupComposerPeek();
+      if (
+        existing ||
+        ((peekPanelHost || document.getElementById(PEEK_PANEL_HOST_ID)) && !(peekPanelOpen && peekPanelAnchor === "sidebar"))
+      ) {
+        cleanupComposerPeek();
+      }
       return;
     }
     if (composer === undefined) composer = findActiveComposer();
@@ -16553,6 +17200,7 @@ function buildInjectionScript(
           }
           if (typeof p?.bgDim === "number") {
             document.documentElement.style.setProperty("--gh-bg-dim", String(p.bgDim));
+            if (sidebarStylePopOpen) renderSidebarStylePop();
           }
           if (typeof p?.bgBlur === "number") {
             const b = p.bgBlur;
@@ -16561,9 +17209,11 @@ function buildInjectionScript(
             document.documentElement.style.setProperty("--gh-bg-scale", String(sc));
             document.documentElement.dataset.ghBlurHalf = b >= 6 && b < 16 ? "1" : "0";
             document.documentElement.dataset.ghBlurQuarter = b >= 16 ? "1" : "0";
+            if (sidebarStylePopOpen) renderSidebarStylePop();
           }
           if (typeof p?.themePreset === "string" && p.themePreset !== document.documentElement.dataset.ghPreset) {
             document.documentElement.dataset.ghPreset = p.themePreset;
+            if (sidebarStylePopOpen) renderSidebarStylePop();
           }
           if (typeof p?.textureEnabled === "boolean") {
             document.documentElement.dataset.ghTexture = p.textureEnabled ? "1" : "0";
@@ -16595,6 +17245,36 @@ function buildInjectionScript(
           if (typeof p?.gpuAcceleration === "boolean") {
             document.documentElement.dataset.ghGpu = p.gpuAcceleration ? "1" : "0";
             if (typeof window.__ghSyncBgVideoState === "function") window.__ghSyncBgVideoState();
+          }
+          let perfChanged = false;
+          if (typeof p?.perfGlassQuality === "string" && ["high", "lite", "off"].includes(p.perfGlassQuality)) {
+            document.documentElement.dataset.ghGlass = p.perfGlassQuality;
+          }
+          if (typeof p?.perfVideoPauseUnfocused === "boolean") {
+            document.documentElement.dataset.ghVidUnfocus = p.perfVideoPauseUnfocused ? "1" : "0";
+            if (typeof window.__ghSyncBgVideoState === "function") window.__ghSyncBgVideoState();
+          }
+          if (Number.isFinite(Number(p?.perfPetFps))) {
+            document.documentElement.dataset.ghFps = String(Number(p.perfPetFps) || 60);
+          }
+          if (typeof p?.perfSidebarArt === "string" && ["full", "eco", "off"].includes(p.perfSidebarArt)) {
+            if (document.documentElement.dataset.ghArt !== p.perfSidebarArt) {
+              document.documentElement.dataset.ghArt = p.perfSidebarArt;
+              perfChanged = true;
+            }
+          }
+          if (typeof p?.perfAuraParticles === "string" && ["full", "lite", "off"].includes(p.perfAuraParticles)) {
+            document.documentElement.dataset.ghFx = p.perfAuraParticles;
+          }
+          if (typeof p?.perfSnowFx === "boolean") {
+            const nextSnow = p.perfSnowFx ? "1" : "0";
+            if (document.documentElement.dataset.ghSnow !== nextSnow) {
+              document.documentElement.dataset.ghSnow = nextSnow;
+              perfChanged = true;
+            }
+          }
+          if (perfChanged && typeof window.__ghSyncPerfPipelines === "function") {
+            window.__ghSyncPerfPipelines();
           }
           if (typeof p?.soundEnabled === "boolean") {
             peekSoundEnabled = p.soundEnabled;
@@ -19050,6 +19730,8 @@ function buildInjectionScript(
           ", #" +
           SIDEBAR_CTRL_ID +
           ", #" +
+          SIDEBAR_STYLE_POP_ID +
+          ", #" +
           COMPOSER_PEEK_ID +
           ", #" +
           CTX_DOCK_ID +
@@ -19974,11 +20656,19 @@ function buildInjectionScript(
 
   // Click anywhere inside Antigravity cleanly dismisses the pet quick panel ONLY when the panel is actually open
   const onAgyPointerDown = (ev) => {
+    if (sidebarStylePopOpen) {
+      const inStylePop = ev.target && ev.target.closest && (
+        ev.target.closest("#" + SIDEBAR_STYLE_POP_ID) ||
+        ev.target.closest("#" + SIDEBAR_CTRL_ID + ' [data-gh-role="style"]')
+      );
+      if (!inStylePop) closeSidebarStylePop();
+    }
     if (!agvPanelOpen && !peekPanelOpen) return;
     if (
       ev.target &&
       ev.target.closest &&
       (ev.target.closest("#" + SIDEBAR_CTRL_ID) ||
+        ev.target.closest("#" + SIDEBAR_STYLE_POP_ID) ||
         ev.target.closest("#" + PET_HOST_ID) ||
         ev.target.closest("#" + PANEL_HOST_ID) ||
         ev.target.closest("#" + PEEK_PANEL_HOST_ID) ||
@@ -20326,9 +21016,14 @@ ${getSplashScriptSource()}
     mo.disconnect();
     if (ro) ro.disconnect();
     if (onBgVisibility) document.removeEventListener("visibilitychange", onBgVisibility);
+    if (typeof window.__ghSyncBgVideoState === "function") {
+      window.removeEventListener("focus", window.__ghSyncBgVideoState);
+      window.removeEventListener("blur", window.__ghSyncBgVideoState);
+    }
     window.removeEventListener("resize", scheduleBgFraming);
     document.getElementById(SIDEBAR_ART_ID)?.remove();
     document.getElementById(SIDEBAR_CTRL_ID)?.remove();
+    document.getElementById(SIDEBAR_STYLE_POP_ID)?.remove();
     window.removeEventListener("scroll", onPeekDodgeViewportChange, true);
     window.removeEventListener("resize", onPeekDodgeViewportChange);
     document.removeEventListener("pointerup", onPeekDodgeInteract, true);
@@ -20383,10 +21078,17 @@ ${getSplashScriptSource()}
     delete document.documentElement.dataset.ghSpecular;
     delete document.documentElement.dataset.ghPetShadow;
     delete document.documentElement.dataset.ghGpu;
+    delete document.documentElement.dataset.ghGlass;
+    delete document.documentElement.dataset.ghVidUnfocus;
+    delete document.documentElement.dataset.ghArt;
+    delete document.documentElement.dataset.ghFx;
+    delete document.documentElement.dataset.ghSnow;
+    delete document.documentElement.dataset.ghFps;
     if (autoQuotaBootTimer) clearTimeout(autoQuotaBootTimer);
     if (weeklySyncTimer) clearTimeout(weeklySyncTimer);
     clearInterval(periodicWeeklyInterval);
     delete window.__ghSyncBgVideoState;
+    delete window.__ghSyncPerfPipelines;
     delete window.__ghRefreshQuotaSilent;
     delete window.__ghScanQuotaNow;
     delete window.__ghReportComposerRectNow;
@@ -20760,6 +21462,14 @@ function getCachedInjectionScript(assetVersion, hasBgVideo, allowEmb) {
     currentPrefs.petPerchPct || 16,
     currentPrefs.sizePx || 240,
     currentPrefs.petVisible !== false ? 1 : 0,
+    currentPrefs.petShadow !== false ? 1 : 0,
+    currentPrefs.gpuAcceleration !== false ? 1 : 0,
+    currentPrefs.perfGlassQuality || "high",
+    currentPrefs.perfVideoPauseUnfocused ? 1 : 0,
+    Number(currentPrefs.perfPetFps) || 60,
+    currentPrefs.perfSidebarArt || "full",
+    currentPrefs.perfAuraParticles || "full",
+    currentPrefs.perfSnowFx !== false ? 1 : 0,
     splashMtime,
     allowEmb ? 1 : 0,
   ].join("|");
@@ -21050,7 +21760,20 @@ async function tick() {
             continue;
           }
           if (outcome?.plan?.alreadyMounted && chosenTargetKey) {
+            const wasRegistered = registeredVersions.get(wsUrl) === chosenTargetKey;
             registeredVersions.set(wsUrl, chosenTargetKey);
+            if (!wasRegistered) {
+              const gpuAttr = currentPrefs.gpuAcceleration !== false ? "1" : "0";
+              cdpSend(wsUrl, [
+                {
+                  method: "Runtime.evaluate",
+                  params: {
+                    expression: `document.documentElement.dataset.ghGpu = "${gpuAttr}";`,
+                  },
+                },
+              ]).catch(() => {});
+              pushThemeMaterialToAntigravity(currentPrefs).catch(() => {});
+            }
             anySuccess = true;
             continue;
           }
