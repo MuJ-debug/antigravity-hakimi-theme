@@ -1,17 +1,17 @@
 {
-  "version": "11.32-dev.10",
+  "version": "11.32-dev.11",
   "repo": "hillarybeasley8876-dot/antigravity-hakimi-theme",
   "branch": "dev",
   "zipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/archive/refs/heads/dev.zip",
   "releaseZipUrl": "",
   "codeZipUrl": "",
-  "pack106ZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/wallpaper-packs-v1/antigravity-hakimi-106-pack-v2.zip",
-  "updatedAt": "2026-12-22T02:10:00+08:00",
+  "pack106ZipUrl": "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/wallpaper-packs-v1/antigravity-hakimi-106-pack-v3.zip",
+  "updatedAt": "2026-12-22T10:00:00+08:00",
   "notes": {
-    "zh-CN": "[Dev 分支更新 v11.32-dev.10] 零卡顿纯 GPU 主题与壁纸淡化过渡重构：1) 彻底移除会导致全屏双倍毛玻璃重绘与掉帧的 startViewTransition 和 @property 逐帧渐变重绘，改用单层纯 GPU 合成 opacity 轻雾过渡幕（75ms 淡入遮蔽单次样式切换 + 250ms 顺滑淡出，无重排、无双倍模糊、满帧丝滑）；2) 桌宠面板改用内嵌零重绘 opacity 过渡层，不触发 34px 磨砂逐帧重算且保持外框透明；3) 壁纸淡化切图时立即暂停旧视频解码器冻结末帧，消除双视频并发解码卡顿。",
-    "zh-TW": "[Dev 分支更新 v11.32-dev.10] 零卡頓純 GPU 主題與桌布淡化過渡重構：1) 移除導致全螢幕雙倍霧面重繪的 startViewTransition 與 @property 逐影格漸層重繪，改以單層純 GPU 合成 opacity 輕霧過渡幕（75ms 淡入遮蔽單次樣式切換 + 250ms 滑順淡出，零重排滿幀流暢）；2) 桌寵面板改用內嵌零重繪 opacity 過渡層，不觸發磨砂逐影格重算；3) 桌布淡化切換時立即暫停舊影片解碼器凍結末影格，避免雙影片併發解碼卡頓。",
-    "en": "[Dev v11.32-dev.10] Zero-jank pure-GPU theme & wallpaper fade transitions: 1) Replaces full-screen startViewTransition readbacks and per-frame @property gradient/backdrop-filter repaints with a single pure-GPU opacity veil (75ms ease-in hiding the single CSS commit + 250ms silky ease-out, zero layout/repaint jank); 2) Switches pet Quick Panel to an inner zero-repaint GPU opacity veil; 3) Immediately pauses outgoing video decoders during wallpaper cross-fade to prevent dual-decoder stutter.",
-    "ja": "[Dev v11.32-dev.10] カクつきゼロの純 GPU テーマ＆壁紙フェード最適化：1) 全画面二重ぼかし再描画の原因だった startViewTransition と @property 毎フレーム再描画を撤廃し、単一レイヤーの純 GPU opacity ベール（75ms 幕入れ→1回スタイル確定→250ms なめらかフェードアウト）へ刷新；2) ペットパネルも軽量 opacity ベール化；3) 壁紙切替時に旧動画デコーダを即座に一時停止して負荷を半減。",
-    "ko": "[Dev v11.32-dev.10] 끊김 없는 순수 GPU 테마·배경 페이드 트랜지션 리팩터링: 1) 전체 화면 이중 블러 재그리기를 유발하던 startViewTransition과 @property 프레임별 재합성을 제거하고, 단일 순수 GPU opacity 베일(75ms 페이드인→단일 스타일 커밋→250ms 부드러운 페이드아웃)로 교체; 2) 펫 퀵 패널도 무재그리기 opacity 베일 적용; 3) 배경 전환 시 이전 영상 디코더를 즉시 일시정지해 이중 디코딩 끊김 제거."
+    "zh-CN": "[Dev 分支更新 v11.32-dev.11] 1) 106 动画全量巡检与高清修复（esrgan8 + 106-pack-v3）：重构跑步帧序与水平锁定、转身粉瞳衔接与镜框遮挡、傲娇连贯无闪烁与头部追踪表幂等对齐、思考云朵/圣诞发丝/中秋圆月/动物粒子边缘修复，以及 88 个扩展动作帧率与趴输入框双表循环同步；2) 修复星昼晶瓷（daylight）浅色模式下划词悬浮框（Quote / Side Question）与 .surface-glass 黑底深字问题；3) 修复语音输入框 WebGL 光晕着色器暗色参数错配导致的黄褐色反色污渍，并补齐顶部语音字幕卡片圆角晶瓷毛玻璃适配。",
+    "zh-TW": "[Dev 分支更新 v11.32-dev.11] 1) 106 動畫全量巡檢與高畫質修復（esrgan8 + 106-pack-v3）：重構跑步幀序與水平鎖定、轉身粉瞳銜接與鏡框遮擋、傲嬌連貫無閃爍與頭部追蹤表對齊、思考雲朵／聖誕髮絲／中秋圓月／動物粒子邊緣修復，並調優 88 個擴充動作幀率與趴輸入框雙表循環；2) 修復星晝晶瓷（daylight）淺色模式下劃詞懸浮膠囊與 .surface-glass 黑底深字問題；3) 修復語音輸入框 WebGL 光暈著色器暗色參數錯配導致的黃褐色反色污漬，並補齊頂部語音字幕卡片圓角霧面玻璃適配。",
+    "en": "[Dev v11.32-dev.11] 1) Full 106-animation quality & continuity repair (esrgan8 + 106-pack-v3): unscrambled run cycle & locked horizontal drift, reconstructed spin turnaround with cherry-pink iris continuity & glasses occlusion, eliminated tsundere hitching with idempotent HEAD_TRACK_B64 sync, cleaned cloud/hair/moon/particle masks across 16 sheets, tuned 88 expansion clip FPS, and synced 2-sheet Peek sustain loops; 2) Fixed dark #191919 floating text-selection pill (.agy-selection-pill / --glass) under Daylight Porcelain; 3) Fixed WebGL voice-speaking-glow yellow/sepia color-inversion stain by syncing uDark & crystal sapphire voice palettes and styling [data-testid=\"live-docked\"].",
+    "ja": "[Dev v11.32-dev.11] 1) 全 106 アニメーション品質・連続性修復（esrgan8 + 106-pack-v3）：走行フレーム順と中心固定、回転時の桜色瞳連続性とメガネ遮蔽、ツンデレのカクつき解消と頭部追従テーブル同期、16 枚のスプライト端処理と 88 拡張アクションの FPS・覗き見ループ最適化；2) Daylight 浅色モードでのテキスト選択ピル（.agy-selection-pill / --glass）黒背景バグを修正；3) 音声入力 WebGL グローの黄褐色反転汚れを uDark 同期＆氷晶サファイア色調で修正し、音声字幕カードの角丸すりガラスを整備。",
+    "ko": "[Dev v11.32-dev.11] 1) 전체 106개 애니메이션 품질·연속성 복구(esrgan8 + 106-pack-v3): 달리기 프레임 순서 및 중심 고정, 회전 시 핑크 눈동자 연속성 및 안경 가림, 츤데레 끊김 제거 및 헤드 트래킹 동기화, 16종 스프라이트 마스크 정리 및 88종 확장 모션 FPS·입력창 루프 최적화; 2) Daylight 라이트 모드에서 텍스트 선택 플로팅 필(.agy-selection-pill / --glass) 검은 배경 버그 수정; 3) 음성 입력창 WebGL 글로우의 황갈색 반전 얼룩을 uDark 동기화 및 크리스탈 사파이어 팔레트로 수정하고 상단 음성 자막 카드 모서리 글래스 스타일 보완."
   }
 }

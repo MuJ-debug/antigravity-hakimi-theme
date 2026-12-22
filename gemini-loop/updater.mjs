@@ -2185,21 +2185,105 @@ export async function installPack106FromUrl({
       }
     } catch {}
 
-    const webpRe = /^[a-z0-9_]+_[01]\.webp$/;
+    const CORE_16_CLIPS = new Set([
+      "idle", "click_happy", "click_shy", "click_tickle", "click_tsundere", "click_wave",
+      "drag", "eat_token", "move_step", "turn",
+      "work_think", "work_tool", "work_wait", "work_result", "work_success", "work_error",
+    ]);
+    const parseLayoutGen = (v) => {
+      const m = String(v || "").match(/esrgan(\d+)/i);
+      return m ? Number(m[1]) : 0;
+    };
+
+    const extManifestCandidates = [
+      path.join(extractDir, "expansion-manifest.json"),
+      ...candidateDirs.map((d) => path.join(d, "expansion-manifest.json")),
+    ];
+    const extManifestPath = extManifestCandidates.find((p) => fs.existsSync(p));
+    if (!extManifestPath) {
+      throw new Error("Invalid 106-action pack archive: missing expansion-manifest.json");
+    }
+    let extMan = null;
+    try {
+      extMan = JSON.parse(fs.readFileSync(extManifestPath, "utf8"));
+    } catch (err) {
+      throw new Error(`Corrupt expansion-manifest.json in 106-action pack: ${err?.message || err}`);
+    }
+    const extClips = extMan?.clips || extMan;
+    if (!extClips || typeof extClips !== "object" || Array.isArray(extClips)) {
+      throw new Error("Invalid expansion-manifest.json: missing clips catalog");
+    }
+
+    const localManifestPath = path.join(sheetsDir, "manifest.json");
+    let localMan = null;
+    if (fs.existsSync(localManifestPath)) {
+      try {
+        localMan = JSON.parse(fs.readFileSync(localManifestPath, "utf8"));
+      } catch (err) {
+        throw new Error(`Corrupt local manifest.json in sheetsDir: ${err?.message || err}`);
+      }
+      if (
+        !localMan ||
+        typeof localMan !== "object" ||
+        Array.isArray(localMan) ||
+        !localMan.clips ||
+        typeof localMan.clips !== "object" ||
+        Array.isArray(localMan.clips) ||
+        ![...CORE_16_CLIPS].every((k) => localMan.clips[k] && typeof localMan.clips[k] === "object" && Array.isArray(localMan.clips[k].files) && localMan.clips[k].files.length > 0)
+      ) {
+        throw new Error("Invalid local manifest.json structure in sheetsDir");
+      }
+    }
+    const localGen = parseLayoutGen(localMan?.layoutVersion);
+    const extGen = parseLayoutGen(extMan?.layoutVersion);
+    const protectHigherLocalGen = localGen > 0 && extGen < localGen;
+
+    const webpRe = /^([a-z0-9_]+)_[01]\.webp$/;
+    const expectedWebps = new Set();
+    let nonCoreClipCount = 0;
+    for (const [clipName, meta] of Object.entries(extClips)) {
+      if (CORE_16_CLIPS.has(clipName)) continue;
+      if (!meta || !Array.isArray(meta.files) || meta.files.length === 0) continue;
+      nonCoreClipCount += 1;
+      for (const fn of meta.files) {
+        const m = String(fn || "").match(webpRe);
+        if (!m || CORE_16_CLIPS.has(m[1])) {
+          throw new Error(`Invalid expansion file entry in expansion-manifest.json: ${fn}`);
+        }
+        expectedWebps.add(fn);
+      }
+    }
+    // Validate expansion-manifest.json independently BEFORE unioning localMan.clips!
+    if (nonCoreClipCount < 90 || expectedWebps.size < 92) {
+      throw new Error(`Invalid 106-action pack archive: expected at least 90 expansion clips / 92 sheets, got ${nonCoreClipCount} clips / ${expectedWebps.size} sheets`);
+    }
+    if (localMan?.clips) {
+      for (const [clipName, meta] of Object.entries(localMan.clips)) {
+        if (CORE_16_CLIPS.has(clipName)) continue;
+        if (meta && Array.isArray(meta.files)) {
+          for (const fn of meta.files) {
+            const m = String(fn || "").match(webpRe);
+            if (m && !CORE_16_CLIPS.has(m[1])) expectedWebps.add(fn);
+          }
+        }
+      }
+    }
+
     const foundFiles = [];
     const seen = new Set();
     for (const dir of candidateDirs) {
       if (!fs.existsSync(dir)) continue;
       for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
         if (!ent.isFile()) continue;
-        if (!webpRe.test(ent.name)) continue;
+        if (!expectedWebps.has(ent.name)) continue; // Strictly whitelist expected expansion WebPs only!
         if (seen.has(ent.name)) continue;
         seen.add(ent.name);
         foundFiles.push({ name: ent.name, src: path.join(dir, ent.name) });
       }
     }
-    if (foundFiles.length < 40) {
-      throw new Error(`Invalid 106-action pack archive: only ${foundFiles.length} webp sheets found`);
+    if (foundFiles.length !== expectedWebps.size) {
+      const missing = [...expectedWebps].filter((fn) => !seen.has(fn));
+      throw new Error(`Incomplete 106-action pack archive: missing ${missing.length} expected sheets (${missing.slice(0, 5).join(", ")})`);
     }
 
     fs.mkdirSync(sheetsDir, { recursive: true });
@@ -2207,8 +2291,12 @@ export async function installPack106FromUrl({
     let copied = 0;
     for (let i = 0; i < foundFiles.length; i++) {
       const f = foundFiles[i];
-      writeFileAtomicallyRobust(f.src, path.join(sheetsDir, f.name), `gemini-loop/sheets/${f.name}`);
-      copied += 1;
+      const destPath = path.join(sheetsDir, f.name);
+      // Do not downgrade already-upgraded local sheets (e.g. esrgan8+) with an older pack archive unless missing on disk
+      if (!protectHigherLocalGen || !fs.existsSync(destPath)) {
+        writeFileAtomicallyRobust(f.src, destPath, `gemini-loop/sheets/${f.name}`);
+        copied += 1;
+      }
       if (i % 8 === 0 || i === foundFiles.length - 1) {
         emit({
           stage: "installing",
@@ -2217,43 +2305,38 @@ export async function installPack106FromUrl({
       }
     }
 
-    // Ensure local manifest.json contains all expansion clip definitions if needed
-    const extManifestCandidates = [
-      path.join(extractDir, "expansion-manifest.json"),
-      ...candidateDirs.map((d) => path.join(d, "expansion-manifest.json")),
-    ];
-    const extManifestPath = extManifestCandidates.find((p) => fs.existsSync(p));
-    const localManifestPath = path.join(sheetsDir, "manifest.json");
-    if (extManifestPath && fs.existsSync(localManifestPath)) {
-      try {
-        const localMan = JSON.parse(fs.readFileSync(localManifestPath, "utf8"));
-        const extMan = JSON.parse(fs.readFileSync(extManifestPath, "utf8"));
-        const extClips = extMan?.clips || extMan;
-        if (localMan?.clips && extClips && typeof extClips === "object") {
-          let changed = 0;
-          for (const [clipName, meta] of Object.entries(extClips)) {
-            if (meta && Array.isArray(meta.files)) {
-              const prevJson = localMan.clips[clipName] ? JSON.stringify(localMan.clips[clipName]) : "";
-              if (prevJson !== JSON.stringify(meta)) {
-                localMan.clips[clipName] = meta;
-                changed += 1;
-              }
-            }
-          }
-          if (changed > 0) {
-            const tmpM = `${localManifestPath}.tmp-${process.pid}`;
-            fs.writeFileSync(tmpM, JSON.stringify(localMan, null, 2), "utf8");
-            try { fs.renameSync(tmpM, localManifestPath); } catch {
-              fs.copyFileSync(tmpM, localManifestPath);
-              try { fs.unlinkSync(tmpM); } catch {}
+    // Ensure local manifest.json contains all expansion clip definitions without downgrading higher-version FPS/duration
+    if (extMan && localMan?.clips) {
+      const extClips = extMan?.clips || extMan;
+      if (extClips && typeof extClips === "object") {
+        let changed = 0;
+        for (const [clipName, meta] of Object.entries(extClips)) {
+          if (CORE_16_CLIPS.has(clipName)) continue;
+          if (meta && Array.isArray(meta.files)) {
+            const cur = localMan.clips[clipName];
+            const nextMeta = (protectHigherLocalGen && cur && typeof cur.fps === "number")
+              ? { ...meta, fps: cur.fps, duration: cur.duration ?? +(Number(meta.frames || 72) / cur.fps).toFixed(3) }
+              : meta;
+            const prevJson = cur ? JSON.stringify(cur) : "";
+            if (prevJson !== JSON.stringify(nextMeta)) {
+              localMan.clips[clipName] = nextMeta;
+              changed += 1;
             }
           }
         }
-      } catch {}
+        if (changed > 0) {
+          const tmpM = `${localManifestPath}.tmp-${process.pid}`;
+          fs.writeFileSync(tmpM, JSON.stringify(localMan, null, 2), "utf8");
+          try { fs.renameSync(tmpM, localManifestPath); } catch {
+            fs.copyFileSync(tmpM, localManifestPath);
+            try { fs.unlinkSync(tmpM); } catch {}
+          }
+        }
+      }
     }
 
     try {
-      fs.writeFileSync(path.join(sheetsDir, ".pack106-esrgan7.stamp"), "wide-3x2-esrgan7\n", "utf8");
+      fs.writeFileSync(path.join(sheetsDir, ".pack106-esrgan8.stamp"), "wide-3x2-esrgan8\n", "utf8");
     } catch {}
 
     emit({ stage: "done", progressPct: 100 });

@@ -596,11 +596,11 @@ test("106-pack v2 cache-buster stamps and dev-branch pack lookup stay consistent
   const companionSrc = fs.readFileSync(path.join(source, "loop-companion.mjs"), "utf8");
   const updaterSrc = fs.readFileSync(path.join(source, "updater.mjs"), "utf8");
 
-  assert.equal(manifest.layoutVersion, "wide-3x2-esrgan7");
-  assert.match(petHtml, /const STATIC_SHEET_VER = "esrgan7";/);
-  assert.match(companionSrc, /\.pack106-esrgan7\.stamp/);
-  assert.match(updaterSrc, /\.pack106-esrgan7\.stamp/);
-  assert.match(versionMeta.pack106ZipUrl, /antigravity-hakimi-106-pack-v2\.zip$/);
+  assert.equal(manifest.layoutVersion, "wide-3x2-esrgan8");
+  assert.match(petHtml, /const STATIC_SHEET_VER = "esrgan8";/);
+  assert.match(companionSrc, /\.pack106-esrgan8\.stamp/);
+  assert.match(updaterSrc, /\.pack106-esrgan8\.stamp/);
+  assert.match(versionMeta.pack106ZipUrl, /antigravity-hakimi-106-pack-v3\.zip$/);
   assert.match(companionSrc, /branch:\s*activeBranch/);
   assert.ok(compareVersions(versionMeta.version, "11.31") > 0, `version ${versionMeta.version} should exceed 11.31`);
 });
@@ -992,12 +992,81 @@ test("gpuAcceleration preference persists, syncs across Win/Mac hosts & launcher
   assert.match(lcSrc, /html\[data-gh-blur-quarter="1"\] #\\\$\{BG_LAYER_ID\} \.gh-bg-media-stage[\s\S]{0,400}transform: scale\(4\) translateZ\(0\)/);
   assert.match(lcSrc, /window\.__ghSyncBgVideoState\s*=\s*syncBgVideoState/);
   assert.match(lcSrc, /:not\(\[data-testid="media-modal"\]\)/);
+  assert.match(lcSrc, /--glass:\s*rgba\(248,\s*251,\s*255,\s*0\.92\)\s*!important/);
+  assert.match(lcSrc, /\.agy-selection-pill,\s*\.selection-popup\s+\.surface-glass/);
+  assert.match(lcSrc, /window\.__ghWebglThemeHookInstalled\s*=\s*true/);
+  assert.match(lcSrc, /origUniform1f\.call\(this,\s*info\.uDark,\s*preset\s*===\s*"daylight"\s*\?\s*0\s*:\s*1\)/);
+  assert.match(lcSrc, /html\[data-gh-preset="daylight"\]\s*\[data-testid="live-docked"\]/);
 
   for (const lang of ["zh-CN", "zh-TW", "en", "ja", "ko"]) {
     for (const key of ["set.gpuAccelLabel", "set.gpuAccelHint", "set.gpuRelaunchBtn", "toast.gpuAccelOn", "toast.gpuAccelOff"]) {
       const text = i18n.t(lang, key);
       assert.ok(typeof text === "string" && text.length > 0 && text !== key, `Missing ${lang} key ${key}`);
     }
+  }
+});
+
+test("Codex animation audit invariants: Peek 96-frame inheritance, HEAD_TRACK_B64 sync, pack106 downgrade guard & fxDur bounds", () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(source, "sheets", "manifest.json"), "utf8"));
+  const petHtml = fs.readFileSync(path.join(source, "pet-window.html"), "utf8");
+  const lcSrc = fs.readFileSync(path.join(source, "loop-companion.mjs"), "utf8");
+  const updaterSrc = fs.readFileSync(path.join(source, "updater.mjs"), "utf8");
+
+  // 1. Peek inherits top-level 96-frame / frameW / frameH defaults and loads both sheets for 2-sheet clips
+  assert.match(lcSrc, /Number\(meta\?\.framesPerSheet\)\s*\|\|\s*Number\(root\.framesPerSheet\)/);
+  assert.match(lcSrc, /Number\(meta\?\.frames\)\s*\|\|\s*Number\(root\.frames\)/);
+  assert.match(lcSrc, /Number\(meta\?\.frameW\s*\|\|\s*meta\?\.frameWidth\)\s*\|\|\s*Number\(root\.frameW\)/);
+  assert.match(lcSrc, /sidebarEs\.addEventListener\("manifest-updated"/);
+  assert.match(lcSrc, /Boolean\(peekActiveClip\.loop\)\s*!==\s*Boolean\(cfg\.loop\)/);
+  for (const [k, m] of Object.entries(manifest.clips)) {
+    const perSheet = Number(m.framesPerSheet) || Number(manifest.framesPerSheet) || 48;
+    const total = Math.min(
+      Number(m.frames) || Number(manifest.frames) || m.files.length * perSheet,
+      m.files.length * perSheet
+    );
+    if (m.files.length === 2) assert.equal(total, 96, `${k} should resolve to 96 playable frames in Peek`);
+  }
+
+  // 2. HEAD_TRACK_B64 remapped click_tsundere cycles share identical anchors across repeated poses & calibrated front landing
+  const b64Match = petHtml.match(/const HEAD_TRACK_B64 = "([^"]+)";/);
+  assert.ok(b64Match, "HEAD_TRACK_B64 must exist");
+  const trackBuf = Buffer.from(b64Match[1], "base64");
+  assert.equal(trackBuf.length, 16 * 96 * 4);
+  const tsBase = 4 * 96 * 4;
+  for (let offset = 0; offset < 8; offset++) {
+    const ref = trackBuf.subarray(tsBase + (25 + offset) * 4, tsBase + (25 + offset + 1) * 4);
+    for (const cycle of [1, 2, 3]) {
+      const cur = trackBuf.subarray(tsBase + (25 + cycle * 8 + offset) * 4, tsBase + (25 + cycle * 8 + offset + 1) * 4);
+      assert.deepEqual(Array.from(cur), Array.from(ref), `click_tsundere wag offset ${offset} cycle ${cycle} must match cycle 0`);
+    }
+  }
+  for (const fi of [66, 67, 68, 69, 70]) {
+    assert.equal(trackBuf[tsBase + fi * 4], 119, `click_tsundere f${fi} front eye X must be calibrated to center (119)`);
+  }
+
+  // 3. Pack106 installer protects core 16 clips, enforces exact expectedWebps whitelist (>= 92), and prevents esrgan8+ FPS downgrade
+  assert.match(updaterSrc, /CORE_16_CLIPS\.has/);
+  assert.match(updaterSrc, /expectedWebps\.size < 92/);
+  assert.match(updaterSrc, /!Array\.isArray\(localMan\.clips\)|Array\.isArray\(localMan\.clips\)/);
+  assert.match(updaterSrc, /foundFiles\.length !== expectedWebps\.size/);
+  assert.match(updaterSrc, /protectHigherLocalGen/);
+  assert.match(petHtml, /purgeDecodedSheetsOnVerChange/);
+  assert.match(petHtml, /activeClip === "act_spin" && frameIdx >= 9 && frameIdx <= 23/);
+
+  // 4. Fast expansion Easter egg fxDur stays within clip duration
+  for (const [eggId, clipKey] of [
+    ["zerog", "act_spin"],
+    ["rickroll_never", "play_idol_dance"],
+    ["midnight", "play_swing"],
+    ["grand_constellation", "play_gemini_stars"],
+    ["ai_girls_party", "play_waltz"],
+  ]) {
+    const re = new RegExp(`id:\\s*"${eggId}"[^\\n]*?fxDur:\\s*(\\d+)`);
+    const em = petHtml.match(re);
+    assert.ok(em, `Missing ${eggId} definition`);
+    const fxDur = Number(em[1]);
+    const clipDurMs = Math.round((manifest.clips[clipKey].duration || 6.26) * 1000);
+    assert.ok(fxDur <= clipDurMs, `${eggId} fxDur ${fxDur}ms should not exceed ${clipKey} duration ${clipDurMs}ms`);
   }
 });
 

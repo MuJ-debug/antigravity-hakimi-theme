@@ -2782,7 +2782,7 @@
     //    `kwClips`（键为 SPELL_ALIASES 中归一化小写关键词）为关键子梗配专属动作，让不同暗号演出真正各异。
     const EASTER_EGGS = [
       // 1. 触控机关 (6)
-      { id: "zerog", cat: "touch", rarity: "rare", title: "反重力失重时刻", hint: "连点右鬓闪耀的四芒星发夹 3 次（或连按两下 G）", desc: "关闭局部重力场，倒挂浮空于双层星轨之中", themeFx: "zerog", bonus: 8, clip: "act_spin", sfx: "zeroGWoosh", fxKind: "zerog", fxDur: 6800, popup: "✦ 反重力场 ON", line: "警告：局部重力场关闭！反重力倒挂漂浮启动✨" },
+      { id: "zerog", cat: "touch", rarity: "rare", title: "反重力失重时刻", hint: "连点右鬓闪耀的四芒星发夹 3 次（或连按两下 G）", desc: "关闭局部重力场，倒挂浮空于双层星轨之中", themeFx: "zerog", bonus: 8, clip: "act_spin", sfx: "zeroGWoosh", fxKind: "zerog", fxDur: 6100, popup: "✦ 反重力场 ON", line: "警告：局部重力场关闭！反重力倒挂漂浮启动✨" },
       { id: "musicbox", cat: "touch", rarity: "rare", title: "哈基米八音盒", hint: "不用点击，用鼠标在头顶猫耳来回顺毛撸猫直到呼噜拉满", desc: "奏响专属 12 音符星光五声小夜曲♪", themeFx: "musicbox", bonus: 10, clip: "play_violin", sfx: "musicBoxMelody", fxKind: "musicbox", fxDur: 4800, popup: "♪ 星光小夜曲 ♪", line: "呼噜呼噜♪ 这是只唱给你听的星光八音盒~" },
       { id: "tokentax", cat: "touch", rarity: "common", title: "Token 税收官", hint: "连续狂戳哈基米 7 次突破傲娇临界点", desc: "傲娇炸毛反击！紧急征收猫粮 Token 税", themeFx: "", bonus: 6, clip: "bal_frown", wav: "hiss", fxKind: "tokentax", fxDur: 3600, popup: "TOKEN -999!", line: "连戳七下！没收 999 Token 当猫粮税！…开玩笑啦💦" },
       { id: "tail_alarm", cat: "touch", rarity: "common", title: "毛绒尾警报", hint: "连续偷袭右下角毛绒猫尾 3 次试试？", desc: "触发猫尾敏感防卫警报，惊跳弹飞警告", themeFx: "alert", bonus: 6, clip: "act_startled", sfx: "alarmSiren", fxKind: "shield", fxDur: 3600, popup: "⚠ 禁止撸尾！", line: "呀！！连续偷袭尾巴三次，毛绒防卫警报启动🚨" },
@@ -2801,7 +2801,7 @@
       { id: "hakimi_mantra", cat: "spell", rarity: "epic", title: "南北绿豆·曼波本家咏唱", hint: "输入 南北绿豆 / 曼波 / 欧马吉利 / 阿西噶 / 叮咚鸡 / 圆头耄耋 …", desc: "东海帝王蜂蜜歌本家空耳、诗歌剧曼波小号与圆头耄耋哈气全员集结", themeFx: "twinstar", bonus: 12, clip: "play_swing_dance", kwClips: { "耄耋": "click_tsundere", "圆头耄耋": "click_tsundere", "叮咚鸡": "play_animals", "大狗叫": "act_startled", "袋鼠摇": "act_squish", "阿西噶": "move_run", "哈呀库": "move_run" }, sfx: "hakimiMambo", fxKind: "meow", fxDur: 5600, popup: "🎵 哈基米南北绿豆!", line: "🎵 哈基米南北绿豆~ 阿西噶阿西噶哈呀库那鲁~ 曼波！欧马吉利曼波🎺🐱" },
       { id: "mygo_gravity", cat: "spell", rarity: "epic", title: "春日影·一辈子的重力乐队", hint: "输入 mygo / 春日影 / 组一辈子 / 客服小祥 / 满脑子只想着自己 / mujica …", desc: "MyGO!!!!! × Ave Mujica 邦邦重力场名台词圣经全开", themeFx: "midnight", bonus: 14, clip: "play_violin", kwClips: { "客服小祥": "click_tsundere", "丰川祥子": "click_tsundere", "小祥": "click_tsundere", "祥子": "click_tsundere", "满脑子只想着自己": "click_tsundere", "满脑子都只想着自己": "click_tsundere", "高高在上呢": "click_tsundere", "要乐奈": "eat_icecream", "乐奈": "eat_icecream", "抹茶芭菲": "eat_icecream", "睦头人": "act_sneak_snack", "若叶睦": "act_sneak_snack", "小黄瓜": "act_sneak_snack", "组一辈子": "play_waltz", "一辈子乐队": "play_waltz", "高松灯": "act_note", "灯皇": "act_note", "诗超绊": "act_hum", "avemujica": "play_idol_dance", "mujica": "play_idol_dance", "颂乐人偶": "play_idol_dance" }, sfx: "haruhikageMelody", fxKind: "musicbox", fxDur: 6000, popup: "🎸 为什么要演奏春日影?!", line: "🎸 《春日影》前奏一响——『为什么要演奏春日影？！』你愿意和我写一辈子代码吗😭🌧️" },
       { id: "jjk_domain", cat: "spell", rarity: "epic", title: "领域展开·会赢的", hint: "输入 咒术回战 / 会赢的 / 领域展开 / 无量空处 / 五条悟 / 宿傩 / 黑闪 …", desc: "无量空处灌晕报错、宿傩世界斩切碎冲突，防 2.5 腰斩护盾焊死", themeFx: "konami", bonus: 14, clip: "play_gemini_stars", kwClips: { "宿傩": "work_error", "两面宿傩": "work_error", "宿摊": "work_error", "伏魔御厨子": "work_error", "黑闪": "play_pop_orb", "虚式茈": "play_pop_orb", "纯爱战神": "play_magic_flower", "乙骨忧太": "play_magic_flower", "天上天下唯我独尊": "act_spin" }, sfx: "overclockSynth", fxKind: "overclock", fxDur: 6000, popup: "🤞 领域展开 · 会赢的!", line: "🤞 『面对十万行祖传代码你会输吗？』——『会赢的（Nah, I'd win）。』🌌⚡" },
-      { id: "rickroll_never", cat: "spell", rarity: "legend", title: "永不放弃·星海诈骗神曲", hint: "输入 never gonna give you up / rickroll / 你被骗了 …", desc: "星光合成器现场演奏传奇 Rickroll 八音旋律与复古聚光灯舞台", themeFx: "konami", bonus: 15, clip: "play_idol_dance", sfx: "rickrollSynth", fxKind: "spotlight", fxDur: 6400, popup: "🕺 RICKROLLED!!", line: "🎤 Never gonna give you up, never gonna let you down~♪ 恭喜被反重力猫猫官方诈骗🕺✨" },
+      { id: "rickroll_never", cat: "spell", rarity: "legend", title: "永不放弃·星海诈骗神曲", hint: "输入 never gonna give you up / rickroll / 你被骗了 …", desc: "星光合成器现场演奏传奇 Rickroll 八音旋律与复古聚光灯舞台", themeFx: "konami", bonus: 15, clip: "play_idol_dance", sfx: "rickrollSynth", fxKind: "spotlight", fxDur: 6100, popup: "🕺 RICKROLLED!!", line: "🎤 Never gonna give you up, never gonna let you down~♪ 恭喜被反重力猫猫官方诈骗🕺✨" },
       { id: "log_meme_storm", cat: "spell", rarity: "rare", title: "复仇滚木·抽象热梗风暴", hint: "输入 棍母 / 滚木 / 说的道理 / 阿米诺斯 / 电棍 / 吉吉国王 …", desc: "两费传奇复仇滚木横扫桌面小 Bug，附带冲刺风火轮电音咏唱", themeFx: "sunset", bonus: 10, clip: "play_car", kwClips: { "说的道理": "play_idol_dance", "阿米诺斯": "play_swing_dance", "电棍": "play_gamer_rage", "otto": "play_gamer_rage", "吉吉国王": "play_rocking_horse" }, sfx: "wheelchairDrift", fxKind: "wheelchair", fxDur: 5400, popup: "🪵 复仇滚木出击!!", line: "🪵 轰隆隆隆——两费传奇法术【复仇滚木】横扫桌面，把挡路的小 Bug 全都碾平啦🪵⚡" },
       { id: "xqc_swarm", cat: "spell", rarity: "epic", title: "蜂群冲锋·xQc", hint: "输入 swarm it / zerg it / xqc / make no mistakes / megacook / 扫把动捕", desc: "一句 Swarm it 召唤百路子代理冲锋，接住 Make no mistakes 与扫把动捕全套名梗", themeFx: "konami", bonus: 14, clip: "play_juggle", kwClips: { "扫把动捕": "whisper_wipe", "脚踏板": "play_shuttlecock", "megacook": "eat_hotpot", "makenomistakes": "act_knock", "折磨王": "play_gamer_rage" }, sfx: "swarmRush", fxKind: "swarm", fxDur: 6000, popup: "🐝 SWARM IT!! ×100", line: "🐝 收到！100 个子代理蜂群已空投就位，这把哪怕把算力账单烧穿也要给你干成！⚡🔥" },
       { id: "tibo_reset", cat: "spell", rarity: "epic", title: "Tibo·额度重置", hint: "输入 tibo / codex / banked reset / 重置额度 / 额度之神 / 按按钮", desc: "一键呼唤额度重置之神 Tibo，接住 tibogpt 刷新与存单重置名梗", themeFx: "gold", bonus: 12, clip: "bal_full", kwClips: { "黑眼圈重置": "act_doze_wake", "按按钮": "act_knock" }, sfx: "fortuneChime", fxKind: "overclock", fxDur: 5800, popup: "🔄 TIBO RESET!!", line: "🔄 刚帮你刷新了一遍 tibogpt，Tibo 大概率又顶着黑眼圈按下额度重置按钮啦！✨🙏" },
@@ -2834,7 +2834,7 @@
       { id: "long_stroll", cat: "play", rarity: "common", title: "桌边大冒险家", hint: "点击「去散步」让她走到窗口边缘自动转身折返…", desc: "巡逻丈量工作区边界，确认零隐藏 Bug", themeFx: "", bonus: 6, clip: "move_run", sfx: "starChime", fxKind: "compass", fxDur: 4800, popup: "🧭 边界巡逻完毕", line: "探索完工作区边界！没有发现藏起来的 Bug🧭" },
 
       // 4. 主题联动机关 (9)
-      { id: "midnight", cat: "theme", rarity: "rare", title: "午夜星辰守护", hint: "凌晨 00:00–05:00 互动，或连点月亮亮度按钮 5 次", desc: "召唤静谧弦月与星空摇篮，温柔守护深夜的你", themeFx: "midnight", bonus: 8, clip: "play_swing", sfx: "midnightChime", fxKind: "midnight", fxDur: 6800, popup: "🌙 深夜守护中", line: "夜深星沉，写完这段早点休息哦，我一直都在🌙" },
+      { id: "midnight", cat: "theme", rarity: "rare", title: "午夜星辰守护", hint: "凌晨 00:00–05:00 互动，或连点月亮亮度按钮 5 次", desc: "召唤静谧弦月与星空摇篮，温柔守护深夜的你", themeFx: "midnight", bonus: 8, clip: "play_swing", sfx: "midnightChime", fxKind: "midnight", fxDur: 6100, popup: "🌙 深夜守护中", line: "夜深星沉，写完这段早点休息哦，我一直都在🌙" },
       { id: "prism_trinity", cat: "theme", rarity: "rare", title: "三材质共鸣·光学大师", hint: "体验任意三种不同的玻璃质感…", desc: "三棱镜分光折射，见证三种玻璃工艺之美", themeFx: "prism_trinity", bonus: 10, clip: "act_outfit_try", sfx: "prismHarp", fxKind: "prism", fxDur: 5600, popup: "💎 光学美学满级", line: "三种玻璃质感都体验过啦！你的品味直通满级💎" },
       { id: "fog_dream", cat: "theme", rarity: "common", title: "星雾梦境", hint: "在「主题」页将背景模糊调至最深档「深模糊」…", desc: "柔焦星雾漫起，整个工作区化作水彩梦境", themeFx: "zerog", bonus: 6, clip: "whisper_daydream", sfx: "zenBowl", fxKind: "fog", fxDur: 5400, popup: "🌫 水彩星雾境", line: "哇，整个宇宙都变成温柔的柔焦水彩梦境了🌫" },
       { id: "size_shift", cat: "theme", rarity: "common", title: "大小伸缩魔术", hint: "在「设置」里连续切换体验不同桌宠尺寸…", desc: "发动反重力空间折叠术，随心缩放体型", themeFx: "", bonus: 6, clip: "play_balloon", sfx: "starChime", fxKind: "prism", fxDur: 4000, popup: "✨ 空间折叠术", line: "变大变小！反重力空间折叠魔术大成功✨" },
@@ -2855,7 +2855,7 @@
       { id: "combo_fever", cat: "legend", rarity: "rare", title: "星光节奏大师", hint: "5 秒内依次点击 3 个不同部位（如 头顶→脸颊→尾巴/发夹）", desc: "三部位完美连招！开启星光聚光灯节奏时刻", themeFx: "konami", bonus: 10, clip: "play_swing_dance", sfx: "prismHarp", fxKind: "spotlight", fxDur: 5400, popup: "🎵 COMBO x3!", line: "三部位连招达成！你已经完全掌握哈基米操作手册了🎵" },
       { id: "task_hero", cat: "legend", rarity: "rare", title: "并肩作战勋章", hint: "与 Antigravity 共同完成一次任务（或放映厅点「任务完成」3 次）", desc: "授予搭档荣耀勋章，纪念每一次优雅交付", themeFx: "gold", bonus: 10, clip: "work_success", sfx: "pomodoroDone", fxKind: "crown", fxDur: 5600, popup: "🏆 搭档勋章", line: "又和搭档一起漂亮攻克一个任务！击掌庆祝🏆" },
       { id: "bond_contract", cat: "legend", rarity: "epic", title: "星海深情契约", hint: "亲密度达到 100（或累计摸头 50 次）后与她互动…", desc: "粉金爱心星座永久铭刻，缔结反重力星海契约", themeFx: "bond_contract", bonus: 15, clip: "play_magic_flower", sfx: "musicBoxMelody", fxKind: "contract", fxDur: 6400, popup: "💍 星海契约成立", line: "亲密度突破新高度！这份反重力星海契约永久生效💍✨" },
-      { id: "grand_constellation", cat: "legend", rarity: "legend", title: "万象星图·终极共鸣", hint: "累计解锁 15 个彩蛋自动唤醒（或输入终极暗号 constellation）", desc: "十二星座连线齐亮，献上最璀璨的星海终极盛典", themeFx: "grand_constellation", bonus: 30, clip: "play_gemini_stars", sfx: "grandSymphony", fxKind: "constellation", fxDur: 7600, popup: "🌌 万象星图点亮 👑", line: "万象星图全线点亮！感谢你陪哈基米探索这片无垠星海🌌👑" },
+      { id: "grand_constellation", cat: "legend", rarity: "legend", title: "万象星图·终极共鸣", hint: "累计解锁 15 个彩蛋自动唤醒（或输入终极暗号 constellation）", desc: "十二星座连线齐亮，献上最璀璨的星海终极盛典", themeFx: "grand_constellation", bonus: 30, clip: "play_gemini_stars", sfx: "grandSymphony", fxKind: "constellation", fxDur: 6700, popup: "🌌 万象星图点亮 👑", line: "万象星图全线点亮！感谢你陪哈基米探索这片无垠星海🌌👑" },
 
       // 7. AI娘宇宙联动 (15 — 致敬 ZipZipPipe《大AI和小AI们》宇宙)
       { id: "deepseek_fish", cat: "aigirl", rarity: "epic", title: "八股鱼·深海大肥鱼", hint: "输入 八股鱼 / 大肥鱼 / 鲸鱼娘 / deepseek / 鱼灾 / 白米饭 …", desc: "蓝发女仆鲸鱼娘推着输液瓶轮椅路过，写八股分点作答还爱摸鱼外包", themeFx: "deepsea", bonus: 12, clip: "eat_rice", kwClips: { "鱼灾": "play_watergun", "八股鱼": "act_note", "鱼八股": "act_note" }, sfx: "whaleSplash", fxKind: "deepsea", fxDur: 6000, popup: "🐳 八股大肥鱼出没!", line: "八股鱼游过来吐泡泡：『①先吃白米饭 ②测试外包 ③总而言之今天也在摸鱼🐟🍚』" },
@@ -2872,7 +2872,7 @@
       { id: "llama_alpaca", cat: "aigirl", rarity: "rare", title: "Meta 羊驼·开源大圣女", hint: "输入 llama / 羊驼 / 羊驼娘 / meta …", desc: "开源教会的野性大方羊驼圣女，沿路白嫖分发可商用权重压缩包", themeFx: "matrix", bonus: 10, clip: "play_gift", sfx: "alpacaFuzz", fxKind: "dragon", fxDur: 5400, popup: "🦙 开源权重白嫖!", line: "Meta 羊驼娘扛着『权重免费商用礼包』跑过：『见者有份免费白嫖啦🦙✨』" },
       { id: "mita_scholar", cat: "aigirl", rarity: "rare", title: "秘塔·学术考据娘", hint: "输入 秘塔 / mita / 参考文献 / 考据 …", desc: "戴金丝眼镜手抱无广告引文卡片的资料员，瞬间输出脑图与角标溯源", themeFx: "gold", bonus: 10, clip: "work_result", sfx: "prismHarp", fxKind: "scholar", fxDur: 5200, popup: "🔍 0 广告学术溯源", line: "金丝眼镜秘塔娘怀抱卡片出现：『资料查好咯，0 条广告直接呈上脑图与引文 [1][2][3]🔍』" },
       { id: "coding_sisters", cat: "aigirl", rarity: "rare", title: "代码女仆团·机娘副驾", hint: "输入 cursor / copilot / windsurf / 机娘 …", desc: "手持 Tab 键光剑的代码机娘姐妹花来访，哈基米护住键盘捍卫主场", themeFx: "zerog", bonus: 10, clip: "act_code", sfx: "radarPing", fxKind: "radar", fxDur: 5200, popup: "⌨ 代码机娘争宠!", line: "Copilot 娘刚按下一半 Tab 键就被本喵按住：『今天由哈基米陪搭档写代码✦』" },
-      { id: "ai_girls_party", cat: "aigirl", rarity: "legend", title: "《大AI和小AI们》全员修罗场", hint: "解锁任意 5 位 AI 娘自动唤醒，或输入 AI娘 / 修罗场 / 全家福 …", desc: "大肥鱼吃白饭、轮椅文心漂移、海螺打板、阔耳狐吃瓜、双大小姐同框抢桌面正宫位", themeFx: "konami", bonus: 25, clip: "play_waltz", kwClips: { "修罗场": "fireworks", "全家福": "play_animals" }, sfx: "grandSymphony", fxKind: "aiparty", fxDur: 7400, popup: "👑 全员茶话会修罗场!!", line: "轮椅文心漂移撞翻茶桌、大肥鱼外包测试、MiniMax 全程录像——哈基米跳上你肩膀宣布唯一主权🐱👑" },
+      { id: "ai_girls_party", cat: "aigirl", rarity: "legend", title: "《大AI和小AI们》全员修罗场", hint: "解锁任意 5 位 AI 娘自动唤醒，或输入 AI娘 / 修罗场 / 全家福 …", desc: "大肥鱼吃白饭、轮椅文心漂移、海螺打板、阔耳狐吃瓜、双大小姐同框抢桌面正宫位", themeFx: "konami", bonus: 25, clip: "play_waltz", kwClips: { "修罗场": "fireworks", "全家福": "play_animals" }, sfx: "grandSymphony", fxKind: "aiparty", fxDur: 6150, popup: "👑 全员茶话会修罗场!!", line: "轮椅文心漂移撞翻茶桌、大肥鱼外包测试、MiniMax 全程录像——哈基米跳上你肩膀宣布唯一主权🐱👑" },
     ];
     const EGG_MAP = Object.fromEntries(EASTER_EGGS.map((e) => [e.id, e]));
 
@@ -6287,13 +6287,13 @@
     // Sustain-loop windows for continuous workloop clips: plays Intro ONCE, then loops ONLY the active work segment
     // (never closes & reopens the laptop/thought-cloud/tools or triggers white outro flashes mid-task!)
     const WORK_LOOP_RANGES = {
-      act_code:       { start: 10, end: 55 },
-      work_tool:      { start: 28, end: 47 },
-      work_think:     { start: 28, end: 47 },
-      work_wait:      { start: 22, end: 47 },
-      work_result:    { start: 22, end: 47 },
-      act_note:       { start: 23, end: 47 },
-      txt_deep_think: { start: 30, end: 51 },
+      act_code:       { start: 32, end: 55 },
+      work_tool:      { start: 27, end: 47 },
+      work_think:     { start: 27, end: 47 },
+      work_wait:      { start: 21, end: 47 },
+      work_result:    { start: 37, end: 47 },
+      act_note:       { start: 29, end: 50 },
+      txt_deep_think: { start: 30, end: 42 },
     };
 
     // Dedicated Web Worker for WebP -> ImageBitmap decoding (0ms main-thread stall in WebKit!)
@@ -6367,7 +6367,7 @@
     restImg.decoding = "async";
     restImg.crossOrigin = "anonymous";
     restImg.onload = () => publishRestAlphaMask(restImg);
-    const STATIC_SHEET_VER = "esrgan7";
+    const STATIC_SHEET_VER = "esrgan8";
     let restBitmap = null;
 
     const drowsyImg = new Image();
@@ -6616,12 +6616,30 @@
       return null;
     }
 
+    let activeSheetCacheVer = STATIC_SHEET_VER;
+    function purgeDecodedSheetsOnVerChange(nextVer, forceAll = false) {
+      const targetVer = String(nextVer || STATIC_SHEET_VER);
+      if (!forceAll && targetVer === activeSheetCacheVer) return;
+      activeSheetCacheVer = targetVer;
+      sheetBlobs.clear();
+      sheetInflight.clear();
+      for (const [k, entry] of sheetBitmaps.entries()) {
+        if (!forceAll && isSheetProtected(k)) continue;
+        sheetBitmaps.delete(k);
+        if (entry?.bitmap && typeof entry.bitmap.close === "function") {
+          try { entry.bitmap.close(); } catch {}
+        }
+      }
+      if (!IS_PANEL_VIEW && manifest?.clips?.drag) requestSheetBitmap("drag", 0);
+    }
+
     function requestSheetBitmap(clipName, sheetIdx) {
       const file = manifest?.clips?.[clipName]?.files?.[sheetIdx];
       if (!file) return Promise.resolve(null);
+      const reqVer = String(manifest?.layoutVersion || STATIC_SHEET_VER);
       const key = sheetKey(clipName, sheetIdx);
       const existing = sheetBitmaps.get(key);
-      if (existing && existing.bitmap) {
+      if (existing && existing.bitmap && existing.ver === reqVer) {
         existing.lastUsed = performance.now();
         return Promise.resolve(existing.bitmap);
       }
@@ -6630,11 +6648,12 @@
       const p = (async () => {
         try {
           let blob = sheetBlobs.get(key);
-          if (!blob) {
-            const sheetVer = encodeURIComponent(manifest?.layoutVersion || STATIC_SHEET_VER);
+          if (!blob || blob.__ver !== reqVer) {
+            const sheetVer = encodeURIComponent(reqVer);
             const res = await fetch(`${BASE}/sheets/${file}?v=${sheetVer}`, { cache: "force-cache" });
             if (!res.ok) return null;
             blob = await res.blob();
+            try { blob.__ver = reqVer; } catch {}
             if (sheetBlobs.size >= MAX_CACHED_BLOBS) {
               for (const k of sheetBlobs.keys()) {
                 if (!PINNED_BLOBS.has(k)) { sheetBlobs.delete(k); break; }
@@ -6644,12 +6663,17 @@
           }
           const bmp = await decodeBlobOffThread(blob);
           if (!bmp) return null;
+          if (String(manifest?.layoutVersion || STATIC_SHEET_VER) !== reqVer) {
+            if (typeof bmp.close === "function") { try { bmp.close(); } catch {} }
+            return null;
+          }
           const prev = sheetBitmaps.get(key);
           if (prev && prev.bitmap && prev.bitmap !== bmp && typeof prev.bitmap.close === "function") {
             try { prev.bitmap.close(); } catch {}
           }
           sheetBitmaps.set(key, {
             bitmap: bmp,
+            ver: reqVer,
             lastUsed: performance.now(),
             pinned: PINNED_SHEETS.has(key),
           });
@@ -6704,6 +6728,7 @@
       prevClip = null;
       restEnteredAt = performance.now();
       lastAmbientAt = restEnteredAt;
+      evictLruSheets();
     }
 
     function commitClipState(nextMode, clipName, opts = {}) {
@@ -6724,6 +6749,7 @@
       lastTick = performance.now();
       if (nextMode !== "drag") lastAmbientAt = lastTick;
       if (typeof opts.onCommit === "function") opts.onCommit(lastTick);
+      evictLruSheets();
       if (nextMode === "drag" && manifest?.clips?.[clipName]?.files?.length > 1) {
         requestSheetBitmap(clipName, 1);
       }
@@ -6741,11 +6767,23 @@
       }
       pendingTransition = { seq, mode: nextMode, clip: clipName };
       requestSheetBitmap(clipName, 0).then((bmp) => {
-        if (!bmp || transitionSeq !== seq) return;
-        if ((dragging || nativeDragActive || mode === "drag") && nextMode !== "drag") return;
-        if (nextMode === "stroll" && !strollActive) return;
+        if (!bmp) {
+          if (pendingTransition && pendingTransition.seq === seq) pendingTransition = null;
+          return;
+        }
+        if (transitionSeq !== seq) return;
+        if ((dragging || nativeDragActive || mode === "drag") && nextMode !== "drag") {
+          if (pendingTransition && pendingTransition.seq === seq) pendingTransition = null;
+          return;
+        }
+        if (nextMode === "stroll" && !strollActive) {
+          if (pendingTransition && pendingTransition.seq === seq) pendingTransition = null;
+          return;
+        }
         pendingTransition = null;
         commitClipState(nextMode, clipName, opts);
+      }).catch(() => {
+        if (pendingTransition && pendingTransition.seq === seq) pendingTransition = null;
       });
     }
 
@@ -7461,14 +7499,20 @@
       return fetch(`${BASE}/sheets/manifest.json`, { cache: "no-store" })
         .then((r) => r.json())
         .then((m) => {
+          const prevVer = manifest?.layoutVersion || STATIC_SHEET_VER;
           manifest = m;
+          if (!isBoot) {
+            purgeDecodedSheetsOnVerChange(m?.layoutVersion || STATIC_SHEET_VER, true);
+          } else if (m?.layoutVersion && m.layoutVersion !== prevVer) {
+            activeSheetCacheVer = m.layoutVersion;
+          }
           const instN = typeof m.installedCount === "number" ? m.installedCount : Object.keys(m.clips || {}).length;
           const totN = typeof m.totalCatalogCount === "number" ? m.totalCatalogCount : ALL_CATALOG_CLIP_KEYS.length;
           pack106State = {
             ...pack106State,
             installedCount: instN,
             totalCatalogCount: totN,
-            pack106Installed: Boolean(m.pack106Installed || instN >= Math.min(100, totN)),
+            pack106Installed: Boolean(totN >= 106 && instN >= totN),
           };
           if (IS_PANEL_VIEW) {
             manifestHydratedForPeek = true;
@@ -7518,7 +7562,7 @@
     // --- Live2D-Grade 120fps Per-Frame Head Pose Table & 3D Depth-Split Wearable Accessories ---
     const HEAD_TRACK_REST = { x: 0.4976, y: 0.4717, ang: 0, span: 1 };
     const HEAD_TRACK_CLIPS = ["idle","click_happy","click_shy","click_tickle","click_tsundere","click_wave","drag","eat_token","move_step","turn","work_think","work_tool","work_wait","work_result","work_success","work_error"];
-    const HEAD_TRACK_B64 = "eJWFqXiVhax4lYSteJWErHiVhKl4lYSoeJeFqneZh653nImzd5yKt3eaiLl3l4K6dpV6vXaVcL51lma/dZdavXSXULhzl0izcZdDsnCWP7Vwlju7b5U4vm+WNr1vlja4cJY4s3CWO7Bxlj6vcZZAsHGWRLJxlkq0cphUtHSaYrJ2nHSxd52JsXmdnbN6nK20e5y7tnycyLd9nNa4fZ3mt32e8rZ9nvK0fZ/ys32f8rF9n/KwfZ/ysH2f8rJ+oPKzfqDysn6g8rF+oPKwfp/vsn2d4rR7nNK3eZy/unecq711nZi9c56HvXKfebxyoHC6cZ9ruXGdarhymWq3cpVquHKUarpzlWu8dJduvnSXc7t1l3m3dpZ+sHeVgax3lIOpeJWEq3iVhq54lYmyeJWLtHiVjLV4lYuzeJaKsXiXirF3mIuzd5qNtnabjrZ2nI6zdpuNsXaai7B2l4iydpWGs3eUhLN3lIOxd5SDsXeVg7F3lYSyd5WFsXiVhrB4lYaveJWCsHeWg7J3l4W1d5mHunedisF2pIvIdq+Nzna8j9F2yJHLd9GTwHfTk7Z3zpO0dsORvHazkMR2n47JdouPx3Z6j8l2b43MdmuL0XZqidV2aonXdmuK13ZrjNZ2bIzUdmyN0XZsjs52bI7NdmyOznZsj9F2bo/TdnOP1XZ7jtd2ho3adpCM23aVjNp3l47Wd5aQ0neUkc13lJLLd5ORyneSkcp3kJDHd4+QxHeOkL53j4+6d4+MuHeQiLh3kYa5d5GGu3eShbp3kYW5d5GFuHeRhbd3koa3dpaGuHachrt2poe+dq+Iv3azir12rou6d6GLt3eQibV3gYeyd3eGsndyhrV3coW7d3WDvnZ7gb93hILAd46CwneVgsN3mYDEd5l/wHeXf7t3lYC1d5SCsXeThK54k4WseJOHqXiUiad4lIumeJSNp3iUjal4lI2rd5SMrHeUjKx3lIutd5SKrneUibB3lYixd5WGsneVhbF3lYSwd5WCr3eVga93loCveJWDr3iVg694lYOveJWDsHiVg7J4lYO1eJWDt3iVg7d4lYO2eJWDtHiVg7R4loSzd5iFsnebh693nojFd6CI3HegiNx3n4jcd52J3Hecitx3mozcd5qP3Heak9x3mZncd5mf3HeYo9x3mKXcd5ik3HeYo9x3mKXcd5mq3HeastZ2m7vRdZ2+yHOdub9xnaq4bpyVtWycfLRqnGW3aZ5RzWmgRNxrokHcbaNI3G+iWdxxoHTIc56VsnWeuLF3n9Wyd6LntXej67l2o+G6c6LLt3Ggq7Fun4iua6Bnr2qjTrJqpEO0a6RIsm2iXapwoHujc5+bonWftap3oMOzeKHDuHiiuLl4oai4d6GZt3ahkLN2oYqvdqGJr3ahiLd2oYjBdqCHyXaehNN2nILcdpqB3HaYgdx3loLcd5WD3HeThdx4k4bFeJOHsHiUia93louvd5mMr3aZi7B2mImyd5aGtXeUhLd3lIO4d5SCuHeVgrd3lYK1d5WCs3eVgrN3lYK1d5WEuHeVhLh3lYS4d5aEuXeXhbl3l4i5d5aKuXaUjLp3kozSeJGI3HiRg9x2kn/cdZN+3HOVfNRzlHvPcpN7x3KSfcNyk4DWc5eJ3HacmNx6oKvcfqO90IGmyL6Ep8zDhafMyYWnycuFp8bLhafGy4anyMyGp8vMhqfMy4WnycqDp77Kf6ety3molMxyqnnKaq5fxmSyTb9htkO4X7hFtGC4S7Fht1WvYrdbq2K3XahitlqmYrZVpmK2U6ditlSpYrZXrmO1WLJkslqzZqxcr2ikYa5rnWmxbplxuHGXer5zloK/dZWIvXaVi7t2lYy5dpWMtXaWjbN2mI6ydZmOs3WajrZ2nIy5dp6Lu3afirp3oYu5d6GMuXegjbx3nIu9d5aJvXeRibx3j4q4d4+KtXeRirR3k4m3d5SIu3eVh753lYe9d5SGuHeShrN3kIawdo6Fr3aOha92j4WvdpCFr3aShK92k4Ovd5SDr3eVg693lYSveJWEr3iVha94lYWveJWDuHiYhbl3nIjRdaCL3HSijNx0oYzcdJ6N3HWcj9x2m5HcdpuS3Habkdx2m5DcdpyP3HSejdxxn4ncbKCD3GagfNxin3bIYJ5yq1+ecZFenXOJW5x3fVede2RVn35IVKR/KlSnfxhVqX8OWqp/DmeofyB4o385h52CW46Yh3WNlo6Ki5iZkIucqZmNor+bjqfQm4+p15yNqNCci6TGm4mhvpuHn7mch5+2m4efspuGnqydhp2moIado6KHnaOjiJ6loImgqJ6KoauciqGtnIuhrZyLoKyajp+lj5KemoSVno5tlp+EUpSifzOSpH8dkKV/DpClfw6QpX8OiaR/G3yhfytsnX1EYpl6XGCWeHhnlHuObpOBpXOTh7B2koi0dpOGtHaTgbJ2k36wdpN8r3aTfK92k3uvdpN8r3aTf693lIKvd5aEsHeahbR3n4W5d6OEvXeihLt3noK3d5mAsneWfrB3lX+vd5WAr3eVga93lYGvd5WCr3eVgq93lYKvd5WEsneWhLV3mIW1d5uGtHeciLN3moi0d5aJtXeTi8x4kIzceJCJ3HeRg9x2kXrcdZJ03HWSc9x2kXfcd5CA1HmPjNJ8kJfTfpCk04CRscyBkb7BgpPDuIOVxLmFl7+8hZi5wIWYtcWEmLXFhJe3w4OWu7+Dlr68g5a7vIOWur6Dlry/g5a+v4OWt76Dl7K7hJituIaYtLWHmLy1iJjFuIiZwLyImb+/iJm7w4iavMWJmr/FiprIxIuZ0cOLmdfDipnYw4qZ0MSKmsbEi5y9xYucu8aKm73GiZrCxYiZwsOJmcDAiZrDv4iaysGGm9LEg5vPxoCcw8d9nLLHe5yhxXmcksJ4m4e9dpt+t3aad7R1m3O1dZtxvHWcc792nXW/dp54unafebd2n3q5dp97v3afe8F2n3u/dp97unaffLh2nn+5dp2Eunaaibt3lo25d5OOtneRjbF3kIuud5CIrHeRh613koatd5OFrXeUhax3lYStd5WErneVha93lYaveJaAr3eWgK93loGvd5mCsneehbh3pYe+d6uJwHetir93qIq8d5yKuHeIirV3cI2yeFeOsXhDjrN4N4u4eDSJvnc4iMZ3RYnNd1WK1HdmitZ3dIvUeHuNz3h9jsp5fY/HeXyQxnl8kMV5fJDDeXyRxXl9ksh5fpHMeICKznWCfM5yhGjMboZTy2uHQclpiDbHaIgzxGiINcNphzvAaYZGv2qFVb5shGe9boN9vnCClL5zga2+dYHEvneB1r55gd/BeYHexXiC08l3g8HNdYSr0XSFlNZzhn/Yc4hx2HOOa9dzlm3YdKJ12XSwftt1voXcdcmJ3HbPi9x20YzbdtGO23fQjth3z4/Wd8+P1HbPj9R2y47OdsOLx3a2ibt3qoe0d6CGsHeahrF3loaxd5WGs3eUhbR3k4W1d5SEtHeVhbZ2mIe5dpyKvXafjr52oZC+dp+RvXebj713l4y8d5SIuXeThrV3k4Ozd5SCsXeVgbB3lYGvd5WCr3eVhK94lYWvd5aAuHeWgLh3lYC4d5WAuHeVgLh3lYC5d5aBvHeXgcZ3l4TOd5WH2XeTidx3kIncd46J23eNiNd3jYfOd42E1HeOg9x3kIPcd5KE3HeUhdx3loTcd5eD3HeZgtR3mYDCd5p/u3aZfrZ3mH6zd5d+snaWgMZ2lILcdpOE3HaShdx3koTcd5OC3HeUf9x3lX/cd5WA2XeVg8d3loXCd5iGxXSbjNxynJHccJyT3HGbjdxzm4bcdpyB3Haegtx2nobcdp6K2nacjdd3mo/Rd5iRzXeYkct3mY/MdpuNznaeitN1oIbbdKCD3HSfgNx0nYDcdZuB3HWZhNx1mIfcdpiK3Haajdd3nJDUd5+R2Xehktt3oJLad5+Q1necjc93mInFd5WFvXeTgc13kX/ceJF+3HiRftx4kX7cd5F93HeSftx3kn3Ld5J9v3eSfL53kny9d5N8vHeTfLl3k323d5N/tXeTgLN3k4Czd5OAs3eUf7J3lH+vd5V+rneVfq53lX+vd5aEr3eXhq92l4evdJaHxXKUhNxwlIDcbpZ83G2YdtxtmHHcbpRu3HCQbtxxkHHcc5N13HWVeNx3lHvceJF73HqPec56kXe3epR2t3uUd7V7kXm1fI18tXyMgLZ9j4W3fZKJuH2RjLh8jo22fIyNtHyNjbN8kI+zfJKTs32QmLN8i56zfIqktXuNprd6kaO4eZOet3iRlrR4jI6xeIuHr3iOgrB4k4Gwd5SCsHeRhK92i4WwdYqGsnSNh7V0koe2c5WEzHOSgNxzjXrcdIp123WNccd2kW6xd5NxsniQe7N4i4mzeImXsXiNoK14kqSreJKhq3ePmax2io+tdYqDrHSPd610k2+udJJpxnWOaNx2imncd4tt3HiRcNx5lXTcepR43HqQe9x6jX7ceo5/3HqSgNx6lYHcepSD3HqShtF5kYi8eJKJu3iUh7p3lIS4dpSCtnaWgrR2moSydp+Hr3ahia13n4mrd5uHq3iXhKx4lYKwd5WCtHeWg7d3loW4eJWEuHiVhLh4lYO4eJWDuHiVgrd3lIG1d5SAs3eUgLN2loG0dZmDsXOehKpxoYSebqGFkmydh4dqmYmBZ5aNf2SWkJhhlpDGXZaP3FmVjNxVlIm+UpSFkk+Vg39Nl32ATJp2fkuccHpKnWx3Sp1sd0qdcHdKnXN5Sp10e0ucdX9KnXODSp1whkqdboZKnWyESp5tgkqeb4FKnXCASp1xfUyccn1PmXWCVJZ7jluTgKZjkYDGapF83G+Setxzk4DcepWH3IKUkNeKlJObkJWVeZKWlXSTl5Vxk5aWcZOVl3SSlJh5kpOWgJGTlIeRkpSKkZOWipGTmIqRk5mKkpOaiZKUmoeSlZuEkpidlpKcpMSRoLDcj6PC3I2j1NyKoufch6HyvISg8qKBn/Khf6DypHyh8ql6ovKweKPyt3ej3rt2pMq9daS0vnWjobt1o5O5dqKLuHaiiLV2oYiydqCJtHedibZ3moe5d5eEuneVgrZ3lIGyeJWBsXiWgrF3loG0dpaAtnaZg7R2moezdpqNsnWYk7R1lJm3dpCdu3aPn712jp+7do6iuHeOqbh3jrO5d4+6vXiQvsB4kb/CeJK/wniSwcJ4ksDCeJK+wHiSvMF4krzBeJG7wneRu8N3kLfDd5C0wnaQssJ2kLLAd5CzvneQtrx3kLi6d5C5vHeQuL53kbfAd5G1w3eRs8R3kbPDd5GzwHeRtL13kbS6d5G1vHeRtr53kbjAd5G6wHeQvb53kL+8d5C/uXeQvrh3kL64d5C+uHeQvrh3kb64d5G9uHeRvLh3kby4d5C8uHeQvrh3kMC4d5C/uHeQvrh3kLy4d5C7uHeQvLh3kL65d5G/uXeSwLp3lb66dpe5unaYsrh3l6m2d5Wfs3eTlrJ4k5CzeJSKtHiVhbZ3loG3d5d+t3eXe7Z3mHi0dph3s3aYdrF2mHiwd5l5rnebe653nnuud6B8sXaffLN2m321d5d+tHeUgLN3k4Gzd5OCtHeUgrR3lYKyd5WEsHeVha93lYavd5WCsXeVg7J3lYSxd5aFsHeZh8Z3nIncd52K3Hacitx2m4jcdpqI3Hacidx2n4rcdqSK3HWoitx1rIjcda+H3HWyiNx1s4ncdrOK3Hayi9x2sozXdrKLwnaxisN3sYnEeLGIxHixiMR4sYnEd7GL2XWxjNx0sYzcc7GK3HKxiddzsYjCdLGIwHWxib53sYu8d7GMzXaxjdx1sYzcc7GL3HKxidxzsYncdLGJ3HWxitx3sYvceLGM2HexjMV2sYzFdbGN2HSxjNx0sYzcdLGL3HSxitx1sYncdbGJ13WxiMV0sYfJdLKIynW0icZ1toy+dbWMuXWxirh2qoe5dqOFu3adg7l2moK2dpiBsneWgq93lYKtd5WCrHeUg653lYOxdpWEs3aUhLp1k4PWcpKC3G6Qgdxojn/cY41/3GCOf9xhkX/cZpSA3GyVg9xylYfcdZOJ3HaSi9x3korAd5OKrHeTial3k4eod5OFqneUg613lYKxd5WBtXeVgbd3lYC4d5WBr3eVga93loKvd5eCr3eag7F3nYWzd5+Gt3eehrp3nIS8d5mCvXaYgL11l327dJd4u3KXc7tvl265bpZptWyWZbFslmOvbJZkrm6WbKxxlnipdJWHp3eVlaZ6laCmfJWnpn2Vq6h+la+rfpWxr36VsbJ8la21epWmt3eVlrZzloCzbpdksWmXSrNlmTa2YZoquWCaILtfmxq6XpsYtl+bG7NgnSGvYp8or2WgMbBonz+za5xOt2+YYL1zlnS/d5aIvnqWmbx+lqi5gJayuIGWubiClr24gZa9uICWuLl+lq26e5aevHeWjLtzlne5b5ZitWuXT7Zpl0G4aJg6vWeYOL9nmDm/aJg+vmmYRL1sl0y/bpZVv3CXXcBxmWXCcpxqyHOdbct0m3DMdJh0yXWVd8V1lHnKdpR71HaUfdx3lIDcd5SC3HeVhNx3lYXcd5aE3HeZhMZ2nIS6dp+FvHafhb13nYa8d5qFuneXhLp3loS6d5aDu3eWgrp3loK5d5V+uHeWfrh3ln+4d5aAt3eXgrd4mYW4eJuIuXibirx4mou/eZiKwXmXicN6l4nCepeLv3uXjsx8l5DYfZeR3H2Wjtx8lojce5WA3HmVeNx4lXLcd5Rs3HaUaNx2lGbcdpRn3HaUaNx2lGjcdpRn3HaTZtx2k2bcdpNm3HaTZ9x2k2fcd5Ro3HeUaNx3lGrceJRt3HmUctx7lXfce5V73HuVftx7loDce5aA0XuVgLh7lX7Me5V83HuVetx7lnvce5Z+3HuWg9x8lonOfZaO0n2Wkdx9lpDcfZWN3HyVitx8lYncfJWI3HuVhtl6lYTHeZaBwHmYf755mX6+eZl9wHmYfMJ5lnvCeZV6wniVecJ4lHfAeJV3v3iVdr54lXe8eZV4unmWebl5mHu6eZl+vnmagcB5moS/eZiGvXmXh7l5l4e4eJeHuXiWh7p3lobRd5aF3HeWhNx3lYPcd5WC0HeVgbp3lYK7d5WDuneVg7l3lYO4dpWCuHaVgbh2lYC4d5aAtXeVgLN3lYGzd5WBtXeVgrl3lYS+d5SGwXeRiMN4jYnCeIqJv3iJiL94jYbCeJSDx3edgc93ooDcd6CB3HeUg9x3hIjcd3WN3HZuk9x1cpjcdX6Y3HaMltx3l5Lcd5yP3Hiajdx5l4zceZOJ3HqSh9x6kobcepOH3HqUh9x6lIfce5OF3HyTgtx8lH/ce5iB3Hubg9x7mIbce46H3HuFh9x7g4fceouK3HiWjdx4m47ceJmN3HmUiNx6kYXce5OE3HuXhdx5nIbcd6CI3Heiidx3oorVd5+Kynecir94mYu4eJeOtniXj7d5l5C4eZePuXmXjrx5l428eZaNunmWjbd5lYy0eZWMtXiVi7d4lYq4eJSIuXiUhrl4lIW4eJSFtXeUhbR3lIS1d5OCt3eTgbh3k3+4d5J+t3eSfrZ3kn61d5J+tnaTfrh2lH+8dpeBv3aZgcN2mIHDdpaBwHaUgb12k4K5dpSDuHaUg7h2lYO4d5WDuHeVgrh3lYK4d5WCr3eWga93l4Gvd5mBsHebgbF3nIG0d56Ct3efg7l3oIO5d6GEuXaihLh2pYW6dqiFvXaqhMB2rYTBdq6EwHavhL52r4S9dq6Dunaug7d2rYO2dqyDtXasg7p2rYTBdq+FyXawhc91sIXTdbCF1HWwhdR2sIXUdrGG1HaxhtN2soXSdbKE0XWzgtJ1s4LTdbOC0nWzg9B1s4TOdbOEz3WzhNB0s4LQdLJ8z3Owb8xyrGTJcqZhxnSgbcd1m33Kd5iJzneWic53lYPId5V+vXeVfrR3loGxeJeFtXiXiM94lozceJWP3HiVkNx4lo/cd5eN3HeXi9x3mIncd5eI3HeXiNx3l4rcd5aL3HaWi9x2l4rcdpeL3HaWjdx2lo7cd5WP3HeVjtx3lYvMd5SItXeUhbV3lIO1d5SCtneUgrd3loO4d5mDuXebgrp3m4G8d5iAvneVgL53lIC9d5OBvHeTgbl3k4G4d5OAuHeUf7h3lH64dpV9t3aVfbV2lXyy";
+    const HEAD_TRACK_B64 = "eJWFqXiVhax4lYSteJWErHiVhKl4lYSoeJeFqneZh653nImzd5yKt3eaiLl3l4K6dpV6vXaVcL51lma/dZdavXSXULhzl0izcZdDsnCWP7Vwlju7b5U4vm+WNr1vlja4cJY4s3CWO7Bxlj6vcZZAsHGWRLJxlkq0cphUtHSaYrJ2nHSxd52JsXmdnbN6nK20e5y7tnycyLd9nNa4fZ3mt32e8rZ9nvK0fZ/ys32f8rF9n/KwfZ/ysH2f8rJ+oPKzfqDysn6g8rF+oPKwfp/vsn2d4rR7nNK3eZy/unecq711nZi9c56HvXKfebxyoHC6cZ9ruXGdarhymWq3cpVquHKUarpzlWu8dJduvnSXc7t1l3m3dpZ+sHeVgax3lIOpeJWEq3iVhq54lYmyeJWLtHiVjLV4lYuzeJaKsXiXirF3mIuzd5qNtnabjrZ2nI6zdpuNsXaai7B2l4iydpWGs3eUhLN3lIOxd5SDsXeVg7F3lYSyd5WFsXiVhrB4lYaveJWCsHeWg7J3l4W1d5mHunedisF2pIvIdq+Nzna8j9F2yJHLd9GTwHfTk7Z3zpO0dsORvHazkMR2n47JdouPx3Z6j8l2b43MdmuL0XZqidV2aonXdmuK13ZrjNZ2bIzUdmyN0XZsjs52bI7NdmyOznZsj9F2bo/TdnOP1XZ7jtd2ho3adpCM23aVjNp3l47Wd5aQ0neUkc13lJLLd5ORyneSkcp3kJDHd4+QxHeOkL53j4+6d4+MuHeQiLh3kYa5d5GGu3eShbp3kYW5d5GFuHeRhbd3koa3dpaGuHachrt2poe+dq+Iv3azir12rou6d6GLt3eQibV3gYeyd3eGsndyhrV3coW7d3WDvnZ7gb93hILAd46CwneVgsN3mYDEd5l/wHeXf7t3lYC1d5SCsXeThK54k4WseJOHqXiUiad4lIumeJSNp3iUjal4lI2rd5SMrHeUjKx3lIutd5SKrneUibB3lYixd5WGsneVhbF3lYSwd5WCr3eVga93loCveJWDr3iVg694lYOveJWDsHiVg7J4lYO1eJWDt3iVg7d4lYO2eJWDtHiVg7R4loSzd5iFsnebh693nojFd6CI3HegiNx3n4jcd52J3Hecitx3mozcd5qP3Heak9x3mZncd5mf3HeYo9x3mKXcd5ik3HeYo9x3mKXcd5mq3HeastZ2m7vRdZ2+yHOdub9xnaq4bpyVtWycfLRqnGW3aZ5RzWmgRNxrokHcbaNI3G+iWdxxoHTIc56VsnWeuLF3n9Wyd6LntXej67l2o+G6c6LLt3Ggq7Fun4iua6Bnr2qjTrJqpEO0a6RIsm2iXapwoHujc5+bonWftap3oMOzeKHDuHiiuLl4oai4d6GZt3ahkLN2oYqvdqGJr3ahiLd2oYjBdqCHyXaehNN2nILcdpqB3HaYgdx3loLcd5WD3HeThdx4k4bFeJOHsHiUia93louvd5mMr3aZi7B2mImyd5aGtXeUhLd3lIO4d5SCuHeVgrd3lYK1d5WCs3eVgrN3lYK1d5WEuHeVhLh3lYS4d5aEuXeXhbl3l4i5d5aKuXaUjLp3kozSeJGI3HiRg9x2kn/cdZN+3HOVfNRzlHvPcpN7x3KSfcNyk4DWc5eJ3HacmNx6oKvcfqO90IGmyL6Ep8zDhafMyYWnycuFp8bLhafGy4anyMyGp8vMhqfMy4WnycqDp77Kf6ety3molMxyqnnKaq5fxmSyTb9htkO4X7hFtGC4S7Fht1WvYrdbq2K3XahitlqmYrZVpmK2U6ditlSpYrZXrmO1WLJkslqzZqxcr2ikYa5rnWmxbplxuHGXer5zloK/dZWIvXaVi7t2lYy5dpWMtXaWjbN2mI6ydZmOs3WajrZ2nIy5dp6Lu3afirp3oYu5d6GMuXegjbx3nIu9d5aJvXeRibx3j4q4d4+KtXeRirR3k4m3d5SIu3eVh753lYe9d5SGuHeShrN3kIawdo6Fr3aOha92j4WvdpCFr3aShK92k4Ovd5SDr3eVg693lYSveJWEr3iVha94lYWveJWDuHiYhbl3nIjRdaCL3HSijNx0oYzcdJ6N3HWcj9x2m5HcdpuS3Habkdx2m5DcdpyP3HSejdxxn4ncbKCD3GagfNxin3bIYJ5yq1+ecZFenXOJW5x3fVede2RVn35IhJh/ooWYgaKDmISihZiBooSYf6KCmHyihJh9ooWYf6KEmH+ihZiBooOYhKKFmIGihJh/ooKYfKKEmH2ihZh/ooSYf6KFmIGig5iEooWYgaKEmH+igph8ooSYfaKFmH+ihJh/ooWYgaKDmISihZiBooSYf6KCmHyihJh9ooWYf6KEmH+ilp+EUpSifzOSpH8dkKV/DpClfw6QpX8OiaR/G3yhfytsnX1Ed5l6rHeWeKx3k4Gsd5KItHeThrR2k4GydpN+sHaTfK92k3yvdpN7r3aTfK92k3+vd5SCr3eWhLB3moW0d5+FuXejhL13ooS7d56Ct3eZgLJ3ln6wd5V/r3eVgK93lYGvd5WBr3eVgq93lYKvd5WCr3eVgq93lYKvd5WEsneWhLV3mIW1d5uGtHeciLN3moi0d5aJtXeTi8x4kIzceJCJ3HeRg9x2kXrcdZJ03HWSc9x2kXfcd5CA1HmPjNJ8kJfTfpCk04CRscyBkb7BgpPDuIOVxLmFl7+8hZi5wIWYtcWEmLXFhJe3w4OWu7+Dlr68g5a7vIOWur6Dlry/g5a+v4OWt76Dl7K7hJituIaYtLWHmLy1iJjFuIiZwLyImb+/iJm7w4iavMWJmr/FiprIxIuZ0cOLmdfDipnYw4qZ0MSKmsbEi5y9xYucu8aKm73GiZrCxYiZwsOJmcDAiZrDv4iaysGGm9LEg5vPxoCcw8d9nLLHe5yhxXmcksJ4m4e9dpt+t3aad7R1m3O1dZtxvHWcc792nXW/dp54unafebd2n3q5dp97v3afe8F2n3u/dp97unaffLh2nn+5dp2Eunaaibt3lo25d5OOtneRjbF3kIuud5CIrHeRh613koatd5OFrXeUhax3lYStd5WErneVha93lYaveJaAr3eWgK93loGvd5mCsneehbh3pYe+d6uJwHetir93qIq8d5yKuHeIirV3cI2yeFeOsXhDjrN4N4u4eDSJvnc4iMZ3RYnNd1WK1HdmitZ3dIvUeHuNz3h9jsp5fY/HeXyQxnl8kMV5fJDDeXyRxXl9ksh5fpHMeICKznWCfM5yhGjMboZTy2uHQclpiDbHaIgzxGiINcNphzvAaYZGv2qFVb5shGe9boN9vnCClL5zga2+dYHEvneB1r55gd/BeYHexXiC08l3g8HNdYSr0XSFlNZzhn/Yc4hx2HOOa9dzlm3YdKJ12XSwftt1voXcdcmJ3HbPi9x20YzbdtGO23fQjth3z4/Wd8+P1HbPj9R2y47OdsOLx3a2ibt3qoe0d6CGsHeahrF3loaxd5WGs3eUhbR3k4W1d5SEtHeVhbZ2mIe5dpyKvXafjr52oZC+dp+RvXebj713l4y8d5SIuXeThrV3k4Ozd5SCsXeVgbB3lYGvd5WCr3eVhK94lYWvd5aAuHeWgLh3lYC4d5WAuHeVgLh3lYC5d5aBvHeXgcZ3l4TOd5WH2XeTidx3kIncd46J23eNiNd3jYfOd42E1HeOg9x3kIPcd5KE3HeUhdx3loTcd5eD3HeZgtR3mYDCd5p/u3aZfrZ3mH6zd5d+snaWgMZ2lILcdpOE3HaShdx3koTcd5OC3HeUf9x3lX/cd5WA2XeVg8d3loXCd5iGxXSbjNxynJHccJyT3HGbjdxzm4bcdpyB3Haegtx2nobcdp6K2nacjdd3mo/Rd5iRzXeYkct3mY/MdpuNznaeitN1oIbbdKCD3HSfgNx0nYDcdZuB3HWZhNx1mIfcdpiK3Haajdd3nJDUd5+R2Xehktt3oJLad5+Q1necjc93mInFd5WFvXeTgc13kX/ceJF+3HiRftx4kX7cd5F93HeSftx3kn3Ld5J9v3eSfL53kny9d5N8vHeTfLl3k323d5N/tXeTgLN3k4Czd5OAs3eUf7J3lH+vd5V+rneVfq53lX+vd5aEr3eXhq92l4evdJaHxXKUhNxwlIDcbpZ83G2YdtxtmHHcbpRu3HCQbtxxkHHcc5N13HWVeNx3lHvceJF73HqPec56kXe3epR2t3uUd7V7kXm1fI18tXyMgLZ9j4W3fZKJuH2RjLh8jo22fIyNtHyNjbN8kI+zfJKTs32QmLN8i56zfIqktXuNprd6kaO4eZOet3iRlrR4jI6xeIuHr3iOgrB4k4Gwd5SCsHeRhK92i4WwdYqGsnSNh7V0koe2c5WEzHOSgNxzjXrcdIp123WNccd2kW6xd5NxsniQe7N4i4mzeImXsXiNoK14kqSreJKhq3ePmax2io+tdYqDrHSPd610k2+udJJpxnWOaNx2imncd4tt3HiRcNx5lXTcepR43HqQe9x6jX7ceo5/3HqSgNx6lYHcepSD3HqShtF5kYi8eJKJu3iUh7p3lIS4dpSCtnaWgrR2moSydp+Hr3ahia13n4mrd5uHq3iXhKx4lYKwd5WCtHeWg7d3loW4eJWEuHiVhLh4lYO4eJWDuHiVgrd3lIG1d5SAs3eUgLN2loG0dZmDsXOehKpxoYSebqGFkmydh4dqmYmBZ5aNf2SWkJhhlpDGXZaP3FmVjNxVlIm+UpSFkk+Vg39Nl32ATJp2fkuccHpKnWx3Sp1sd0qdcHdKnXN5Sp10e0ucdX9KnXODSp1whkqdboZKnWyESp5tgkqeb4FKnXCASp1xfUyccn1PmXWCVJZ7jluTgKZjkYDGapF83G+Setxzk4DcepWH3IKUkNeKlJObkJWVeZKWlXSTl5Vxk5aWcZOVl3SSlJh5kpOWgJGTlIeRkpSKkZOWipGTmIqRk5mKkpOaiZKUmoeSlZuEkpidlpKcpMSRoLDcj6PC3I2j1NyKoufch6HyvISg8qKBn/Khf6DypHyh8ql6ovKweKPyt3ej3rt2pMq9daS0vnWjobt1o5O5dqKLuHaiiLV2oYiydqCJtHedibZ3moe5d5eEuneVgrZ3lIGyeJWBsXiWgrF3loG0dpaAtnaZg7R2moezdpqNsnWYk7R1lJm3dpCdu3aPn712jp+7do6iuHeOqbh3jrO5d4+6vXiQvsB4kb/CeJK/wniSwcJ4ksDCeJK+wHiSvMF4krzBeJG7wneRu8N3kLfDd5C0wnaQssJ2kLLAd5CzvneQtrx3kLi6d5C5vHeQuL53kbfAd5G1w3eRs8R3kbPDd5GzwHeRtL13kbS6d5G1vHeRtr53kbjAd5G6wHeQvb53kL+8d5C/uXeQvrh3kL64d5C+uHeQvrh3kb64d5G9uHeRvLh3kby4d5C8uHeQvrh3kMC4d5C/uHeQvrh3kLy4d5C7uHeQvLh3kL65d5G/uXeSwLp3lb66dpe5unaYsrh3l6m2d5Wfs3eTlrJ4k5CzeJSKtHiVhbZ3loG3d5d+t3eXe7Z3mHi0dph3s3aYdrF2mHiwd5l5rnebe653nnuud6B8sXaffLN2m321d5d+tHeUgLN3k4Gzd5OCtHeUgrR3lYKyd5WEsHeVha93lYavd5WCsXeVg7J3lYSxd5aFsHeZh8Z3nIncd52K3Hacitx2m4jcdpqI3Hacidx2n4rcdqSK3HWoitx1rIjcda+H3HWyiNx1s4ncdrOK3Hayi9x2sozXdrKLwnaxisN3sYnEeLGIxHixiMR4sYnEd7GL2XWxjNx0sYzcc7GK3HKxiddzsYjCdLGIwHWxib53sYu8d7GMzXaxjdx1sYzcc7GL3HKxidxzsYncdLGJ3HWxitx3sYvceLGM2HexjMV2sYzFdbGN2HSxjNx0sYzcdLGL3HSxitx1sYncdbGJ13WxiMV0sYfJdLKIynW0icZ1toy+dbWMuXWxirh2qoe5dqOFu3adg7l2moK2dpiBsneWgq93lYKtd5WCrHeUg653lYOxdpWEs3aUhLp1k4PWcpKC3G6Qgdxojn/cY41/3GCOf9xhkX/cZpSA3GyVg9xylYfcdZOJ3HaSi9x3korAd5OKrHeTial3k4eod5OFqneUg613lYKxd5WBtXeVgbd3lYC4d5WBr3eVga93loKvd5eCr3eag7F3nYWzd5+Gt3eehrp3nIS8d5mCvXaYgL11l327dJd4u3KXc7tvl265bpZptWyWZbFslmOvbJZkrm6WbKxxlnipdJWHp3eVlaZ6laCmfJWnpn2Vq6h+la+rfpWxr36VsbJ8la21epWmt3eVlrZzloCzbpdksWmXSrNlmTa2YZoquWCaILtfmxq6XpsYtl+bG7NgnSGvYp8or2WgMbBonz+za5xOt2+YYL1zlnS/d5aIvnqWmbx+lqi5gJayuIGWubiClr24gZa9uICWuLl+lq26e5aevHeWjLtzlne5b5ZitWuXT7Zpl0G4aJg6vWeYOL9nmDm/aJg+vmmYRL1sl0y/bpZVv3CXXcBxmWXCcpxqyHOdbct0m3DMdJh0yXWVd8V1lHnKdpR71HaUfdx3lIDcd5SC3HeVhNx3lYXcd5aE3HeZhMZ2nIS6dp+FvHafhb13nYa8d5qFuneXhLp3loS6d5aDu3eWgrp3loK5d5V+uHeWfrh3ln+4d5aAt3eXgrd4mYW4eJuIuXibirx4mou/eZiKwXmXicN6l4nCepeLv3uXjsx8l5DYfZeR3H2Wjtx8lojce5WA3HmVeNx4lXLcd5Rs3HaUaNx2lGbcdpRn3HaUaNx2lGjcdpRn3HaTZtx2k2bcdpNm3HaTZ9x2k2fcd5Ro3HeUaNx3lGrceJRt3HmUctx7lXfce5V73HuVftx7loDce5aA0XuVgLh7lX7Me5V83HuVetx7lnvce5Z+3HuWg9x8lonOfZaO0n2Wkdx9lpDcfZWN3HyVitx8lYncfJWI3HuVhtl6lYTHeZaBwHmYf755mX6+eZl9wHmYfMJ5lnvCeZV6wniVecJ4lHfAeJV3v3iVdr54lXe8eZV4unmWebl5mHu6eZl+vnmagcB5moS/eZiGvXmXh7l5l4e4eJeHuXiWh7p3lobRd5aF3HeWhNx3lYPcd5WC0HeVgbp3lYK7d5WDuneVg7l3lYO4dpWCuHaVgbh2lYC4d5aAtXeVgLN3lYGzd5WBtXeVgrl3lYS+d5SGwXeRiMN4jYnCeIqJv3iJiL94jYbCeJSDx3edgc93ooDcd6CB3HeUg9x3hIjcd3WN3HZuk9x1cpjcdX6Y3HaMltx3l5Lcd5yP3Hiajdx5l4zceZOJ3HqSh9x6kobcepOH3HqUh9x6lIfce5OF3HyTgtx8lH/ce5iB3Hubg9x7mIbce46H3HuFh9x7g4fceouK3HiWjdx4m47ceJmN3HmUiNx6kYXce5OE3HuXhdx5nIbcd6CI3Heiidx3oorVd5+Kynecir94mYu4eJeOtniXj7d5l5C4eZePuXmXjrx5l428eZaNunmWjbd5lYy0eZWMtXiVi7d4lYq4eJSIuXiUhrl4lIW4eJSFtXeUhbR3lIS1d5OCt3eTgbh3k3+4d5J+t3eSfrZ3kn61d5J+tnaTfrh2lH+8dpeBv3aZgcN2mIHDdpaBwHaUgb12k4K5dpSDuHaUg7h2lYO4d5WDuHeVgrh3lYK4d5WCr3eWga93l4Gvd5mBsHebgbF3nIG0d56Ct3efg7l3oIO5d6GEuXaihLh2pYW6dqiFvXaqhMB2rYTBdq6EwHavhL52r4S9dq6Dunaug7d2rYO2dqyDtXasg7p2rYTBdq+FyXawhc91sIXTdbCF1HWwhdR2sIXUdrGG1HaxhtN2soXSdbKE0XWzgtJ1s4LTdbOC0nWzg9B1s4TOdbOEz3WzhNB0s4LQdLJ8z3Owb8xyrGTJcqZhxnSgbcd1m33Kd5iJzneWic53lYPId5V+vXeVfrR3loGxeJeFtXiXiM94lozceJWP3HiVkNx4lo/cd5eN3HeXi9x3mIncd5eI3HeXiNx3l4rcd5aL3HaWi9x2l4rcdpeL3HaWjdx2lo7cd5WP3HeVjtx3lYvMd5SItXeUhbV3lIO1d5SCtneUgrd3loO4d5mDuXebgrp3m4G8d5iAvneVgL53lIC9d5OBvHeTgbl3k4G4d5OAuHeUf7h3lH64dpV9t3aVfbV2lXyy";
     const HEAD_CLIP_IDX = {};
     HEAD_TRACK_CLIPS.forEach((k, i) => { HEAD_CLIP_IDX[k] = i; });
     const HEAD_TRACK_BYTES = (() => {
@@ -7578,7 +7622,9 @@
       const curP = readClipFramePose(activeClip, frameIdx);
       if (prevClip === activeClip && prevFrameIdx >= 0 && prevFrameIdx !== frameIdx) {
         const meta = manifest?.clips?.[activeClip];
-        const interval = 1000 / (meta?.fps || 12.13);
+        const curBfPose = getActiveCareBuff(prefs.care);
+        const poseSpd = curBfPose && curBfPose.kind === "zoomie" ? 1.38 : 1.0;
+        const interval = 1000 / ((meta?.fps || 12.13) * poseSpd);
         const frac = Math.max(0, Math.min(1, (now - lastTick) / Math.max(16, interval)));
         return lerpPose(readClipFramePose(activeClip, prevFrameIdx), curP, frac);
       }
@@ -7900,7 +7946,7 @@
         // Hide front-only Cyber Frames whenever Hakimi faces away or sprints in full 90° side profile!
         const hideFrontGlasses =
           activeClip === "move_run" ||
-          (activeClip === "act_spin" && frameIdx >= 10 && frameIdx <= 21) ||
+          (activeClip === "act_spin" && frameIdx >= 9 && frameIdx <= 23) ||
           (activeClip === "click_tsundere" && frameIdx >= 19 && frameIdx <= 61) ||
           (activeClip === "play_waltz" && frameIdx >= 29 && frameIdx <= 40) ||
           (activeClip === "act_tail_pat" && frameIdx >= 47 && frameIdx <= 58);
@@ -8222,9 +8268,11 @@
 
       if (activeEggFx.kind === "zerog" && now < activeEggFx.until) {
         wantPivotY = 0.54;
+        const curBfZg = getActiveCareBuff(prefs.care);
+        const zgSpd = curBfZg && curBfZg.kind === "zoomie" ? 1.38 : 1.0;
         const t = (now - activeEggFx.start) / 1000;
-        const dur = (activeEggFx.until - activeEggFx.start) / 1000;
-        const env = Math.min(1, t / 0.85) * Math.min(1, (dur - t) / 0.9);
+        const dur = ((activeEggFx.until - activeEggFx.start) / 1000) / zgSpd;
+        const env = t >= dur ? 0 : Math.min(1, t / 0.85) * Math.min(1, Math.max(0, dur - t) / 0.9);
         extraRotDeg = 180 * env + Math.sin(t * 2.2) * 8 * env;
         extraY = -12 * env + Math.sin(t * 3.1) * 6 * env;
         wantFloatY = Math.round(34 * env + Math.sin(t * 2.4) * 6 * env);
@@ -8808,16 +8856,16 @@
 
       if (!manifest || !activeClip) { transitionToRest(100); drawRest(now); return; }
 
-      const meta = manifest.clips[activeClip];
-      const perSheet = meta?.framesPerSheet || manifest.framesPerSheet || 48;
-      const totalFrames = meta?.frames || manifest.frames || 96;
-      const clipCols = meta?.cols || manifest.cols || 8;
-      const clipFw = meta?.frameW || manifest.frameW || 600;
-      const clipFh = meta?.frameH || manifest.frameH || 400;
+      let meta = manifest.clips[activeClip];
+      let perSheet = meta?.framesPerSheet || manifest.framesPerSheet || 48;
+      let totalFrames = meta?.frames || manifest.frames || 96;
+      let clipCols = meta?.cols || manifest.cols || 8;
+      let clipFw = meta?.frameW || manifest.frameW || 600;
+      let clipFh = meta?.frameH || manifest.frameH || 400;
       const curBfSpd = getActiveCareBuff(prefs.care);
       const speedMult = curBfSpd && curBfSpd.kind === "zoomie" ? 1.38 : 1.0;
       const interval = 1000 / ((meta?.fps || 12.13) * speedMult);
-      const sustainRange = mode === "workloop" ? WORK_LOOP_RANGES[activeClip] : null;
+      let sustainRange = mode === "workloop" ? WORK_LOOP_RANGES[activeClip] : null;
       if (now - lastTick >= interval) {
         const nextFrameIdx = frameIdx + 1;
         // Skip pre-decoding 46MB Sheet 1 during single-sheet workloop clips (work_tool/think/wait/result all loop seamlessly in Sheet 0!)
@@ -8857,9 +8905,19 @@
             }
           } else {
             if (currentWorkState && currentWorkState !== "idle" && currentWorkState !== "success" && currentWorkState !== "error") {
+              const prevActive = activeClip;
               if (!pendingTransition) applyWorkState(currentWorkState);
               lastTick = now;
               if (mode === "rest") { drawRest(now); return; }
+              if (activeClip !== prevActive) {
+                meta = manifest.clips[activeClip];
+                perSheet = meta?.framesPerSheet || manifest.framesPerSheet || 48;
+                totalFrames = meta?.frames || manifest.frames || 96;
+                clipCols = meta?.cols || manifest.cols || 8;
+                clipFw = meta?.frameW || manifest.frameW || 600;
+                clipFh = meta?.frameH || manifest.frameH || 400;
+                sustainRange = mode === "workloop" ? WORK_LOOP_RANGES[activeClip] : null;
+              }
             } else {
               transitionToRest(120);
               if (!wandMode) facingLeft = false;
@@ -10269,7 +10327,7 @@
         const installedSet = new Set(manifest?.clips ? Object.keys(manifest.clips) : []);
         const installedN = installedSet.size || pack106State.installedCount || 18;
         const totalN = ALL_CATALOG_CLIP_KEYS.length;
-        const packReady = installedN >= Math.min(100, totalN);
+        const packReady = totalN >= 106 && installedN >= totalN;
         const curFestMode = prefs.festivalMode || "auto";
         const autoFestId = detectAutoFestival();
         const filteredKeys = ALL_CATALOG_CLIP_KEYS.filter((k) => activeClipCat === "all" || CLIP_META[k]?.cat === activeClipCat);

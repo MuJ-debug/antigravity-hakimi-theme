@@ -52,7 +52,7 @@ const CHECK_INJECTION_ONLY = process.argv.includes("--check-injection");
   process.env.no_proxy = merged;
 })();
 
-const VERSION = "11.32-dev.10";
+const VERSION = "11.32-dev.11";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -894,7 +894,7 @@ const VALID_FESTIVAL_MODES = [
   "winter",
 ];
 const DEFAULT_PACK106_ZIP_URL =
-  "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/wallpaper-packs-v1/antigravity-hakimi-106-pack-v2.zip";
+  "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/wallpaper-packs-v1/antigravity-hakimi-106-pack-v3.zip";
 
 function normalizeLocalTargetPath(rawInput) {
   if (typeof rawInput !== "string") return "";
@@ -2411,7 +2411,7 @@ function buildDynamicSheetsManifest() {
     catalogClips,
     installedCount,
     totalCatalogCount,
-    pack106Installed: installedCount >= Math.min(100, totalCatalogCount),
+    pack106Installed: totalCatalogCount >= 106 && installedCount >= totalCatalogCount,
   };
   sheetsCache = { stamp, expires: now + 2000, value };
   return value;
@@ -2455,14 +2455,14 @@ function emitPack106Status() {
   broadcastEvent("pack106-status", publicPack106Status());
 }
 
-const PACK106_HD_STAMP = path.join(SHEETS_DIR, ".pack106-esrgan7.stamp");
+const PACK106_HD_STAMP = path.join(SHEETS_DIR, ".pack106-esrgan8.stamp");
 function schedulePackRefresh() {
   setTimeout(() => {
     try {
       if (uninstallingPauseTick || updateRuntime.installing || pack106Runtime.installing) return;
       const dyn = buildDynamicSheetsManifest();
       if (dyn.pack106Installed && !fs.existsSync(PACK106_HD_STAMP)) {
-        console.log("[loop-companion] Refreshing installed 106-action pack to Neural Studio HD (wide-3x2-esrgan7)...");
+        console.log("[loop-companion] Refreshing installed 106-action pack to Neural Studio HD (wide-3x2-esrgan8)...");
         installPack106Archive().catch(() => {});
       }
     } catch {}
@@ -2470,7 +2470,7 @@ function schedulePackRefresh() {
 }
 
 async function installPack106Archive() {
-  if (pack106Runtime.installing) return publicPack106Status();
+  if (pack106Runtime.installing || updateRuntime.installing || updateRuntime.restarting) return publicPack106Status();
   pack106Runtime.installing = true;
   pack106Runtime.stage = "downloading";
   pack106Runtime.progressPct = 2;
@@ -2665,7 +2665,7 @@ function restartCompanionAndPet() {
 }
 
 async function applyGitHubUpdate() {
-  if (updateRuntime.installing || updateRuntime.restarting) {
+  if (updateRuntime.installing || updateRuntime.restarting || pack106Runtime.installing) {
     return { ok: true, alreadyInstalling: true, status: publicUpdateStatus() };
   }
   const hadCheckedUpdate = Boolean(updateRuntime.checkedAt && updateRuntime.hasUpdate);
@@ -4568,7 +4568,7 @@ function createHttpServer() {
 
     if (reqUrl.pathname === "/api/pack106/install") {
       if (req.method === "POST") {
-        if (pack106Runtime.installing) {
+        if (pack106Runtime.installing || updateRuntime.installing || updateRuntime.restarting) {
           res.writeHead(200, { "Content-Type": "application/json" });
           res.end(JSON.stringify({ ok: true, alreadyInstalling: true, status: publicPack106Status() }));
           return;
@@ -7241,6 +7241,105 @@ function buildInjectionScript(
   document.documentElement.dataset.ghSnow = "${currentPrefs.perfSnowFx !== false ? "1" : "0"}";
   document.documentElement.dataset.ghFps = "${VALID_PERF_PET_FPS.includes(Number(currentPrefs.perfPetFps)) ? Number(currentPrefs.perfPetFps) : 60}";
 
+  // Sync Antigravity's WebGL shaders (voice-speaking-glow, voice orb, home glow) with Hakimi's active preset:
+  // 1) Prevents dark-host uDark=1 from compositing near-black/muddy-sepia ramps over Daylight Porcelain;
+  // 2) Harmonizes agent voice glow (uAgentDeep/Core/Glint) to crystal sapphire/iris instead of yellow-brown.
+  if (!window.__ghWebglThemeHookInstalled) {
+    window.__ghWebglThemeHookInstalled = true;
+    const VOICE_PALETTES = {
+      daylight: {
+        deep: new Float32Array([0.18, 0.36, 0.86]),
+        core: new Float32Array([0.36, 0.58, 0.98]),
+        glint: new Float32Array([0.84, 0.90, 1.00]),
+      },
+      velvet: {
+        deep: new Float32Array([0.22, 0.16, 0.52]),
+        core: new Float32Array([0.54, 0.48, 0.96]),
+        glint: new Float32Array([0.88, 0.82, 1.00]),
+      },
+      aurora: {
+        deep: new Float32Array([0.08, 0.28, 0.48]),
+        core: new Float32Array([0.26, 0.68, 0.96]),
+        glint: new Float32Array([0.78, 0.94, 1.00]),
+      },
+      crystal: {
+        deep: new Float32Array([0.10, 0.24, 0.56]),
+        core: new Float32Array([0.36, 0.60, 0.98]),
+        glint: new Float32Array([0.80, 0.90, 1.00]),
+      },
+    };
+    const activeProgMap = new WeakMap();
+    const progInfoMap = new WeakMap();
+    const patchGlProto = (Ctor) => {
+      const proto = Ctor && Ctor.prototype;
+      if (!proto || proto.__ghPatched) return;
+      const origUseProgram = proto.useProgram;
+      const origDrawArrays = proto.drawArrays;
+      const origGetUniformLocation = proto.getUniformLocation;
+      const origUniform1f = proto.uniform1f;
+      const origUniform3fv = proto.uniform3fv;
+      if (
+        typeof origUseProgram !== "function" ||
+        typeof origDrawArrays !== "function" ||
+        typeof origGetUniformLocation !== "function" ||
+        typeof origUniform1f !== "function" ||
+        typeof origUniform3fv !== "function"
+      ) {
+        return;
+      }
+      Object.defineProperty(proto, "__ghPatched", { value: true, configurable: true });
+      proto.useProgram = function ghUseProgram(prog) {
+        if (prog) activeProgMap.set(this, prog);
+        else activeProgMap.delete(this);
+        return origUseProgram.call(this, prog);
+      };
+      proto.drawArrays = function ghDrawArrays(mode, first, count) {
+        try {
+          const rootDataset = document.documentElement && document.documentElement.dataset;
+          if (rootDataset && rootDataset.ghBg === "1") {
+            let prog = activeProgMap.get(this);
+            if (!prog) {
+              prog = this.getParameter(this.CURRENT_PROGRAM);
+              if (prog) activeProgMap.set(this, prog);
+            }
+            if (prog) {
+              let info = progInfoMap.get(prog);
+              if (!info) {
+                const uDark = origGetUniformLocation.call(this, prog, "uDark");
+                const uAgentDeep = origGetUniformLocation.call(this, prog, "uAgentDeep");
+                const uAgentCore = origGetUniformLocation.call(this, prog, "uAgentCore");
+                const uAgentGlint = origGetUniformLocation.call(this, prog, "uAgentGlint");
+                info = {
+                  hasThemeUniforms: Boolean(uDark || uAgentCore),
+                  uDark,
+                  uAgentDeep,
+                  uAgentCore,
+                  uAgentGlint,
+                };
+                progInfoMap.set(prog, info);
+              }
+              if (info.hasThemeUniforms) {
+                const preset = rootDataset.ghPreset || "crystal";
+                if (info.uDark) {
+                  origUniform1f.call(this, info.uDark, preset === "daylight" ? 0 : 1);
+                }
+                if (info.uAgentCore) {
+                  const pal = VOICE_PALETTES[preset] || VOICE_PALETTES.crystal;
+                  if (info.uAgentDeep) origUniform3fv.call(this, info.uAgentDeep, pal.deep);
+                  origUniform3fv.call(this, info.uAgentCore, pal.core);
+                  if (info.uAgentGlint) origUniform3fv.call(this, info.uAgentGlint, pal.glint);
+                }
+              }
+            }
+          }
+        } catch {}
+        return origDrawArrays.call(this, mode, first, count);
+      };
+    };
+    if (typeof WebGLRenderingContext !== "undefined") patchGlProto(WebGLRenderingContext);
+    if (typeof WebGL2RenderingContext !== "undefined") patchGlProto(WebGL2RenderingContext);
+  }
+
   // Sample the host before its body is made transparent by the wallpaper.
   let nativeBodyDark = null;
   function detectNativeDarkTheme() {
@@ -8302,6 +8401,35 @@ function buildInjectionScript(
     html [data-testid="holiday-frost-overlay"] canvas {
       filter: brightness(1.26) contrast(1.10) drop-shadow(0 0 5px rgba(196, 232, 255, 0.50));
     }
+    html .surface-composer .voice-glow-ring {
+      box-shadow: 0 0 0 1px rgba(126, 178, 255, 0.24), 0 0 22px rgba(114, 164, 255, 0.14) !important;
+    }
+    html [data-testid="voice-speaking-glow"] canvas[data-renderer="fallback"] {
+      background: radial-gradient(closest-side, rgba(96, 162, 255, 0.62) 0%, rgba(114, 152, 248, 0.44) 32%, rgba(84, 128, 236, 0.18) 64%, rgba(64, 108, 224, 0) 100%) !important;
+    }
+    html [data-testid="live-docked"] {
+      border-radius: 16px !important;
+      background-color: rgba(14, 20, 46, 0.86) !important;
+      background-image:
+        var(--gh-grain-img),
+        linear-gradient(90deg, transparent 8%, rgba(186, 220, 255, 0.42) 34%, rgba(248, 228, 180, 0.40) 50%, rgba(250, 178, 226, 0.38) 66%, transparent 92%),
+        linear-gradient(145deg, var(--gh-glass-a) 0%, var(--gh-glass-b) 54%, var(--gh-glass-c) 100%) !important;
+      background-size: var(--gh-grain-size), 100% 1px, 100% 100% !important;
+      background-repeat: repeat, no-repeat, no-repeat !important;
+      background-position: 0 0, top center, 0 0 !important;
+      border: 1px solid var(--gh-bevel-border) !important;
+      box-shadow:
+        0 8px 26px rgba(4, 6, 22, 0.44),
+        inset 0 1px 0 rgba(238, 244, 255, 0.20) !important;
+    }
+    html:not([data-gh-glass="off"]):not([data-gh-gpu="0"]) [data-testid="live-docked"] {
+      -webkit-backdrop-filter: blur(var(--gh-blur-panel)) saturate(var(--gh-sat-panel)) !important;
+      backdrop-filter: blur(var(--gh-blur-panel)) saturate(var(--gh-sat-panel)) !important;
+    }
+    html:is([data-gh-glass="off"], [data-gh-gpu="0"]) [data-testid="live-docked"] {
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
+    }
 
     /* Right Overview Card: Frosted Crystal Micro-Grain + Cursor Specular + Concentric Double-Bezel */
     html .animate-overview-panel {
@@ -8420,6 +8548,8 @@ function buildInjectionScript(
     html [role="menu"], html [role="listbox"]:not(:empty), html .bg-popover,
     html .agy-overlay, html [data-hover-card-popup], html [data-select-popup],
     html [role="tooltip"].surface-glass, html .compact-tooltip,
+    html .agy-selection-pill, html .selection-popup .surface-glass,
+    html .agy-takeover-card, html .agy-fastpick.surface-glass, html .quick-input-widget.surface-glass,
     html [data-radix-popper-content-wrapper] [role="menu"] {
       background-color: var(--gh-modal-solid, rgba(18, 21, 46, 0.94)) !important;
       background-image:
@@ -8846,6 +8976,11 @@ function buildInjectionScript(
       --onyx-key: rgba(255, 255, 255, 0.94) !important;
       --onyx-selected: rgba(224, 238, 255, 0.72) !important;
       --nux-focus-ring: rgba(78, 138, 248, 0.44) !important;
+      --glass: rgba(248, 251, 255, 0.92) !important;
+      --glass-border: rgba(108, 144, 218, 0.28) !important;
+      --glass-highlight: rgba(255, 255, 255, 0.96) !important;
+      --glass-shadow: 0 10px 26px -8px rgba(38, 64, 134, 0.14), 0 2px 8px -2px rgba(38, 64, 134, 0.08) !important;
+      --nux-chip-shadow: 0 6px 18px -4px rgba(38, 64, 134, 0.14), 0 2px 6px -1px rgba(38, 64, 134, 0.08) !important;
 
       --background: #f4f8ff !important;
       --color-background: #f4f8ff !important;
@@ -8973,6 +9108,11 @@ function buildInjectionScript(
       --accent: rgba(114, 152, 244, 0.13) !important;
       --accent-foreground: #16203d !important;
       --border: rgba(108, 142, 214, 0.22) !important;
+      --glass: rgba(248, 251, 255, 0.92) !important;
+      --glass-border: rgba(108, 144, 218, 0.28) !important;
+      --glass-highlight: rgba(255, 255, 255, 0.96) !important;
+      --glass-shadow: 0 10px 26px -8px rgba(38, 64, 134, 0.14), 0 2px 8px -2px rgba(38, 64, 134, 0.08) !important;
+      --nux-chip-shadow: 0 6px 18px -4px rgba(38, 64, 134, 0.14), 0 2px 6px -1px rgba(38, 64, 134, 0.08) !important;
       --input: rgba(255, 255, 255, 0.78) !important;
       --sidebar-foreground: #182342 !important;
       --vscode-foreground: #16203d !important;
@@ -9000,6 +9140,11 @@ function buildInjectionScript(
       --vscode-editorWidget-background: #fafcff !important;
       --muted-foreground: #4b587c !important;
       --border: rgba(108, 142, 214, 0.22) !important;
+      --glass: rgba(248, 251, 255, 0.92) !important;
+      --glass-border: rgba(108, 144, 218, 0.28) !important;
+      --glass-highlight: rgba(255, 255, 255, 0.96) !important;
+      --glass-shadow: 0 10px 26px -8px rgba(38, 64, 134, 0.14), 0 2px 8px -2px rgba(38, 64, 134, 0.08) !important;
+      --nux-chip-shadow: 0 6px 18px -4px rgba(38, 64, 134, 0.14), 0 2px 6px -1px rgba(38, 64, 134, 0.08) !important;
     }
     /* Light-mode inverted bg-foreground / text-background pills keep crisp snow-white ink */
     html[data-gh-preset="daylight"] .text-background,
@@ -9247,6 +9392,29 @@ function buildInjectionScript(
     html[data-gh-preset="daylight"] [data-testid="holiday-frost-overlay"] canvas {
       filter: brightness(0.96) contrast(1.08) drop-shadow(0 1px 4px rgba(82, 134, 224, 0.28));
     }
+    html[data-gh-preset="daylight"] .surface-composer .voice-glow-ring {
+      box-shadow: 0 0 0 1px rgba(88, 148, 246, 0.26), 0 12px 30px -14px rgba(56, 108, 214, 0.16) !important;
+    }
+    html[data-gh-preset="daylight"] [data-testid="voice-speaking-glow"] canvas[data-renderer="fallback"] {
+      background: radial-gradient(closest-side, rgba(96, 168, 252, 0.42) 0%, rgba(128, 184, 255, 0.28) 36%, rgba(168, 208, 255, 0.12) 68%, rgba(244, 248, 255, 0) 100%) !important;
+    }
+    html[data-gh-preset="daylight"] [data-testid="live-docked"] {
+      border-radius: 16px !important;
+      background-color: rgba(248, 252, 255, 0.93) !important;
+      background-image:
+        var(--gh-grain-img),
+        linear-gradient(90deg, transparent 8%, rgba(86, 162, 255, 0.38) 34%, rgba(244, 194, 96, 0.34) 50%, rgba(232, 144, 206, 0.34) 66%, transparent 92%),
+        linear-gradient(145deg, rgba(246, 251, 255, 0.96) 0%, rgba(250, 250, 255, 0.93) 54%, rgba(254, 246, 253, 0.92) 100%) !important;
+      background-size: var(--gh-grain-size), 100% 1px, 100% 100% !important;
+      background-repeat: no-repeat, no-repeat, no-repeat !important;
+      background-position: 0 0, top center, 0 0 !important;
+      border: 1px solid rgba(108, 144, 218, 0.28) !important;
+      color: #16203d !important;
+      box-shadow:
+        0 8px 24px rgba(38, 64, 134, 0.10),
+        0 2px 6px rgba(38, 64, 134, 0.06),
+        inset 0 1px 0 rgba(255, 255, 255, 0.96) !important;
+    }
     html[data-gh-preset="daylight"] .animate-overview-panel {
       background-image:
         radial-gradient(280px circle at var(--gh-mx, -999px) var(--gh-my, -999px), var(--gh-spec-core), var(--gh-spec-mid) 44%, transparent 72%),
@@ -9297,6 +9465,8 @@ function buildInjectionScript(
         [role="dialog"]:not([data-testid="media-modal"]), [role="alertdialog"], .aux-drawer-popup, [data-testid="webview-prompt-card"],
         [data-testid="webview-device-chooser-bubble"], [role="menu"], [role="listbox"]:not(:empty), .bg-popover,
         .agy-overlay, [data-hover-card-popup], [data-select-popup], [role="tooltip"].surface-glass,
+        .agy-selection-pill, .selection-popup .surface-glass, .agy-takeover-card,
+        .agy-fastpick.surface-glass, .quick-input-widget.surface-glass,
         .compact-tooltip, [popover]
       ) {
         --background: var(--gh-modal-solid) !important;
@@ -9326,6 +9496,30 @@ function buildInjectionScript(
         background: var(--gh-modal-solid) !important;
         color: #16203d !important;
         border-color: var(--gh-bevel-border) !important;
+      }
+      html[data-gh-preset="daylight"] body :is(.agy-selection-pill, .selection-popup .surface-glass):not([data-gh-noop]) {
+        background-color: rgba(248, 252, 255, 0.94) !important;
+        background-image: linear-gradient(135deg, rgba(244, 250, 255, 0.95) 0%, rgba(250, 249, 255, 0.93) 54%, rgba(254, 244, 252, 0.93) 100%) !important;
+        border: 1px solid rgba(98, 142, 228, 0.34) !important;
+        color: #16203d !important;
+        -webkit-backdrop-filter: blur(var(--gh-blur-panel, 28px)) saturate(var(--gh-sat-panel, 180%)) !important;
+        backdrop-filter: blur(var(--gh-blur-panel, 28px)) saturate(var(--gh-sat-panel, 180%)) !important;
+        box-shadow:
+          0 6px 18px rgba(38, 64, 134, 0.13),
+          0 2px 6px rgba(38, 64, 134, 0.08),
+          inset 0 1px 0 rgba(255, 255, 255, 0.96) !important;
+      }
+      html[data-gh-preset="daylight"] body :is(.agy-selection-pill, .selection-popup .surface-glass) button {
+        color: #16203d !important;
+        border-color: rgba(108, 144, 218, 0.24) !important;
+      }
+      html[data-gh-preset="daylight"] body :is(.agy-selection-pill, .selection-popup .surface-glass) button:hover {
+        background: linear-gradient(135deg, rgba(96, 160, 252, 0.16), rgba(232, 148, 212, 0.14)) !important;
+        color: #0f1936 !important;
+      }
+      html[data-gh-preset="daylight"] body :is(.agy-selection-pill, .selection-popup .surface-glass) button span.opacity-50 {
+        color: #4c5d87 !important;
+        opacity: 0.85 !important;
       }
     }
     html[data-gh-preset="daylight"] body :is(.agy-dialog, [role="dialog"]:not([data-hover-card-popup]), [role="alertdialog"], .aux-drawer-popup) .bg-card {
@@ -15720,28 +15914,32 @@ function buildInjectionScript(
 
   let peekIdlePurgeTimer = null;
   function purgePeekWebpSheets(keep = []) {
-    for (const [fn, img] of peekImgCache) {
+    for (const [ck, img] of peekImgCache) {
+      const fn = ck.split("@")[0];
       if (!fn.endsWith(".webp") || keep.includes(fn)) continue;
-      peekImgCache.delete(fn);
+      peekImgCache.delete(ck);
       try { img.src = ""; } catch {}
     }
   }
 
   // Phase-locked Sheet-0 sustain loop ranges matching WORK_LOOP_RANGES in pet-window.html
   const PEEK_SUSTAIN_RANGES = {
-    work_tool: [28, 47],
-    work_think: [28, 47],
-    work_wait: [22, 47],
-    work_result: [22, 47],
-    act_code: [10, 47],
-    act_note: [23, 47],
+    work_tool: [27, 47],
+    work_think: [27, 47],
+    work_wait: [21, 47],
+    work_result: [37, 47],
+    act_code: [32, 55],
+    act_note: [29, 50],
+    txt_deep_think: [30, 42],
   };
 
   function loadPeekAsset(fileName, cb, onErr) {
     if (fileName.endsWith(".webp")) {
       if (peekIdlePurgeTimer) { clearTimeout(peekIdlePurgeTimer); peekIdlePurgeTimer = null; }
     }
-    const cached = peekImgCache.get(fileName);
+    const assetVer = fileName.endsWith(".webp") ? (peekManifestCache?.layoutVersion || "esrgan8") : "esrgan8";
+    const cacheKey = fileName + "@" + assetVer;
+    const cached = peekImgCache.get(cacheKey);
     if (cached && cached.complete && cached.naturalWidth > 0) {
       if (cb) cb(cached);
       return cached;
@@ -15762,8 +15960,8 @@ function buildInjectionScript(
       im.__failed = true;
       if (onErr) onErr();
     }, { once: true });
-    im.src = PEEK_SHEETS_BASE + fileName + "?v=" + (fileName.endsWith(".webp") ? encodeURIComponent(peekManifestCache?.layoutVersion || "esrgan7") : "esrgan7");
-    peekImgCache.set(fileName, im);
+    im.src = PEEK_SHEETS_BASE + fileName + "?v=" + encodeURIComponent(assetVer);
+    peekImgCache.set(cacheKey, im);
     return im;
   }
 
@@ -15778,8 +15976,10 @@ function buildInjectionScript(
   }
 
   let peekRequest = 0;
+  let peekPendingWorkClip = "";
   function stopPeekClip(restoreRest = true) {
     peekRequest++;
+    peekPendingWorkClip = "";
     cancelPeekFrame();
     peekActiveClip = null;
     if (restoreRest) {
@@ -15796,103 +15996,120 @@ function buildInjectionScript(
   }
 
   let peekManifestCache = null;
-  let peekManifestLoading = false;
-  function ensurePeekManifest() {
-    if (peekManifestCache || peekManifestLoading) return;
-    peekManifestLoading = true;
-    fetch("http://127.0.0.1:${PORT}/sheets/manifest.json", { cache: "no-store" })
+  let peekManifestPromise = null;
+  function ensurePeekManifest(force = false) {
+    if (!force && peekManifestCache) return Promise.resolve(peekManifestCache);
+    if (!force && peekManifestPromise) return peekManifestPromise;
+    peekManifestPromise = fetch("http://127.0.0.1:${PORT}/sheets/manifest.json", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
-      .then((m) => { if (m && m.clips) peekManifestCache = m; })
-      .catch(() => {})
-      .finally(() => { peekManifestLoading = false; });
+      .then((m) => {
+        if (m && m.clips) peekManifestCache = m;
+        return peekManifestCache;
+      })
+      .catch(() => peekManifestCache)
+      .finally(() => { peekManifestPromise = null; });
+    return peekManifestPromise;
   }
   ensurePeekManifest();
 
-  function playPeekClip(clipName, loop = false) {
+  function playPeekClip(clipName, loop = false, isWorkClip = false) {
     if (!peekCtx || !document.getElementById(COMPOSER_PEEK_ID)) return;
     const request = ++peekRequest;
+    peekPendingWorkClip = isWorkClip ? clipName : "";
     if (isWorkbenchMinimized()) {
       peekActiveClip = loop ? { name: clipName, sheet: null, loop: true, deferred: true } : null;
       return;
     }
-    ensurePeekManifest();
-    const meta = peekManifestCache?.clips?.[clipName] || null;
-    const sheetFiles = Array.isArray(meta?.files) && meta.files.length > 0 ? meta.files : [clipName + "_0.webp"];
-    const startWith = (sheet0) => {
-      if (request !== peekRequest || !peekCtx || !peekCanvas?.isConnected || workbenchSleeping) return;
-      cancelPeekFrame();
-      const isCompact = sheet0.naturalWidth > 0 && sheet0.naturalWidth <= 4200;
-      const cols = Number(meta?.cols) || (isCompact ? 9 : 8);
-      const fw = Number(meta?.frameWidth) || (isCompact ? 450 : 600);
-      const fh = Number(meta?.frameHeight) || (isCompact ? 300 : 400);
-      const framesPerSheet = Number(meta?.framesPerSheet) || (isCompact ? 72 : 48);
-      const totalFrames = Number(meta?.frames) || framesPerSheet;
-      const fpsCap = Math.max(10, Number(document.documentElement.dataset.ghFps) || 60);
-      const fps = Math.min(fpsCap, Number(meta?.fps) || (isCompact ? 9.1 : 12.13));
-      const sxOff = Math.round(fw * (80 / 600));
-      const syOff = Math.round(fh * (3 / 400));
-      const sw = Math.round(fw * (440 / 600));
-      const sh = Math.round(fh * (259 / 400));
-      const sustain = loop ? PEEK_SUSTAIN_RANGES[clipName] : null;
-      const loopStart = sustain ? Math.min(sustain[0], totalFrames - 2) : 0;
-      const loopEnd = sustain ? Math.min(sustain[1], totalFrames - 1) : totalFrames - 1;
-      const loopSpan = Math.max(1, loopEnd - loopStart + 1);
-      // Loading a second sheet must not evict sheet zero. Sustain loops
-      // whose final cel is on the first sheet never request the second one.
-      const files = sheetFiles.slice(0, 1 + Math.floor(loopEnd / framesPerSheet));
-      purgePeekWebpSheets(files);
-      const sheets = files.map((fn, idx) => (idx === 0 ? sheet0 : loadPeekAsset(fn)));
-      const clip = { name: clipName, sheet: sheet0, sheets, loop, startedAt: performance.now(), lastIdx: -1 };
-      peekActiveClip = clip;
-      const step = (now) => {
-        if (peekActiveClip !== clip || !peekCtx || !peekCanvas?.isConnected) {
-          peekClipRaf = 0;
-          return;
-        }
-        if (workbenchSleeping || document.hidden) {
-          peekClipRaf = 0;
-          if (!clip.loop) peekActiveClip = null;
-          return;
-        }
-        const elapsed = (now - clip.startedAt) / 1000;
-        const rawIdx = Math.floor(elapsed * fps);
-        if (!clip.loop && rawIdx >= totalFrames) {
-          stopPeekClip(true);
-          return;
-        }
-        const idx = !clip.loop
-          ? rawIdx
-          : (rawIdx <= loopEnd ? rawIdx : loopStart + ((rawIdx - loopStart) % loopSpan));
-        if (idx !== clip.lastIdx) {
-          const sIdx = Math.min(sheets.length - 1, Math.floor(idx / framesPerSheet));
-          const localIdx = idx - sIdx * framesPerSheet;
-          const activeImg = sheets[sIdx];
-          if (activeImg && activeImg.complete && activeImg.naturalWidth > 0) {
-            clip.lastIdx = idx;
-            const col = localIdx % cols;
-            const row = (localIdx / cols) | 0;
-            peekCtx.clearRect(0, 0, peekCvsW, peekCvsH);
-            peekCtx.drawImage(activeImg, col * fw + sxOff, row * fh + syOff, sw, sh, 0, 0, peekCvsW, peekCvsH);
+    const launchWithManifest = () => {
+      if (request !== peekRequest || !peekCtx || !document.getElementById(COMPOSER_PEEK_ID) || workbenchSleeping) return;
+      const root = peekManifestCache || {};
+      const meta = root?.clips?.[clipName] || null;
+      const sheetFiles = Array.isArray(meta?.files) && meta.files.length > 0 ? meta.files : [clipName + "_0.webp"];
+      const startWith = (sheet0) => {
+        if (request !== peekRequest || !peekCtx || !peekCanvas?.isConnected || workbenchSleeping) return;
+        peekPendingWorkClip = "";
+        cancelPeekFrame();
+        const isCompact = sheet0.naturalWidth > 0 && sheet0.naturalWidth <= 4200;
+        const cols = Number(meta?.cols) || Number(root.cols) || (isCompact ? 9 : 8);
+        const fw = Number(meta?.frameW || meta?.frameWidth) || Number(root.frameW) || (isCompact ? 450 : 600);
+        const fh = Number(meta?.frameH || meta?.frameHeight) || Number(root.frameH) || (isCompact ? 300 : 400);
+        const framesPerSheet = Number(meta?.framesPerSheet) || Number(root.framesPerSheet) || (isCompact ? 72 : 48);
+        const totalFrames = Math.min(
+          Number(meta?.frames) || Number(root.frames) || sheetFiles.length * framesPerSheet,
+          sheetFiles.length * framesPerSheet
+        );
+        const fps = Number(meta?.fps) || Number(root.fps) || (isCompact ? 10.5 : 12.13);
+        const sxOff = Math.round(fw * (80 / 600));
+        const syOff = Math.round(fh * (3 / 400));
+        const sw = Math.round(fw * (440 / 600));
+        const sh = Math.round(fh * (259 / 400));
+        const sustain = loop ? PEEK_SUSTAIN_RANGES[clipName] : null;
+        const loopStart = sustain ? Math.min(sustain[0], totalFrames - 2) : 0;
+        const loopEnd = sustain ? Math.min(sustain[1], totalFrames - 1) : totalFrames - 1;
+        const loopSpan = Math.max(1, loopEnd - loopStart + 1);
+        // Loading a second sheet must not evict sheet zero. Sustain loops
+        // whose final cel is on the first sheet never request the second one.
+        const files = sheetFiles.slice(0, 1 + Math.floor(loopEnd / framesPerSheet));
+        purgePeekWebpSheets(files);
+        const sheets = files.map((fn, idx) => (idx === 0 ? sheet0 : loadPeekAsset(fn)));
+        const clip = { name: clipName, sheet: sheet0, sheets, loop, startedAt: performance.now(), lastIdx: -1 };
+        peekActiveClip = clip;
+        const step = (now) => {
+          if (peekActiveClip !== clip || !peekCtx || !peekCanvas?.isConnected) {
+            peekClipRaf = 0;
+            return;
           }
-        }
-        // Wake just before the next cel, retaining rAF alignment and immediate decode retries.
-        const delay = clip.startedAt + (rawIdx + 1) * 1000 / fps - performance.now() - 18;
-        if (idx === clip.lastIdx && delay > 16) {
-          peekClipRaf = 0;
-          peekFrameTimer = setTimeout(() => {
-            peekFrameTimer = null;
-            if (peekActiveClip === clip && !instanceDisposed) peekClipRaf = requestAnimationFrame(step);
-          }, delay);
-        } else {
-          peekClipRaf = requestAnimationFrame(step);
-        }
+          if (workbenchSleeping || document.hidden) {
+            peekClipRaf = 0;
+            if (!clip.loop) peekActiveClip = null;
+            return;
+          }
+          const elapsed = (now - clip.startedAt) / 1000;
+          const rawIdx = Math.floor(elapsed * fps);
+          if (!clip.loop && rawIdx >= totalFrames) {
+            if (peekWorkState && peekWorkState !== "idle" && peekWorkState !== "success" && peekWorkState !== "error") {
+              applyPeekWorkState(peekWorkState);
+            } else {
+              stopPeekClip(true);
+            }
+            return;
+          }
+          const idx = !clip.loop
+            ? rawIdx
+            : (rawIdx <= loopEnd ? rawIdx : loopStart + ((rawIdx - loopStart) % loopSpan));
+          if (idx !== clip.lastIdx) {
+            const sIdx = Math.min(sheets.length - 1, Math.floor(idx / framesPerSheet));
+            const localIdx = idx - sIdx * framesPerSheet;
+            const activeImg = sheets[sIdx];
+            if (activeImg && activeImg.complete && activeImg.naturalWidth > 0) {
+              clip.lastIdx = idx;
+              const col = localIdx % cols;
+              const row = (localIdx / cols) | 0;
+              peekCtx.clearRect(0, 0, peekCvsW, peekCvsH);
+              peekCtx.drawImage(activeImg, col * fw + sxOff, row * fh + syOff, sw, sh, 0, 0, peekCvsW, peekCvsH);
+            }
+          }
+          // Wake just before the next cel, retaining rAF alignment and immediate decode retries.
+          const delay = clip.startedAt + (rawIdx + 1) * 1000 / fps - performance.now() - 18;
+          if (idx === clip.lastIdx && delay > 16) {
+            peekClipRaf = 0;
+            peekFrameTimer = setTimeout(() => {
+              peekFrameTimer = null;
+              if (peekActiveClip === clip && !instanceDisposed) peekClipRaf = requestAnimationFrame(step);
+            }, delay);
+          } else {
+            peekClipRaf = requestAnimationFrame(step);
+          }
+        };
+        peekClipRaf = requestAnimationFrame(step);
       };
-      peekClipRaf = requestAnimationFrame(step);
+      const fallbackClip = clipName.startsWith("move_") ? "move_step" : "click_happy";
+      loadPeekAsset(sheetFiles[0], startWith, () => {
+        if (request === peekRequest && clipName !== fallbackClip) playPeekClip(fallbackClip, loop, isWorkClip);
+      });
     };
-    const fallbackClip = clipName.startsWith("move_") ? "move_step" : "click_happy";
-    loadPeekAsset(sheetFiles[0], startWith, () => {
-      if (request === peekRequest && clipName !== fallbackClip) playPeekClip(fallbackClip, loop);
-    });
+    if (peekManifestCache) launchWithManifest();
+    else ensurePeekManifest().then(launchWithManifest);
   }
 
   // Parent-window WebAudio player for perched Hakimi (avoids cross-origin iframe autoplay blocks on Win/Mac/Linux)
@@ -16093,8 +16310,8 @@ function buildInjectionScript(
     };
     const cfg = map[peekWorkState];
     if (cfg) {
-      if (!peekActiveClip || peekActiveClip.name !== cfg.clip) {
-        playPeekClip(cfg.clip, cfg.loop);
+      if (!peekActiveClip || peekActiveClip.name !== cfg.clip || Boolean(peekActiveClip.loop) !== Boolean(cfg.loop)) {
+        playPeekClip(cfg.clip, cfg.loop, true);
       }
       if (
         cfg.sound &&
@@ -16109,7 +16326,7 @@ function buildInjectionScript(
           playPeekWav(cfg.sound, 0.34);
         }
       }
-    } else if (peekActiveClip && peekActiveClip.name.startsWith("work_")) {
+    } else if ((peekActiveClip && peekActiveClip.name.startsWith("work_")) || peekPendingWorkClip) {
       stopPeekClip(true);
     }
   }
@@ -17732,6 +17949,22 @@ function buildInjectionScript(
         try {
           const d = JSON.parse(ev.data);
           if (typeof d?.state === "string") applyPeekWorkState(d.state, d);
+        } catch {}
+      });
+      sidebarEs.addEventListener("manifest-updated", () => {
+        try {
+          const activeSnap = peekActiveClip
+            ? { name: peekActiveClip.name, loop: Boolean(peekActiveClip.loop) }
+            : (peekPendingWorkClip ? { name: peekPendingWorkClip, loop: true } : null);
+          peekManifestCache = null;
+          purgePeekWebpSheets([]);
+          ensurePeekManifest(true).then(() => {
+            if (activeSnap && ((peekActiveClip && peekActiveClip.name === activeSnap.name) || (!peekActiveClip && peekWorkState && peekWorkState !== "idle"))) {
+              playPeekClip(activeSnap.name, activeSnap.loop, activeSnap.name.startsWith("work_"));
+            } else if (!peekActiveClip) {
+              drawPeekStill(Date.now() < peekNapUntil ? "sleep.png" : "rest.png");
+            }
+          });
         } catch {}
       });
       sidebarEs.addEventListener("quota", (ev) => {
