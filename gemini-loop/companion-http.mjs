@@ -112,6 +112,7 @@ export function createEventStreamHub() {
       heartbeat ??= setInterval(() => write(": ping\n\n"), 20000);
     },
     broadcast(name, data) {
+      if (!clients.size) return;
       write("event: " + name + "\ndata: " + JSON.stringify(data) + "\n\n");
     },
     close() {

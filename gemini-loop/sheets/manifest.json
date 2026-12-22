@@ -1,5 +1,5 @@
 {
-  "layoutVersion": "wide-3x2-esrgan6",
+  "layoutVersion": "wide-3x2-esrgan8",
   "cols": 8,
   "rows": 6,
   "framesPerSheet": 48,
@@ -141,8 +141,8 @@
       "files": [
         "act_doze_wake_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 7.5,
+      "fps": 9.6,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -155,8 +155,8 @@
       "files": [
         "act_mirror_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -169,8 +169,8 @@
       "files": [
         "act_code_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -183,8 +183,8 @@
       "files": [
         "act_knock_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -197,8 +197,8 @@
       "files": [
         "act_curtsy_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -211,8 +211,8 @@
       "files": [
         "act_fan_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -225,8 +225,8 @@
       "files": [
         "act_brush_teeth_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -239,8 +239,8 @@
       "files": [
         "act_hum_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.261,
+      "fps": 11.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -253,8 +253,8 @@
       "files": [
         "act_nap_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 7.5,
+      "fps": 9.6,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -267,8 +267,8 @@
       "files": [
         "act_sneak_snack_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -281,8 +281,8 @@
       "files": [
         "act_note_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -295,8 +295,8 @@
       "files": [
         "act_outfit_try_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.261,
+      "fps": 11.5,
       "cols": 8,
       "rows": 9,
       "framesPerSheet": 72,
@@ -309,8 +309,8 @@
       "files": [
         "act_stretch_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -323,8 +323,8 @@
       "files": [
         "act_squish_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.261,
+      "fps": 11.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -337,8 +337,8 @@
       "files": [
         "act_spin_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.261,
+      "fps": 11.5,
       "cols": 8,
       "rows": 9,
       "framesPerSheet": 72,
@@ -351,8 +351,8 @@
       "files": [
         "act_startled_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.261,
+      "fps": 11.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -365,8 +365,8 @@
       "files": [
         "act_tail_pat_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.261,
+      "fps": 11.5,
       "cols": 8,
       "rows": 9,
       "framesPerSheet": 72,
@@ -379,8 +379,8 @@
       "files": [
         "act_yawn_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 7.5,
+      "fps": 9.6,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -393,8 +393,8 @@
       "files": [
         "bal_frown_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -407,8 +407,8 @@
       "files": [
         "bal_empty_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -421,8 +421,8 @@
       "files": [
         "bal_normal_0.webp"
       ],
-      "duration": 8.0,
-      "fps": 9.0,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -435,8 +435,8 @@
       "files": [
         "bal_zero_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -449,8 +449,8 @@
       "files": [
         "bal_jingling_0.webp"
       ],
-      "duration": 8.0,
-      "fps": 9.0,
+      "duration": 6.261,
+      "fps": 11.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -463,8 +463,8 @@
       "files": [
         "bal_full_0.webp"
       ],
-      "duration": 8.0,
-      "fps": 9.0,
+      "duration": 6.261,
+      "fps": 11.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -477,8 +477,8 @@
       "files": [
         "eat_breakfast_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -491,8 +491,8 @@
       "files": [
         "eat_dinner_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -505,8 +505,8 @@
       "files": [
         "eat_icecream_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -519,8 +519,8 @@
       "files": [
         "eat_crab_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -533,8 +533,8 @@
       "files": [
         "eat_hotpot_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -547,8 +547,8 @@
       "files": [
         "eat_lunch_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -561,8 +561,8 @@
       "files": [
         "eat_noodles_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -575,8 +575,8 @@
       "files": [
         "eat_rice_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -589,8 +589,8 @@
       "files": [
         "eat_snack_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -603,8 +603,8 @@
       "files": [
         "eat_tanghulu_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -617,8 +617,8 @@
       "files": [
         "eat_watermelon_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -631,8 +631,8 @@
       "files": [
         "fireworks_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.261,
+      "fps": 11.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -645,8 +645,8 @@
       "files": [
         "play_balloon_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -659,8 +659,8 @@
       "files": [
         "play_animals_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -673,8 +673,8 @@
       "files": [
         "play_bubbles_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -703,8 +703,8 @@
       "files": [
         "play_car_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -717,8 +717,8 @@
       "files": [
         "play_butterflies_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -731,8 +731,8 @@
       "files": [
         "play_cards_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -745,8 +745,8 @@
       "files": [
         "play_cube_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -759,8 +759,8 @@
       "files": [
         "play_dove_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -773,8 +773,8 @@
       "files": [
         "play_flute_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -787,8 +787,8 @@
       "files": [
         "play_gamer_rage_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.261,
+      "fps": 11.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -801,8 +801,8 @@
       "files": [
         "play_gemini_stars_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -815,8 +815,8 @@
       "files": [
         "play_gomoku_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -829,8 +829,8 @@
       "files": [
         "play_gift_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -843,8 +843,8 @@
       "files": [
         "play_idol_dance_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.261,
+      "fps": 11.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -857,8 +857,8 @@
       "files": [
         "play_juggle_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.261,
+      "fps": 11.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -871,8 +871,8 @@
       "files": [
         "play_kite_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -885,8 +885,8 @@
       "files": [
         "play_pet_cat_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -899,8 +899,8 @@
       "files": [
         "play_magic_flower_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -913,8 +913,8 @@
       "files": [
         "play_shuttlecock_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.261,
+      "fps": 11.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -927,8 +927,8 @@
       "files": [
         "play_pop_orb_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.261,
+      "fps": 11.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -941,8 +941,8 @@
       "files": [
         "play_rocking_horse_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.261,
+      "fps": 11.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -955,8 +955,8 @@
       "files": [
         "play_swing_dance_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.261,
+      "fps": 11.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -969,8 +969,8 @@
       "files": [
         "play_top_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.261,
+      "fps": 11.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -983,8 +983,8 @@
       "files": [
         "play_swing_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.261,
+      "fps": 11.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -997,8 +997,8 @@
       "files": [
         "play_violin_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -1011,8 +1011,8 @@
       "files": [
         "play_waltz_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.261,
+      "fps": 11.5,
       "cols": 8,
       "rows": 9,
       "framesPerSheet": 72,
@@ -1025,8 +1025,8 @@
       "files": [
         "play_watergun_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.261,
+      "fps": 11.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -1039,8 +1039,8 @@
       "files": [
         "sea_chongyang_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -1053,8 +1053,8 @@
       "files": [
         "sea_chrysanthemum_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -1067,8 +1067,8 @@
       "files": [
         "sea_dumpling_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -1081,8 +1081,8 @@
       "files": [
         "sea_christmas_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -1095,8 +1095,8 @@
       "files": [
         "sea_fu_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -1109,8 +1109,8 @@
       "files": [
         "sea_ghost_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -1123,8 +1123,8 @@
       "files": [
         "sea_hongbao_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -1137,8 +1137,8 @@
       "files": [
         "sea_laba_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -1151,8 +1151,8 @@
       "files": [
         "sea_mooncake_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -1165,8 +1165,8 @@
       "files": [
         "sea_niangao_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -1179,8 +1179,8 @@
       "files": [
         "sea_pumpkin_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -1193,8 +1193,8 @@
       "files": [
         "sea_lion_dance_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.261,
+      "fps": 11.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -1207,8 +1207,8 @@
       "files": [
         "sea_qingtuan_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -1221,8 +1221,8 @@
       "files": [
         "sea_qixi_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -1235,8 +1235,8 @@
       "files": [
         "sea_leaves_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.261,
+      "fps": 11.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -1249,8 +1249,8 @@
       "files": [
         "sea_river_lantern_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -1263,8 +1263,8 @@
       "files": [
         "sea_sky_lantern_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -1277,8 +1277,8 @@
       "files": [
         "sea_zongzi_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -1291,8 +1291,8 @@
       "files": [
         "sea_tangyuan_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -1305,8 +1305,8 @@
       "files": [
         "sea_snowman_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.261,
+      "fps": 11.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -1319,8 +1319,8 @@
       "files": [
         "txt_deep_think_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -1333,8 +1333,8 @@
       "files": [
         "txt_what_eat_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -1347,8 +1347,8 @@
       "files": [
         "whisper_daydream_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 7.5,
+      "fps": 9.6,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -1361,8 +1361,8 @@
       "files": [
         "whisper_screen_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.857,
+      "fps": 10.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,
@@ -1375,8 +1375,8 @@
       "files": [
         "whisper_wipe_0.webp"
       ],
-      "duration": 7.92,
-      "fps": 9.09,
+      "duration": 6.261,
+      "fps": 11.5,
       "cols": 9,
       "rows": 8,
       "framesPerSheet": 72,

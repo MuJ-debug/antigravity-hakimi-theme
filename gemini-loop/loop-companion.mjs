@@ -14,6 +14,7 @@ import { companionPort, createEventStreamHub, localRequestUrl, probeCompanion, r
 import { acceptStartup, readShutdownMarker, stopPetArgs, trimAppendLog, writeCompanionShutdownMarker } from "./companion-lifecycle.mjs";
 import { cdpProbeAndMount, cdpSend, listTargets } from "./companion-cdp.mjs";
 import { createTranscriptReader } from "./companion-transcripts.mjs";
+import { VALID_BG_VIDEO_RES, createWallpaperTranscoder, normalizeScreenMetrics } from "./wallpaper-transcoder.mjs";
 import {
   compareVersions,
   readLocalVersionMeta,
@@ -51,7 +52,7 @@ const CHECK_INJECTION_ONLY = process.argv.includes("--check-injection");
   process.env.no_proxy = merged;
 })();
 
-const VERSION = "11.31";
+const VERSION = "11.32";
 const COMPANION_MTIME = (() => {
   try {
     return Math.floor(fs.statSync(fileURLToPath(import.meta.url)).mtimeMs);
@@ -90,6 +91,111 @@ const PET_WIN_SHA_PATH = path.join(BASE_DIR, ".floating-pet-win.sha256");
 const I18N_PATH = path.join(BASE_DIR, "i18n.js");
 const SPLASH_SCRIPT_PATH = path.join(BASE_DIR, "splash-choreography.js");
 const VERSION_JSON_PATH = path.join(BASE_DIR, "version.json");
+const VIDEO_CACHE_DIR = path.join(BASE_DIR, ".video-cache");
+let adaptiveVideoSwapNonce = 0;
+let wallpaperGalleryPushTimer = null;
+function scheduleWallpaperGalleryBroadcast() {
+  if (wallpaperGalleryPushTimer) return;
+  wallpaperGalleryPushTimer = setTimeout(() => {
+    wallpaperGalleryPushTimer = null;
+    try { broadcastWallpaperGallery(); } catch {}
+  }, 240);
+}
+const wallpaperTranscoder = createWallpaperTranscoder({
+  cacheDir: VIDEO_CACHE_DIR,
+  log: (msg) => console.log(`[loop-companion] ${msg}`),
+  onStateChange: () => scheduleWallpaperGalleryBroadcast(),
+  onReady: (meta) => {
+    try {
+      const activeWp = resolveActiveWallpaper(currentPrefs);
+      scheduleWallpaperGalleryBroadcast();
+      if (
+        activeWp &&
+        meta?.wpId === activeWp.id &&
+        currentPrefs.bgEnabled !== false &&
+        currentPrefs.bgMode !== "image"
+      ) {
+        adaptiveVideoSwapNonce += 1;
+        triggerWallpaperTransitionOrRemount("adaptive-ready", true);
+      }
+    } catch {}
+  },
+});
+
+function getActiveVideoAdaptStatus(triggerBackground = false) {
+  try {
+    const activeWp = resolveActiveWallpaper(currentPrefs);
+    if (!activeWp || !activeWp.hasVideo || !activeWp.videoPath) {
+      return {
+        mode: VALID_BG_VIDEO_RES.includes(currentPrefs.bgVideoRes) ? currentPrefs.bgVideoRes : "auto",
+        screenW: Number(currentPrefs.detectedScreen?.w) || 0,
+        screenH: Number(currentPrefs.detectedScreen?.h) || 0,
+        activeWpId: activeWp?.id || "",
+        ready: false,
+        usingAdapted: false,
+        transcoding: false,
+        srcW: 0,
+        srcH: 0,
+        targetW: 0,
+        targetH: 0,
+        targetFps: 0,
+        originalBytes: 0,
+        cachedBytes: 0,
+        engine: "",
+        error: "",
+      };
+    }
+    const res = wallpaperTranscoder.resolveVideoForServing({
+      wpId: activeWp.id,
+      srcPath: activeWp.videoPath,
+      screenW: Number(currentPrefs.detectedScreen?.w) || 0,
+      screenH: Number(currentPrefs.detectedScreen?.h) || 0,
+      resMode: VALID_BG_VIDEO_RES.includes(currentPrefs.bgVideoRes) ? currentPrefs.bgVideoRes : "auto",
+      triggerBackground: Boolean(triggerBackground && !CHECK_INJECTION_ONLY),
+    });
+    return res.status;
+  } catch {
+    return wallpaperTranscoder.getStatus();
+  }
+}
+
+function buildWallpaperSwapPayload(reason = "switch") {
+  const activeWp = resolveActiveWallpaper(currentPrefs);
+  const bgEnabled = currentPrefs.bgEnabled !== false;
+  const hasVideo = Boolean(bgEnabled && currentPrefs.bgMode === "video" && activeWp.hasVideo);
+  const assetVersion = getAssetVersion(activeWp);
+  const framing = activeWp.framing || "center";
+  const focalX = Number.isFinite(Number(activeWp.focalX)) ? Number(activeWp.focalX) : 0.5;
+  const customWallpaper = Boolean(framing !== "right-ear-safe" || (activeWp.id === "default" && currentPrefs.customWallpaper));
+  return {
+    reason,
+    bgEnabled,
+    bgWallpaperId: activeWp.id,
+    bgMode: currentPrefs.bgMode || "video",
+    bgVideoRes: VALID_BG_VIDEO_RES.includes(currentPrefs.bgVideoRes) ? currentPrefs.bgVideoRes : "auto",
+    hasVideo,
+    framing,
+    focalX,
+    customWallpaper,
+    assetVersion,
+    imgUrl: `http://127.0.0.1:${PORT}/theme/bg.jpg?v=${assetVersion}`,
+    videoUrl: `http://127.0.0.1:${PORT}/theme/bg.mp4?v=${assetVersion}`,
+  };
+}
+
+function triggerWallpaperTransitionOrRemount(reason = "switch", prevBgEnabled = true) {
+  const nowBgEnabled = currentPrefs.bgEnabled !== false;
+  if (prevBgEnabled && nowBgEnabled && cdpConnected && sseClients.size > 0) {
+    const payload = buildWallpaperSwapPayload(reason);
+    broadcastEvent("wallpaper-swap", payload);
+    // Keep registeredVersions warm while letting next tick confirm any newly opened windows.
+    return true;
+  }
+  registeredVersions.clear();
+  scheduleNextTick(5);
+  tick().catch(() => {});
+  return false;
+}
 let splashSourceCache = { mtimeMs: 0, code: "" };
 function getSplashScriptSource() {
   try {
@@ -215,7 +321,7 @@ function hasLocalCustomAssets() {
   return fs.existsSync(USER_BG_VIDEO_PATH) || fs.existsSync(USER_BG_PATH);
 }
 
-function resolveWallpaperEntry(id) {
+function resolveWallpaperEntry(id, prefsOverride = undefined) {
   const catalog = loadWallpaperCatalog();
   if (id === "local_custom" && hasLocalCustomAssets()) {
     const hasImg = fs.existsSync(USER_BG_PATH);
@@ -244,7 +350,12 @@ function resolveWallpaperEntry(id) {
   const hasImage = Boolean(imagePath && fs.existsSync(imagePath));
   const videoBytes = videoPath && fs.existsSync(videoPath) ? fs.statSync(videoPath).size : 0;
   const hasVideo = Boolean(videoBytes > 65536);
-  const isUserOverriddenDefault = found.id === "default" && Boolean(currentPrefs?.customWallpaper);
+  const customWpFlag = Boolean(
+    prefsOverride && typeof prefsOverride === "object"
+      ? prefsOverride.customWallpaper
+      : false
+  );
+  const isUserOverriddenDefault = found.id === "default" && customWpFlag;
   const needsPackUpgrade = Boolean(
     hasVideo &&
     !isUserOverriddenDefault &&
@@ -267,7 +378,7 @@ function resolveWallpaperEntry(id) {
 
 function resolveActiveWallpaper(prefs = currentPrefs) {
   const wantedId = typeof prefs?.bgWallpaperId === "string" ? prefs.bgWallpaperId : "default";
-  return resolveWallpaperEntry(wantedId);
+  return resolveWallpaperEntry(wantedId, prefs);
 }
 
 function getRotatableWallpaperIds(bgMode = currentPrefs?.bgMode || "video") {
@@ -365,6 +476,8 @@ function buildWallpaperGalleryPayload() {
     selectedId: resolveActiveWallpaper(currentPrefs).id,
     bgMode: currentPrefs.bgMode,
     bgEnabled: currentPrefs.bgEnabled !== false,
+    bgVideoRes: VALID_BG_VIDEO_RES.includes(currentPrefs.bgVideoRes) ? currentPrefs.bgVideoRes : "auto",
+    videoAdapt: getActiveVideoAdaptStatus(false),
     bgRotateMode: VALID_BG_ROTATE_MODES.includes(currentPrefs.bgRotateMode) ? currentPrefs.bgRotateMode : "off",
     bgRotateOrder: VALID_BG_ROTATE_ORDERS.includes(currentPrefs.bgRotateOrder) ? currentPrefs.bgRotateOrder : "random",
     bgRotateIntervalMin: VALID_BG_ROTATE_INTERVALS.includes(Number(currentPrefs.bgRotateIntervalMin))
@@ -414,19 +527,19 @@ function rotateWallpaperNow({ reason = "manual", orderOverride = "", skipInject 
     const candidates = pool.filter((id) => id !== prevId);
     nextId = candidates[Math.floor(Math.random() * candidates.length)] || pool[0];
   }
+  const prevBgEnabled = currentPrefs.bgEnabled !== false;
   currentPrefs.bgWallpaperId = nextId;
   currentPrefs.bgLastRotatedAt = Date.now();
   if (reason === "manual" && currentPrefs.bgEnabled === false) {
     currentPrefs.bgEnabled = true;
   }
+  reconcileWallpaperWithPerfPreset({ alignBgModeToTier: true });
   savePrefs(currentPrefs);
   broadcastEvent("prefs", publicPrefs(currentPrefs));
   broadcastWallpaperGallery();
   console.log(`[loop-companion] Wallpaper rotated (${reason}/${order}): ${prevId} -> ${nextId}`);
   if (!skipInject) {
-    registeredVersions.clear();
-    scheduleNextTick(5);
-    tick().catch(() => {});
+    triggerWallpaperTransitionOrRemount("rotate", prevBgEnabled);
   }
   return {
     ok: true,
@@ -543,6 +656,11 @@ async function startWallpaperVideoDownload(id, rawScope = "full", opts = {}) {
       state.downloading = false;
       state.progressPct = 100;
       state.error = "";
+      if (scope === "full" && currentPrefs.bgWallpaperId === id) {
+        reconcileWallpaperWithPerfPreset({ alignBgModeToTier: true });
+        savePrefs(currentPrefs);
+        broadcastEvent("prefs", publicPrefs(currentPrefs));
+      }
       broadcastWallpaperGallery();
       if (currentPrefs.bgWallpaperId === id && currentPrefs.bgEnabled !== false) {
         registeredVersions.clear();
@@ -670,6 +788,93 @@ const DIM_LEVELS = [0.38, 0.52, 0.68, 0.78];
 const BLUR_LEVELS = [0, 6, 14, 24];
 const THEME_PRESETS = ["crystal", "velvet", "aurora", "daylight"];
 const VALID_SPLASH_MODES = ["full", "fast", "off"];
+const VALID_PERF_PRESETS = ["high", "medium", "low", "custom"];
+const VALID_PERF_GLASS = ["high", "lite", "off"];
+const VALID_PERF_PET_FPS = [60, 30, 20];
+const VALID_PERF_SIDEBAR_ART = ["full", "eco", "off"];
+const VALID_PERF_AURA_PARTICLES = ["full", "lite", "off"];
+
+const PERF_PRESET_PROFILES = {
+  high: {
+    bgMode: "video",
+    perfVideoPauseUnfocused: false,
+    perfGlassQuality: "high",
+    perfPetFps: 60,
+    perfSidebarArt: "full",
+    perfAuraParticles: "full",
+    specularGlow: true,
+    textureEnabled: true,
+    petShadow: true,
+    perfSnowFx: true,
+    splashMode: "full",
+  },
+  medium: {
+    bgMode: "video",
+    perfVideoPauseUnfocused: true,
+    perfGlassQuality: "lite",
+    perfPetFps: 30,
+    perfSidebarArt: "eco",
+    perfAuraParticles: "lite",
+    specularGlow: false,
+    textureEnabled: true,
+    petShadow: true,
+    perfSnowFx: true,
+    splashMode: "fast",
+  },
+  low: {
+    bgMode: "image",
+    perfVideoPauseUnfocused: true,
+    perfGlassQuality: "off",
+    perfPetFps: 20,
+    perfSidebarArt: "off",
+    perfAuraParticles: "off",
+    specularGlow: false,
+    textureEnabled: false,
+    petShadow: false,
+    perfSnowFx: false,
+    splashMode: "off",
+  },
+};
+
+function inferPerfPresetFromPrefs(p, activeHasVideo = true) {
+  if (!p || typeof p !== "object") return "high";
+  const effSplash = VALID_SPLASH_MODES.includes(p.splashMode) ? p.splashMode : (p.splashEnabled === false ? "off" : "full");
+  const effGlass = VALID_PERF_GLASS.includes(p.perfGlassQuality) ? p.perfGlassQuality : "high";
+  const effFps = VALID_PERF_PET_FPS.includes(Number(p.perfPetFps)) ? Number(p.perfPetFps) : 60;
+  const effArt = VALID_PERF_SIDEBAR_ART.includes(p.perfSidebarArt) ? p.perfSidebarArt : "full";
+  const effFx = VALID_PERF_AURA_PARTICLES.includes(p.perfAuraParticles) ? p.perfAuraParticles : "full";
+  const effVidPause = Boolean(p.perfVideoPauseUnfocused);
+  const effSpec = p.specularGlow !== false;
+  const effTex = p.textureEnabled !== false;
+  const effShadow = p.petShadow !== false;
+  const effSnow = p.perfSnowFx !== false;
+  const effBgMode = p.bgMode === "image" ? "image" : "video";
+
+  for (const tier of ["high", "medium", "low"]) {
+    const prof = PERF_PRESET_PROFILES[tier];
+    const bgOk =
+      p.bgEnabled === false ||
+      (prof.bgMode === "image"
+        ? effBgMode === "image"
+        : (!activeHasVideo || effBgMode === "video"));
+    if (
+      bgOk &&
+      effVidPause === prof.perfVideoPauseUnfocused &&
+      effGlass === prof.perfGlassQuality &&
+      effFps === prof.perfPetFps &&
+      effArt === prof.perfSidebarArt &&
+      effFx === prof.perfAuraParticles &&
+      effSpec === prof.specularGlow &&
+      effTex === prof.textureEnabled &&
+      effShadow === prof.petShadow &&
+      effSnow === prof.perfSnowFx &&
+      effSplash === prof.splashMode
+    ) {
+      return tier;
+    }
+  }
+  return "custom";
+}
 const VALID_FESTIVAL_MODES = [
   "auto",
   "none",
@@ -689,7 +894,7 @@ const VALID_FESTIVAL_MODES = [
   "winter",
 ];
 const DEFAULT_PACK106_ZIP_URL =
-  "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/latest/download/antigravity-hakimi-106-pack.zip";
+  "https://github.com/hillarybeasley8876-dot/antigravity-hakimi-theme/releases/download/wallpaper-packs-v1/antigravity-hakimi-106-pack-v3.zip";
 
 function normalizeLocalTargetPath(rawInput) {
   if (typeof rawInput !== "string") return "";
@@ -1025,6 +1230,8 @@ function loadPrefs() {
     devSyncedSha: "",
     bgEnabled: true,
     bgMode: "video",
+    bgVideoRes: "auto",
+    detectedScreen: null,
     bgWallpaperId: "default",
     bgRotateMode: "off",
     bgRotateOrder: "random",
@@ -1046,6 +1253,14 @@ function loadPrefs() {
     splashEnabled: true,
     codexEffortSlider: true,
     petShadow: true,
+    gpuAcceleration: true,
+    perfPreset: "high",
+    perfGlassQuality: "high",
+    perfVideoPauseUnfocused: false,
+    perfPetFps: 60,
+    perfSidebarArt: "full",
+    perfAuraParticles: "full",
+    perfSnowFx: true,
     orbPosWin: null,
     orbPosMac: null,
     soundEnabled: true,
@@ -1093,6 +1308,11 @@ function loadPrefs() {
       }
       if (typeof j?.bgEnabled === "boolean") defaults.bgEnabled = j.bgEnabled;
       if (j?.bgMode === "video" || j?.bgMode === "image") defaults.bgMode = j.bgMode;
+      if (VALID_BG_VIDEO_RES.includes(j?.bgVideoRes)) defaults.bgVideoRes = j.bgVideoRes;
+      if (j?.detectedScreen && typeof j.detectedScreen === "object") {
+        const normSc = normalizeScreenMetrics(j.detectedScreen.w, j.detectedScreen.h);
+        if (normSc) defaults.detectedScreen = { w: normSc.width, h: normSc.height };
+      }
       if (typeof j?.bgWallpaperId === "string" && isValidWallpaperId(j.bgWallpaperId)) {
         defaults.bgWallpaperId = j.bgWallpaperId === "local_custom" && !hasLocalCustomAssets() ? "default" : j.bgWallpaperId;
       }
@@ -1125,6 +1345,21 @@ function loadPrefs() {
       }
       if (typeof j?.codexEffortSlider === "boolean") defaults.codexEffortSlider = j.codexEffortSlider;
       if (typeof j?.petShadow === "boolean") defaults.petShadow = j.petShadow;
+      if (typeof j?.gpuAcceleration === "boolean") defaults.gpuAcceleration = j.gpuAcceleration;
+      if (VALID_PERF_GLASS.includes(j?.perfGlassQuality)) defaults.perfGlassQuality = j.perfGlassQuality;
+      if (typeof j?.perfVideoPauseUnfocused === "boolean") defaults.perfVideoPauseUnfocused = j.perfVideoPauseUnfocused;
+      if (VALID_PERF_PET_FPS.includes(Number(j?.perfPetFps))) defaults.perfPetFps = Number(j.perfPetFps);
+      if (VALID_PERF_SIDEBAR_ART.includes(j?.perfSidebarArt)) defaults.perfSidebarArt = j.perfSidebarArt;
+      if (VALID_PERF_AURA_PARTICLES.includes(j?.perfAuraParticles)) defaults.perfAuraParticles = j.perfAuraParticles;
+      if (typeof j?.perfSnowFx === "boolean") defaults.perfSnowFx = j.perfSnowFx;
+      if (j?.perfPreset === "custom") {
+        defaults.perfPreset = "custom";
+      } else {
+        defaults.perfPreset = inferPerfPresetFromPrefs(
+          defaults,
+          resolveWallpaperEntry(defaults.bgWallpaperId, defaults).hasVideo
+        );
+      }
       if (j?.orbPosWin && Number.isFinite(Number(j.orbPosWin.x)) && Number.isFinite(Number(j.orbPosWin.y))) {
         defaults.orbPosWin = { x: Math.round(Number(j.orbPosWin.x)), y: Math.round(Number(j.orbPosWin.y)) };
       }
@@ -1824,6 +2059,8 @@ function buildBugDiagnosticBundle(opts = {}) {
       language: currentPrefs.language || "zh-CN",
       bgEnabled: Boolean(currentPrefs.bgEnabled),
       bgMode: currentPrefs.bgMode,
+      bgVideoRes: VALID_BG_VIDEO_RES.includes(currentPrefs.bgVideoRes) ? currentPrefs.bgVideoRes : "auto",
+      detectedScreen: currentPrefs.detectedScreen || null,
       bgWallpaperId: currentPrefs.bgWallpaperId || "default",
       bgRotateMode: currentPrefs.bgRotateMode || "off",
       bgRotateOrder: currentPrefs.bgRotateOrder || "random",
@@ -1841,6 +2078,14 @@ function buildBugDiagnosticBundle(opts = {}) {
       autoExitWithAgy: Boolean(currentPrefs.autoExitWithAgy),
       splashEnabled: currentPrefs.splashEnabled !== false,
       petShadow: currentPrefs.petShadow !== false,
+      gpuAcceleration: currentPrefs.gpuAcceleration !== false,
+      perfPreset: currentPrefs.perfPreset || "high",
+      perfGlassQuality: currentPrefs.perfGlassQuality || "high",
+      perfVideoPauseUnfocused: Boolean(currentPrefs.perfVideoPauseUnfocused),
+      perfPetFps: Number(currentPrefs.perfPetFps) || 60,
+      perfSidebarArt: currentPrefs.perfSidebarArt || "full",
+      perfAuraParticles: currentPrefs.perfAuraParticles || "full",
+      perfSnowFx: currentPrefs.perfSnowFx !== false,
       soundEnabled: Boolean(currentPrefs.soundEnabled),
       showBubbles: Boolean(currentPrefs.showBubbles),
       autoStroll: Boolean(currentPrefs.autoStroll),
@@ -2166,7 +2411,7 @@ function buildDynamicSheetsManifest() {
     catalogClips,
     installedCount,
     totalCatalogCount,
-    pack106Installed: installedCount >= Math.min(100, totalCatalogCount),
+    pack106Installed: totalCatalogCount >= 106 && installedCount >= totalCatalogCount,
   };
   sheetsCache = { stamp, expires: now + 2000, value };
   return value;
@@ -2210,14 +2455,14 @@ function emitPack106Status() {
   broadcastEvent("pack106-status", publicPack106Status());
 }
 
-const PACK106_HD_STAMP = path.join(SHEETS_DIR, ".pack106-esrgan5.stamp");
+const PACK106_HD_STAMP = path.join(SHEETS_DIR, ".pack106-esrgan8.stamp");
 function schedulePackRefresh() {
   setTimeout(() => {
     try {
       if (uninstallingPauseTick || updateRuntime.installing || pack106Runtime.installing) return;
       const dyn = buildDynamicSheetsManifest();
       if (dyn.pack106Installed && !fs.existsSync(PACK106_HD_STAMP)) {
-        console.log("[loop-companion] Refreshing installed 106-action pack to Neural Studio HD (wide-3x2-esrgan5)...");
+        console.log("[loop-companion] Refreshing installed 106-action pack to Neural Studio HD (wide-3x2-esrgan8)...");
         installPack106Archive().catch(() => {});
       }
     } catch {}
@@ -2225,7 +2470,7 @@ function schedulePackRefresh() {
 }
 
 async function installPack106Archive() {
-  if (pack106Runtime.installing) return publicPack106Status();
+  if (pack106Runtime.installing || updateRuntime.installing || updateRuntime.restarting) return publicPack106Status();
   pack106Runtime.installing = true;
   pack106Runtime.stage = "downloading";
   pack106Runtime.progressPct = 2;
@@ -2238,8 +2483,12 @@ async function installPack106Archive() {
   try {
     let packUrl = updateRuntime.pack106ZipUrl || localVersionMeta.pack106ZipUrl || DEFAULT_PACK106_ZIP_URL;
     try {
+      const activeRepo = (localVersionMeta.repo || "hillarybeasley8876-dot/antigravity-hakimi-theme").trim();
+      const activeBranch = resolveActiveUpdateBranch();
       const fresh = await checkRemoteVersion({
         currentVersion: VERSION,
+        repo: activeRepo,
+        branch: activeBranch,
         userAgent: `antigravity-hakimi-theme/${VERSION}`,
       });
       if (fresh?.pack106ZipUrl) {
@@ -2416,7 +2665,7 @@ function restartCompanionAndPet() {
 }
 
 async function applyGitHubUpdate() {
-  if (updateRuntime.installing || updateRuntime.restarting) {
+  if (updateRuntime.installing || updateRuntime.restarting || pack106Runtime.installing) {
     return { ok: true, alreadyInstalling: true, status: publicUpdateStatus() };
   }
   const hadCheckedUpdate = Boolean(updateRuntime.checkedAt && updateRuntime.hasUpdate);
@@ -3966,10 +4215,11 @@ async function launchNativePet(recovery) {
   }
   let logFd;
   try {
+    const petEnv = { ...process.env, HAKIMI_GPU_ACCEL: currentPrefs.gpuAcceleration !== false ? "1" : "0" };
     if (IS_MAC) {
       logFd = fs.openSync(PET_LOG_PATH, "a");
       const child = spawn("/usr/bin/osascript", ["-l", "JavaScript", PET_SCRIPT_PATH], {
-        detached: true, stdio: ["ignore", logFd, logFd],
+        detached: true, stdio: ["ignore", logFd, logFd], env: petEnv,
       });
       trackPetChild(child);
     } else if (IS_WIN) {
@@ -3978,7 +4228,7 @@ async function launchNativePet(recovery) {
       if (!built || !fs.existsSync(PET_WIN_EXE_PATH)) throw new Error("Windows native pet binary unavailable");
       const child = spawn(PET_WIN_EXE_PATH,
         ["--port", String(PORT), "--base-dir", BASE_DIR, "--companion-pid", String(process.pid)],
-        { detached: true, stdio: "ignore", windowsHide: false, cwd: BASE_DIR });
+        { detached: true, stdio: "ignore", windowsHide: false, cwd: BASE_DIR, env: petEnv });
       trackPetChild(child);
     }
     console.log("[loop-companion] Spawned native pet PID", nativePetChild?.pid);
@@ -3992,7 +4242,7 @@ async function launchNativePet(recovery) {
   }
 }
 
-function serveFileWithRange(req, res, filePath, contentType) {
+function serveFileWithRange(req, res, filePath, contentType, cacheControlOverride = "") {
   let stat;
   try {
     stat = fs.statSync(filePath);
@@ -4006,7 +4256,27 @@ function serveFileWithRange(req, res, filePath, contentType) {
 
   const isCodeDoc = /^(?:text\/html|application\/javascript)/i.test(String(contentType || ""));
   const hasVersionQuery = !isCodeDoc && /[?&]v=[^&\s]+/.test(String(req.url || ""));
-  const cacheHeader = isCodeDoc ? "no-store" : (hasVersionQuery ? "public, max-age=31536000, immutable" : "public, max-age=300");
+  const cacheHeader = cacheControlOverride || (isCodeDoc ? "no-store" : (hasVersionQuery ? "public, max-age=31536000, immutable" : "public, max-age=300"));
+
+  // Versioned sheets normally hit the immutable browser cache. Reloads and
+  // unversioned clients can still validate without opening a multi-MB stream.
+  if (!isCodeDoc && (req.method === "GET" || req.method === "HEAD")) {
+    const tag = '"' + total.toString(16) + "-" + stat.mtimeMs.toString(16) + '"';
+    res.setHeader("ETag", "W/" + tag);
+    res.setHeader("Last-Modified", stat.mtime.toUTCString());
+    const tags = req.headers["if-none-match"];
+    const unchanged = tags != null
+      ? tags.split(",").some(value => {
+          const v = value.trim();
+          return v === "*" || v === tag || v === "W/" + tag;
+        })
+      : Math.floor(stat.mtimeMs / 1000) * 1000 <= Date.parse(req.headers["if-modified-since"]);
+    if (unchanged) {
+      res.writeHead(304, { "Cache-Control": cacheHeader });
+      res.end();
+      return;
+    }
+  }
 
   if (req.method === "HEAD") {
     res.writeHead(200, {
@@ -4153,8 +4423,10 @@ async function pushBgDimToAntigravity(bgDim) {
 async function pushBgBlurToAntigravity(bgBlur) {
   const blurNum = Number(bgBlur) || 0;
   const scale = bgScaleForBlur(blurNum);
+  const halfFlag = blurNum >= 6 && blurNum < 16 ? "1" : "0";
+  const quarterFlag = blurNum >= 16 ? "1" : "0";
   await evalInAllAppTargets(
-    `document.documentElement.style.setProperty("--gh-bg-blur", "${blurNum}px"); document.documentElement.style.setProperty("--gh-bg-scale", "${scale}"); try { localStorage.setItem("__gh_bg_blur__", "${blurNum}"); } catch {}`
+    `document.documentElement.style.setProperty("--gh-bg-blur", "${blurNum}px"); document.documentElement.style.setProperty("--gh-bg-scale", "${scale}"); document.documentElement.dataset.ghBlurHalf = "${halfFlag}"; document.documentElement.dataset.ghBlurQuarter = "${quarterFlag}"; try { localStorage.setItem("__gh_bg_blur__", "${blurNum}"); } catch {}`
   );
 }
 
@@ -4162,9 +4434,42 @@ async function pushThemeMaterialToAntigravity(prefs) {
   const preset = THEME_PRESETS.includes(prefs.themePreset) ? prefs.themePreset : "crystal";
   const tex = prefs.textureEnabled !== false ? "1" : "0";
   const spec = prefs.specularGlow !== false ? "1" : "0";
+  const shadow = prefs.petShadow !== false ? "1" : "0";
+  const glass = VALID_PERF_GLASS.includes(prefs.perfGlassQuality) ? prefs.perfGlassQuality : "high";
+  const vidUnfocus = prefs.perfVideoPauseUnfocused ? "1" : "0";
+  const art = VALID_PERF_SIDEBAR_ART.includes(prefs.perfSidebarArt) ? prefs.perfSidebarArt : "full";
+  const fx = VALID_PERF_AURA_PARTICLES.includes(prefs.perfAuraParticles) ? prefs.perfAuraParticles : "full";
+  const snow = prefs.perfSnowFx !== false ? "1" : "0";
+  const fps = VALID_PERF_PET_FPS.includes(Number(prefs.perfPetFps)) ? Number(prefs.perfPetFps) : 60;
   await evalInAllAppTargets(
-    `document.documentElement.dataset.ghPreset = "${preset}"; document.documentElement.dataset.ghTexture = "${tex}"; document.documentElement.dataset.ghSpecular = "${spec}";`
+    `if (typeof window.__ghApplyThemePreset === "function") { window.__ghApplyThemePreset("${preset}"); } else { document.documentElement.dataset.ghPreset = "${preset}"; } document.documentElement.dataset.ghTexture = "${tex}"; document.documentElement.dataset.ghSpecular = "${spec}"; document.documentElement.dataset.ghPetShadow = "${shadow}"; document.documentElement.dataset.ghGlass = "${glass}"; document.documentElement.dataset.ghVidUnfocus = "${vidUnfocus}"; document.documentElement.dataset.ghArt = "${art}"; document.documentElement.dataset.ghFx = "${fx}"; document.documentElement.dataset.ghSnow = "${snow}"; document.documentElement.dataset.ghFps = "${fps}"; if (typeof window.__ghSyncBgVideoState === "function") window.__ghSyncBgVideoState(); if (typeof window.__ghSyncPerfPipelines === "function") window.__ghSyncPerfPipelines();`
   );
+}
+
+function syncDerivedPerfPreset() {
+  let hasVid = true;
+  try {
+    const aw = resolveActiveWallpaper(currentPrefs);
+    hasVid = Boolean(aw?.hasVideo);
+  } catch {}
+  currentPrefs.perfPreset = inferPerfPresetFromPrefs(currentPrefs, hasVid);
+}
+
+function reconcileWallpaperWithPerfPreset({ alignBgModeToTier = false } = {}) {
+  const activeWp = resolveActiveWallpaper(currentPrefs);
+  if (alignBgModeToTier && currentPrefs.bgEnabled !== false) {
+    if (currentPrefs.perfPreset === "low") {
+      currentPrefs.bgMode = "image";
+    } else if (
+      (currentPrefs.perfPreset === "high" || currentPrefs.perfPreset === "medium") &&
+      activeWp.hasVideo
+    ) {
+      currentPrefs.bgMode = "video";
+    }
+  }
+  if (currentPrefs.perfPreset !== "custom") {
+    currentPrefs.perfPreset = inferPerfPresetFromPrefs(currentPrefs, Boolean(activeWp?.hasVideo));
+  }
 }
 
 function recordEasterEggUnlock(eggId) {
@@ -4211,6 +4516,11 @@ function createHttpServer() {
           version: VERSION,
           platform: process.platform,
           petHostMode: USE_EMBEDDED_PET ? "embedded" : "native",
+          bgEnabled: currentPrefs.bgEnabled !== false,
+          bgMode: currentPrefs.bgMode || "video",
+          bgVideoRes: VALID_BG_VIDEO_RES.includes(currentPrefs.bgVideoRes) ? currentPrefs.bgVideoRes : "auto",
+          detectedScreen: currentPrefs.detectedScreen || null,
+          videoAdapt: getActiveVideoAdaptStatus(false),
           bgDim: currentPrefs.bgDim,
           bgBlur: currentPrefs.bgBlur,
           themePreset: currentPrefs.themePreset,
@@ -4223,6 +4533,14 @@ function createHttpServer() {
           splashEnabled: currentPrefs.splashMode ? currentPrefs.splashMode !== "off" : currentPrefs.splashEnabled !== false,
           codexEffortSlider: currentPrefs.codexEffortSlider !== false,
           petShadow: currentPrefs.petShadow !== false,
+          gpuAcceleration: currentPrefs.gpuAcceleration !== false,
+          perfPreset: currentPrefs.perfPreset || "high",
+          perfGlassQuality: currentPrefs.perfGlassQuality || "high",
+          perfVideoPauseUnfocused: Boolean(currentPrefs.perfVideoPauseUnfocused),
+          perfPetFps: Number(currentPrefs.perfPetFps) || 60,
+          perfSidebarArt: currentPrefs.perfSidebarArt || "full",
+          perfAuraParticles: currentPrefs.perfAuraParticles || "full",
+          perfSnowFx: currentPrefs.perfSnowFx !== false,
           macosLauncherPath: findMacosLauncherPath(),
           language: currentPrefs.language || "zh-CN",
           workState: currentWorkState,
@@ -4250,7 +4568,7 @@ function createHttpServer() {
 
     if (reqUrl.pathname === "/api/pack106/install") {
       if (req.method === "POST") {
-        if (pack106Runtime.installing) {
+        if (pack106Runtime.installing || updateRuntime.installing || updateRuntime.restarting) {
           res.writeHead(200, { "Content-Type": "application/json" });
           res.end(JSON.stringify({ ok: true, alreadyInstalling: true, status: publicPack106Status() }));
           return;
@@ -5165,6 +5483,88 @@ function createHttpServer() {
         if (typeof body.petShadow === "boolean") {
           currentPrefs.petShadow = body.petShadow;
         }
+        let perfKnobTouched =
+          body.splashMode !== undefined ||
+          body.splashEnabled !== undefined ||
+          typeof body.petShadow === "boolean" ||
+          typeof body.textureEnabled === "boolean" ||
+          typeof body.specularGlow === "boolean";
+        if (typeof body.textureEnabled === "boolean") {
+          currentPrefs.textureEnabled = body.textureEnabled;
+        }
+        if (typeof body.specularGlow === "boolean") {
+          currentPrefs.specularGlow = body.specularGlow;
+        }
+        if (VALID_PERF_GLASS.includes(body.perfGlassQuality)) {
+          currentPrefs.perfGlassQuality = body.perfGlassQuality;
+          perfKnobTouched = true;
+        }
+        if (typeof body.perfVideoPauseUnfocused === "boolean") {
+          currentPrefs.perfVideoPauseUnfocused = body.perfVideoPauseUnfocused;
+          perfKnobTouched = true;
+        }
+        if (body.perfPetFps !== undefined && VALID_PERF_PET_FPS.includes(Number(body.perfPetFps))) {
+          currentPrefs.perfPetFps = Number(body.perfPetFps);
+          perfKnobTouched = true;
+        }
+        if (VALID_PERF_SIDEBAR_ART.includes(body.perfSidebarArt)) {
+          currentPrefs.perfSidebarArt = body.perfSidebarArt;
+          perfKnobTouched = true;
+        }
+        if (VALID_PERF_AURA_PARTICLES.includes(body.perfAuraParticles)) {
+          currentPrefs.perfAuraParticles = body.perfAuraParticles;
+          perfKnobTouched = true;
+        }
+        if (typeof body.perfSnowFx === "boolean") {
+          currentPrefs.perfSnowFx = body.perfSnowFx;
+          perfKnobTouched = true;
+        }
+        let bgModeChangedByPreset = false;
+        if (body.perfPreset === "high" || body.perfPreset === "medium" || body.perfPreset === "low") {
+          const prof = PERF_PRESET_PROFILES[body.perfPreset];
+          const activeWp = resolveActiveWallpaper(currentPrefs);
+          if (prof.bgMode === "image") {
+            if (currentPrefs.bgEnabled !== false && currentPrefs.bgMode !== "image") {
+              currentPrefs.bgMode = "image";
+              bgModeChangedByPreset = true;
+            }
+          } else if (activeWp.hasVideo && currentPrefs.bgEnabled !== false && currentPrefs.bgMode !== "video") {
+            currentPrefs.bgMode = "video";
+            bgModeChangedByPreset = true;
+          }
+          currentPrefs.perfVideoPauseUnfocused = prof.perfVideoPauseUnfocused;
+          currentPrefs.perfGlassQuality = prof.perfGlassQuality;
+          currentPrefs.perfPetFps = prof.perfPetFps;
+          currentPrefs.perfSidebarArt = prof.perfSidebarArt;
+          currentPrefs.perfAuraParticles = prof.perfAuraParticles;
+          currentPrefs.specularGlow = prof.specularGlow;
+          currentPrefs.textureEnabled = prof.textureEnabled;
+          currentPrefs.petShadow = prof.petShadow;
+          currentPrefs.perfSnowFx = prof.perfSnowFx;
+          currentPrefs.splashMode = prof.splashMode;
+          currentPrefs.splashEnabled = prof.splashMode !== "off";
+          currentPrefs.perfPreset = body.perfPreset;
+          perfKnobTouched = false;
+        } else if (body.perfPreset === "custom") {
+          currentPrefs.perfPreset = "custom";
+        } else if (perfKnobTouched) {
+          syncDerivedPerfPreset();
+        }
+        if (perfKnobTouched || body.perfPreset) {
+          registeredVersions.clear();
+          pushThemeMaterialToAntigravity(currentPrefs).catch(() => {});
+        }
+        if (bgModeChangedByPreset) {
+          broadcastWallpaperGallery();
+          triggerWallpaperTransitionOrRemount("perf-preset", currentPrefs.bgEnabled !== false);
+        }
+        if (typeof body.gpuAcceleration === "boolean") {
+          currentPrefs.gpuAcceleration = body.gpuAcceleration;
+          registeredVersions.clear();
+          evalInAllAppTargets(
+            `document.documentElement.dataset.ghGpu = "${currentPrefs.gpuAcceleration ? "1" : "0"}"; if (typeof window.__ghSyncBgVideoState === "function") window.__ghSyncBgVideoState();`
+          ).catch(() => {});
+        }
         if (body.orbPosWin === null) {
           currentPrefs.orbPosWin = null;
         } else if (body.orbPosWin && Number.isFinite(Number(body.orbPosWin.x)) && Number.isFinite(Number(body.orbPosWin.y))) {
@@ -5694,25 +6094,60 @@ function createHttpServer() {
       return;
     }
 
+    if (reqUrl.pathname === "/api/screen-metrics") {
+      if (req.method === "POST") {
+        const body = await readJsonBody(req);
+        const norm = normalizeScreenMetrics(body?.width, body?.height);
+        if (norm) {
+          const prevW = Number(currentPrefs.detectedScreen?.w) || 0;
+          const prevH = Number(currentPrefs.detectedScreen?.h) || 0;
+          if (prevW !== norm.width || prevH !== norm.height) {
+            currentPrefs.detectedScreen = { w: norm.width, h: norm.height };
+            savePrefs(currentPrefs);
+            broadcastEvent("prefs", publicPrefs(currentPrefs));
+          }
+          const shouldKick = currentPrefs.bgEnabled !== false && currentPrefs.bgMode !== "image";
+          const videoAdapt = getActiveVideoAdaptStatus(shouldKick);
+          broadcastWallpaperGallery();
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ ok: true, screen: currentPrefs.detectedScreen, videoAdapt }));
+          return;
+        }
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ ok: false, screen: currentPrefs.detectedScreen || null, videoAdapt: getActiveVideoAdaptStatus(false) }));
+        return;
+      }
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ ok: true, screen: currentPrefs.detectedScreen || null, videoAdapt: getActiveVideoAdaptStatus(false) }));
+      return;
+    }
+
     if (reqUrl.pathname === "/api/wallpaper") {
       if (req.method === "POST") {
         const body = await readJsonBody(req);
+        const prevBgEnabled = currentPrefs.bgEnabled !== false;
         let needReinject = false;
+        let needBgSwap = false;
         let needMaterialPush = false;
+        const explicitBgMode = body.bgMode === "video" || body.bgMode === "image";
         if (typeof body.bgEnabled === "boolean") {
           currentPrefs.bgEnabled = body.bgEnabled;
           needReinject = true;
         }
-        if (body.bgMode === "video" || body.bgMode === "image") {
+        if (explicitBgMode) {
           currentPrefs.bgMode = body.bgMode;
-          needReinject = true;
+          needBgSwap = true;
+        }
+        if (VALID_BG_VIDEO_RES.includes(body.bgVideoRes) && body.bgVideoRes !== currentPrefs.bgVideoRes) {
+          currentPrefs.bgVideoRes = body.bgVideoRes;
+          needBgSwap = true;
         }
         if (typeof body.bgWallpaperId === "string" && isValidWallpaperId(body.bgWallpaperId)) {
           const nextWpId = body.bgWallpaperId === "local_custom" && !hasLocalCustomAssets() ? "default" : body.bgWallpaperId;
           currentPrefs.bgWallpaperId = nextWpId;
           currentPrefs.bgLastRotatedAt = Date.now();
           lastManualWallpaperPickAt = Date.now();
-          needReinject = true;
+          needBgSwap = true;
           setTimeout(() => { upgradeOutdatedWallpaperPacksIfNeeded().catch(() => {}); }, 250);
         }
         if (VALID_BG_ROTATE_MODES.includes(body.bgRotateMode)) {
@@ -5753,16 +6188,37 @@ function createHttpServer() {
           currentPrefs.splashMode = body.splashMode;
           currentPrefs.splashEnabled = body.splashMode !== "off";
         }
+        if (
+          !explicitBgMode &&
+          (typeof body.bgWallpaperId === "string" || body.bgEnabled === true)
+        ) {
+          reconcileWallpaperWithPerfPreset({ alignBgModeToTier: true });
+        }
+        if (
+          explicitBgMode ||
+          typeof body.bgEnabled === "boolean" ||
+          typeof body.bgWallpaperId === "string" ||
+          typeof body.textureEnabled === "boolean" ||
+          typeof body.specularGlow === "boolean" ||
+          VALID_SPLASH_MODES.includes(body.splashMode)
+        ) {
+          syncDerivedPerfPreset();
+        }
+        if (needBgSwap && currentPrefs.bgEnabled !== false && currentPrefs.bgMode !== "image") {
+          getActiveVideoAdaptStatus(true);
+        }
         savePrefs(currentPrefs);
         broadcastEvent("prefs", publicPrefs(currentPrefs));
         broadcastWallpaperGallery();
         if (needMaterialPush && !needReinject) {
           await pushThemeMaterialToAntigravity(currentPrefs);
         }
-        if (needReinject) {
+        if (needReinject && prevBgEnabled !== (currentPrefs.bgEnabled !== false)) {
           registeredVersions.clear();
           scheduleNextTick(5);
           tick().catch(() => {});
+        } else if (needBgSwap || needReinject) {
+          triggerWallpaperTransitionOrRemount("wallpaper-change", prevBgEnabled);
         }
       }
       const activeWp = resolveActiveWallpaper(currentPrefs);
@@ -5841,17 +6297,19 @@ function createHttpServer() {
           fs.mkdirSync(path.dirname(USER_BG_PATH), { recursive: true });
           const dest = isVideo ? USER_BG_VIDEO_PATH : USER_BG_PATH;
           await fs.promises.copyFile(picked, dest);
+          const prevBgEnabledPick = currentPrefs.bgEnabled !== false;
           currentPrefs.bgEnabled = true;
           currentPrefs.bgMode = isVideo ? "video" : "image";
           currentPrefs.bgWallpaperId = "local_custom";
           currentPrefs.customWallpaper = true;
           currentPrefs.bgLastRotatedAt = Date.now();
           lastManualWallpaperPickAt = Date.now();
+          syncDerivedPerfPreset();
+          if (isVideo) getActiveVideoAdaptStatus(true);
           savePrefs(currentPrefs);
           broadcastEvent("prefs", publicPrefs(currentPrefs));
           broadcastWallpaperGallery();
-          registeredVersions.clear();
-          tick().catch(() => {});
+          triggerWallpaperTransitionOrRemount("pick-wallpaper", prevBgEnabledPick);
           res.writeHead(200, { "Content-Type": "application/json" });
           res.end(
             JSON.stringify({
@@ -5973,7 +6431,15 @@ function createHttpServer() {
         res.end("Video not installed");
         return;
       }
-      serveFileWithRange(req, res, activeWp.videoPath, "video/mp4");
+      const resolved = wallpaperTranscoder.resolveVideoForServing({
+        wpId: activeWp.id,
+        srcPath: activeWp.videoPath,
+        screenW: Number(currentPrefs.detectedScreen?.w) || 0,
+        screenH: Number(currentPrefs.detectedScreen?.h) || 0,
+        resMode: VALID_BG_VIDEO_RES.includes(currentPrefs.bgVideoRes) ? currentPrefs.bgVideoRes : "auto",
+        triggerBackground: true,
+      });
+      serveFileWithRange(req, res, resolved.filePath || activeWp.videoPath, "video/mp4", resolved.pending ? "no-store" : "");
       return;
     }
 
@@ -6186,13 +6652,29 @@ async function silentSyncQuotaIfNeeded(force = false, opts = {}) {
   return await run;
 }
 
-function getAssetVersion() {
-  const activeWp = resolveActiveWallpaper(currentPrefs);
-  const jpgMtime = activeWp.imagePath && fs.existsSync(activeWp.imagePath) ? Math.floor(fs.statSync(activeWp.imagePath).mtimeMs) : 0;
-  const mp4Mtime = activeWp.hasVideo && activeWp.videoPath ? Math.floor(fs.statSync(activeWp.videoPath).mtimeMs) : 0;
-  const sidebarPlatePath = path.join(PLATES_DIR, "sidebar-plate.png");
-  const plateMtime = fs.existsSync(sidebarPlatePath) ? Math.floor(fs.statSync(sidebarPlatePath).mtimeMs) : 0;
-  return `${activeWp.id}-${activeWp.framing}-${jpgMtime}-${mp4Mtime}-${plateMtime}-${currentPrefs.bgEnabled ? 1 : 0}-${currentPrefs.bgMode}`;
+function getAssetVersion(activeWp = resolveActiveWallpaper(currentPrefs)) {
+  const mtime = file => file ? Math.floor(fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs || 0) : 0;
+  const jpgMtime = mtime(activeWp.imagePath);
+  const mp4Mtime = activeWp.hasVideo ? mtime(activeWp.videoPath) : 0;
+  const plateMtime = mtime(path.join(PLATES_DIR, "sidebar-plate.png"));
+  const resMode = VALID_BG_VIDEO_RES.includes(currentPrefs.bgVideoRes) ? currentPrefs.bgVideoRes : "auto";
+  let adaptTag = "raw";
+  if (activeWp.hasVideo && activeWp.videoPath && currentPrefs.bgMode !== "image") {
+    try {
+      const st = wallpaperTranscoder.resolveVideoForServing({
+        wpId: activeWp.id,
+        srcPath: activeWp.videoPath,
+        screenW: Number(currentPrefs.detectedScreen?.w) || 0,
+        screenH: Number(currentPrefs.detectedScreen?.h) || 0,
+        resMode,
+        triggerBackground: false,
+      });
+      if (st?.adapted && st.status?.targetW && st.status?.cachedBytes) {
+        adaptTag = `adp-${st.status.targetW}x${st.status.targetH}-${st.status.cachedBytes}`;
+      }
+    } catch {}
+  }
+  return `${activeWp.id}-${activeWp.framing}-${jpgMtime}-${mp4Mtime}-${plateMtime}-${currentPrefs.bgEnabled ? 1 : 0}-${currentPrefs.bgMode}-${resMode}-${adaptTag}-${adaptiveVideoSwapNonce}`;
 }
 
 // --- v6.0 Restrained Architectural & Mathematical Composition Engine ---
@@ -6629,6 +7111,7 @@ function buildInjectionScript(
   specularGlow = true,
   useEmbeddedPet = USE_EMBEDDED_PET
 ) {
+  const activeWallpaper = resolveActiveWallpaper(currentPrefs);
   const initialScale = bgScaleForBlur(initialBlur);
   const safePreset = THEME_PRESETS.includes(themePreset) ? themePreset : "crystal";
   const PLATE_VER = VERSION;
@@ -6647,6 +7130,7 @@ function buildInjectionScript(
   const BG_VIDEO_ID = "gemini-hakimi-bg-video";
   const SPARKLES_ID = "gemini-hakimi-sparkles-layer";
   const FX_VEIL_ID = "gemini-hakimi-fx-veil";
+  const THEME_VEIL_ID = "gemini-hakimi-theme-veil";
   const THEME_STYLE_ID = "gemini-hakimi-theme-style";
   const PEEK_STYLE_ID = "gemini-hakimi-peek-style";
   const COMPOSER_PEEK_ID = "gemini-hakimi-composer-peek";
@@ -6669,15 +7153,15 @@ function buildInjectionScript(
   const SIDEBAR_I18N = ${JSON.stringify(Object.fromEntries(I18N.SUPPORTED_LANGS.map((l) => [l, I18N.UI[l].sidebar])))};
   let sidebarLang = ${JSON.stringify(currentPrefs.language || "zh-CN")};
   let sidebarUpdateState = ${JSON.stringify(publicUpdateStatus())};
-  const BG_URL = "http://127.0.0.1:${PORT}/theme/bg.jpg?v=${assetVersion}";
-  const BG_VIDEO_URL = "http://127.0.0.1:${PORT}/theme/bg.mp4?v=${assetVersion}";
+  let BG_URL = "http://127.0.0.1:${PORT}/theme/bg.jpg?v=${assetVersion}";
+  let BG_VIDEO_URL = "http://127.0.0.1:${PORT}/theme/bg.mp4?v=${assetVersion}";
   const BG_ENABLED = ${bgEnabled ? "true" : "false"};
-  const HAS_BG_VIDEO = ${bgEnabled && hasBgVideo ? "true" : "false"};
-  const BG_FRAMING = ${JSON.stringify(resolveActiveWallpaper(currentPrefs).framing || "center")};
-  const BG_FOCAL_X = ${Number.isFinite(Number(resolveActiveWallpaper(currentPrefs).focalX)) ? Number(resolveActiveWallpaper(currentPrefs).focalX) : 0.5};
-  const CANVAS_FIT = BG_FRAMING === "canvas-fit";
-  const CANVAS_COVER = BG_FRAMING === "canvas-cover";
-  const CUSTOM_WALLPAPER = ${resolveActiveWallpaper(currentPrefs).framing !== "right-ear-safe" || (resolveActiveWallpaper(currentPrefs).id === "default" && currentPrefs.customWallpaper) ? "true" : "false"};
+  let HAS_BG_VIDEO = ${bgEnabled && hasBgVideo ? "true" : "false"};
+  let BG_FRAMING = ${JSON.stringify(activeWallpaper.framing || "center")};
+  let BG_FOCAL_X = ${Number.isFinite(Number(activeWallpaper.focalX)) ? Number(activeWallpaper.focalX) : 0.5};
+  let CANVAS_FIT = BG_FRAMING === "canvas-fit";
+  let CANVAS_COVER = BG_FRAMING === "canvas-cover";
+  let CUSTOM_WALLPAPER = ${activeWallpaper.framing !== "right-ear-safe" || (activeWallpaper.id === "default" && currentPrefs.customWallpaper) ? "true" : "false"};
   const HOST_PLATFORM = ${JSON.stringify(process.platform)};
   const CODEX_SLIDER_ID = "gh-codex-effort";
   const CTX_DOCK_ID = "gh-ctx-dock";
@@ -6686,6 +7170,7 @@ function buildInjectionScript(
   const FILE_CTX_MENU_ID = "gh-file-ctx-menu";
   const HOVER_TIP_ID = "gh-hover-tip";
   const SIDEBAR_CTRL_ID = "gemini-hakimi-sidebar-ctrl";
+  const SIDEBAR_STYLE_POP_ID = "gemini-hakimi-sidebar-style-pop";
   const MAC_UPD_TOAST_ID = "gh-mac-agy-update-toast";
   let splashMode = ${JSON.stringify(VALID_SPLASH_MODES.includes(currentPrefs.splashMode) ? currentPrefs.splashMode : (currentPrefs.splashEnabled === false ? "off" : "full"))};
   let codexEffortSliderEnabled = ${currentPrefs.codexEffortSlider !== false ? "true" : "false"};
@@ -6737,6 +7222,8 @@ function buildInjectionScript(
   document.documentElement.style.setProperty("--gh-bg-dim", "${initialDim}");
   document.documentElement.style.setProperty("--gh-bg-blur", "${initialBlur}px");
   document.documentElement.style.setProperty("--gh-bg-scale", "${initialScale}");
+  document.documentElement.dataset.ghBlurHalf = "${Number(initialBlur) >= 6 && Number(initialBlur) < 16 ? "1" : "0"}";
+  document.documentElement.dataset.ghBlurQuarter = "${Number(initialBlur) >= 16 ? "1" : "0"}";
   document.documentElement.style.setProperty("--gh-bg-w", "100vw");
   document.documentElement.style.setProperty("--gh-bg-pos", CUSTOM_WALLPAPER ? "center center" : "right center");
   document.documentElement.style.setProperty("--gh-hole-clip", "none");
@@ -6746,6 +7233,112 @@ function buildInjectionScript(
   document.documentElement.dataset.ghTexture = "${textureEnabled ? "1" : "0"}";
   document.documentElement.dataset.ghSpecular = "${specularGlow ? "1" : "0"}";
   document.documentElement.dataset.ghPetShadow = "${currentPrefs.petShadow !== false ? "1" : "0"}";
+  document.documentElement.dataset.ghGpu = "${currentPrefs.gpuAcceleration !== false ? "1" : "0"}";
+  document.documentElement.dataset.ghGlass = "${VALID_PERF_GLASS.includes(currentPrefs.perfGlassQuality) ? currentPrefs.perfGlassQuality : "high"}";
+  document.documentElement.dataset.ghVidUnfocus = "${currentPrefs.perfVideoPauseUnfocused ? "1" : "0"}";
+  document.documentElement.dataset.ghArt = "${VALID_PERF_SIDEBAR_ART.includes(currentPrefs.perfSidebarArt) ? currentPrefs.perfSidebarArt : "full"}";
+  document.documentElement.dataset.ghFx = "${VALID_PERF_AURA_PARTICLES.includes(currentPrefs.perfAuraParticles) ? currentPrefs.perfAuraParticles : "full"}";
+  document.documentElement.dataset.ghSnow = "${currentPrefs.perfSnowFx !== false ? "1" : "0"}";
+  document.documentElement.dataset.ghFps = "${VALID_PERF_PET_FPS.includes(Number(currentPrefs.perfPetFps)) ? Number(currentPrefs.perfPetFps) : 60}";
+
+  // Sync Antigravity's WebGL shaders (voice-speaking-glow, voice orb, home glow) with Hakimi's active preset:
+  // 1) Prevents dark-host uDark=1 from compositing near-black/muddy-sepia ramps over Daylight Porcelain;
+  // 2) Harmonizes agent voice glow (uAgentDeep/Core/Glint) to crystal sapphire/iris instead of yellow-brown.
+  if (!window.__ghWebglThemeHookInstalled) {
+    window.__ghWebglThemeHookInstalled = true;
+    const VOICE_PALETTES = {
+      daylight: {
+        deep: new Float32Array([0.18, 0.36, 0.86]),
+        core: new Float32Array([0.36, 0.58, 0.98]),
+        glint: new Float32Array([0.84, 0.90, 1.00]),
+      },
+      velvet: {
+        deep: new Float32Array([0.22, 0.16, 0.52]),
+        core: new Float32Array([0.54, 0.48, 0.96]),
+        glint: new Float32Array([0.88, 0.82, 1.00]),
+      },
+      aurora: {
+        deep: new Float32Array([0.08, 0.28, 0.48]),
+        core: new Float32Array([0.26, 0.68, 0.96]),
+        glint: new Float32Array([0.78, 0.94, 1.00]),
+      },
+      crystal: {
+        deep: new Float32Array([0.10, 0.24, 0.56]),
+        core: new Float32Array([0.36, 0.60, 0.98]),
+        glint: new Float32Array([0.80, 0.90, 1.00]),
+      },
+    };
+    const activeProgMap = new WeakMap();
+    const progInfoMap = new WeakMap();
+    const patchGlProto = (Ctor) => {
+      const proto = Ctor && Ctor.prototype;
+      if (!proto || proto.__ghPatched) return;
+      const origUseProgram = proto.useProgram;
+      const origDrawArrays = proto.drawArrays;
+      const origGetUniformLocation = proto.getUniformLocation;
+      const origUniform1f = proto.uniform1f;
+      const origUniform3fv = proto.uniform3fv;
+      if (
+        typeof origUseProgram !== "function" ||
+        typeof origDrawArrays !== "function" ||
+        typeof origGetUniformLocation !== "function" ||
+        typeof origUniform1f !== "function" ||
+        typeof origUniform3fv !== "function"
+      ) {
+        return;
+      }
+      Object.defineProperty(proto, "__ghPatched", { value: true, configurable: true });
+      proto.useProgram = function ghUseProgram(prog) {
+        if (prog) activeProgMap.set(this, prog);
+        else activeProgMap.delete(this);
+        return origUseProgram.call(this, prog);
+      };
+      proto.drawArrays = function ghDrawArrays(mode, first, count) {
+        try {
+          const rootDataset = document.documentElement && document.documentElement.dataset;
+          if (rootDataset && rootDataset.ghBg === "1") {
+            let prog = activeProgMap.get(this);
+            if (!prog) {
+              prog = this.getParameter(this.CURRENT_PROGRAM);
+              if (prog) activeProgMap.set(this, prog);
+            }
+            if (prog) {
+              let info = progInfoMap.get(prog);
+              if (!info) {
+                const uDark = origGetUniformLocation.call(this, prog, "uDark");
+                const uAgentDeep = origGetUniformLocation.call(this, prog, "uAgentDeep");
+                const uAgentCore = origGetUniformLocation.call(this, prog, "uAgentCore");
+                const uAgentGlint = origGetUniformLocation.call(this, prog, "uAgentGlint");
+                info = {
+                  hasThemeUniforms: Boolean(uDark || uAgentCore),
+                  uDark,
+                  uAgentDeep,
+                  uAgentCore,
+                  uAgentGlint,
+                };
+                progInfoMap.set(prog, info);
+              }
+              if (info.hasThemeUniforms) {
+                const preset = rootDataset.ghPreset || "crystal";
+                if (info.uDark) {
+                  origUniform1f.call(this, info.uDark, preset === "daylight" ? 0 : 1);
+                }
+                if (info.uAgentCore) {
+                  const pal = VOICE_PALETTES[preset] || VOICE_PALETTES.crystal;
+                  if (info.uAgentDeep) origUniform3fv.call(this, info.uAgentDeep, pal.deep);
+                  origUniform3fv.call(this, info.uAgentCore, pal.core);
+                  if (info.uAgentGlint) origUniform3fv.call(this, info.uAgentGlint, pal.glint);
+                }
+              }
+            }
+          }
+        } catch {}
+        return origDrawArrays.call(this, mode, first, count);
+      };
+    };
+    if (typeof WebGLRenderingContext !== "undefined") patchGlProto(WebGLRenderingContext);
+    if (typeof WebGL2RenderingContext !== "undefined") patchGlProto(WebGL2RenderingContext);
+  }
 
   // Sample the host before its body is made transparent by the wallpaper.
   let nativeBodyDark = null;
@@ -6992,25 +7585,25 @@ function buildInjectionScript(
       --gh-modal-c: rgba(254, 248, 254, 0.93);
       --gh-modal-solid: rgba(250, 252, 255, 0.95);
       --gh-modal-card: rgba(242, 247, 255, 0.86);
-      --gh-link-ink: #1d5ed8;
-      --gh-link-hover-ink: #154ab8;
-      --gh-link-line: rgba(45, 118, 236, 0.40);
-      --gh-link-hover-line: rgba(29, 94, 216, 0.84);
+      --gh-link-ink: #1752c4;
+      --gh-link-hover-ink: #0f3ea6;
+      --gh-link-line: rgba(23, 82, 196, 0.44);
+      --gh-link-hover-line: rgba(15, 62, 166, 0.88);
       --gh-link-glow: rgba(92, 166, 255, 0.22);
       --gh-link-hover-glow: rgba(92, 166, 255, 0.36);
-      --gh-pill-bg: linear-gradient(135deg, rgba(234, 245, 255, 0.84) 0%, rgba(245, 243, 255, 0.82) 100%);
-      --gh-pill-hover-bg: linear-gradient(135deg, rgba(220, 238, 255, 0.94) 0%, rgba(248, 236, 252, 0.92) 100%);
-      --gh-pill-border: rgba(96, 150, 236, 0.34);
-      --gh-pill-hover-border: rgba(132, 126, 236, 0.56);
-      --gh-pill-glow: rgba(92, 156, 248, 0.16);
-      --gh-strong-ink: #1a2956;
-      --gh-strong-glow: rgba(245, 194, 96, 0.16);
-      --gh-strong-aura: rgba(146, 196, 255, 0.12);
+      --gh-pill-bg: linear-gradient(135deg, rgba(226, 238, 255, 0.38) 0%, rgba(242, 234, 255, 0.34) 100%);
+      --gh-pill-hover-bg: linear-gradient(135deg, rgba(220, 236, 255, 0.62) 0%, rgba(246, 232, 252, 0.58) 100%);
+      --gh-pill-border: rgba(112, 146, 224, 0.18);
+      --gh-pill-hover-border: rgba(124, 130, 234, 0.38);
+      --gh-pill-glow: rgba(92, 156, 248, 0.10);
+      --gh-strong-ink: #553cc6;
+      --gh-strong-glow: rgba(124, 126, 244, 0.18);
+      --gh-strong-aura: rgba(234, 150, 207, 0.14);
       --gh-heading-glow: rgba(96, 154, 246, 0.14);
-      --gh-code-ink: #2b4494;
-      --gh-code-glow: rgba(108, 154, 238, 0.12);
-      --gh-inline-code-bg: linear-gradient(135deg, rgba(232, 243, 255, 0.84) 0%, rgba(244, 242, 255, 0.82) 100%);
-      --gh-inline-code-border: rgba(114, 150, 228, 0.30);
+      --gh-code-ink: #27408f;
+      --gh-code-glow: rgba(108, 154, 238, 0.08);
+      --gh-inline-code-bg: linear-gradient(135deg, rgba(226, 238, 255, 0.34) 0%, rgba(242, 234, 255, 0.30) 100%);
+      --gh-inline-code-border: rgba(116, 144, 220, 0.15);
     }
     html[data-gh-texture="0"] {
       --gh-grain-img: linear-gradient(transparent, transparent);
@@ -7018,6 +7611,33 @@ function buildInjectionScript(
     html[data-gh-specular="0"] {
       --gh-spec-core: transparent;
       --gh-spec-mid: transparent;
+    }
+    html[data-gh-glass="lite"] {
+      --gh-blur-panel: calc(11px);
+      --gh-sat-panel: calc(132%);
+      --gh-blur-card: calc(0px);
+      --gh-sat-card: calc(100%);
+    }
+    html[data-gh-glass="lite"] .agy-user-bubble,
+    html[data-gh-glass="lite"] .bg-card:not(:is(.surface-composer-card, .animate-overview-panel, .agy-dialog, [role="dialog"], [role="alertdialog"], [data-modal-shell], .agy-overlay, [data-hover-card-popup], [data-select-popup])) {
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
+    }
+    html[data-gh-glass="lite"] :is(.agy-dialog, [role="dialog"], [role="alertdialog"], .aux-drawer-popup, [role="menu"], [role="listbox"]:not(:empty), .bg-popover, .agy-overlay, [data-hover-card-popup], [data-select-popup]) {
+      -webkit-backdrop-filter: blur(14px) saturate(135%) !important;
+      backdrop-filter: blur(14px) saturate(135%) !important;
+    }
+    html[data-gh-glass="off"] *,
+    html[data-gh-glass="off"] *::before,
+    html[data-gh-glass="off"] *::after {
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
+    }
+    html[data-gh-art="off"] #gemini-hakimi-sidebar-art {
+      display: none !important;
+    }
+    html[data-gh-snow="0"] [data-testid="holiday-snow-overlay"] {
+      display: none !important;
     }
     html[data-gh-minimized="1"] *,
     html[data-gh-minimized="1"] *::before,
@@ -7027,18 +7647,8 @@ function buildInjectionScript(
     }
 
     @keyframes ghComposerBreathe {
-      0%, 100% {
-        box-shadow:
-          0 6px 16px rgba(4, 6, 22, 0.56),
-          0 26px 62px rgba(8, 10, 34, 0.64),
-          0 0 28px rgba(146, 184, 255, 0.20);
-      }
-      50% {
-        box-shadow:
-          0 6px 18px rgba(4, 6, 22, 0.58),
-          0 26px 64px rgba(8, 10, 34, 0.66),
-          0 0 36px rgba(246, 168, 222, 0.26);
-      }
+      0%, 100% { opacity: 0; }
+      50% { opacity: 1; }
     }
     @keyframes ghVeilZeroG {
       0% { opacity: 0; transform: scale(1.015); }
@@ -7186,6 +7796,19 @@ function buildInjectionScript(
       color: #ffffff !important;
       text-shadow: 0 0 8px rgba(172, 196, 255, 0.45);
     }
+    html .text-transparent,
+    html[data-gh-preset="daylight"] .text-transparent {
+      color: transparent !important;
+    }
+    html .text-transparent::selection,
+    html[data-gh-preset="daylight"] .text-transparent::selection {
+      background: transparent !important;
+      color: transparent !important;
+      text-shadow: none !important;
+    }
+    /* Pointer coordinates only affect the surface that received the highlight. */
+    @property --gh-mx { syntax: "<length>"; inherits: false; initial-value: -999px; }
+    @property --gh-my { syntax: "<length>"; inherits: false; initial-value: -999px; }
     html::before {
       content: '';
       position: fixed;
@@ -7204,6 +7827,9 @@ function buildInjectionScript(
       filter: brightness(var(--gh-bg-dim, 0.52)) contrast(1.04) saturate(1.02) blur(var(--gh-bg-blur, 0px));
       transition: filter 0.25s ease;
     }
+    html[data-gh-bg-mounted="1"]::before {
+      display: none !important;
+    }
     #\${BG_LAYER_ID} {
       position: fixed;
       top: 0;
@@ -7213,6 +7839,7 @@ function buildInjectionScript(
       z-index: -1;
       pointer-events: none;
       overflow: hidden;
+      contain: strict;
       clip-path: var(--gh-hole-clip, none);
     }
     /* Clean directional vignette: legible left column, unobstructed 4K artwork on right, clipped cleanly around native browser holes */
@@ -7221,7 +7848,7 @@ function buildInjectionScript(
       position: absolute;
       inset: 0;
       pointer-events: none;
-      z-index: 2;
+      z-index: 3;
       background: linear-gradient(96deg, rgba(8, 11, 26, 0.64) 0%, rgba(14, 13, 30, 0.34) 45%, rgba(22, 14, 30, 0.05) 100%);
     }
     /* Optical atmospheric finish & subtle cinema grain over wallpaper only */
@@ -7230,7 +7857,7 @@ function buildInjectionScript(
       position: absolute;
       inset: 0;
       pointer-events: none;
-      z-index: 1;
+      z-index: 2;
       background-image:
         var(--gh-grain-img),
         radial-gradient(ellipse 85% 90% at 74% 52%, transparent 38%, rgba(6, 8, 22, 0.34) 100%);
@@ -7241,45 +7868,169 @@ function buildInjectionScript(
     #\${BG_LAYER_ID} .gh-bg-media-stage {
       position: absolute;
       inset: -32px;
-      z-index: 0;
+      z-index: 1;
       pointer-events: none;
+      transform: translateZ(0);
       background: linear-gradient(90deg, rgb(9, 10, 28) 0%, rgb(14, 17, 34) 58%, rgb(22, 25, 56) 100%);
       filter: brightness(var(--gh-bg-dim, 0.52)) contrast(1.04) saturate(1.02) blur(var(--gh-bg-blur, 0px));
-      transition: filter 0.25s ease;
+      transition: filter 0.30s ease, opacity 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+      opacity: 1;
     }
-    #gemini-hakimi-bg-ambient {
-      position: absolute;
+    /* Pure GPU-compositor opacity veil for silky 120fps theme switches (zero startViewTransition readback, zero per-frame backdrop-filter repaint). */
+    #\${THEME_VEIL_ID} {
+      position: fixed;
       inset: 0;
+      z-index: 2147483000;
+      pointer-events: none;
+      opacity: 0;
+      transform: translateZ(0);
+      will-change: opacity;
+      clip-path: var(--gh-hole-clip, none);
+    }
+    #\${BG_LAYER_ID} .gh-bg-media-stage[data-gh-framing="canvas-fit"],
+    #\${BG_LAYER_ID} .gh-bg-media-stage[data-gh-framing="canvas-cover"] {
+      background: transparent;
+    }
+    #\${BG_LAYER_ID} .gh-bg-media-stage.gh-bg-stage-incoming {
+      z-index: 2;
+      opacity: 0;
+    }
+    #\${BG_LAYER_ID} .gh-bg-media-stage.gh-bg-stage-incoming.gh-bg-stage-visible {
+      opacity: 1;
+    }
+    /* Nyquist 0.5x stage blur for 6px <= bgBlur < 16px, and 0.25x stage blur for bgBlur >= 16px (1/16 GPU fill-rate, zero visual loss). Crisp 0-5px stays 1:1 native 4K. */
+    html[data-gh-blur-half="1"] #\${BG_LAYER_ID} .gh-bg-media-stage {
+      inset: auto;
+      left: -32px;
+      top: -32px;
+      width: calc(50% + 32px);
+      height: calc(50% + 32px);
+      transform-origin: 0 0;
+      transform: scale(2) translateZ(0);
+      filter: brightness(var(--gh-bg-dim, 0.52)) contrast(1.04) saturate(1.02) blur(calc(var(--gh-bg-blur, 0px) * 0.5));
+    }
+    html[data-gh-blur-quarter="1"] #\${BG_LAYER_ID} .gh-bg-media-stage {
+      inset: auto;
+      left: -32px;
+      top: -32px;
+      width: calc(25% + 16px);
+      height: calc(25% + 16px);
+      transform-origin: 0 0;
+      transform: scale(4) translateZ(0);
+      filter: brightness(var(--gh-bg-dim, 0.52)) contrast(1.04) saturate(1.02) blur(calc(var(--gh-bg-blur, 0px) * 0.25));
+    }
+    html[data-gh-gpu="0"]:not([data-gh-blur-half="1"]):not([data-gh-blur-quarter="1"]) #\${BG_LAYER_ID} .gh-bg-media-stage {
+      transform: none;
+    }
+    html[data-gh-gpu="0"] #\${BG_LAYER_ID} .gh-bg-media-stage,
+    html[data-gh-gpu="0"] #gemini-hakimi-bg-ambient,
+    html[data-gh-gpu="0"] .gh-bg-ambient-el {
+      will-change: auto !important;
+    }
+    html[data-gh-gpu="0"] *,
+    html[data-gh-gpu="0"] *::before,
+    html[data-gh-gpu="0"] *::after {
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
+    }
+    html[data-gh-gpu="0"] #\${BG_LAYER_ID} .gh-bg-media-stage {
+      inset: -32px !important;
+      width: auto !important;
+      height: auto !important;
+      transform: none !important;
+      filter: brightness(var(--gh-bg-dim, 0.52)) !important;
+    }
+    html[data-gh-gpu="0"] #gemini-hakimi-bg-ambient,
+    html[data-gh-gpu="0"] .gh-bg-ambient-el {
+      display: none !important;
+    }
+    #gemini-hakimi-bg-ambient,
+    .gh-bg-ambient-el {
+      position: absolute;
+      inset: auto;
+      left: -32px;
+      top: -32px;
+      width: calc(25% + 16px);
+      height: calc(25% + 16px);
       z-index: 0;
       pointer-events: none;
-      background-image: url('\${BG_URL}');
+      background-image: var(--gh-stage-img, url('\${BG_URL}'));
       background-position: center center;
       background-size: cover;
       background-repeat: no-repeat;
-      filter: blur(34px) saturate(1.12) brightness(0.42);
-      transform: scale(1.06);
+      filter: blur(9px) saturate(1.12) brightness(calc(var(--gh-bg-dim, 0.52) * 0.42));
+      transform-origin: 0 0;
+      transform: scale(4) translateZ(0);
+      opacity: 0.85;
+      transition: opacity 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .gh-bg-ambient-el.gh-bg-stage-incoming {
+      opacity: 0;
+    }
+    .gh-bg-ambient-el.gh-bg-stage-incoming.gh-bg-stage-visible {
       opacity: 0.85;
     }
-    #\${BG_VIDEO_ID},
-    #gemini-hakimi-bg-img {
+    #\${BG_LAYER_ID} .gh-bg-media-el {
       position: absolute;
       z-index: 1;
-      left: \${CANVAS_FIT || CANVAS_COVER ? "calc(32px + var(--gh-bg-fit-x, 0px))" : "0"};
-      right: \${CANVAS_FIT || CANVAS_COVER ? "auto" : "0"};
-      bottom: \${CANVAS_FIT || CANVAS_COVER ? "auto" : "0"};
-      top: \${CANVAS_FIT || CANVAS_COVER ? "calc(32px + var(--gh-bg-fit-y, 0px))" : "calc(32px + var(--gh-bg-ear-safe, 0px))"};
-      width: \${CANVAS_FIT || CANVAS_COVER ? "var(--gh-bg-fit-w, calc(100% - 64px))" : "100%"};
-      height: \${CANVAS_FIT || CANVAS_COVER ? "var(--gh-bg-fit-h, calc(100% - 64px))" : "calc(100% - 32px - var(--gh-bg-ear-safe, 0px))"};
+      left: 0;
+      right: 0;
+      bottom: 0;
+      top: calc(32px + var(--gh-bg-ear-safe, 0px));
+      width: 100%;
+      height: calc(100% - 32px - var(--gh-bg-ear-safe, 0px));
       object-fit: cover;
-      object-position: \${CANVAS_FIT ? "center center" : "var(--gh-bg-obj-pos, var(--gh-bg-pos, right center))"};
-      background-image: url('\${BG_URL}');
-      background-position: \${CANVAS_FIT ? "center center" : "var(--gh-bg-obj-pos, var(--gh-bg-pos, right center))"};
+      object-position: var(--gh-bg-obj-pos, var(--gh-bg-pos, right center));
+      background-image: var(--gh-stage-img, url('\${BG_URL}'));
+      background-position: var(--gh-bg-obj-pos, var(--gh-bg-pos, right center));
       background-size: cover;
       background-repeat: no-repeat;
-      -webkit-mask-image: \${CANVAS_FIT || CANVAS_COVER ? "var(--gh-bg-fit-mask, none)" : "var(--gh-bg-ear-mask, none)"};
-      mask-image: \${CANVAS_FIT || CANVAS_COVER ? "var(--gh-bg-fit-mask, none)" : "var(--gh-bg-ear-mask, none)"};
-      \${CANVAS_FIT ? "-webkit-mask-composite: source-in; mask-composite: intersect;" : ""}
+      -webkit-mask-image: var(--gh-bg-ear-mask, none);
+      mask-image: var(--gh-bg-ear-mask, none);
       display: block;
+    }
+    #\${BG_LAYER_ID} .gh-bg-media-stage[data-gh-framing="canvas-fit"] .gh-bg-media-el,
+    #\${BG_LAYER_ID} .gh-bg-media-stage[data-gh-framing="canvas-cover"] .gh-bg-media-el {
+      left: calc(32px + var(--gh-bg-fit-x, 0px));
+      right: auto;
+      bottom: auto;
+      top: calc(32px + var(--gh-bg-fit-y, 0px));
+      width: var(--gh-bg-fit-w, calc(100% - 64px));
+      height: var(--gh-bg-fit-h, calc(100% - 64px));
+      -webkit-mask-image: var(--gh-bg-fit-mask, none);
+      mask-image: var(--gh-bg-fit-mask, none);
+    }
+    #\${BG_LAYER_ID} .gh-bg-media-stage[data-gh-framing="canvas-fit"] .gh-bg-media-el {
+      object-position: center center;
+      background-position: center center;
+      -webkit-mask-composite: source-in;
+      mask-composite: intersect;
+    }
+    html[data-gh-blur-half="1"]:not([data-gh-gpu="0"]) #\${BG_LAYER_ID} .gh-bg-media-el {
+      left: 0;
+      top: calc(16px + var(--gh-bg-ear-safe, 0px) * 0.5);
+      width: 100%;
+      height: calc(100% - 16px - var(--gh-bg-ear-safe, 0px) * 0.5);
+    }
+    html[data-gh-blur-half="1"]:not([data-gh-gpu="0"]) #\${BG_LAYER_ID} .gh-bg-media-stage[data-gh-framing="canvas-fit"] .gh-bg-media-el,
+    html[data-gh-blur-half="1"]:not([data-gh-gpu="0"]) #\${BG_LAYER_ID} .gh-bg-media-stage[data-gh-framing="canvas-cover"] .gh-bg-media-el {
+      left: calc(16px + var(--gh-bg-fit-x, 0px) * 0.5);
+      top: calc(16px + var(--gh-bg-fit-y, 0px) * 0.5);
+      width: calc(var(--gh-bg-fit-w, calc(200% - 64px)) * 0.5);
+      height: calc(var(--gh-bg-fit-h, calc(200% - 64px)) * 0.5);
+    }
+    html[data-gh-blur-quarter="1"]:not([data-gh-gpu="0"]) #\${BG_LAYER_ID} .gh-bg-media-el {
+      left: 0;
+      top: calc(8px + var(--gh-bg-ear-safe, 0px) * 0.25);
+      width: 100%;
+      height: calc(100% - 8px - var(--gh-bg-ear-safe, 0px) * 0.25);
+    }
+    html[data-gh-blur-quarter="1"]:not([data-gh-gpu="0"]) #\${BG_LAYER_ID} .gh-bg-media-stage[data-gh-framing="canvas-fit"] .gh-bg-media-el,
+    html[data-gh-blur-quarter="1"]:not([data-gh-gpu="0"]) #\${BG_LAYER_ID} .gh-bg-media-stage[data-gh-framing="canvas-cover"] .gh-bg-media-el {
+      left: calc(8px + var(--gh-bg-fit-x, 0px) * 0.25);
+      top: calc(8px + var(--gh-bg-fit-y, 0px) * 0.25);
+      width: calc(var(--gh-bg-fit-w, calc(400% - 64px)) * 0.25);
+      height: calc(var(--gh-bg-fit-h, calc(400% - 64px)) * 0.25);
     }
 
     /* Non-blocking Easter Egg Starlight Resonance Veil */
@@ -7488,14 +8239,14 @@ function buildInjectionScript(
       position: relative;
       z-index: 1;
     }
-    /* Keep nested sticky section headers (Running / Idle) clean without inheriting the outer plate */
+    /* Keep nested sticky section headers (Running / Idle) clean without double-blurring inside the already-blurred sidebar */
     html :is([role="navigation"].bg-sidebar, [role="navigation"][aria-label="Sidebar"], [role="navigation"][aria-label="侧边栏"], [role="navigation"][aria-label="側邊欄"], [role="navigation"][aria-label="サイドバー"], [role="navigation"][aria-label="사이드바"]) .bg-sidebar {
-      background-color: rgba(14, 20, 48, 0.62) !important;
+      background-color: rgba(14, 20, 48, 0.72) !important;
       background-image: linear-gradient(180deg, rgba(226, 236, 255, 0.05), transparent) !important;
       border-right: none !important;
       box-shadow: inset 0 -1px 0 rgba(206, 218, 255, 0.12) !important;
-      -webkit-backdrop-filter: blur(18px) saturate(165%);
-      backdrop-filter: blur(18px) saturate(165%);
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
     }
     /* Active / selected sidebar items get crisp etched crystal pill depth */
     html :is([role="navigation"].bg-sidebar, [role="navigation"][aria-label="Sidebar"], [role="navigation"][aria-label="侧边栏"], [role="navigation"][aria-label="側邊欄"], [role="navigation"][aria-label="サイドバー"], [role="navigation"][aria-label="사이드바"]) [aria-current="page"],
@@ -7543,8 +8294,6 @@ function buildInjectionScript(
       box-shadow:
         0 2px 8px rgba(4, 8, 28, 0.28),
         inset 0 1px 0 rgba(238, 244, 255, 0.28) !important;
-      -webkit-backdrop-filter: blur(12px) saturate(160%);
-      backdrop-filter: blur(12px) saturate(160%);
     }
     html body [data-selected="true"] .agy-shortcut-keycap,
     html body .agy-sidebar-row:hover .agy-shortcut-keycap,
@@ -7602,12 +8351,12 @@ function buildInjectionScript(
       backface-visibility: hidden;
     }
 
-    /* Composer: Flagship Crystal Deck + Micro-Grain + Cursor Specular + Double-Bezel Chamfer + Breathing Focus Prism */
+    /* Composer: Flagship Crystal Deck + Micro-Grain + Cursor Specular + Double-Bezel Chamfer + Luminous Prism Focus Halo
+       (Static dual-tone focus halo avoids continuous 60fps full-window compositor wakeups while preserving luminous sapphire+sakura glow.) */
     html .surface-composer {
       background: linear-gradient(128deg, var(--gh-rim-cool) 0%, var(--gh-rim-gold) 32%, rgba(202, 166, 255, 0.42) 62%, var(--gh-rim-warm) 100%) !important;
       transition: box-shadow 0.24s ease, background 0.24s ease;
     }
-    /* An important shadow would also override the Daylight focus keyframes. */
     html:where(:not([data-gh-preset="daylight"])) .surface-composer {
       box-shadow:
         0 4px 12px rgba(4, 6, 20, 0.52),
@@ -7616,7 +8365,11 @@ function buildInjectionScript(
     }
     html .surface-composer:focus-within {
       background: linear-gradient(128deg, rgba(168, 210, 255, 0.80) 0%, rgba(248, 226, 178, 0.56) 32%, rgba(216, 178, 255, 0.58) 62%, rgba(254, 176, 228, 0.78) 100%) !important;
-      animation: ghComposerBreathe 7s ease-in-out infinite;
+      box-shadow:
+        0 6px 17px rgba(4, 6, 22, 0.57),
+        0 26px 63px rgba(8, 10, 34, 0.65),
+        0 0 28px rgba(146, 184, 255, 0.22),
+        0 0 34px rgba(246, 168, 222, 0.16) !important;
     }
     html .surface-composer-card {
       --gh-composer-plate-layer: url("${COMPOSER_PLATE_URL}");
@@ -7647,6 +8400,35 @@ function buildInjectionScript(
     }
     html [data-testid="holiday-frost-overlay"] canvas {
       filter: brightness(1.26) contrast(1.10) drop-shadow(0 0 5px rgba(196, 232, 255, 0.50));
+    }
+    html .surface-composer .voice-glow-ring {
+      box-shadow: 0 0 0 1px rgba(126, 178, 255, 0.24), 0 0 22px rgba(114, 164, 255, 0.14) !important;
+    }
+    html [data-testid="voice-speaking-glow"] canvas[data-renderer="fallback"] {
+      background: radial-gradient(closest-side, rgba(96, 162, 255, 0.62) 0%, rgba(114, 152, 248, 0.44) 32%, rgba(84, 128, 236, 0.18) 64%, rgba(64, 108, 224, 0) 100%) !important;
+    }
+    html [data-testid="live-docked"] {
+      border-radius: 16px !important;
+      background-color: rgba(14, 20, 46, 0.86) !important;
+      background-image:
+        var(--gh-grain-img),
+        linear-gradient(90deg, transparent 8%, rgba(186, 220, 255, 0.42) 34%, rgba(248, 228, 180, 0.40) 50%, rgba(250, 178, 226, 0.38) 66%, transparent 92%),
+        linear-gradient(145deg, var(--gh-glass-a) 0%, var(--gh-glass-b) 54%, var(--gh-glass-c) 100%) !important;
+      background-size: var(--gh-grain-size), 100% 1px, 100% 100% !important;
+      background-repeat: repeat, no-repeat, no-repeat !important;
+      background-position: 0 0, top center, 0 0 !important;
+      border: 1px solid var(--gh-bevel-border) !important;
+      box-shadow:
+        0 8px 26px rgba(4, 6, 22, 0.44),
+        inset 0 1px 0 rgba(238, 244, 255, 0.20) !important;
+    }
+    html:not([data-gh-glass="off"]):not([data-gh-gpu="0"]) [data-testid="live-docked"] {
+      -webkit-backdrop-filter: blur(var(--gh-blur-panel)) saturate(var(--gh-sat-panel)) !important;
+      backdrop-filter: blur(var(--gh-blur-panel)) saturate(var(--gh-sat-panel)) !important;
+    }
+    html:is([data-gh-glass="off"], [data-gh-gpu="0"]) [data-testid="live-docked"] {
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
     }
 
     /* Right Overview Card: Frosted Crystal Micro-Grain + Cursor Specular + Concentric Double-Bezel */
@@ -7687,9 +8469,9 @@ function buildInjectionScript(
     /* Modals, Plugin Detail Dialogs, Slide-Over Sheets & Settings Dialog: High-Readability Frosted Glass */
     html .agy-dialog,
     html .bg-background.rounded-2xl.shadow-2xl,
-    html [data-modal-shell][role="dialog"],
+    html [data-modal-shell][role="dialog"]:not([data-testid="media-modal"]),
     html [data-modal-shell][role="alertdialog"],
-    html [role="dialog"]:not([data-hover-card-popup]):not(.compact-tooltip),
+    html [role="dialog"]:not([data-hover-card-popup]):not(.compact-tooltip):not([data-testid="media-modal"]),
     html [role="alertdialog"],
     html .aux-drawer-popup,
     html [data-testid="webview-prompt-card"],
@@ -7763,9 +8545,11 @@ function buildInjectionScript(
     }
 
     /* Popovers, Hover Cards, Tooltips, Dropdown Menus & Command Lists: Crisp Frosted Glass */
-    html [role="menu"], html [role="listbox"], html .bg-popover,
+    html [role="menu"], html [role="listbox"]:not(:empty), html .bg-popover,
     html .agy-overlay, html [data-hover-card-popup], html [data-select-popup],
     html [role="tooltip"].surface-glass, html .compact-tooltip,
+    html .agy-selection-pill, html .selection-popup .surface-glass,
+    html .agy-takeover-card, html .agy-fastpick.surface-glass, html .quick-input-widget.surface-glass,
     html [data-radix-popper-content-wrapper] [role="menu"] {
       background-color: var(--gh-modal-solid, rgba(18, 21, 46, 0.94)) !important;
       background-image:
@@ -7784,6 +8568,11 @@ function buildInjectionScript(
         0 20px 48px rgba(6, 8, 24, 0.64),
         inset 0 1px 0 rgba(236, 242, 255, 0.22),
         inset 0 -1px 0 rgba(246, 168, 218, 0.14) !important;
+    }
+    html :is(.agy-overlay, [role="menu"], [role="listbox"], .bg-popover, [data-hover-card-popup], [data-select-popup], [role="tooltip"], .compact-tooltip, [popover]):is([data-closed], [data-state="closed"], [aria-hidden="true"], [hidden]) {
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
+      pointer-events: none !important;
     }
 
     html [class~="hover:bg-muted"]:hover,
@@ -7888,11 +8677,8 @@ function buildInjectionScript(
       box-shadow: none !important;
       transition: background-color 0.14s ease, background-image 0.14s ease, color 0.14s ease, box-shadow 0.14s ease !important;
     }
-    html body [data-testid="custom-window-controls"] button:not(:has(> :not(svg))),
-    html body [data-window-controls] button:not(:has(> :not(svg))),
-    html body [data-testid="window-control-minimize"]:not(:has(> :not(svg))),
-    html body [data-testid="window-control-maximize"]:not(:has(> :not(svg))),
-    html body [data-testid="window-control-close"]:not(:has(> :not(svg))) {
+    html body :is([data-testid="custom-window-controls"], [data-window-controls]) button:not(:has(> :not(svg))),
+    html body :is([data-testid="window-control-minimize"], [data-testid="window-control-maximize"], [data-testid="window-control-close"]):not(:has(> :not(svg))) {
       border-radius: 7px !important;
       transition: background-color 0.14s ease, background-image 0.14s ease, color 0.14s ease, box-shadow 0.14s ease !important;
     }
@@ -7908,20 +8694,16 @@ function buildInjectionScript(
     html body [data-testid="window-control-close"]:hover {
       color: #ffffff !important;
     }
-    html body [data-testid="custom-window-controls"] button:has(> :not(svg)):hover > :not(svg),
-    html body [data-window-controls] button:has(> :not(svg)):hover > :not(svg),
-    html body [data-testid="custom-window-controls"] button:not(:has(> :not(svg))):hover,
-    html body [data-window-controls] button:not(:has(> :not(svg))):hover {
+    html body :is([data-testid="custom-window-controls"], [data-window-controls]) button:has(> :not(svg)):hover > :not(svg),
+    html body :is([data-testid="custom-window-controls"], [data-window-controls]) button:not(:has(> :not(svg))):hover {
       background-color: transparent !important;
       background-image: linear-gradient(135deg, rgba(132, 174, 255, 0.24), rgba(244, 164, 218, 0.20)) !important;
       color: #ffffff !important;
       box-shadow: inset 0 1px 0 rgba(236, 244, 255, 0.22) !important;
     }
-    html body [data-testid="custom-window-controls"] [data-testid="window-control-close"]:has(> :not(svg)):hover > :not(svg),
-    html body [data-window-controls] [data-testid="window-control-close"]:has(> :not(svg)):hover > :not(svg),
+    html body :is([data-testid="custom-window-controls"], [data-window-controls]) [data-testid="window-control-close"]:has(> :not(svg)):hover > :not(svg),
     html body [data-testid="window-control-close"]:has(> :not(svg)):hover > :not(svg),
-    html body [data-testid="custom-window-controls"] [data-testid="window-control-close"]:not(:has(> :not(svg))):hover,
-    html body [data-window-controls] [data-testid="window-control-close"]:not(:has(> :not(svg))):hover,
+    html body :is([data-testid="custom-window-controls"], [data-window-controls]) [data-testid="window-control-close"]:not(:has(> :not(svg))):hover,
     html body [data-testid="window-control-close"]:not(:has(> :not(svg))):hover {
       background-color: transparent !important;
       background-image: linear-gradient(135deg, rgba(225, 29, 72, 0.86), rgba(244, 63, 94, 0.78)) !important;
@@ -8173,22 +8955,6 @@ function buildInjectionScript(
     /* =========================================================================
        Hakimi Daylight Sky-Crystal (星昼晶瓷) — Airy Bright Frosted UI Override
        ========================================================================= */
-    @keyframes ghComposerBreatheLight {
-      0%, 100% {
-        box-shadow:
-          0 4px 14px rgba(34, 62, 132, 0.10),
-          0 16px 38px rgba(48, 72, 148, 0.10),
-          0 0 0 1px rgba(86, 154, 250, 0.34),
-          0 0 22px rgba(98, 168, 255, 0.20);
-      }
-      50% {
-        box-shadow:
-          0 4px 16px rgba(42, 64, 138, 0.12),
-          0 18px 42px rgba(84, 72, 152, 0.12),
-          0 0 0 1px rgba(154, 136, 244, 0.38),
-          0 0 26px rgba(224, 148, 214, 0.22);
-      }
-    }
     html[data-gh-preset="daylight"],
     html[data-gh-preset="daylight"].dark,
     html[data-gh-preset="daylight"] body,
@@ -8210,6 +8976,11 @@ function buildInjectionScript(
       --onyx-key: rgba(255, 255, 255, 0.94) !important;
       --onyx-selected: rgba(224, 238, 255, 0.72) !important;
       --nux-focus-ring: rgba(78, 138, 248, 0.44) !important;
+      --glass: rgba(248, 251, 255, 0.92) !important;
+      --glass-border: rgba(108, 144, 218, 0.28) !important;
+      --glass-highlight: rgba(255, 255, 255, 0.96) !important;
+      --glass-shadow: 0 10px 26px -8px rgba(38, 64, 134, 0.14), 0 2px 8px -2px rgba(38, 64, 134, 0.08) !important;
+      --nux-chip-shadow: 0 6px 18px -4px rgba(38, 64, 134, 0.14), 0 2px 6px -1px rgba(38, 64, 134, 0.08) !important;
 
       --background: #f4f8ff !important;
       --color-background: #f4f8ff !important;
@@ -8261,11 +9032,54 @@ function buildInjectionScript(
       --vscode-titleBar-inactiveBackground: transparent !important;
       --vscode-titleBar-activeForeground: #16203d !important;
       --vscode-titleBar-inactiveForeground: rgba(68, 82, 122, 0.72) !important;
+      --editor-line-number-foreground: #6b7a9e !important;
+      --syntax-default-fg: #182342 !important;
+      --syntax-comment: #64748b !important;
+      --syntax-punctuation: #475569 !important;
+      --syntax-operator: #0f4c81 !important;
+      --syntax-variable: #1e293b !important;
+      --syntax-property: #be185d !important;
+      --syntax-deleted: #be123c !important;
+      --syntax-tag: #be185d !important;
+      --syntax-constant: #b45309 !important;
+      --syntax-number: #6d28d9 !important;
+      --syntax-string: #15803d !important;
+      --syntax-inserted: #15803d !important;
+      --syntax-attr-name: #0f766e !important;
+      --syntax-builtin: #0369a1 !important;
+      --syntax-attr-value: #15803d !important;
+      --syntax-keyword: #1d4ed8 !important;
+      --syntax-function: #9a3412 !important;
+      --syntax-class-name: #7c2d12 !important;
+      --syntax-regex: #c2410c !important;
       color: #16203d;
+    }
+    html[data-gh-preset="daylight"] :is(.theme-dark, .dark, .dark-theme) {
+      --syntax-default-fg: #182342 !important;
+      --syntax-comment: #64748b !important;
+      --syntax-punctuation: #475569 !important;
+      --syntax-operator: #0f4c81 !important;
+      --syntax-variable: #1e293b !important;
+      --syntax-property: #be185d !important;
+      --syntax-deleted: #be123c !important;
+      --syntax-tag: #be185d !important;
+      --syntax-constant: #b45309 !important;
+      --syntax-number: #6d28d9 !important;
+      --syntax-string: #15803d !important;
+      --syntax-inserted: #15803d !important;
+      --syntax-attr-name: #0f766e !important;
+      --syntax-builtin: #0369a1 !important;
+      --syntax-attr-value: #15803d !important;
+      --syntax-keyword: #1d4ed8 !important;
+      --syntax-function: #9a3412 !important;
+      --syntax-class-name: #7c2d12 !important;
+      --syntax-regex: #c2410c !important;
+      --editor-line-number-foreground: #6b7a9e !important;
     }
     html[data-gh-preset="daylight"] {
       background: #eef4fe !important;
       color-scheme: light !important;
+      -webkit-font-smoothing: auto;
     }
     html[data-gh-preset="daylight"][data-gh-browser-hole="1"] {
       background: transparent !important;
@@ -8294,6 +9108,11 @@ function buildInjectionScript(
       --accent: rgba(114, 152, 244, 0.13) !important;
       --accent-foreground: #16203d !important;
       --border: rgba(108, 142, 214, 0.22) !important;
+      --glass: rgba(248, 251, 255, 0.92) !important;
+      --glass-border: rgba(108, 144, 218, 0.28) !important;
+      --glass-highlight: rgba(255, 255, 255, 0.96) !important;
+      --glass-shadow: 0 10px 26px -8px rgba(38, 64, 134, 0.14), 0 2px 8px -2px rgba(38, 64, 134, 0.08) !important;
+      --nux-chip-shadow: 0 6px 18px -4px rgba(38, 64, 134, 0.14), 0 2px 6px -1px rgba(38, 64, 134, 0.08) !important;
       --input: rgba(255, 255, 255, 0.78) !important;
       --sidebar-foreground: #182342 !important;
       --vscode-foreground: #16203d !important;
@@ -8321,6 +9140,11 @@ function buildInjectionScript(
       --vscode-editorWidget-background: #fafcff !important;
       --muted-foreground: #4b587c !important;
       --border: rgba(108, 142, 214, 0.22) !important;
+      --glass: rgba(248, 251, 255, 0.92) !important;
+      --glass-border: rgba(108, 144, 218, 0.28) !important;
+      --glass-highlight: rgba(255, 255, 255, 0.96) !important;
+      --glass-shadow: 0 10px 26px -8px rgba(38, 64, 134, 0.14), 0 2px 8px -2px rgba(38, 64, 134, 0.08) !important;
+      --nux-chip-shadow: 0 6px 18px -4px rgba(38, 64, 134, 0.14), 0 2px 6px -1px rgba(38, 64, 134, 0.08) !important;
     }
     /* Light-mode inverted bg-foreground / text-background pills keep crisp snow-white ink */
     html[data-gh-preset="daylight"] .text-background,
@@ -8382,16 +9206,25 @@ function buildInjectionScript(
       filter: brightness(calc(0.65 + var(--gh-bg-dim, 0.52) * 0.40)) contrast(0.92) saturate(1.08) blur(var(--gh-bg-blur, 0px));
     }
     html[data-gh-preset="daylight"] #\${BG_LAYER_ID} .gh-bg-media-stage {
-      background: linear-gradient(125deg, #edf4ff 0%, #f4f6ff 54%, #fdf2fb 100%);
+      background: \${CANVAS_FIT || CANVAS_COVER ? "transparent" : "linear-gradient(125deg, #edf4ff 0%, #f4f6ff 54%, #fdf2fb 100%)"};
       filter: brightness(calc(0.65 + var(--gh-bg-dim, 0.52) * 0.40)) contrast(0.92) saturate(1.08) blur(var(--gh-bg-blur, 0px));
     }
+    html[data-gh-preset="daylight"][data-gh-blur-half="1"] #\${BG_LAYER_ID} .gh-bg-media-stage {
+      filter: brightness(calc(0.65 + var(--gh-bg-dim, 0.52) * 0.40)) contrast(0.92) saturate(1.08) blur(calc(var(--gh-bg-blur, 0px) * 0.5));
+    }
+    html[data-gh-preset="daylight"][data-gh-blur-quarter="1"] #\${BG_LAYER_ID} .gh-bg-media-stage {
+      filter: brightness(calc(0.65 + var(--gh-bg-dim, 0.52) * 0.40)) contrast(0.92) saturate(1.08) blur(calc(var(--gh-bg-blur, 0px) * 0.25));
+    }
+    html[data-gh-preset="daylight"][data-gh-gpu="0"] #\${BG_LAYER_ID} .gh-bg-media-stage {
+      filter: brightness(calc(0.65 + var(--gh-bg-dim, 0.52) * 0.40)) !important;
+    }
     html[data-gh-preset="daylight"] #gemini-hakimi-bg-ambient {
-      filter: blur(36px) saturate(1.12) brightness(calc(0.70 + var(--gh-bg-dim, 0.52) * 0.34));
+      filter: blur(9px) saturate(1.12) brightness(calc(0.70 + var(--gh-bg-dim, 0.52) * 0.34));
       opacity: 0.62;
     }
     html[data-gh-preset="daylight"] #\${BG_LAYER_ID}::before {
-      background: linear-gradient(100deg, rgba(246, 250, 255, 0.95) 0%, rgba(247, 249, 255, 0.90) 52%, rgba(252, 246, 254, 0.84) 100%) !important;
-      opacity: clamp(0.44, calc(1.19 - var(--gh-bg-dim, 0.52) * 0.92), 0.86) !important;
+      background: linear-gradient(100deg, rgba(246, 250, 255, 0.96) 0%, rgba(247, 249, 255, 0.92) 52%, rgba(252, 246, 254, 0.88) 100%) !important;
+      opacity: clamp(0.60, calc(1.20 - var(--gh-bg-dim, 0.52) * 0.77), 0.90) !important;
       transition: opacity 0.28s ease !important;
     }
     html[data-gh-preset="daylight"] #\${BG_LAYER_ID}::after {
@@ -8402,12 +9235,13 @@ function buildInjectionScript(
       transition: opacity 0.28s ease !important;
     }
 
-    /* Borderless optical legibility halo for center conversation prose & metadata (zero boxed cards!) */
+    /* Crisp Daylight prose & toolbar legibility — zero fuzzy white halo and never clobber link/semantic <span> colors */
     html[data-gh-preset="daylight"] :is([data-testid="agent-response"], [data-testid="cascade-system-message-toolbar"], [data-testid="user-message-actions"], .md-divider-spacing) {
-      text-shadow: 0 0 10px rgba(255, 255, 255, 0.92), 0 1px 2px rgba(255, 255, 255, 0.82) !important;
+      text-shadow: none !important;
     }
-    html[data-gh-preset="daylight"] :is([data-testid="agent-response"], [data-testid="cascade-system-message-toolbar"]) :is(.text-muted-foreground, button, a, span) {
-      color: #243154;
+    html[data-gh-preset="daylight"] [data-testid="agent-response"] .text-muted-foreground,
+    html[data-gh-preset="daylight"] :is([data-testid="cascade-system-message-toolbar"], [data-testid="user-message-actions"]) :is(.text-muted-foreground, button) {
+      color: #36456b;
     }
 
     /* Daylight Sidebar Airy Glacier-Crystal Chassis */
@@ -8520,10 +9354,16 @@ function buildInjectionScript(
         0 0 0 1px rgba(108, 148, 228, 0.24) !important;
     }
     html[data-gh-preset="daylight"] body .surface-composer:focus-within,
-    html[data-gh-preset="daylight"] body[data-agy-theme].dark .surface-composer:focus-within {
+    html[data-gh-preset="daylight"] body[data-agy-theme].dark .surface-composer:focus-within,
+    html[data-gh-preset="daylight"] body[data-agy-theme].dark .agy-floating-composer-pill.surface-composer:focus-within,
+    html[data-gh-preset="daylight"] body[data-agy-theme].dark .agy-floating-composer-expanded .surface-composer:focus-within {
       background: linear-gradient(128deg, rgba(78, 154, 255, 0.78) 0%, rgba(244, 192, 88, 0.56) 32%, rgba(136, 126, 246, 0.62) 64%, rgba(234, 132, 206, 0.72) 100%) !important;
       outline: none !important;
-      animation: ghComposerBreatheLight 7s ease-in-out infinite;
+      box-shadow:
+        0 4px 15px rgba(38, 63, 135, 0.11),
+        0 17px 40px rgba(64, 72, 150, 0.11),
+        0 0 0 1px rgba(114, 146, 248, 0.36),
+        0 0 24px rgba(136, 162, 246, 0.22) !important;
     }
     html[data-gh-preset="daylight"] body .surface-composer-card,
     html[data-gh-preset="daylight"] body[data-agy-theme] .surface-composer > .surface-composer-card,
@@ -8551,6 +9391,29 @@ function buildInjectionScript(
     }
     html[data-gh-preset="daylight"] [data-testid="holiday-frost-overlay"] canvas {
       filter: brightness(0.96) contrast(1.08) drop-shadow(0 1px 4px rgba(82, 134, 224, 0.28));
+    }
+    html[data-gh-preset="daylight"] .surface-composer .voice-glow-ring {
+      box-shadow: 0 0 0 1px rgba(88, 148, 246, 0.26), 0 12px 30px -14px rgba(56, 108, 214, 0.16) !important;
+    }
+    html[data-gh-preset="daylight"] [data-testid="voice-speaking-glow"] canvas[data-renderer="fallback"] {
+      background: radial-gradient(closest-side, rgba(96, 168, 252, 0.42) 0%, rgba(128, 184, 255, 0.28) 36%, rgba(168, 208, 255, 0.12) 68%, rgba(244, 248, 255, 0) 100%) !important;
+    }
+    html[data-gh-preset="daylight"] [data-testid="live-docked"] {
+      border-radius: 16px !important;
+      background-color: rgba(248, 252, 255, 0.93) !important;
+      background-image:
+        var(--gh-grain-img),
+        linear-gradient(90deg, transparent 8%, rgba(86, 162, 255, 0.38) 34%, rgba(244, 194, 96, 0.34) 50%, rgba(232, 144, 206, 0.34) 66%, transparent 92%),
+        linear-gradient(145deg, rgba(246, 251, 255, 0.96) 0%, rgba(250, 250, 255, 0.93) 54%, rgba(254, 246, 253, 0.92) 100%) !important;
+      background-size: var(--gh-grain-size), 100% 1px, 100% 100% !important;
+      background-repeat: no-repeat, no-repeat, no-repeat !important;
+      background-position: 0 0, top center, 0 0 !important;
+      border: 1px solid rgba(108, 144, 218, 0.28) !important;
+      color: #16203d !important;
+      box-shadow:
+        0 8px 24px rgba(38, 64, 134, 0.10),
+        0 2px 6px rgba(38, 64, 134, 0.06),
+        inset 0 1px 0 rgba(255, 255, 255, 0.96) !important;
     }
     html[data-gh-preset="daylight"] .animate-overview-panel {
       background-image:
@@ -8598,10 +9461,12 @@ function buildInjectionScript(
        and generic .bg-card styles on nested dialogs and portalled menus. */
     @layer ghDaylightSurfaces {
       html[data-gh-preset="daylight"] :is(
-        .agy-dialog, .bg-background.rounded-2xl.shadow-2xl, [data-modal-shell][role="dialog"],
-        [role="dialog"], [role="alertdialog"], .aux-drawer-popup, [data-testid="webview-prompt-card"],
-        [data-testid="webview-device-chooser-bubble"], [role="menu"], [role="listbox"], .bg-popover,
+        .agy-dialog, .bg-background.rounded-2xl.shadow-2xl, [data-modal-shell][role="dialog"]:not([data-testid="media-modal"]),
+        [role="dialog"]:not([data-testid="media-modal"]), [role="alertdialog"], .aux-drawer-popup, [data-testid="webview-prompt-card"],
+        [data-testid="webview-device-chooser-bubble"], [role="menu"], [role="listbox"]:not(:empty), .bg-popover,
         .agy-overlay, [data-hover-card-popup], [data-select-popup], [role="tooltip"].surface-glass,
+        .agy-selection-pill, .selection-popup .surface-glass, .agy-takeover-card,
+        .agy-fastpick.surface-glass, .quick-input-widget.surface-glass,
         .compact-tooltip, [popover]
       ) {
         --background: var(--gh-modal-solid) !important;
@@ -8632,6 +9497,30 @@ function buildInjectionScript(
         color: #16203d !important;
         border-color: var(--gh-bevel-border) !important;
       }
+      html[data-gh-preset="daylight"] body :is(.agy-selection-pill, .selection-popup .surface-glass):not([data-gh-noop]) {
+        background-color: rgba(248, 252, 255, 0.94) !important;
+        background-image: linear-gradient(135deg, rgba(244, 250, 255, 0.95) 0%, rgba(250, 249, 255, 0.93) 54%, rgba(254, 244, 252, 0.93) 100%) !important;
+        border: 1px solid rgba(98, 142, 228, 0.34) !important;
+        color: #16203d !important;
+        -webkit-backdrop-filter: blur(var(--gh-blur-panel, 28px)) saturate(var(--gh-sat-panel, 180%)) !important;
+        backdrop-filter: blur(var(--gh-blur-panel, 28px)) saturate(var(--gh-sat-panel, 180%)) !important;
+        box-shadow:
+          0 6px 18px rgba(38, 64, 134, 0.13),
+          0 2px 6px rgba(38, 64, 134, 0.08),
+          inset 0 1px 0 rgba(255, 255, 255, 0.96) !important;
+      }
+      html[data-gh-preset="daylight"] body :is(.agy-selection-pill, .selection-popup .surface-glass) button {
+        color: #16203d !important;
+        border-color: rgba(108, 144, 218, 0.24) !important;
+      }
+      html[data-gh-preset="daylight"] body :is(.agy-selection-pill, .selection-popup .surface-glass) button:hover {
+        background: linear-gradient(135deg, rgba(96, 160, 252, 0.16), rgba(232, 148, 212, 0.14)) !important;
+        color: #0f1936 !important;
+      }
+      html[data-gh-preset="daylight"] body :is(.agy-selection-pill, .selection-popup .surface-glass) button span.opacity-50 {
+        color: #4c5d87 !important;
+        opacity: 0.85 !important;
+      }
     }
     html[data-gh-preset="daylight"] body :is(.agy-dialog, [role="dialog"]:not([data-hover-card-popup]), [role="alertdialog"], .aux-drawer-popup) .bg-card {
       background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.78) 0%, transparent 45%) !important;
@@ -8655,8 +9544,12 @@ function buildInjectionScript(
     html[data-gh-preset="daylight"] :is(.md-divider-spacing, .agy-user-bubble, .markdown-alert) {
       text-shadow: none !important;
     }
-    html[data-gh-preset="daylight"] :is(input:not([type="button"], [type="submit"], [type="reset"]), textarea, [contenteditable="true"]) {
+    html[data-gh-preset="daylight"] :is(input:not([type="button"], [type="submit"], [type="reset"]), textarea, [contenteditable="true"]):not(.text-transparent) {
       color: #16203d !important;
+      caret-color: #2c67e0;
+    }
+    html[data-gh-preset="daylight"] :is(input, textarea).text-transparent {
+      color: transparent !important;
       caret-color: #2c67e0;
     }
     html[data-gh-preset="daylight"] :is(input, textarea)::placeholder,
@@ -8715,20 +9608,16 @@ function buildInjectionScript(
     html[data-gh-preset="daylight"] .monaco-workbench .part.titlebar .window-controls-container .window-icon:hover {
       color: #17143a !important;
     }
-    html[data-gh-preset="daylight"] body [data-testid="custom-window-controls"] button:has(> :not(svg)):hover > :not(svg),
-    html[data-gh-preset="daylight"] body [data-window-controls] button:has(> :not(svg)):hover > :not(svg),
-    html[data-gh-preset="daylight"] body [data-testid="custom-window-controls"] button:not(:has(> :not(svg))):hover,
-    html[data-gh-preset="daylight"] body [data-window-controls] button:not(:has(> :not(svg))):hover {
+    html[data-gh-preset="daylight"] body :is([data-testid="custom-window-controls"], [data-window-controls]) button:has(> :not(svg)):hover > :not(svg),
+    html[data-gh-preset="daylight"] body :is([data-testid="custom-window-controls"], [data-window-controls]) button:not(:has(> :not(svg))):hover {
       background-image: linear-gradient(135deg, rgba(124, 170, 252, 0.22), rgba(238, 150, 214, 0.20)) !important;
       color: #17143a !important;
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.80) !important;
     }
     html[data-gh-preset="daylight"] body [data-testid="window-control-close"]:hover,
-    html[data-gh-preset="daylight"] body [data-testid="custom-window-controls"] [data-testid="window-control-close"]:has(> :not(svg)):hover > :not(svg),
-    html[data-gh-preset="daylight"] body [data-window-controls] [data-testid="window-control-close"]:has(> :not(svg)):hover > :not(svg),
+    html[data-gh-preset="daylight"] body :is([data-testid="custom-window-controls"], [data-window-controls]) [data-testid="window-control-close"]:has(> :not(svg)):hover > :not(svg),
     html[data-gh-preset="daylight"] body [data-testid="window-control-close"]:has(> :not(svg)):hover > :not(svg),
-    html[data-gh-preset="daylight"] body [data-testid="custom-window-controls"] [data-testid="window-control-close"]:not(:has(> :not(svg))):hover,
-    html[data-gh-preset="daylight"] body [data-window-controls] [data-testid="window-control-close"]:not(:has(> :not(svg))):hover,
+    html[data-gh-preset="daylight"] body :is([data-testid="custom-window-controls"], [data-window-controls]) [data-testid="window-control-close"]:not(:has(> :not(svg))):hover,
     html[data-gh-preset="daylight"] body [data-testid="window-control-close"]:not(:has(> :not(svg))):hover {
       color: #ffffff !important;
     }
@@ -8740,11 +9629,12 @@ function buildInjectionScript(
     }
 
     /* Daylight Recessed Glacier-Glass Code Blocks, Blockquotes, Inline Code, Links & Tables */
-    html[data-gh-preset="daylight"] pre {
+    html[data-gh-preset="daylight"] pre,
+    html[data-gh-preset="daylight"] .md-code-surface:not(:where(pre .md-code-surface)) {
       background-image:
         var(--gh-grain-img),
         linear-gradient(90deg, transparent 6%, rgba(86, 162, 255, 0.34) 32%, rgba(244, 194, 96, 0.30) 50%, rgba(232, 144, 206, 0.28) 70%, transparent 94%),
-        linear-gradient(160deg, var(--gh-code-bg) 0%, rgba(247, 246, 255, 0.84) 100%) !important;
+        linear-gradient(160deg, var(--gh-code-bg) 0%, rgba(247, 246, 255, 0.88) 100%) !important;
       border: 1px solid rgba(108, 144, 218, 0.24) !important;
       box-shadow:
         inset 0 2px 8px rgba(48, 72, 148, 0.06),
@@ -8752,6 +9642,13 @@ function buildInjectionScript(
         0 6px 18px rgba(42, 66, 136, 0.07) !important;
       color: #182342 !important;
     }
+    html[data-gh-preset="daylight"] :is(pre, .md-code-surface, .code-block, code[class*="language-"], pre[class*="language-"]) {
+      color: #182342 !important;
+      text-shadow: none !important;
+    }
+    html[data-gh-preset="daylight"] :is(.theme-dark, .theme-light) .token.reference { color: #be185d !important; }
+    html[data-gh-preset="daylight"] :is(.theme-dark, .theme-light) :is(.token.type, .token.definition) { color: #0369a1 !important; }
+    html[data-gh-preset="daylight"] :is(.theme-dark, .theme-light) .token.macro { color: #c2410c !important; }
     html[data-gh-preset="daylight"] pre .md-code-surface > div:first-child {
       border-bottom: 1px solid rgba(108, 144, 218, 0.20) !important;
       background: rgba(244, 249, 255, 0.78) !important;
@@ -8769,9 +9666,20 @@ function buildInjectionScript(
     html[data-gh-preset="daylight"] pre .md-code-surface button:hover {
       background: rgba(88, 142, 242, 0.14) !important;
     }
-    /* Shiki supplies light ink only on a dark host. Avoid filtering nested tokens twice. */
-    html[data-gh-preset="daylight"][data-gh-native-theme="dark"] pre code span[style*="color"]:not(span[style*="color"] span) {
-      filter: brightness(0.43) saturate(1.3) contrast(1.1);
+    /* Antigravity's CodeBlock (.code-block > .code-line > .line-content > span) and DiffRow (.font-mono span)
+       omit <code> tags and emit dark-theme inline token RGB colors on a dark host. Invert luminance while
+       rotating hue +180deg back so white (#f8f8f2) becomes deep ink (#22252a), comments stay muted slate,
+       and every syntax hue (amber, emerald, violet, sapphire, crimson) hits crisp WCAG AAA contrast. */
+    html[data-gh-preset="daylight"][data-gh-native-theme="dark"] :is(
+      pre,
+      .md-code-surface,
+      .code-block,
+      [data-markdown-root] .font-mono,
+      .agy-dialog .font-mono,
+      [role="dialog"] .font-mono,
+      .aux-drawer-popup .font-mono
+    ):not(.monaco-editor):not(.xterm) span[style*="color"]:not(span[style*="color"] span):not(.codicon):not(.google-symbols) {
+      filter: invert(0.88) hue-rotate(180deg) saturate(1.48) contrast(1.14);
     }
     html[data-gh-preset="daylight"] blockquote {
       background-image:
@@ -8790,31 +9698,61 @@ function buildInjectionScript(
       color: var(--gh-code-ink) !important;
       background: var(--gh-inline-code-bg) !important;
       border-color: var(--gh-inline-code-border) !important;
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88), 0 1px 3px rgba(42, 66, 136, 0.08) !important;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.38) !important;
       text-shadow: none !important;
     }
     html[data-gh-preset="daylight"] :is(#root, .agy-dialog, [role="dialog"], .aux-drawer-popup, [data-hover-card-popup]) .text-link:not(.inline-pill):not(.agy-button),
     html[data-gh-preset="daylight"] :is(#root, .agy-dialog, [role="dialog"], .aux-drawer-popup, [data-hover-card-popup]) a:is([href^="http://"], [href^="https://"], [href^="mailto:"]):not(.agy-button):not(.inline-pill):not([role="button"]):not([role="tab"]):not([role="menuitem"]):not(:has(div, img)),
     html[data-gh-preset="daylight"] :is(.md-divider-spacing, .agy-user-bubble, .markdown-alert, .md-table-host, .agy-md-table, blockquote) a[href]:not(.agy-button):not(.inline-pill):not([role="button"]):not([role="tab"]):not([role="menuitem"]) {
+      color: var(--gh-link-ink, #1752c4) !important;
+      text-decoration-color: var(--gh-link-line, rgba(23, 82, 196, 0.44)) !important;
+      text-shadow: none !important;
+    }
+    html[data-gh-preset="daylight"] :is(#root, .agy-dialog, [role="dialog"], .aux-drawer-popup, [data-hover-card-popup]) .text-link:not(.inline-pill):not(.agy-button):hover,
+    html[data-gh-preset="daylight"] :is(#root, .agy-dialog, [role="dialog"], .aux-drawer-popup, [data-hover-card-popup]) a:is([href^="http://"], [href^="https://"], [href^="mailto:"]):not(.agy-button):not(.inline-pill):not([role="button"]):not([role="tab"]):not([role="menuitem"]):not(:has(div, img)):hover,
+    html[data-gh-preset="daylight"] :is(.md-divider-spacing, .agy-user-bubble, .markdown-alert, .md-table-host, .agy-md-table, blockquote) a[href]:not(.agy-button):not(.inline-pill):not([role="button"]):not([role="tab"]):not([role="menuitem"]):hover {
+      color: var(--gh-link-hover-ink, #0f3ea6) !important;
+      text-decoration-color: var(--gh-link-hover-line, rgba(15, 62, 166, 0.88)) !important;
       text-shadow: none !important;
     }
     html[data-gh-preset="daylight"] :is(.md-divider-spacing, .agy-user-bubble, .markdown-alert, .md-table-host, .agy-md-table, blockquote) a[href]:not(.agy-button) code,
     html[data-gh-preset="daylight"] .text-link:not(.agy-button) code {
-      box-shadow: inset 0 1px 0 rgba(255,255,255,0.84), 0 1px 4px rgba(96,108,180,0.14) !important;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42) !important;
+      text-shadow: none !important;
+    }
+    html[data-gh-preset="daylight"] :is(.md-divider-spacing, .agy-user-bubble, .markdown-alert, .md-table-host, .agy-md-table, blockquote) a[href]:not(.agy-button):hover code,
+    html[data-gh-preset="daylight"] .text-link:not(.agy-button):hover code {
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.56), 0 1px 4px rgba(86, 112, 196, 0.10) !important;
       text-shadow: none !important;
     }
     html[data-gh-preset="daylight"] :is(#root, .agy-dialog, [role="dialog"], .aux-drawer-popup, [data-hover-card-popup]) :is(button.inline-pill.text-link, a.inline-pill, bdi.context-scope-mention .inline-pill) {
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88), 0 1px 4px rgba(96, 114, 192, 0.14) !important;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.44) !important;
+      text-shadow: none !important;
+    }
+    html[data-gh-preset="daylight"] :is(#root, .agy-dialog, [role="dialog"], .aux-drawer-popup, [data-hover-card-popup]) :is(button.inline-pill.text-link, a.inline-pill, bdi.context-scope-mention .inline-pill):is(:hover, [data-popup-open]) {
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.60), 0 1px 5px rgba(86, 112, 196, 0.10) !important;
       text-shadow: none !important;
     }
     html[data-gh-preset="daylight"] :is(#root, .agy-dialog, [role="dialog"], .aux-drawer-popup, [data-hover-card-popup]) :is(button.inline-pill.text-link, a.inline-pill, bdi.context-scope-mention .inline-pill) svg {
       filter: none;
     }
-    html[data-gh-preset="daylight"] :is(.md-divider-spacing, .agy-user-bubble, .markdown-alert, .md-table-host, .agy-md-table, blockquote) :is(strong, b) {
+    /* Daylight Key Emphasized Fields: Starlight Iris-Violet harmonized with Daylight ice-blue / iris / sakura glass */
+    html[data-gh-preset="daylight"] :is([data-testid="agent-response"], .md-divider-spacing, .agy-user-bubble, .markdown-alert, .md-table-host, .agy-md-table, blockquote) :is(strong, b):not(:where(button *, [role="button"] *, a[href] *, .text-link *)) {
+      color: var(--gh-strong-ink, #553cc6) !important;
+      font-weight: 650;
       text-shadow: none !important;
     }
+    /* Keep hyperlink inner spans/bold/icons strictly unified with link blue (fixes dark-span/blue-underline split) */
+    html[data-gh-preset="daylight"] :is(#root, .agy-dialog, [role="dialog"], .aux-drawer-popup, [data-hover-card-popup]) :is(.text-link, a[href]):not(.inline-pill):not(.agy-button) :is(span, strong, b) {
+      color: inherit !important;
+      text-shadow: none !important;
+    }
+    html[data-gh-preset="daylight"] :is(#root, .agy-dialog, [role="dialog"], .aux-drawer-popup, [data-hover-card-popup]) :is(.text-link, a[href]):not(.inline-pill):not(.agy-button) svg {
+      color: inherit !important;
+      opacity: 0.86;
+    }
     html[data-gh-preset="daylight"] .md-divider-spacing :is(h1, h2, h3, h4):not(.sr-only) {
-      color: #1f1c46 !important;
+      color: #172042 !important;
       text-shadow: none !important;
     }
     html[data-gh-preset="daylight"] :is(.md-divider-spacing, .agy-user-bubble, .markdown-alert, blockquote) mark {
@@ -8830,7 +9768,7 @@ function buildInjectionScript(
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 4px 14px rgba(96, 106, 178, 0.08) !important;
     }
     html[data-gh-preset="daylight"] :is(.md-table-host, .agy-md-table) th {
-      color: #2b245c !important;
+      color: #39288a !important;
       background-color: rgba(232, 238, 255, 0.82) !important;
       text-shadow: none !important;
     }
@@ -9243,8 +10181,6 @@ function buildInjectionScript(
         inset 0 1px 0 rgba(244, 246, 255, 0.10),
         inset 0 -1px 0 rgba(242, 168, 220, 0.08),
         0 2px 10px rgba(4, 5, 18, 0.24);
-      -webkit-backdrop-filter: blur(14px) saturate(165%);
-      backdrop-filter: blur(14px) saturate(165%);
       user-select: none;
       -webkit-user-select: none;
       flex: none;
@@ -9673,8 +10609,6 @@ function buildInjectionScript(
         inset 0 1px 0 rgba(244, 246, 255, 0.10),
         inset 0 -1px 0 rgba(242, 168, 220, 0.08),
         0 2px 10px rgba(4, 5, 18, 0.24);
-      -webkit-backdrop-filter: blur(14px) saturate(165%);
-      backdrop-filter: blur(14px) saturate(165%);
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC", sans-serif;
       font-variant-numeric: tabular-nums;
       user-select: none;
@@ -10243,8 +11177,6 @@ function buildInjectionScript(
       border: 1px solid rgba(208, 216, 255, 0.36);
       background: linear-gradient(145deg, rgba(15, 17, 40, 0.96), rgba(32, 20, 56, 0.94));
       box-shadow: 0 8px 22px rgba(4, 5, 18, 0.64), 0 0 12px rgba(156, 188, 255, 0.16), inset 0 1px 0 rgba(246, 248, 255, 0.18);
-      -webkit-backdrop-filter: blur(16px) saturate(165%);
-      backdrop-filter: blur(16px) saturate(165%);
       color: #f4f6ff;
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC", sans-serif;
       font-size: 11.5px;
@@ -10252,13 +11184,17 @@ function buildInjectionScript(
       line-height: 1.45;
       letter-spacing: 0.01em;
       opacity: 0;
+      visibility: hidden;
       transform: translate3d(0, 4px, 0) scale(0.96);
-      transition: opacity 0.11s ease, transform 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+      transition: opacity 0.11s ease, transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.11s;
       user-select: none;
       -webkit-user-select: none;
     }
     #\${HOVER_TIP_ID}.gh-tip-show {
       opacity: 1;
+      visibility: visible;
+      -webkit-backdrop-filter: blur(16px) saturate(165%);
+      backdrop-filter: blur(16px) saturate(165%);
       transform: translate3d(0, 0, 0) scale(1);
     }
     html[data-gh-bg="0"] #\${HOVER_TIP_ID} {
@@ -10615,11 +11551,112 @@ function buildInjectionScript(
     }
     #\${SIDEBAR_CTRL_ID} > button[data-gh-role="toggle"] { color: var(--gh-ctrl-base); }
     #\${SIDEBAR_CTRL_ID} > button[data-gh-role="wallpaper"] { color: var(--gh-ctrl-accent); }
-    #\${SIDEBAR_CTRL_ID} > button[data-perched="1"] { color: var(--gh-ctrl-perched); }
+    #\${SIDEBAR_CTRL_ID} > button[data-perched="1"],
+    #\${SIDEBAR_CTRL_ID} > button[data-pop-open="1"],
+    #\${SIDEBAR_CTRL_ID} > button[data-panel-open="1"] {
+      color: var(--gh-ctrl-perched);
+      background: var(--gh-ctrl-wash);
+      opacity: 1 !important;
+    }
     #\${SIDEBAR_CTRL_ID} > button:not([data-gh-role="update"]):hover {
       color: var(--gh-ctrl-hover);
       background: var(--gh-ctrl-wash);
       opacity: 1 !important;
+    }
+    #\${SIDEBAR_STYLE_POP_ID} {
+      position: fixed;
+      z-index: 2147483644;
+      width: 224px;
+      padding: 8px 9px;
+      border-radius: 12px;
+      box-sizing: border-box;
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+      border: 1px solid rgba(204, 216, 255, 0.24);
+      background: linear-gradient(145deg, rgba(16, 20, 44, 0.90), rgba(32, 20, 52, 0.88));
+      box-shadow: 0 10px 26px rgba(4, 6, 22, 0.48), inset 0 1px 0 rgba(242, 246, 255, 0.16);
+      -webkit-backdrop-filter: blur(22px) saturate(170%);
+      backdrop-filter: blur(22px) saturate(170%);
+      color: rgba(238, 242, 255, 0.94);
+      font-size: 11px;
+      user-select: none;
+    }
+    #\${SIDEBAR_STYLE_POP_ID}.gh-style-pop-open { display: flex; }
+    #\${SIDEBAR_STYLE_POP_ID} .gh-sp-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    #\${SIDEBAR_STYLE_POP_ID} .gh-sp-lbl {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 10.5px;
+      color: rgba(214, 224, 252, 0.78);
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    #\${SIDEBAR_STYLE_POP_ID} .gh-sp-seg {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 3px;
+      flex: 1;
+      min-width: 0;
+    }
+    #\${SIDEBAR_STYLE_POP_ID} .gh-sp-chip {
+      padding: 2.5px 2px;
+      border-radius: 6px;
+      border: 1px solid rgba(196, 210, 255, 0.16);
+      background: rgba(255, 255, 255, 0.05);
+      color: rgba(226, 234, 255, 0.80);
+      font-size: 9.8px;
+      line-height: 1.25;
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      cursor: pointer;
+      transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+    }
+    #\${SIDEBAR_STYLE_POP_ID} .gh-sp-chip:hover {
+      background: rgba(255, 255, 255, 0.12);
+      color: #fff;
+    }
+    #\${SIDEBAR_STYLE_POP_ID} .gh-sp-chip.active {
+      border-color: rgba(246, 184, 228, 0.56);
+      background: linear-gradient(135deg, rgba(112, 162, 255, 0.34), rgba(242, 158, 216, 0.34));
+      color: #fff;
+      font-weight: 550;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${SIDEBAR_STYLE_POP_ID} {
+      border-color: rgba(126, 146, 228, 0.38);
+      background: linear-gradient(145deg, rgba(248, 251, 255, 0.96), rgba(255, 244, 252, 0.95));
+      box-shadow: 0 10px 26px rgba(72, 88, 164, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+      color: #24224c;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${SIDEBAR_STYLE_POP_ID} .gh-sp-lbl {
+      color: #4b587c;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${SIDEBAR_STYLE_POP_ID} .gh-sp-chip {
+      border-color: rgba(124, 148, 218, 0.24);
+      background: rgba(96, 132, 226, 0.06);
+      color: #3a466b;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${SIDEBAR_STYLE_POP_ID} .gh-sp-chip:hover {
+      background: rgba(96, 132, 226, 0.14);
+      color: #1c2444;
+    }
+    html[data-gh-bg="1"][data-gh-preset="daylight"] #\${SIDEBAR_STYLE_POP_ID} .gh-sp-chip.active {
+      border-color: rgba(102, 138, 236, 0.56);
+      background: linear-gradient(135deg, rgba(96, 152, 252, 0.22), rgba(232, 146, 206, 0.24));
+      color: #1b2246;
+    }
+    html[data-gh-glass="off"] #\${SIDEBAR_STYLE_POP_ID},
+    html[data-gh-gpu="0"] #\${SIDEBAR_STYLE_POP_ID} {
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
     }
     #\${SIDEBAR_CTRL_ID} [data-gh-sw-track] {
       background: rgba(156,168,204,0.18);
@@ -10785,8 +11822,6 @@ function buildInjectionScript(
       background:
         linear-gradient(180deg, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0.36) 100%),
         linear-gradient(135deg, rgba(238, 246, 255, 0.68), rgba(250, 244, 255, 0.66));
-      -webkit-backdrop-filter: blur(14px) saturate(160%);
-      backdrop-filter: blur(14px) saturate(160%);
       box-shadow:
         inset 0 1px 0 rgba(255, 255, 255, 0.94),
         0 2px 8px rgba(42, 68, 142, 0.07);
@@ -10865,8 +11900,6 @@ function buildInjectionScript(
       background:
         linear-gradient(180deg, rgba(255, 255, 255, 0.76) 0%, rgba(255, 255, 255, 0.34) 100%),
         linear-gradient(135deg, rgba(238, 246, 255, 0.66), rgba(250, 244, 255, 0.64));
-      -webkit-backdrop-filter: blur(14px) saturate(160%);
-      backdrop-filter: blur(14px) saturate(160%);
       box-shadow:
         inset 0 1px 0 rgba(255, 255, 255, 0.94),
         0 2px 8px rgba(42, 68, 142, 0.06);
@@ -11038,7 +12071,7 @@ function buildInjectionScript(
   document.body.appendChild(fxVeil);
   let fxVeilTimer = null;
   function triggerThemeResonance(fxName) {
-    if (!fxName || !fxVeil) return;
+    if (!fxName || !fxVeil || document.documentElement.dataset.ghFx === "off") return;
     const clsMap = {
       zerog: "fx-zerog",
       konami: "fx-konami",
@@ -11080,6 +12113,8 @@ function buildInjectionScript(
   const SPEC_SELECTOR =
     '.surface-composer-card, .agy-user-bubble, .animate-overview-panel, .bg-card, [role="navigation"].bg-sidebar, [role="navigation"][aria-label="Sidebar"], [role="navigation"][aria-label="侧边栏"], [role="navigation"][aria-label="側邊欄"], [role="navigation"][aria-label="サイドバー"], [role="navigation"][aria-label="사이드바"]';
   let activeSpecEl = null;
+  let lastSpecMx = -9999;
+  let lastSpecMy = -9999;
   let specRaf = 0;
   let pendingSpecEvent = null;
 
@@ -11089,6 +12124,8 @@ function buildInjectionScript(
       activeSpecEl.style.removeProperty("--gh-my");
       activeSpecEl = null;
     }
+    lastSpecMx = -9999;
+    lastSpecMy = -9999;
   }
   function flushSpecPointer() {
     specRaf = 0;
@@ -11099,18 +12136,24 @@ function buildInjectionScript(
       return;
     }
     const target = ev.target && ev.target.closest ? ev.target.closest(SPEC_SELECTOR) : null;
+    // Measure once per animation frame, before clearing the previous target's styles.
+    const rect = target && target.getBoundingClientRect();
     if (target !== activeSpecEl) clearSpecEl();
     if (!target) return;
-    const r = target.getBoundingClientRect();
-    target.style.setProperty("--gh-mx", Math.round(ev.clientX - r.left) + "px");
-    target.style.setProperty("--gh-my", Math.round(ev.clientY - r.top) + "px");
+    const mx = Math.round(ev.clientX - rect.left);
+    const my = Math.round(ev.clientY - rect.top);
+    if (mx === lastSpecMx && my === lastSpecMy) return;
+    lastSpecMx = mx;
+    lastSpecMy = my;
+    target.style.setProperty("--gh-mx", mx + "px");
+    target.style.setProperty("--gh-my", my + "px");
     activeSpecEl = target;
   }
   const onSpecMove = (ev) => {
     pendingSpecEvent = ev;
     if (!specRaf) specRaf = requestAnimationFrame(flushSpecPointer);
   };
-  const onSpecLeave = () => clearSpecEl();
+  const onSpecLeave = () => { pendingSpecEvent = null; clearSpecEl(); };
   document.addEventListener("pointermove", onSpecMove, { passive: true });
   document.addEventListener("pointerleave", onSpecLeave, { passive: true });
 
@@ -11638,6 +12681,7 @@ function buildInjectionScript(
   document.addEventListener("keydown", onKonamiKey, true);
 
   // --- Chinese & English Composer AI Mascot Girl & Meme Cameo Watcher (IME-proof LCP/LCS diff) ---
+  let snowLength = null;
   const getComposerEditorEl = () =>
     document.querySelector(
       '.surface-composer [data-lexical-editor], .surface-composer [contenteditable="true"], .surface-composer textarea'
@@ -11777,15 +12821,17 @@ function buildInjectionScript(
   const cameoObserver =
     typeof MutationObserver !== "undefined"
       ? new MutationObserver(() => {
+          snowLength = null;
           if (composerComposing && Date.now() < composerComposingUntil) return;
           scheduleComposerCameoSync(16);
         })
       : null;
-  const ensureComposerObserver = () => {
-    if (!cameoObserver) return;
+  const ensureComposerObserver = (refresh = false) => {
+    if (!cameoObserver || (!refresh && observedComposerEl?.isConnected)) return;
     const ed = getComposerEditorEl();
     if (ed && ed !== observedComposerEl) {
       cameoObserver.disconnect();
+      snowLength = null;
       observedComposerEl = ed;
       composerComposing = false;
       lastComposerTextForCameo = readComposerCleanText();
@@ -11794,6 +12840,7 @@ function buildInjectionScript(
       } catch {}
     } else if (!ed && observedComposerEl) {
       cameoObserver.disconnect();
+      snowLength = null;
       observedComposerEl = null;
       composerComposing = false;
       lastComposerTextForCameo = "";
@@ -11865,12 +12912,7 @@ function buildInjectionScript(
   document.addEventListener("focusout", onComposerCameoInput, true);
 
   // --- Typing-Reactive Accumulated Snow Ridge Melting (holiday-snow-overlay Path2D hook) ---
-  if (!window.__ghOrigCtx2DFill && typeof CanvasRenderingContext2D !== "undefined") {
-    window.__ghOrigCtx2DFill = CanvasRenderingContext2D.prototype.fill;
-    window.__ghOrigCtx2DStroke = CanvasRenderingContext2D.prototype.stroke;
-  }
-  const origCtxFill = window.__ghOrigCtx2DFill;
-  const origCtxStroke = window.__ghOrigCtx2DStroke;
+  const snowHooks = new Map();
   let snowHeat = 0;
   let snowVisual = 1;
   let snowLastStepMs = 0;
@@ -11879,9 +12921,7 @@ function buildInjectionScript(
   let snowLastPuffMs = 0;
 
   function getComposerCleanLen() {
-    const ed = document.querySelector(
-      '.surface-composer [data-lexical-editor], .surface-composer [contenteditable="true"], .surface-composer textarea'
-    );
+    const ed = observedComposerEl?.isConnected ? observedComposerEl : getComposerEditorEl();
     if (!ed) return 0;
     const raw = typeof ed.value === "string" ? ed.value : ed.textContent || "";
     return raw.replace(/[\\u200B-\\u200D\\uFEFF\\n\\r\\s]/g, "").length;
@@ -11928,7 +12968,7 @@ function buildInjectionScript(
     const rawDt = snowLastStepMs > 0 ? Math.max(0.001, (now - snowLastStepMs) / 1000) : 0.016;
     snowLastStepMs = now;
 
-    const len = getComposerCleanLen();
+    const len = snowLength ??= getComposerCleanLen();
     if (snowHeat > 0 && now - snowLastTypeMs > 2200) {
       const decayWindow = Math.min(rawDt, (now - snowLastTypeMs - 2200) / 1000);
       snowHeat = Math.max(0, snowHeat - decayWindow * 0.12);
@@ -11962,6 +13002,7 @@ function buildInjectionScript(
   ]);
 
   const onSnowKeyDown = (ev) => {
+    if (document.documentElement.dataset.ghSnow === "0") return;
     if (!isInsideComposer(ev.target)) return;
     if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
     if (NON_TYPING_KEYS.has(ev.key)) return;
@@ -11975,79 +13016,67 @@ function buildInjectionScript(
     bumpSnowTyping(0.25, 4);
   };
   const onSnowInput = (ev) => {
+    if (document.documentElement.dataset.ghSnow === "0") return;
     if (!isInsideComposer(ev.target)) return;
+    snowLength = null;
     bumpSnowTyping(0.25, 3);
   };
   document.addEventListener("keydown", onSnowKeyDown, true);
   document.addEventListener("input", onSnowInput, true);
   document.addEventListener("compositionupdate", onSnowInput, true);
 
-  const isHolidaySnowCanvas = (cv) => {
-    if (!cv) return false;
-    if (typeof cv.__ghIsSnow === "boolean") return cv.__ghIsSnow;
-    const p = cv.parentElement;
-    if (!p) return false;
-    cv.__ghIsSnow = p.getAttribute("data-testid") === "holiday-snow-overlay";
-    return cv.__ghIsSnow;
-  };
-  if (origCtxFill && typeof Path2D !== "undefined") {
-    CanvasRenderingContext2D.prototype.fill = function () {
-      if (
-        isHolidaySnowCanvas(this.canvas) &&
-        arguments.length > 0 &&
-        arguments[0] instanceof Path2D
-      ) {
-        const s = stepSnowRemain();
-        if (s >= 0.995) {
-          return origCtxFill.apply(this, arguments);
-        }
-        if (s <= 0.015) {
-          return;
-        }
-        const topCss = Math.abs(parseFloat(this.canvas.style.top) || -101);
-        const anchorY = topCss - 4.4;
-        const prevAlpha = this.globalAlpha;
-        this.save();
-        this.translate(0, anchorY);
-        this.scale(1, s);
-        this.translate(0, -anchorY);
-        this.globalAlpha = prevAlpha * Math.min(1, s / 0.32);
-        origCtxFill.apply(this, arguments);
-        this.restore();
-        return;
+  function syncSnowCanvases() {
+    if (typeof Path2D === "undefined") return;
+    if (document.documentElement?.dataset?.ghSnow === "0") {
+      for (const [cv, restore] of snowHooks) {
+        try { restore(); } catch {}
+        snowHooks.delete(cv);
       }
-      return origCtxFill.apply(this, arguments);
-    };
-  }
-  if (origCtxStroke && typeof Path2D !== "undefined") {
-    CanvasRenderingContext2D.prototype.stroke = function () {
-      if (
-        isHolidaySnowCanvas(this.canvas) &&
-        arguments.length > 0 &&
-        arguments[0] instanceof Path2D
-      ) {
-        const s = snowVisual;
-        if (s >= 0.995) {
-          return origCtxStroke.apply(this, arguments);
-        }
-        if (s <= 0.015) {
-          return;
-        }
-        const topCss = Math.abs(parseFloat(this.canvas.style.top) || -101);
-        const anchorY = topCss - 4.4;
-        const prevAlpha = this.globalAlpha;
-        this.save();
-        this.translate(0, anchorY);
-        this.scale(1, s);
-        this.translate(0, -anchorY);
-        this.globalAlpha = prevAlpha * Math.min(1, s / 0.32);
-        origCtxStroke.apply(this, arguments);
-        this.restore();
-        return;
+      return;
+    }
+    for (const [cv, restore] of snowHooks) {
+      if (!cv.isConnected || cv.parentElement?.getAttribute("data-testid") !== "holiday-snow-overlay") {
+        restore();
+        snowHooks.delete(cv);
       }
-      return origCtxStroke.apply(this, arguments);
-    };
+    }
+    for (const cv of document.querySelectorAll('[data-testid="holiday-snow-overlay"] > canvas')) {
+      if (snowHooks.has(cv)) continue;
+      let context;
+      try { context = cv.getContext("2d"); } catch { continue; } // OffscreenCanvas owns this surface.
+      if (!context || !Object.isExtensible(context)) continue;
+      const undo = [];
+      for (const name of ["fill", "stroke"]) {
+        const original = context[name];
+        const own = Object.getOwnPropertyDescriptor(context, name);
+        function drawSnow() {
+          if (!(arguments[0] instanceof Path2D)) return original.apply(this, arguments);
+          const s = name === "fill" ? stepSnowRemain() : snowVisual;
+          if (s >= 0.995) return original.apply(this, arguments);
+          if (s <= 0.015) return;
+          const anchorY = Math.abs(parseFloat(cv.style.top) || -101) - 4.4;
+          this.save();
+          try {
+            this.translate(0, anchorY);
+            this.scale(1, s);
+            this.translate(0, -anchorY);
+            this.globalAlpha *= Math.min(1, s / 0.32);
+            return original.apply(this, arguments);
+          } finally {
+            this.restore();
+          }
+        }
+        context[name] = drawSnow;
+        undo.push(() => {
+          if (context[name] !== drawSnow) return;
+          if (own) Object.defineProperty(context, name, own);
+          else delete context[name];
+        });
+      }
+      snowHooks.set(cv, () => undo.forEach((fn) => fn()));
+    }
   }
+  syncSnowCanvases();
   window.__ghSnowState = (testBump) => {
     if (typeof testBump === "number") {
       if (testBump < 0) {
@@ -12073,108 +13102,359 @@ function buildInjectionScript(
   }
   let workbenchSleeping = false;
 
-  // Mount 4K Seamless Looping Live Wallpaper Video Layer (or edge-safe blurred static image layer)
+  // Mount 4K Seamless Looping Live Wallpaper Video Layer (with silky cross-fade transitions on wallpaper swap)
   let bgLayer = null;
   let bgVideo = null;
   let onBgVisibility = null;
+  let bgSwapSeq = 0;
+  let bgSwapTimers = [];
+  let bgVideoFallbackDone = false;
+
+  const isBgVideoPausedByState = () => {
+    if (isWorkbenchMinimized()) return true;
+    if (document.documentElement.dataset.ghGpu === "0") return true;
+    if (
+      document.documentElement.dataset.ghVidUnfocus === "1" &&
+      typeof document.hasFocus === "function" &&
+      !document.hasFocus()
+    ) {
+      return true;
+    }
+    return Boolean(
+      document.querySelector(
+        '[data-modal-shell][data-testid="modal-backdrop"]:not([data-closed]), .aux-drawer-backdrop:not([data-closed]), [data-slot="dialog-overlay"]:not([data-state="closed"])'
+      )
+    );
+  };
+
+  const ensureBgPlay = () => {
+    if (instanceDisposed || bgVideoFallbackDone || window.__ghSplashActive || isBgVideoPausedByState()) return;
+    if (bgVideo && bgVideo.paused) {
+      bgVideo.play().catch((err) => {
+        if (err && err.name === "NotSupportedError") {
+          fallbackActiveBgVideoToStatic("NotSupportedError");
+        }
+      });
+    }
+  };
+  const pauseBgForSleep = () => {
+    if (bgVideo && !bgVideo.paused) {
+      try { bgVideo.pause(); } catch {}
+    }
+  };
+  const syncBgVideoState = () => {
+    if (isBgVideoPausedByState()) {
+      pauseBgForSleep();
+    } else {
+      ensureBgPlay();
+    }
+  };
+  window.__ghSyncBgVideoState = syncBgVideoState;
+
+  function disposeVideoNode(vid) {
+    if (!vid) return;
+    try {
+      vid.pause();
+      vid.removeAttribute("src");
+      vid.load();
+    } catch {}
+    try { vid.remove(); } catch {}
+  }
+
+  function fallbackActiveBgVideoToStatic(reason, stageEl = null, vidEl = null) {
+    const targetVid = vidEl || bgVideo;
+    const targetStage = stageEl || targetVid?.parentElement;
+    if (instanceDisposed || !targetStage || !targetStage.isConnected) return;
+    if (targetVid === bgVideo) {
+      if (bgVideoFallbackDone) return;
+      bgVideoFallbackDone = true;
+      bgVideo = null;
+    }
+    disposeVideoNode(targetVid);
+    let fallbackImg = targetStage.querySelector("#gemini-hakimi-bg-img, .gh-bg-media-el");
+    if (!fallbackImg) {
+      fallbackImg = document.createElement("div");
+      fallbackImg.id = "gemini-hakimi-bg-img";
+      fallbackImg.className = "gh-bg-media-el";
+      targetStage.appendChild(fallbackImg);
+    }
+    fallbackImg.dataset.ghVideoFallback = "1";
+    if (bgLayer) bgLayer.dataset.ghVideoFallback = "1";
+    try {
+      console.warn("[Hakimi] Background video decode unsupported (" + String(reason || "error") + "); using static wallpaper without re-injection.");
+    } catch {}
+  }
+
+  function freezeStageFramingInline(stageEl) {
+    if (!stageEl) return;
+    const rootStyle = document.documentElement.style;
+    for (const prop of [
+      "--gh-bg-fit-x",
+      "--gh-bg-fit-y",
+      "--gh-bg-fit-w",
+      "--gh-bg-fit-h",
+      "--gh-bg-fit-mask",
+      "--gh-bg-obj-pos",
+      "--gh-bg-pos",
+      "--gh-bg-ear-safe",
+      "--gh-bg-ear-mask",
+    ]) {
+      const val = rootStyle.getPropertyValue(prop);
+      if (val) stageEl.style.setProperty(prop, val);
+    }
+  }
+
+  function buildBgStageElements(cfg, incoming) {
+    const stage = document.createElement("div");
+    stage.className = "gh-bg-media-stage" + (incoming ? " gh-bg-stage-incoming" : "");
+    stage.dataset.ghFraming = cfg.framing || "center";
+    stage.style.setProperty("--gh-stage-img", 'url("' + cfg.imgUrl + '")');
+
+    let amb = null;
+    if (cfg.framing === "canvas-fit" || cfg.framing === "canvas-cover") {
+      amb = document.createElement("div");
+      amb.id = "gemini-hakimi-bg-ambient";
+      amb.className = "gh-bg-ambient-el" + (incoming ? " gh-bg-stage-incoming" : "");
+      amb.style.setProperty("--gh-stage-img", 'url("' + cfg.imgUrl + '")');
+    }
+
+    let vid = null;
+    if (cfg.hasVideo) {
+      vid = document.createElement("video");
+      vid.id = BG_VIDEO_ID;
+      vid.className = "gh-bg-media-el";
+      vid.autoplay = !willPlayBootSplash && !isBgVideoPausedByState();
+      vid.loop = true;
+      vid.muted = true;
+      vid.playsInline = true;
+      vid.preload = "auto";
+      vid.src = cfg.videoUrl;
+      const clearPoster = () => {
+        if (!vid || !vid.isConnected) return;
+        if (vid.videoWidth > 0 && vid.videoHeight > 0) {
+          vid.style.backgroundImage = "none";
+        } else if (vid.readyState >= 2) {
+          fallbackActiveBgVideoToStatic("no-video-track", stage, vid);
+        }
+      };
+      vid.addEventListener("playing", clearPoster);
+      vid.addEventListener("loadeddata", clearPoster);
+      vid.addEventListener("canplay", () => {
+        if (vid === bgVideo) ensureBgPlay();
+      });
+      vid.addEventListener("error", () => {
+        const code = vid?.error?.code || 0;
+        fallbackActiveBgVideoToStatic("media-error-" + code, stage, vid);
+      });
+      stage.appendChild(vid);
+    } else {
+      const imgDiv = document.createElement("div");
+      imgDiv.id = "gemini-hakimi-bg-img";
+      imgDiv.className = "gh-bg-media-el";
+      stage.appendChild(imgDiv);
+    }
+    return { stage, amb, vid };
+  }
+
+  function crossfadeWallpaper(payload) {
+    if (instanceDisposed || !BG_ENABLED || !bgLayer || !bgLayer.isConnected || !payload || typeof payload !== "object") return;
+    const seq = ++bgSwapSeq;
+    const nextFraming = typeof payload.framing === "string" && payload.framing ? payload.framing : "center";
+    const nextFocalX = Number.isFinite(Number(payload.focalX)) ? Number(payload.focalX) : 0.5;
+    const nextImgUrl = typeof payload.imgUrl === "string" && payload.imgUrl ? payload.imgUrl : BG_URL;
+    const nextVideoUrl = typeof payload.videoUrl === "string" && payload.videoUrl ? payload.videoUrl : BG_VIDEO_URL;
+    const nextHasVideo = Boolean(payload.hasVideo);
+
+    // Strip any unrevealed stale incoming stages from rapid clicking
+    bgLayer.querySelectorAll(".gh-bg-stage-incoming:not(.gh-bg-stage-visible)").forEach((el) => {
+      el.querySelectorAll("video").forEach(disposeVideoNode);
+      try { el.remove(); } catch {}
+    });
+
+    const outgoingStages = Array.from(bgLayer.querySelectorAll(".gh-bg-media-stage"));
+    const outgoingAmbs = Array.from(bgLayer.querySelectorAll(".gh-bg-ambient-el, #gemini-hakimi-bg-ambient"));
+    for (const st of outgoingStages) {
+      freezeStageFramingInline(st);
+      st.style.zIndex = "1";
+      st.querySelectorAll("[id]").forEach((n) => n.removeAttribute("id"));
+    }
+    for (const amb of outgoingAmbs) {
+      amb.removeAttribute("id");
+    }
+
+    BG_URL = nextImgUrl;
+    BG_VIDEO_URL = nextVideoUrl;
+    HAS_BG_VIDEO = nextHasVideo;
+    BG_FRAMING = nextFraming;
+    BG_FOCAL_X = nextFocalX;
+    CANVAS_FIT = nextFraming === "canvas-fit";
+    CANVAS_COVER = nextFraming === "canvas-cover";
+    CUSTOM_WALLPAPER = Boolean(payload.customWallpaper);
+    bgVideoFallbackDone = false;
+    delete bgLayer.dataset.ghVideoFallback;
+
+    // Recompute framing CSS custom properties immediately for the incoming wallpaper
+    lastFramingFitSig = "";
+    lastFramingBgPos = "";
+    lastFramingObjPos = "";
+    lastFramingEarSafe = "";
+    if (typeof updateBgFraming === "function") updateBgFraming();
+
+    const { stage: inStage, amb: inAmb, vid: inVid } = buildBgStageElements(
+      { framing: nextFraming, imgUrl: nextImgUrl, videoUrl: nextVideoUrl, hasVideo: nextHasVideo },
+      true
+    );
+    bgVideo = inVid;
+    if (inAmb) bgLayer.insertBefore(inAmb, bgLayer.firstChild);
+    bgLayer.appendChild(inStage);
+
+    if (typeof payload.assetVersion === "string" && payload.assetVersion) {
+      window.__geminiHakimiLoopVersion =
+        "${VERSION}:" +
+        payload.assetVersion +
+        ":" +
+        (USE_EMBEDDED_PET ? "emb" : "nat") +
+        ":" +
+        (payload.bgEnabled !== false ? "bg1" : "bg0") +
+        ":" +
+        (payload.bgEnabled !== false && nextHasVideo ? "v1" : "v0") +
+        ":${COMPANION_MTIME}:${process.pid}";
+    }
+
+    let revealed = false;
+    const revealNow = () => {
+      if (revealed || instanceDisposed) return;
+      revealed = true;
+      if (seq !== bgSwapSeq) {
+        if (inVid) disposeVideoNode(inVid);
+        try { inStage.remove(); } catch {}
+        try { inAmb?.remove(); } catch {}
+        return;
+      }
+      if (inVid) syncBgVideoState();
+      // Pause outgoing videos immediately so only one hardware decoder runs while freezing their last frame
+      for (const oldSt of outgoingStages) {
+        oldSt.querySelectorAll("video").forEach((v) => { try { if (!v.paused) v.pause(); } catch {} });
+      }
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          if (instanceDisposed || seq !== bgSwapSeq) return;
+          inStage.classList.add("gh-bg-stage-visible");
+          if (inAmb) inAmb.classList.add("gh-bg-stage-visible");
+          const cleanupTimer = setTimeout(() => {
+            if (instanceDisposed) return;
+            for (const oldSt of outgoingStages) {
+              oldSt.querySelectorAll("video").forEach(disposeVideoNode);
+              try { oldSt.remove(); } catch {}
+            }
+            for (const oldAmb of outgoingAmbs) {
+              try { oldAmb.remove(); } catch {}
+            }
+            if (seq === bgSwapSeq) {
+              inStage.classList.remove("gh-bg-stage-incoming", "gh-bg-stage-visible");
+              inStage.style.zIndex = "";
+              if (inAmb) inAmb.classList.remove("gh-bg-stage-incoming", "gh-bg-stage-visible");
+            }
+          }, 430);
+          bgSwapTimers.push(cleanupTimer);
+        });
+      });
+    };
+
+    const safetyTimer = setTimeout(revealNow, 900);
+    bgSwapTimers.push(safetyTimer);
+    if (inVid) {
+      const onVidReady = () => { clearTimeout(safetyTimer); revealNow(); };
+      if (inVid.readyState >= 2) {
+        onVidReady();
+      } else {
+        inVid.addEventListener("loadeddata", onVidReady, { once: true });
+        inVid.addEventListener("canplay", onVidReady, { once: true });
+        inVid.addEventListener("error", onVidReady, { once: true });
+      }
+      if (isBgVideoPausedByState()) {
+        const pre = new Image();
+        pre.onload = onVidReady;
+        pre.onerror = onVidReady;
+        pre.src = nextImgUrl;
+      }
+    } else {
+      const pre = new Image();
+      const onImgReady = () => { clearTimeout(safetyTimer); revealNow(); };
+      pre.onload = () => {
+        if (typeof pre.decode === "function") pre.decode().then(onImgReady, onImgReady);
+        else onImgReady();
+      };
+      pre.onerror = onImgReady;
+      pre.src = nextImgUrl;
+    }
+  }
+  window.__ghCrossfadeWallpaper = crossfadeWallpaper;
+
   if (BG_ENABLED) {
     bgLayer = document.createElement("div");
     bgLayer.id = BG_LAYER_ID;
-    const bgStage = document.createElement("div");
-    bgStage.className = "gh-bg-media-stage";
-    if (CANVAS_FIT || CANVAS_COVER) {
-      const bgAmb = document.createElement("div");
-      bgAmb.id = "gemini-hakimi-bg-ambient";
-      bgStage.appendChild(bgAmb);
-    }
+    const smoothMount = Boolean(hadPriorThemeMount && !willPlayBootSplash);
+    const { stage: initStage, amb: initAmb, vid: initVid } = buildBgStageElements(
+      { framing: BG_FRAMING, imgUrl: BG_URL, videoUrl: BG_VIDEO_URL, hasVideo: HAS_BG_VIDEO },
+      smoothMount
+    );
+    bgVideo = initVid;
+    if (initAmb) bgLayer.appendChild(initAmb);
+    bgLayer.appendChild(initStage);
+    document.body.insertBefore(bgLayer, document.body.firstChild);
+    document.documentElement.dataset.ghBgMounted = "1";
 
-    if (HAS_BG_VIDEO) {
-      let bgVideoFallbackDone = false;
-      const fallbackBgVideoToStatic = (reason) => {
-        if (bgVideoFallbackDone || instanceDisposed || !bgStage || !bgStage.isConnected) return;
-        bgVideoFallbackDone = true;
-        if (bgVideo) {
-          try {
-            bgVideo.pause();
-            bgVideo.removeAttribute("src");
-            bgVideo.load();
-            bgVideo.remove();
-          } catch {}
-          bgVideo = null;
-        }
-        let fallbackImg = document.getElementById("gemini-hakimi-bg-img");
-        if (!fallbackImg) {
-          fallbackImg = document.createElement("div");
-          fallbackImg.id = "gemini-hakimi-bg-img";
-          bgStage.appendChild(fallbackImg);
-        }
-        fallbackImg.dataset.ghVideoFallback = "1";
-        if (bgLayer) bgLayer.dataset.ghVideoFallback = "1";
-        try {
-          console.warn("[Hakimi] Background video decode unsupported (" + String(reason || "error") + "); using static wallpaper without re-injection.");
-        } catch {}
-      };
+    window.addEventListener("focus", syncBgVideoState);
+    window.addEventListener("blur", syncBgVideoState);
+    onBgVisibility = syncBgVideoState;
+    document.addEventListener("visibilitychange", onBgVisibility);
+    if (HAS_BG_VIDEO) syncBgVideoState();
 
-      bgVideo = document.createElement("video");
-      bgVideo.id = BG_VIDEO_ID;
-      bgVideo.autoplay = !willPlayBootSplash && !isWorkbenchMinimized();
-      bgVideo.loop = true;
-      bgVideo.muted = true;
-      bgVideo.playsInline = true;
-      bgVideo.preload = "auto";
-      bgVideo.src = BG_VIDEO_URL;
-
-      const ensureBgPlay = () => {
-        if (instanceDisposed || bgVideoFallbackDone || window.__ghSplashActive || isWorkbenchMinimized()) return;
-        if (bgVideo && bgVideo.paused) {
-          bgVideo.play().catch((err) => {
-            if (err && err.name === "NotSupportedError") {
-              fallbackBgVideoToStatic("NotSupportedError");
-            }
-          });
-        }
-      };
-      const pauseBgForSleep = () => {
-        if (bgVideo && !bgVideo.paused) {
-          try { bgVideo.pause(); } catch {}
-        }
-      };
-      const clearVideoPosterBackdrop = () => {
-        if (!bgVideo) return;
-        if (bgVideo.videoWidth > 0 && bgVideo.videoHeight > 0) {
-          bgVideo.style.backgroundImage = "none";
-        } else if (bgVideo.readyState >= 2) {
-          fallbackBgVideoToStatic("no-video-track");
-        }
-      };
-      bgVideo.addEventListener("playing", clearVideoPosterBackdrop);
-      bgVideo.addEventListener("loadeddata", clearVideoPosterBackdrop);
-      bgVideo.addEventListener("canplay", ensureBgPlay);
-      bgVideo.addEventListener("error", () => {
-        const code = bgVideo?.error?.code || 0;
-        fallbackBgVideoToStatic("media-error-" + code);
+    if (smoothMount) {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          if (instanceDisposed) return;
+          initStage.classList.add("gh-bg-stage-visible");
+          if (initAmb) initAmb.classList.add("gh-bg-stage-visible");
+          const t = setTimeout(() => {
+            initStage.classList.remove("gh-bg-stage-incoming", "gh-bg-stage-visible");
+            if (initAmb) initAmb.classList.remove("gh-bg-stage-incoming", "gh-bg-stage-visible");
+          }, 560);
+          bgSwapTimers.push(t);
+        });
       });
-      onBgVisibility = () => {
-        if (isWorkbenchMinimized()) {
-          pauseBgForSleep();
-        } else {
-          ensureBgPlay();
-        }
-      };
-      document.addEventListener("visibilitychange", onBgVisibility);
-
-      bgStage.appendChild(bgVideo);
-      bgLayer.appendChild(bgStage);
-      document.body.insertBefore(bgLayer, document.body.firstChild);
-      if (!isWorkbenchMinimized()) ensureBgPlay();
-    } else {
-      const bgImg = document.createElement("div");
-      bgImg.id = "gemini-hakimi-bg-img";
-      bgStage.appendChild(bgImg);
-      bgLayer.appendChild(bgStage);
-      document.body.insertBefore(bgLayer, document.body.firstChild);
     }
   }
+
+  let lastReportedScreenSig = "";
+  let screenReportTimer = null;
+  function reportScreenMetrics(force = false) {
+    if (instanceDisposed) return;
+    try {
+      const dpr = Math.max(1, Math.min(4, Number(window.devicePixelRatio) || 1));
+      const sw = Math.round((Number(window.screen?.width) || Number(window.innerWidth) || 0) * dpr);
+      const sh = Math.round((Number(window.screen?.height) || Number(window.innerHeight) || 0) * dpr);
+      if (sw < 640 || sh < 360) return;
+      const sig = sw + "x" + sh;
+      if (!force && sig === lastReportedScreenSig) return;
+      lastReportedScreenSig = sig;
+      fetch("http://127.0.0.1:${PORT}/api/screen-metrics", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ width: sw, height: sh, dpr }),
+      }).catch(() => {});
+    } catch {}
+  }
+  function scheduleScreenMetricsReport() {
+    if (screenReportTimer) clearTimeout(screenReportTimer);
+    screenReportTimer = setTimeout(() => {
+      screenReportTimer = null;
+      reportScreenMetrics(false);
+    }, 600);
+  }
+  window.addEventListener("resize", scheduleScreenMetricsReport);
+  reportScreenMetrics(true);
 
   // Cleanly remove any legacy sparkles layer (wallpaper itself provides natural animation)
   document.getElementById(SPARKLES_ID)?.remove();
@@ -12411,13 +13691,94 @@ function buildInjectionScript(
     if (frameTimer) return;
     frameTimer = setTimeout(() => {
       frameTimer = null;
-      if (instanceDisposed || window.__ghSplashActive) return;
+      if (instanceDisposed || window.__ghSplashActive || workbenchSleeping) return;
       updateBgFraming();
+      if (typeof window.__ghSyncBgVideoState === "function") window.__ghSyncBgVideoState();
       if (BG_ENABLED) ensureSidebarArtMounted();
+      syncSnowCanvases();
+      const needsPeek = sidebarVisible && petDockMode === "composer" && !document.getElementById(COMPOSER_PEEK_ID);
+      const needsSlider = codexEffortSliderEnabled && !document.getElementById(CODEX_SLIDER_ID);
+      const needsMeter = !document.getElementById(CTX_DOCK_ID);
+      if (needsPeek || needsSlider || needsMeter) {
+        const composer = findActiveComposer();
+        if (composer && needsPeek) ensureComposerPeek(composer);
+        if (composer && needsSlider) syncCodexEffortSlider(composer);
+        if (composer && needsMeter) syncContextMeterDock(false, composer);
+      }
     }, 80);
   }
 
   let titleBarSyncTimer = null;
+  let themeSwapSeq = 0;
+  let themeSwapTimers = [];
+  function clearThemeSwapTimers() {
+    for (const tm of themeSwapTimers) clearTimeout(tm);
+    themeSwapTimers.length = 0;
+  }
+  function applyThemePresetSmooth(rawPreset) {
+    const nextPreset = ["crystal", "velvet", "aurora", "daylight"].includes(rawPreset) ? rawPreset : "";
+    if (!nextPreset || instanceDisposed) return;
+    const prevPreset = document.documentElement.dataset.ghPreset || "";
+    if (prevPreset === nextPreset) return;
+    const commitPresetDom = () => {
+      document.documentElement.dataset.ghPreset = nextPreset;
+      try { syncNativeTitleBarOverlay(); } catch {}
+      try { if (typeof sidebarStylePopOpen !== "undefined" && sidebarStylePopOpen && typeof renderSidebarStylePop === "function") renderSidebarStylePop(); } catch {}
+    };
+    const seq = ++themeSwapSeq;
+    clearThemeSwapTimers();
+    const reducedMotion = Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    if (reducedMotion || isWorkbenchMinimized() || window.__ghSplashActive || !document.body) {
+      document.getElementById(THEME_VEIL_ID)?.remove();
+      commitPresetDom();
+      return;
+    }
+    const crossingLightDark = (prevPreset === "daylight") !== (nextPreset === "daylight");
+    const peakOpacity = crossingLightDark ? 0.84 : 0.36;
+    const inMs = crossingLightDark ? 75 : 55;
+    const outMs = crossingLightDark ? 250 : 200;
+    const veilBg = prevPreset === "daylight"
+      ? "linear-gradient(135deg, rgba(242, 247, 255, 0.96), rgba(248, 241, 254, 0.94))"
+      : prevPreset === "velvet"
+        ? "linear-gradient(135deg, rgba(11, 15, 36, 0.96), rgba(28, 16, 40, 0.94))"
+        : prevPreset === "aurora"
+          ? "linear-gradient(135deg, rgba(14, 28, 68, 0.94), rgba(52, 20, 66, 0.92))"
+          : "linear-gradient(135deg, rgba(13, 22, 54, 0.95), rgba(38, 18, 56, 0.93))";
+
+    let veil = document.getElementById(THEME_VEIL_ID);
+    if (!veil) {
+      veil = document.createElement("div");
+      veil.id = THEME_VEIL_ID;
+      document.body.appendChild(veil);
+    }
+    veil.style.background = veilBg;
+    veil.style.transition = "opacity " + inMs + "ms cubic-bezier(0.4, 0, 0.2, 1)";
+    requestAnimationFrame(() => {
+      if (instanceDisposed || seq !== themeSwapSeq) return;
+      veil.style.opacity = String(peakOpacity);
+      const tCommit = setTimeout(() => {
+        if (instanceDisposed || seq !== themeSwapSeq) return;
+        // Single CSS recalc happens behind the pure-GPU veil — zero double backdrop-filter, zero lag!
+        commitPresetDom();
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            if (instanceDisposed || seq !== themeSwapSeq) return;
+            veil.style.transition = "opacity " + outMs + "ms cubic-bezier(0.22, 1, 0.36, 1)";
+            veil.style.opacity = "0";
+            const tDone = setTimeout(() => {
+              if (seq === themeSwapSeq) {
+                try { veil.remove(); } catch {}
+              }
+            }, outMs + 40);
+            themeSwapTimers.push(tDone);
+          });
+        });
+      }, inMs);
+      themeSwapTimers.push(tCommit);
+    });
+  }
+  window.__ghApplyThemePreset = applyThemePresetSmooth;
+
   function syncNativeTitleBarOverlay() {
     try {
       const isDarkNative = syncNativeThemeDataset();
@@ -12456,6 +13817,9 @@ function buildInjectionScript(
   }
   function scheduleTitleBarSync(delayMs = 30) {
     if (titleBarSyncTimer) clearTimeout(titleBarSyncTimer);
+    clearThemeSwapTimers();
+    document.getElementById(THEME_VEIL_ID)?.remove();
+    delete window.__ghApplyThemePreset;
     titleBarSyncTimer = setTimeout(() => {
       titleBarSyncTimer = null;
       syncNativeTitleBarOverlay();
@@ -12486,22 +13850,34 @@ function buildInjectionScript(
 
   const mo = new MutationObserver((mutations) => {
     if (instanceDisposed || window.__ghSplashActive) return;
-    scheduleBgFraming();
-    if (sidebarVisible && petDockMode === "composer" && !document.getElementById(COMPOSER_PEEK_ID)) {
-      if (typeof ensureComposerPeek === "function") ensureComposerPeek();
-    }
-    if (codexEffortSliderEnabled && !document.getElementById(CODEX_SLIDER_ID)) {
-      if (typeof syncCodexEffortSlider === "function") syncCodexEffortSlider();
-    }
-    if (!document.getElementById(CTX_DOCK_ID)) {
-      if (typeof syncContextMeterDock === "function") syncContextMeterDock(false);
-    }
+    let needFraming = false;
+    let needTitleBar = false;
     for (let i = 0; i < mutations.length; i++) {
-      if (mutations[i].type === "attributes" && mutations[i].attributeName === "data-agy-theme") {
-        scheduleTitleBarSync(40);
-        break;
+      const m = mutations[i];
+      if (m.type === "attributes") {
+        if (m.attributeName === "data-agy-theme") {
+          needTitleBar = true;
+        } else {
+          needFraming = true;
+        }
+      } else if (!needFraming && m.target && m.target.nodeType === 1) {
+        const el = m.target;
+        if (observedComposerEl?.contains(el)) {
+          snowLength = null;
+          continue; // Editor typing is handled by cameoObserver and ResizeObserver.
+        }
+        if (
+          el === document.body ||
+          el.id === "root" ||
+          !(el.closest && el.closest('[data-testid="agent-response"], .md-divider-spacing, pre, code, [data-gh-composer-peek]'))
+        ) {
+          needFraming = true;
+        }
       }
+      if (needFraming && needTitleBar) break;
     }
+    if (needFraming) scheduleBgFraming();
+    if (needTitleBar) scheduleTitleBarSync(40);
   });
   mo.observe(document.body, {
     childList: true,
@@ -12520,7 +13896,7 @@ function buildInjectionScript(
   const frameInterval = setInterval(() => {
     if (instanceDisposed || window.__ghSplashActive || workbenchSleeping || isWorkbenchMinimized()) return;
     updateBgFraming();
-  }, 1500);
+  }, 3500);
   if (!window.__ghSplashActive) updateBgFraming();
 
   // --- Restrained Fractal Abstract Antigravity Sidebar Sculpture (live, interactive) ---
@@ -12533,8 +13909,40 @@ function buildInjectionScript(
   let artW = 0;
   let artH = 0;
   let artDpr = 2;
+  let artCachedRect = null;
+  let artOffscreen = false;
+  const artObserver = typeof IntersectionObserver === "function" ? new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (entry.target !== artCanvas || instanceDisposed) continue;
+      artOffscreen = !entry.isIntersecting;
+      if (!artOffscreen && !artRaf && !artWakeTimer && !workbenchSleeping && !document.hidden) {
+        artLastTs = 0;
+        artRaf = requestAnimationFrame(renderSidebarArtFrame);
+      }
+    }
+  }) : null;
   let artRaf = 0;
+  let artWakeTimer = 0;
   let artLastTs = 0;
+  function cancelArtSchedule() {
+    if (artWakeTimer) { clearTimeout(artWakeTimer); artWakeTimer = 0; }
+    if (artRaf) { cancelAnimationFrame(artRaf); artRaf = 0; }
+  }
+  function scheduleArtFrame(delayMs = 0) {
+    if (instanceDisposed || window.__ghMountGen !== MOUNT_GEN || !BG_ENABLED) return;
+    if (document.hidden || workbenchSleeping || artOffscreen || !artCanvas?.isConnected) return;
+    if (artRaf || artWakeTimer) return;
+    if (delayMs <= 20) {
+      artRaf = requestAnimationFrame(renderSidebarArtFrame);
+    } else {
+      artWakeTimer = setTimeout(() => {
+        artWakeTimer = 0;
+        if (!instanceDisposed && !document.hidden && !workbenchSleeping && !artOffscreen && !artRaf) {
+          artRaf = requestAnimationFrame(renderSidebarArtFrame);
+        }
+      }, Math.max(12, Math.round(delayMs - 10)));
+    }
+  }
   let artMouseX = -9999;
   let artMouseY = -9999;
   let artMouseActive = false;
@@ -13187,7 +14595,7 @@ function buildInjectionScript(
 
   function syncSidebarArtBounds() {
     if (!artWrap || !artCanvas || !artCtx) return;
-    const sb = findSidebarNav();
+    const sb = artWrap.parentElement;
     if (!sb || !document.body.contains(sb)) return;
     const sbRect = sb.getBoundingClientRect();
     if (sbRect.width < 120 || sbRect.height < 260) return;
@@ -13198,10 +14606,11 @@ function buildInjectionScript(
     let lastItemBottom = 0;
     if (scrollBox && scrollRect) {
       const items = scrollBox.querySelectorAll("button, a");
-      for (let i = 0; i < items.length; i++) {
+      for (let i = items.length - 1; i >= 0; i--) {
         const r = items[i].getBoundingClientRect();
         if (r.height > 0 && r.bottom > lastItemBottom) {
           lastItemBottom = Math.min(r.bottom, scrollRect.bottom);
+          if (lastItemBottom === scrollRect.bottom) break;
         }
       }
     }
@@ -13233,7 +14642,9 @@ function buildInjectionScript(
     if (artWrap.style.height !== nextHPx) artWrap.style.height = nextHPx;
     if (artWrap.style.opacity !== targetOpacity) artWrap.style.opacity = targetOpacity;
 
-    const dpr = Math.min(2.5, window.devicePixelRatio || 2);
+    const artMode = document.documentElement.dataset.ghArt || "full";
+    const baseArtDpr = Math.min(2.5, window.devicePixelRatio || 2);
+    const dpr = artMode === "eco" ? Math.min(1.25, baseArtDpr) : baseArtDpr;
     const wInt = Math.round(sbRect.width);
     const hInt = Math.round(bandH);
     const targetCW = Math.round(wInt * dpr);
@@ -13246,10 +14657,25 @@ function buildInjectionScript(
       artCanvas.height = targetCH;
       artCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
+    artCachedRect = {
+      left: sbRect.left,
+      top: sbRect.top + bandTop,
+      right: sbRect.left + wInt,
+      bottom: sbRect.top + bandTop + hInt,
+    };
   }
 
   function ensureSidebarArtMounted() {
     if (instanceDisposed || window.__ghMountGen !== MOUNT_GEN || !BG_ENABLED || window.__ghSplashActive) return;
+    if (document.documentElement.dataset.ghArt === "off") {
+      cancelArtSchedule();
+      if (akMistCanvas) {
+        try { akMistCanvas.width = 0; akMistCanvas.height = 0; } catch {}
+        akMistCanvas = null;
+        akMistKey = "";
+      }
+      return;
+    }
     const sb = findSidebarNav();
     if (!sb) return;
     let existing = document.getElementById(SIDEBAR_ART_ID);
@@ -13261,37 +14687,95 @@ function buildInjectionScript(
       artWrap.appendChild(artCanvas);
       sb.insertBefore(artWrap, sb.firstChild);
       artCtx = artCanvas.getContext("2d", { alpha: true });
+      artOffscreen = false;
+      if (artObserver) {
+        artObserver.disconnect();
+        artObserver.observe(artCanvas);
+      }
     } else {
       artWrap = existing;
       artCanvas = existing.querySelector("canvas");
-      if (artCanvas && !artCtx) artCtx = artCanvas.getContext("2d", { alpha: true });
+      if (artCanvas && artCtx?.canvas !== artCanvas) artCtx = artCanvas.getContext("2d", { alpha: true });
     }
     syncSidebarArtBounds();
-    if (!document.hidden && !artRaf) {
+    if (!document.hidden && !workbenchSleeping && !artOffscreen && !artRaf && !artWakeTimer) {
       artLastTs = 0;
       artRaf = requestAnimationFrame(renderSidebarArtFrame);
     }
   }
 
+  // Rigid plates only translate. Keep paths and gradients in local CSS pixels so
+  // levitation, spring motion and parallax never require rebuilding the bevels.
+  function buildPlateGeometry(P, scale, light) {
+    function polygon(points) {
+      const path = new Path2D();
+      path.moveTo(points[0].x * scale, points[0].y * scale);
+      for (let i = 1; i < points.length; i++) path.lineTo(points[i].x * scale, points[i].y * scale);
+      path.closePath();
+      return path;
+    }
+    const bevel = new Path2D();
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (let i = 0; i < P.pts.length; i++) {
+      const a = P.pts[i], b = P.pts[(i + 1) % P.pts.length];
+      minX = Math.min(minX, a.x * scale); maxX = Math.max(maxX, a.x * scale);
+      minY = Math.min(minY, a.y * scale); maxY = Math.max(maxY, a.y * scale);
+      const dx = b.x - a.x, dy = b.y - a.y;
+      if (0.84 * dx - 0.55 * dy > 0.22 * Math.hypot(dx, dy)) {
+        bevel.moveTo(a.x * scale, a.y * scale);
+        bevel.lineTo(b.x * scale, b.y * scale);
+      }
+    }
+    const hatch = new Path2D(), seg = P.hatchSegs;
+    if (seg) for (let j = 0; j < seg.length; j += 4) {
+      hatch.moveTo(seg[j] * scale, seg[j + 1] * scale);
+      hatch.lineTo(seg[j + 2] * scale, seg[j + 3] * scale);
+    }
+    return {
+      scale, light, minX, minY, maxX, maxY, bevel, hatch, face: polygon(P.pts),
+      inset: P.insetPts && polygon(P.insetPts),
+      tint: akThemeCol(P.cy, 0), highlight: akThemeCol(P.cy, light ? 0.32 : 0.58),
+    };
+  }
+
   function renderSidebarArtFrame(now) {
-    if (instanceDisposed || window.__ghMountGen !== MOUNT_GEN || !BG_ENABLED) {
-      artRaf = 0;
+    artRaf = 0;
+    if (instanceDisposed || window.__ghMountGen !== MOUNT_GEN || !BG_ENABLED || document.documentElement.dataset.ghArt === "off") {
+      cancelArtSchedule();
       return;
     }
-    if (document.hidden || workbenchSleeping || isWorkbenchMinimized()) {
-      artRaf = 0;
+    if (document.hidden || workbenchSleeping || artOffscreen || !artCanvas?.isConnected) {
+      cancelArtSchedule();
       return;
     }
-    artRaf = requestAnimationFrame(renderSidebarArtFrame);
-    if (window.__ghSplashActive) return;
-    if (!artCtx || !artCanvas || artW < 80 || artH < 120) return;
-    // ~45fps cap keeps it calm and light on CPU
-    if (artLastTs && now - artLastTs < 20) return;
+    if (window.__ghSplashActive) {
+      scheduleArtFrame(60);
+      return;
+    }
+    if (!artCtx || !artCanvas || artW < 80 || artH < 120) {
+      scheduleArtFrame(120);
+      return;
+    }
+    if (artWrap && parseFloat(artWrap.style.opacity || "1") <= 0.01) {
+      scheduleArtFrame(250);
+      return;
+    }
+    const isEcoArt = document.documentElement.dataset.ghArt === "eco";
+    const artActive = (!isEcoArt && artMouseActive) || artHoverGlow > 0.001 || artSpinBoost > 0.001;
+    const artStepMs = artActive ? 20 : 48;
+    const effArtStepMs = isEcoArt ? (artActive ? 36 : 72) : artStepMs;
+    if (artLastTs && now - artLastTs < effArtStepMs) {
+      scheduleArtFrame(effArtStepMs - (now - artLastTs));
+      return;
+    }
+    scheduleArtFrame(effArtStepMs);
 
     const dt = artLastTs ? Math.min(0.06, (now - artLastTs) / 1000) : 0.016;
     artLastTs = now;
     const t = now / 1000;
     artSpinBoost *= Math.exp(-dt * 1.9);
+    // Stop the exponential tail below numerical paint precision so the cache settles after clicks.
+    if (artSpinBoost < 1e-8) artSpinBoost = 0;
     const bloom = Math.min(1, artSpinBoost / 1.6);
 
     const W = artW;
@@ -13305,6 +14789,7 @@ function buildInjectionScript(
     artParX += ((pointerInside ? (artMouseX - cx) / (W * 0.5) : 0) - artParX) * damp;
     artParY += ((pointerInside ? (artMouseY - cy) / (H * 0.5) : 0) - artParY) * damp;
     artHoverGlow += ((pointerInside ? 1 : 0) - artHoverGlow) * damp;
+    if (!pointerInside && artHoverGlow < 1e-8) artParX = artParY = artHoverGlow = 0;
 
     // Smooth critically-damped tectonic fracture separation on hover/click
     const targetFrac = artHoverGlow * 0.34 + bloom * 1.20;
@@ -13335,72 +14820,54 @@ function buildInjectionScript(
       for (let i = 0; i < AK_TRACES.length; i++) {
         const T = AK_TRACES[i];
         if (T.back !== isBack) continue;
-        const scr = [];
-        for (let k = 0; k < T.pts.length; k++) {
-          scr.push(pXY(T.pts[k][0], T.pts[k][1], T.z));
-        }
-        const pStart = scr[0], pEnd = scr[scr.length - 1];
-        const colA = akThemeCol(T.pts[0][1], isBack ? 0.12 : 0.42);
-        const colB = akThemeCol(T.pts[T.pts.length - 1][1], isBack ? 0.12 : 0.42);
-        const g = c.createLinearGradient(pStart.x, pStart.y, pEnd.x, pEnd.y);
-        g.addColorStop(0, rgbaStr(colA, 0));
-        g.addColorStop(0.16, rgbaStr(colA, T.a * gl));
-        g.addColorStop(0.84, rgbaStr(colB, T.a * gl));
-        g.addColorStop(1, rgbaStr(colB, 0));
-        c.strokeStyle = g;
-        c.lineWidth = T.w;
-        c.beginPath();
-        for (let k = 0; k < scr.length; k++) {
-          if (k === 0) c.moveTo(scr[k].x, scr[k].y);
-          else c.lineTo(scr[k].x, scr[k].y);
-        }
-        c.stroke();
-
-        // Ultra-fine parallel twin rail (0.35px architectural double-channel precision)
-        if (T.twin) {
-          const ox = T.twin * S;
-          const gt = c.createLinearGradient(pStart.x + ox, pStart.y, pEnd.x + ox, pEnd.y);
-          gt.addColorStop(0, rgbaStr(colA, 0));
-          gt.addColorStop(0.22, rgbaStr(colA, T.a * 0.42 * gl));
-          gt.addColorStop(0.78, rgbaStr(colB, T.a * 0.42 * gl));
-          gt.addColorStop(1, rgbaStr(colB, 0));
-          c.strokeStyle = gt;
-          c.lineWidth = 0.35;
-          c.beginPath();
-          for (let k = 0; k < scr.length; k++) {
-            if (k === 0) c.moveTo(scr[k].x + ox, scr[k].y);
-            else c.lineTo(scr[k].x + ox, scr[k].y);
+        // Pulses remain live, static trace paths and paint are reused until projection changes.
+        const origin = pXY(0, 0, T.z);
+        if (!T.paint || T.paint.x !== origin.x || T.paint.y !== origin.y ||
+            T.paint.scale !== S || T.paint.light !== akLight || T.paint.gl !== gl) {
+          const scr = T.pts.map(([x, y]) => pXY(x, y, T.z));
+          const strokes = [];
+          function rail(offset, twin) {
+            const a = scr[0], b = scr[scr.length - 1];
+            const colA = akThemeCol(T.pts[0][1], isBack ? 0.12 : 0.42);
+            const colB = akThemeCol(T.pts[T.pts.length - 1][1], isBack ? 0.12 : 0.42);
+            const g = c.createLinearGradient(a.x + offset, a.y, b.x + offset, b.y);
+            const alpha = T.a * (twin ? 0.42 : 1) * gl;
+            g.addColorStop(0, rgbaStr(colA, 0));
+            g.addColorStop(twin ? 0.22 : 0.16, rgbaStr(colA, alpha));
+            g.addColorStop(twin ? 0.78 : 0.84, rgbaStr(colB, alpha));
+            g.addColorStop(1, rgbaStr(colB, 0));
+            const path = new Path2D();
+            path.moveTo(a.x + offset, a.y);
+            for (let k = 1; k < scr.length; k++) path.lineTo(scr[k].x + offset, scr[k].y);
+            strokes.push({ path, color: g, width: twin ? 0.35 : T.w });
           }
-          c.stroke();
-        }
-
-        // Microscopic watchmaking calibration hash-ticks along a short span of the main fault spine
-        if (T.ticks && scr.length >= 6) {
-          c.strokeStyle = rgbaStr(akPal.pearl, 0.24 * gl);
-          c.lineWidth = 0.38;
-          c.beginPath();
-          const a = scr[4], b = scr[5];
-          for (let tk = 1; tk <= 7; tk++) {
-            const ty = a.y + ((b.y - a.y) * tk) / 8;
-            const tl = tk === 4 ? 4.2 : 2.0;
-            c.moveTo(a.x + 2, ty);
-            c.lineTo(a.x + 2 + tl, ty);
+          rail(0, false);
+          if (T.twin) rail(T.twin * S, true);
+          if (T.ticks && scr.length >= 6) {
+            const path = new Path2D();
+            const a = scr[4], b = scr[5];
+            for (let tk = 1; tk <= 7; tk++) {
+              const ty = a.y + ((b.y - a.y) * tk) / 8;
+              path.moveTo(a.x + 2, ty);
+              path.lineTo(a.x + 2 + (tk === 4 ? 4.2 : 2.0), ty);
+            }
+            strokes.push({ path, color: rgbaStr(akPal.pearl, 0.24 * gl), width: 0.38 });
           }
-          c.stroke();
+          if (!isBack && T.w >= 0.55 && scr.length >= 4) {
+            const path = new Path2D(), pt = scr[2];
+            path.moveTo(pt.x, pt.y - 2); path.lineTo(pt.x + 2, pt.y);
+            path.lineTo(pt.x, pt.y + 2); path.lineTo(pt.x - 2, pt.y);
+            path.closePath();
+            strokes.push({ path, color: rgbaStr(akThemeCol(T.pts[2][1], 0.55), 0.52 * gl), width: 0.45 });
+          }
+          T.paint = { x: origin.x, y: origin.y, scale: S, light: akLight, gl, strokes, scr };
         }
-
-        // Tiny crisp hollow micro-diamond accent at one internal 45deg bend
-        if (!isBack && T.w >= 0.55 && scr.length >= 4) {
-          const jPt = scr[2];
-          c.strokeStyle = rgbaStr(akThemeCol(T.pts[2][1], 0.55), 0.52 * gl);
-          c.lineWidth = 0.45;
-          c.beginPath();
-          c.moveTo(jPt.x, jPt.y - 2.0); c.lineTo(jPt.x + 2.0, jPt.y);
-          c.lineTo(jPt.x, jPt.y + 2.0); c.lineTo(jPt.x - 2.0, jPt.y);
-          c.closePath();
-          c.stroke();
+        const scr = T.paint.scr;
+        for (const stroke of T.paint.strokes) {
+          c.strokeStyle = stroke.color;
+          c.lineWidth = stroke.width;
+          c.stroke(stroke.path);
         }
-
         // Serene, restrained luminous signal gliding along the 45deg/90deg channel
         if (T.pulse) {
           const ph = (t * T.spd * (1 + artSpinBoost * 0.65) + T.phase) % 1;
@@ -13437,7 +14904,7 @@ function buildInjectionScript(
 
     // 2. Pre-baked Theme-Unified Twilight/Daylight Mineral Mist + Out-of-Focus Deep-Field Crystal Shards
     {
-      const key = W + "x" + H + "@" + Math.round(S) + (akLight ? ":L" : ":D");
+      const key = W + "x" + H + "@" + artDpr + (akLight ? ":L" : ":D");
       if (akMistKey !== key) {
         buildAkMist(W, H, S, artDpr);
         akMistKey = key;
@@ -13511,102 +14978,55 @@ function buildInjectionScript(
         const baseOffY = (levY + P.fy * sep) * S + P.oy;
         const p0Ref = pXY(0, 0, P.z);
 
-        const sPts = [];
-        let minY = 1e9, maxY = -1e9, minX = 1e9, maxX = -1e9;
-        c.beginPath();
-        for (let k = 0; k < P.pts.length; k++) {
-          const sx = p0Ref.x + P.pts[k].x * S + baseOffX;
-          const sy = p0Ref.y + P.pts[k].y * S + baseOffY;
-          sPts.push(sx, sy);
-          if (sx < minX) minX = sx; if (sx > maxX) maxX = sx;
-          if (sy < minY) minY = sy; if (sy > maxY) maxY = sy;
-          if (k === 0) c.moveTo(sx, sy);
-          else c.lineTo(sx, sy);
+        if (!P.geometry || P.geometry.scale !== S || P.geometry.light !== akLight) {
+          P.geometry = buildPlateGeometry(P, S, akLight);
         }
-        c.closePath();
-
-        const tCol = akThemeCol(P.cy, 0);
-        const hiCol = akThemeCol(P.cy, akLight ? 0.32 : 0.58);
-
-        if (P.isLit) {
-          // Chiseled translucent frosted sapphire-iris-rose quartz facet
-          const g = c.createLinearGradient(minX, minY, maxX, maxY);
-          g.addColorStop(0, rgbaStr(hiCol, Math.min(0.78, (P.bright * (akLight ? 1.95 : 1.35) + pGlow * 0.26 + bloom * 0.16) * gl)));
-          g.addColorStop(0.58, rgbaStr(tCol, (P.bright * (akLight ? 0.96 : 0.68) + pGlow * 0.16) * gl));
-          g.addColorStop(1, rgbaStr(akPal.slate, P.bright * (akLight ? 0.44 : 0.24)));
-          c.fillStyle = g;
-          c.fill();
-        } else {
-          // Twilight obsidian or Daylight glacier-sapphire shaded slab (sculptural 3D depth)
-          const g = c.createLinearGradient(minX, minY, maxX, maxY);
-          g.addColorStop(0, rgbaStr(akPal.obsA, akLight ? Math.min(0.84, P.bright + 0.14) : P.bright));
-          g.addColorStop(1, rgbaStr(akPal.obsB, Math.min(0.92, P.bright + (akLight ? 0.34 : 0.18))));
-          c.fillStyle = g;
-          c.fill();
-        }
-
-        // Pre-clipped 45deg micro-engraved hatching inside 3-4 larger slabs (zero c.clip() -> zero Windows Skia stencil stall!)
-        if (P.hatchSegs) {
-          const segs = P.hatchSegs;
-          c.strokeStyle = rgbaStr(hiCol, (P.isLit ? 0.14 : 0.11) * gl);
-          c.lineWidth = 0.35;
-          c.beginPath();
-          for (let j = 0; j < segs.length; j += 4) {
-            c.moveTo(p0Ref.x + segs[j] * S + baseOffX, p0Ref.y + segs[j + 1] * S + baseOffY);
-            c.lineTo(p0Ref.x + segs[j + 2] * S + baseOffX, p0Ref.y + segs[j + 3] * S + baseOffY);
-          }
-          c.stroke();
-        }
-
-        // Whisper-thin full base rim (never thick cartoon outlines!)
-        c.beginPath();
-        for (let k = 0; k < sPts.length; k += 2) {
-          if (k === 0) c.moveTo(sPts[k], sPts[k + 1]);
-          else c.lineTo(sPts[k], sPts[k + 1]);
-        }
-        c.closePath();
-        c.lineWidth = P.isMicro ? 0.35 : (akLight ? 0.52 : 0.42);
-        c.strokeStyle = rgbaStr(tCol, (P.isLit ? 0.28 : 0.24) * gl * (akLight ? 1.75 : 1) + pGlow * 0.30);
-        c.stroke();
-
-        // Directional top-left key-lit specular bevel highlight ONLY on lit crystal edges (real cut-quartz feel!)
-        if (!P.isMicro) {
-          const nPts = P.pts.length;
-          c.lineWidth = akLight ? 0.90 : 0.68;
-          c.strokeStyle = rgbaStr(akLight ? [255, 255, 255] : akPal.pearl, Math.min(0.95, ((P.isLit ? 0.68 : 0.46) + pGlow * 0.38 + bloom * 0.20) * gl));
-          c.beginPath();
-          for (let k = 0; k < nPts; k++) {
-            const x1 = sPts[k * 2], y1 = sPts[k * 2 + 1];
-            const nk = (k + 1) % nPts;
-            const x2 = sPts[nk * 2], y2 = sPts[nk * 2 + 1];
-            const ex = x2 - x1, ey = y2 - y1;
-            const el = Math.hypot(ex, ey) || 1;
-            // Outward normal for CW polygon in screen coords: (ey/el, -ex/el)
-            const nx = ey / el, ny = -ex / el;
-            // Key light from upper-left (-0.55, -0.84)
-            if (nx * -0.55 + ny * -0.84 > 0.22) {
-              c.moveTo(x1, y1);
-              c.lineTo(x2, y2);
+        const geo = P.geometry;
+        c.setTransform(artDpr, 0, 0, artDpr, (p0Ref.x + baseOffX) * artDpr, (p0Ref.y + baseOffY) * artDpr);
+        if (geo.gl !== gl || geo.glow !== pGlow || geo.bloom !== bloom) {
+          const hiCol = geo.highlight, tCol = geo.tint;
+          geo.gl = gl;
+          geo.glow = pGlow;
+          geo.bloom = bloom;
+          if (P.isLit || !geo.gradient) {
+            const g = c.createLinearGradient(geo.minX, geo.minY, geo.maxX, geo.maxY);
+            if (P.isLit) {
+              g.addColorStop(0, rgbaStr(hiCol, Math.min(0.78, (P.bright * (akLight ? 1.95 : 1.35) + pGlow * 0.26 + bloom * 0.16) * gl)));
+              g.addColorStop(0.58, rgbaStr(tCol, (P.bright * (akLight ? 0.96 : 0.68) + pGlow * 0.16) * gl));
+              g.addColorStop(1, rgbaStr(akPal.slate, P.bright * (akLight ? 0.44 : 0.24)));
+            } else {
+              g.addColorStop(0, rgbaStr(akPal.obsA, akLight ? Math.min(0.84, P.bright + 0.14) : P.bright));
+              g.addColorStop(1, rgbaStr(akPal.obsB, Math.min(0.92, P.bright + (akLight ? 0.34 : 0.18))));
             }
+            geo.gradient = g;
           }
-          c.stroke();
+          geo.hatchColor = rgbaStr(hiCol, (P.isLit ? 0.14 : 0.11) * gl);
+          geo.rimColor = rgbaStr(tCol, (P.isLit ? 0.28 : 0.24) * gl * (akLight ? 1.75 : 1) + pGlow * 0.30);
+          geo.bevelColor = rgbaStr(akLight ? [255, 255, 255] : akPal.pearl, Math.min(0.95, ((P.isLit ? 0.68 : 0.46) + pGlow * 0.38 + bloom * 0.20) * gl));
+          geo.insetColor = rgbaStr(hiCol, (P.isLit ? 0.20 : 0.16) * gl + pGlow * 0.22);
         }
-
-        // Recessed inset terrace hairline frame on larger sculptural slabs (exquisite architectural micro-detail!)
-        if (P.insetPts) {
+        c.fillStyle = geo.gradient;
+        c.fill(geo.face);
+        if (P.hatchSegs) {
+          c.strokeStyle = geo.hatchColor;
+          c.lineWidth = 0.35;
+          c.stroke(geo.hatch);
+        }
+        c.lineWidth = P.isMicro ? 0.35 : (akLight ? 0.52 : 0.42);
+        c.strokeStyle = geo.rimColor;
+        c.stroke(geo.face);
+        if (!P.isMicro) {
+          c.lineWidth = akLight ? 0.90 : 0.68;
+          c.strokeStyle = geo.bevelColor;
+          c.stroke(geo.bevel);
+        }
+        if (geo.inset) {
           c.lineWidth = 0.36;
-          c.strokeStyle = rgbaStr(hiCol, (P.isLit ? 0.20 : 0.16) * gl + pGlow * 0.22);
-          c.beginPath();
-          for (let k = 0; k < P.insetPts.length; k++) {
-            const ix = p0Ref.x + P.insetPts[k].x * S + baseOffX;
-            const iy = p0Ref.y + P.insetPts[k].y * S + baseOffY;
-            if (k === 0) c.moveTo(ix, iy);
-            else c.lineTo(ix, iy);
-          }
-          c.closePath();
-          c.stroke();
+          c.strokeStyle = geo.insetColor;
+          c.stroke(geo.inset);
         }
       }
+      c.setTransform(artDpr, 0, 0, artDpr, 0, 0);
     }
 
     // 5. Foreground Laser-Fine Stepped 45deg/90deg Architectural Traces
@@ -13654,10 +15074,18 @@ function buildInjectionScript(
   }
 
   const onArtPointerMove = (ev) => {
-    if (!artCanvas) return;
-    const rect = artCanvas.getBoundingClientRect();
-    const nx = ev.clientX - rect.left;
-    const ny = ev.clientY - rect.top;
+    if (!artCanvas || !artCachedRect) return;
+    const curArtMode = document.documentElement.dataset.ghArt || "full";
+    if (curArtMode === "off" || curArtMode === "eco") {
+      if (artMouseActive) artMouseActive = false;
+      return;
+    }
+    if (ev.clientX > artCachedRect.right + 48 || ev.clientY < artCachedRect.top - 48 || ev.clientY > artCachedRect.bottom + 48) {
+      if (artMouseActive) artMouseActive = false;
+      return;
+    }
+    const nx = ev.clientX - artCachedRect.left;
+    const ny = ev.clientY - artCachedRect.top;
     if (artMouseActive) {
       artMouseVx = Math.max(-60, Math.min(60, nx - artMouseX));
       artMouseVy = Math.max(-60, Math.min(60, ny - artMouseY));
@@ -13665,6 +15093,11 @@ function buildInjectionScript(
     artMouseX = nx;
     artMouseY = ny;
     artMouseActive = true;
+    if (artWakeTimer) { clearTimeout(artWakeTimer); artWakeTimer = 0; }
+    if (!artRaf && BG_ENABLED && !document.hidden && !workbenchSleeping && !artOffscreen) {
+      artLastTs = 0;
+      artRaf = requestAnimationFrame(renderSidebarArtFrame);
+    }
   };
   const onArtPointerLeave = () => {
     artMouseActive = false;
@@ -13694,9 +15127,9 @@ function buildInjectionScript(
       });
     }
   };
-  const onArtVisibility = () => {
-    if (isWorkbenchMinimized()) {
-      if (artRaf) { cancelAnimationFrame(artRaf); artRaf = 0; }
+    const onArtVisibility = () => {
+    if (isWorkbenchMinimized() || document.documentElement.dataset.ghArt === "off") {
+      cancelArtSchedule();
       if (akMistCanvas) {
         try { akMistCanvas.width = 0; akMistCanvas.height = 0; } catch {}
         akMistCanvas = null;
@@ -13704,10 +15137,31 @@ function buildInjectionScript(
       }
       return;
     }
-    if (BG_ENABLED && !artRaf) {
+    if (BG_ENABLED && !artRaf && !artWakeTimer) {
       artLastTs = 0;
       artRaf = requestAnimationFrame(renderSidebarArtFrame);
     }
+  };
+
+  window.__ghSyncPerfPipelines = () => {
+    try {
+      if (document.documentElement.dataset.ghSpecular === "0" && typeof clearSpecEl === "function") {
+        clearSpecEl();
+      }
+      syncSnowCanvases();
+      if (BG_ENABLED) {
+        if (document.documentElement.dataset.ghArt === "off") {
+          cancelArtSchedule();
+          if (akMistCanvas) {
+            try { akMistCanvas.width = 0; akMistCanvas.height = 0; } catch {}
+            akMistCanvas = null;
+            akMistKey = "";
+          }
+        } else {
+          ensureSidebarArtMounted();
+        }
+      }
+    } catch {}
   };
 
   if (BG_ENABLED) {
@@ -13847,6 +15301,167 @@ function buildInjectionScript(
   window.addEventListener("scroll", hideHoverTip, true);
   window.addEventListener("blur", hideHoverTip);
 
+  let sidebarStylePopOpen = false;
+  let styleMatClicks = 0;
+  let styleMatClickAt = 0;
+  let styleDimClicks = 0;
+  let styleDimClickAt = 0;
+  let sidebarWriteChain = Promise.resolve();
+  function enqueueSidebarWallpaperPost(payload) {
+    const p = sidebarWriteChain.then(() =>
+      fetch("http://127.0.0.1:${PORT}/api/wallpaper", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      })
+    );
+    sidebarWriteChain = p.catch(() => {});
+    return p;
+  }
+
+  function closeSidebarStylePop() {
+    sidebarStylePopOpen = false;
+    const pop = document.getElementById(SIDEBAR_STYLE_POP_ID);
+    if (pop) pop.classList.remove("gh-style-pop-open");
+    const stBtn = document.querySelector("#" + SIDEBAR_CTRL_ID + ' [data-gh-role="style"]');
+    if (stBtn) stBtn.dataset.popOpen = "0";
+  }
+
+  function positionSidebarStylePop() {
+    const pop = document.getElementById(SIDEBAR_STYLE_POP_ID);
+    const row = document.getElementById(SIDEBAR_CTRL_ID);
+    if (!pop || !row || !sidebarStylePopOpen) return;
+    const rr = row.getBoundingClientRect();
+    const popW = pop.offsetWidth || 224;
+    const popH = pop.offsetHeight || 96;
+    let left = Math.round(rr.right - popW);
+    if (left < 6) left = Math.max(6, Math.round(rr.left));
+    left = Math.max(6, Math.min(window.innerWidth - popW - 6, left));
+    let top = Math.round(rr.top - popH - 6);
+    if (top < 6) top = Math.min(window.innerHeight - popH - 6, Math.round(rr.bottom + 6));
+    pop.style.left = left + "px";
+    pop.style.top = top + "px";
+  }
+
+  function renderSidebarStylePop() {
+    let pop = document.getElementById(SIDEBAR_STYLE_POP_ID);
+    if (!sidebarStylePopOpen) {
+      if (pop) pop.classList.remove("gh-style-pop-open");
+      return;
+    }
+    if (!pop) {
+      pop = document.createElement("div");
+      pop.id = SIDEBAR_STYLE_POP_ID;
+      document.body.appendChild(pop);
+    }
+    const L = SIDEBAR_I18N[sidebarLang] || SIDEBAR_I18N["zh-CN"] || {};
+    const pNames = L.stylePresets || { crystal: "晶曜", velvet: "丝绒", aurora: "极光", daylight: "星昼" };
+    const bNames = L.styleBlurs || { "0": "清晰", "6": "微雾", "14": "柔和", "24": "深模糊" };
+    const dNames = L.styleDims || { "0.38": "极暗", "0.52": "偏暗", "0.68": "适中", "0.78": "较亮" };
+    const curPreset = document.documentElement.dataset.ghPreset || "crystal";
+    const curBlur = Math.round(parseFloat(document.documentElement.style.getPropertyValue("--gh-bg-blur")) || 0);
+    const curDim = Number((parseFloat(document.documentElement.style.getPropertyValue("--gh-bg-dim")) || 0.52).toFixed(2));
+    pop.innerHTML =
+      '<div class="gh-sp-row">' +
+        '<span class="gh-sp-lbl" data-sp-egg="twinstar">' +
+          '<svg width="11.5" height="11.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 21 9 12 22 3 9 12 2"/><line x1="3" y1="9" x2="21" y2="9"/></svg>' +
+          '<span>' + (L.stylePresetLabel || "质感") + '</span>' +
+        '</span>' +
+        '<div class="gh-sp-seg">' +
+          ["crystal", "velvet", "aurora", "daylight"].map((k) =>
+            '<button type="button" class="gh-sp-chip' + (curPreset === k ? " active" : "") + '" data-sp-preset="' + k + '">' + (pNames[k] || k) + '</button>'
+          ).join("") +
+        '</div>' +
+      '</div>' +
+      '<div class="gh-sp-row">' +
+        '<span class="gh-sp-lbl">' +
+          '<svg width="11.5" height="11.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>' +
+          '<span>' + (L.styleBlurLabel || "模糊") + '</span>' +
+        '</span>' +
+        '<div class="gh-sp-seg">' +
+          [0, 6, 14, 24].map((v) =>
+            '<button type="button" class="gh-sp-chip' + (curBlur === v ? " active" : "") + '" data-sp-blur="' + v + '">' + (bNames[String(v)] || (v + "px")) + '</button>'
+          ).join("") +
+        '</div>' +
+      '</div>' +
+      '<div class="gh-sp-row">' +
+        '<span class="gh-sp-lbl" data-sp-egg="midnight">' +
+          '<svg width="11.5" height="11.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>' +
+          '<span>' + (L.styleDimLabel || "亮度") + '</span>' +
+        '</span>' +
+        '<div class="gh-sp-seg">' +
+          [0.38, 0.52, 0.68, 0.78].map((v) =>
+            '<button type="button" class="gh-sp-chip' + (Math.abs(curDim - v) < 0.02 ? " active" : "") + '" data-sp-dim="' + v + '">' + (dNames[String(v)] || Math.round(v * 100) + "%") + '</button>'
+          ).join("") +
+        '</div>' +
+      '</div>';
+
+    pop.querySelectorAll("[data-sp-preset]").forEach((b) => {
+      b.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        const val = b.dataset.spPreset;
+        applyThemePresetSmooth(val);
+        enqueueSidebarWallpaperPost({ themePreset: val }).catch(() => {});
+      });
+    });
+    pop.querySelectorAll("[data-sp-blur]").forEach((b) => {
+      b.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        const val = Number(b.dataset.spBlur);
+        const sc = val <= 0 ? 1 : val <= 6 ? 1.03 : val <= 14 ? 1.06 : 1.09;
+        document.documentElement.style.setProperty("--gh-bg-blur", val + "px");
+        document.documentElement.style.setProperty("--gh-bg-scale", String(sc));
+        document.documentElement.dataset.ghBlurHalf = val >= 6 && val < 16 ? "1" : "0";
+        document.documentElement.dataset.ghBlurQuarter = val >= 16 ? "1" : "0";
+        renderSidebarStylePop();
+        enqueueSidebarWallpaperPost({ bgBlur: val }).catch(() => {});
+      });
+    });
+    pop.querySelectorAll("[data-sp-dim]").forEach((b) => {
+      b.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        const val = Number(b.dataset.spDim);
+        document.documentElement.style.setProperty("--gh-bg-dim", String(val));
+        renderSidebarStylePop();
+        enqueueSidebarWallpaperPost({ bgDim: val }).catch(() => {});
+      });
+    });
+    pop.querySelectorAll("[data-sp-egg]").forEach((el) => {
+      el.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        const kind = el.dataset.spEgg;
+        const now = Date.now();
+        if (kind === "twinstar") {
+          styleMatClicks = now - styleMatClickAt < 1400 ? styleMatClicks + 1 : 1;
+          styleMatClickAt = now;
+          if (styleMatClicks >= 5) {
+            styleMatClicks = 0;
+            triggerThemeResonance("twinstar");
+            fetch("http://127.0.0.1:${PORT}/api/easter-egg", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ eggId: "twinstar", themeFx: "twinstar", source: "agy" }),
+            }).catch(() => {});
+          }
+        } else if (kind === "midnight") {
+          styleDimClicks = now - styleDimClickAt < 1400 ? styleDimClicks + 1 : 1;
+          styleDimClickAt = now;
+          if (styleDimClicks >= 5) {
+            styleDimClicks = 0;
+            triggerThemeResonance("midnight");
+            fetch("http://127.0.0.1:${PORT}/api/easter-egg", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ eggId: "midnight", themeFx: "midnight", source: "agy" }),
+            }).catch(() => {});
+          }
+        }
+      });
+    });
+    pop.classList.add("gh-style-pop-open");
+    positionSidebarStylePop();
+  }
+
   function renderSidebarState(row) {
     if (!row) return;
     const wpEl = row.querySelector('[data-gh-role="wallpaper"]');
@@ -13855,27 +15470,35 @@ function buildInjectionScript(
       tgEl.setAttribute("aria-pressed", String(sidebarVisible));
       tgEl.style.opacity = sidebarVisible ? "1" : "0.72";
     }
-    if (wpEl) {
+    if (wpEl && wpEl.dataset.enabled !== String(sidebarBgEnabled)) {
+      wpEl.dataset.enabled = String(sidebarBgEnabled);
       wpEl.innerHTML = sidebarBgEnabled
         ? '<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.5" fill="currentColor" stroke="none"/><path d="M21 16l-5.2-5.2L6 20"/></svg>'
         : '<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h9.5A2.5 2.5 0 0 1 21 6.5V16"/><path d="M21 20H5.5A2.5 2.5 0 0 1 3 17.5v-11c0-.6.2-1.1.6-1.5"/><path d="M16.5 16.5L13.5 13.5 6 20"/><line x1="3" y1="3" x2="21" y2="21"/></svg>';
       wpEl.style.opacity = sidebarBgEnabled ? "1" : "0.68";
     }
     const perched = sidebarVisible && petDockMode === "composer";
-    // Hide mat/blur/dim icons when wallpaper is disabled OR when perched on composer (halo provides them)
-    ["mat", "blur", "dim"].forEach((role) => {
-      const el = row.querySelector('[data-gh-role="' + role + '"]');
-      if (el) {
-        el.style.display = (!sidebarBgEnabled || perched) ? "none" : "flex";
-      }
-    });
+    const styleEl = row.querySelector('[data-gh-role="style"]');
+    if (styleEl) {
+      styleEl.style.display = sidebarBgEnabled ? "flex" : "none";
+      styleEl.dataset.popOpen = sidebarStylePopOpen ? "1" : "0";
+      if (!sidebarBgEnabled && sidebarStylePopOpen) closeSidebarStylePop();
+    }
+    const cfgEl = row.querySelector('[data-gh-role="settings"]');
+    if (cfgEl) {
+      cfgEl.style.display = "flex";
+      cfgEl.dataset.panelOpen = (typeof peekPanelOpen !== "undefined" && peekPanelOpen && typeof peekPanelAnchor !== "undefined" && peekPanelAnchor === "sidebar") ? "1" : "0";
+      cfgEl.style.opacity = (cfgEl.dataset.panelOpen === "1" || sidebarBgEnabled) ? "1" : "0.78";
+    }
     const dockBtn = row.querySelector('[data-gh-role="dock"]');
     if (dockBtn) {
       dockBtn.style.display = sidebarVisible ? "flex" : "none";
       const L = SIDEBAR_I18N[sidebarLang] || SIDEBAR_I18N["zh-CN"] || {};
-      dockBtn.innerHTML = perched
-        ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7"/><path d="M9 7h8v8"/></svg>'
-        : '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="13" width="18" height="8" rx="3"/><path d="M12 3v7"/><path d="M9 7l3 3 3-3"/></svg>';
+      if (dockBtn.dataset.perched !== (perched ? "1" : "0")) {
+        dockBtn.innerHTML = perched
+          ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7"/><path d="M9 7h8v8"/></svg>'
+          : '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="13" width="18" height="8" rx="3"/><path d="M12 3v7"/><path d="M9 7l3 3 3-3"/></svg>';
+      }
       setGhTip(
         dockBtn,
         perched
@@ -13907,7 +15530,6 @@ function buildInjectionScript(
     let existing = document.getElementById(SIDEBAR_CTRL_ID);
     if (existing && document.body.contains(existing)) {
       if (!isHorizontalFlexOrGrid(existing.parentElement)) {
-        renderSidebarState(existing);
         return;
       }
       existing.remove();
@@ -14023,11 +15645,7 @@ function buildInjectionScript(
       sidebarBgEnabled = !prev;
       sidebarBgPending = true;
       renderSidebarState(row);
-      fetch("http://127.0.0.1:${PORT}/api/wallpaper", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ bgEnabled: sidebarBgEnabled }),
-      })
+      enqueueSidebarWallpaperPost({ bgEnabled: sidebarBgEnabled })
         .then((r) => r.json())
         .then((d) => {
           if (typeof d?.bgEnabled === "boolean") sidebarBgEnabled = d.bgEnabled;
@@ -14065,61 +15683,53 @@ function buildInjectionScript(
         .catch(() => flashSidebarOfflineTip(dockBtn));
     });
 
-    const dimBtn = document.createElement("button");
-    dimBtn.type = "button";
-    dimBtn.title = "切换背景亮度（极暗 / 偏暗 / 适中 / 较亮）";
-    dimBtn.innerHTML =
-      '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
-    dimBtn.style.cssText =
-      "width:23px;height:30px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:6px;border:none;cursor:pointer;transition:background 0.14s ease,color 0.14s ease;";
-    dimBtn.addEventListener("click", () => {
-      fetch("http://127.0.0.1:${PORT}/api/bg-dim", { method: "POST" }).catch(() => flashSidebarOfflineTip(dimBtn));
+    const styleBtn = document.createElement("button");
+    styleBtn.type = "button";
+    styleBtn.dataset.ghRole = "style";
+    styleBtn.title = "外观快捷调节（玻璃质感 / 背景模糊 / 背景亮度）";
+    styleBtn.innerHTML =
+      '<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 21 9 12 22 3 9 12 2"/><line x1="3" y1="9" x2="21" y2="9"/></svg>';
+    styleBtn.style.cssText =
+      "width:23px;height:30px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:6px;border:none;cursor:pointer;transition:background 0.14s ease,color 0.14s ease,opacity 0.14s ease;";
+    styleBtn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      hideHoverTip();
+      if (!sidebarStylePopOpen && peekPanelOpen && peekPanelAnchor === "sidebar") {
+        closePeekPanel(false);
+      }
+      sidebarStylePopOpen = !sidebarStylePopOpen;
+      styleBtn.dataset.popOpen = sidebarStylePopOpen ? "1" : "0";
+      renderSidebarStylePop();
     });
 
-    const blurBtn = document.createElement("button");
-    blurBtn.type = "button";
-    blurBtn.title = "切换背景模糊（清晰 / 微雾 / 柔和 / 深模糊）";
-    blurBtn.innerHTML =
-      '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>';
-    blurBtn.style.cssText =
-      "width:22px;height:30px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:6px;border:none;cursor:pointer;transition:background 0.14s ease,color 0.14s ease;";
-    blurBtn.addEventListener("click", () => {
-      fetch("http://127.0.0.1:${PORT}/api/bg-blur", { method: "POST" }).catch(() => flashSidebarOfflineTip(blurBtn));
-    });
-
-    let matClicks = 0;
-    let matClickAt = 0;
-    const matBtn = document.createElement("button");
-    matBtn.type = "button";
-    matBtn.title = "切换玻璃质感（晶曜 / 丝绒 / 极光 / 星昼）· 连点 5 下触发彩蛋";
-    matBtn.innerHTML =
-      '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 21 9 12 22 3 9 12 2"/><line x1="3" y1="9" x2="21" y2="9"/></svg>';
-    matBtn.style.cssText =
-      "width:22px;height:30px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:6px;border:none;cursor:pointer;transition:background 0.14s ease,color 0.14s ease;";
-    matBtn.addEventListener("click", () => {
-      const now = Date.now();
-      if (now - matClickAt < 1400) matClicks += 1;
-      else matClicks = 1;
-      matClickAt = now;
-      if (matClicks >= 5) {
-        matClicks = 0;
-        triggerThemeResonance("twinstar");
-        fetch("http://127.0.0.1:${PORT}/api/easter-egg", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ eggId: "twinstar", themeFx: "twinstar", source: "agy" }),
-        }).catch(() => {});
+    const cfgBtn = document.createElement("button");
+    cfgBtn.type = "button";
+    cfgBtn.dataset.ghRole = "settings";
+    cfgBtn.title = "打开 / 收起哈基米设置面板";
+    cfgBtn.innerHTML =
+      '<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
+    cfgBtn.style.cssText =
+      "width:23px;height:30px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:6px;border:none;cursor:pointer;transition:background 0.14s ease,color 0.14s ease,opacity 0.14s ease;";
+    cfgBtn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      hideHoverTip();
+      if (sidebarStylePopOpen) closeSidebarStylePop();
+      if (peekPanelOpen && peekPanelAnchor === "sidebar") {
+        closePeekPanel(false);
         return;
       }
-      fetch("http://127.0.0.1:${PORT}/api/theme-preset", { method: "POST" }).catch(() => flashSidebarOfflineTip(matBtn));
+      if (agvPanelOpen) {
+        agvPanelOpen = false;
+        window.__ghAgvPanelOpen = false;
+        if (typeof embeddedClosePanel === "function") embeddedClosePanel();
+      }
+      fetch("http://127.0.0.1:${PORT}/api/panel-close", { method: "POST" }).catch(() => {});
+      openPeekPanel(true, { anchor: "sidebar", tab: "settings" });
     });
 
     row.style.flexWrap = "nowrap";
     row.style.rowGap = "4px";
     toggleBtn.dataset.ghRole = "toggle";
-    matBtn.dataset.ghRole = "mat";
-    blurBtn.dataset.ghRole = "blur";
-    dimBtn.dataset.ghRole = "dim";
 
     const updBtn = document.createElement("button");
     updBtn.type = "button";
@@ -14139,9 +15749,8 @@ function buildInjectionScript(
     row.appendChild(toggleBtn);
     row.appendChild(dockBtn);
     row.appendChild(wpBtn);
-    row.appendChild(matBtn);
-    row.appendChild(blurBtn);
-    row.appendChild(dimBtn);
+    row.appendChild(styleBtn);
+    row.appendChild(cfgBtn);
     row.appendChild(updBtn);
     renderSidebarState(row);
     applySidebarI18n(row);
@@ -14154,9 +15763,8 @@ function buildInjectionScript(
     const L = SIDEBAR_I18N[sidebarLang] || SIDEBAR_I18N["zh-CN"] || {};
     const tg = rowEl.querySelector('[data-gh-role="toggle"]');
     const wp = rowEl.querySelector('[data-gh-role="wallpaper"]');
-    const mt = rowEl.querySelector('[data-gh-role="mat"]');
-    const bl = rowEl.querySelector('[data-gh-role="blur"]');
-    const dm = rowEl.querySelector('[data-gh-role="dim"]');
+    const st = rowEl.querySelector('[data-gh-role="style"]');
+    const cg = rowEl.querySelector('[data-gh-role="settings"]');
     const up = rowEl.querySelector('[data-gh-role="update"]');
     if (wp && L.wallpaperTitle) {
       setGhTip(wp, L.wallpaperTitle);
@@ -14172,9 +15780,9 @@ function buildInjectionScript(
       }
       if (tg.__ghLabelNode && L.hakimi) tg.__ghLabelNode.nodeValue = L.hakimi;
     }
-    if (mt && L.matTitle) setGhTip(mt, L.matTitle);
-    if (bl && L.blurTitle) setGhTip(bl, L.blurTitle);
-    if (dm && L.dimTitle) setGhTip(dm, L.dimTitle);
+    if (st) setGhTip(st, L.styleTitle || "外观快捷调节（玻璃质感 / 背景模糊 / 背景亮度）");
+    if (cg) setGhTip(cg, L.settingsTitle || "打开 / 收起哈基米设置面板");
+    if (sidebarStylePopOpen) renderSidebarStylePop();
     if (up) {
       const st = sidebarUpdateState || {};
       const isReadyRestart = Boolean(st.pendingRestart || st.stage === "ready_to_restart");
@@ -14217,6 +15825,11 @@ function buildInjectionScript(
   let peekBubTimer = null;
   let peekBlinkTimer = null;
   let peekClipRaf = 0;
+  let peekFrameTimer = null;
+  function cancelPeekFrame() {
+    if (peekFrameTimer !== null) { clearTimeout(peekFrameTimer); peekFrameTimer = null; }
+    if (peekClipRaf) { cancelAnimationFrame(peekClipRaf); peekClipRaf = 0; }
+  }
   let peekLastHopAt = 0;
   let peekPatCount = 0;
   let peekCanvas = null;
@@ -14261,7 +15874,10 @@ function buildInjectionScript(
 
   function applyPeekMetricsToEl(el, resizeCanvas = false) {
     if (!el) return;
+    if (el.__ghSize === peekSizePx && (!resizeCanvas || peekCanvas === el.__ghCanvas)) return;
     const m = getPeekMetrics();
+    el.__ghSize = peekSizePx;
+    if (resizeCanvas) el.__ghCanvas = peekCanvas;
     el.style.setProperty("--gh-peek-w", m.catW + "px");
     el.style.setProperty("--gh-peek-h", m.catH + "px");
     el.style.setProperty("--gh-peek-half", m.halfW + "px");
@@ -14297,30 +15913,33 @@ function buildInjectionScript(
   }
 
   let peekIdlePurgeTimer = null;
-  function purgePeekWebpSheets(keepFile = "") {
-    for (const [fn, img] of Array.from(peekImgCache.entries())) {
-      if (!fn.endsWith(".webp") || fn === keepFile) continue;
-      peekImgCache.delete(fn);
+  function purgePeekWebpSheets(keep = []) {
+    for (const [ck, img] of peekImgCache) {
+      const fn = ck.split("@")[0];
+      if (!fn.endsWith(".webp") || keep.includes(fn)) continue;
+      peekImgCache.delete(ck);
       try { img.src = ""; } catch {}
     }
   }
 
   // Phase-locked Sheet-0 sustain loop ranges matching WORK_LOOP_RANGES in pet-window.html
   const PEEK_SUSTAIN_RANGES = {
-    work_tool: [28, 47],
-    work_think: [28, 47],
-    work_wait: [22, 47],
-    work_result: [22, 47],
-    act_code: [10, 47],
-    act_note: [23, 47],
+    work_tool: [27, 47],
+    work_think: [27, 47],
+    work_wait: [21, 47],
+    work_result: [37, 47],
+    act_code: [32, 55],
+    act_note: [29, 50],
+    txt_deep_think: [30, 42],
   };
 
   function loadPeekAsset(fileName, cb, onErr) {
     if (fileName.endsWith(".webp")) {
       if (peekIdlePurgeTimer) { clearTimeout(peekIdlePurgeTimer); peekIdlePurgeTimer = null; }
-      purgePeekWebpSheets(fileName);
     }
-    const cached = peekImgCache.get(fileName);
+    const assetVer = fileName.endsWith(".webp") ? (peekManifestCache?.layoutVersion || "esrgan8") : "esrgan8";
+    const cacheKey = fileName + "@" + assetVer;
+    const cached = peekImgCache.get(cacheKey);
     if (cached && cached.complete && cached.naturalWidth > 0) {
       if (cb) cb(cached);
       return cached;
@@ -14341,124 +15960,156 @@ function buildInjectionScript(
       im.__failed = true;
       if (onErr) onErr();
     }, { once: true });
-    im.src = PEEK_SHEETS_BASE + fileName + "?v=esrgan6-loop2-${VERSION}";
-    peekImgCache.set(fileName, im);
+    im.src = PEEK_SHEETS_BASE + fileName + "?v=" + encodeURIComponent(assetVer);
+    peekImgCache.set(cacheKey, im);
     return im;
   }
 
   function drawPeekStill(fileName) {
     if (!peekCtx) return;
-    const im = loadPeekAsset(fileName, (loaded) => {
+    loadPeekAsset(fileName, (loaded) => {
       if (!peekActiveClip && peekCtx) {
         peekCtx.clearRect(0, 0, peekCvsW, peekCvsH);
         peekCtx.drawImage(loaded, 96, 4, 528, 311, 0, 0, peekCvsW, peekCvsH);
       }
     });
-    if (im.complete && im.naturalWidth > 0) {
-      peekCtx.clearRect(0, 0, peekCvsW, peekCvsH);
-      peekCtx.drawImage(im, 96, 4, 528, 311, 0, 0, peekCvsW, peekCvsH);
-    }
   }
 
+  let peekRequest = 0;
+  let peekPendingWorkClip = "";
   function stopPeekClip(restoreRest = true) {
-    if (peekClipRaf) { cancelAnimationFrame(peekClipRaf); peekClipRaf = 0; }
+    peekRequest++;
+    peekPendingWorkClip = "";
+    cancelPeekFrame();
     peekActiveClip = null;
     if (restoreRest) {
       drawPeekStill(Date.now() < peekNapUntil ? "sleep.png" : "rest.png");
       if (peekIdlePurgeTimer) clearTimeout(peekIdlePurgeTimer);
       peekIdlePurgeTimer = setTimeout(() => {
         peekIdlePurgeTimer = null;
-        if (!peekActiveClip) purgePeekWebpSheets("");
+        if (!peekActiveClip) purgePeekWebpSheets();
       }, 8000);
     } else {
       if (peekIdlePurgeTimer) { clearTimeout(peekIdlePurgeTimer); peekIdlePurgeTimer = null; }
-      purgePeekWebpSheets("");
+      purgePeekWebpSheets();
     }
   }
 
   let peekManifestCache = null;
-  let peekManifestLoading = false;
-  function ensurePeekManifest() {
-    if (peekManifestCache || peekManifestLoading) return;
-    peekManifestLoading = true;
-    fetch("http://127.0.0.1:${PORT}/sheets/manifest.json", { cache: "no-store" })
+  let peekManifestPromise = null;
+  function ensurePeekManifest(force = false) {
+    if (!force && peekManifestCache) return Promise.resolve(peekManifestCache);
+    if (!force && peekManifestPromise) return peekManifestPromise;
+    peekManifestPromise = fetch("http://127.0.0.1:${PORT}/sheets/manifest.json", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
-      .then((m) => { if (m && m.clips) peekManifestCache = m; })
-      .catch(() => {})
-      .finally(() => { peekManifestLoading = false; });
+      .then((m) => {
+        if (m && m.clips) peekManifestCache = m;
+        return peekManifestCache;
+      })
+      .catch(() => peekManifestCache)
+      .finally(() => { peekManifestPromise = null; });
+    return peekManifestPromise;
   }
   ensurePeekManifest();
 
-  function playPeekClip(clipName, loop = false) {
+  function playPeekClip(clipName, loop = false, isWorkClip = false) {
     if (!peekCtx || !document.getElementById(COMPOSER_PEEK_ID)) return;
+    const request = ++peekRequest;
+    peekPendingWorkClip = isWorkClip ? clipName : "";
     if (isWorkbenchMinimized()) {
       peekActiveClip = loop ? { name: clipName, sheet: null, loop: true, deferred: true } : null;
       return;
     }
-    ensurePeekManifest();
-    const meta = peekManifestCache?.clips?.[clipName] || null;
-    const sheetFiles = Array.isArray(meta?.files) && meta.files.length > 0 ? meta.files : [clipName + "_0.webp"];
-    const startWith = (sheet0) => {
-      if (!peekCtx || !document.getElementById(COMPOSER_PEEK_ID)) return;
-      if (peekClipRaf) { cancelAnimationFrame(peekClipRaf); peekClipRaf = 0; }
-      const isCompact = sheet0.naturalWidth > 0 && sheet0.naturalWidth <= 4200;
-      const cols = Number(meta?.cols) || (isCompact ? 9 : 8);
-      const fw = Number(meta?.frameWidth) || (isCompact ? 450 : 600);
-      const fh = Number(meta?.frameHeight) || (isCompact ? 300 : 400);
-      const framesPerSheet = Number(meta?.framesPerSheet) || (isCompact ? 72 : 48);
-      const totalFrames = Number(meta?.frames) || framesPerSheet;
-      const fps = Number(meta?.fps) || (isCompact ? 9.1 : 12.13);
-      const sxOff = Math.round(fw * (80 / 600));
-      const syOff = Math.round(fh * (3 / 400));
-      const sw = Math.round(fw * (440 / 600));
-      const sh = Math.round(fh * (259 / 400));
-      const sustain = loop ? PEEK_SUSTAIN_RANGES[clipName] : null;
-      const loopStart = sustain ? Math.min(sustain[0], totalFrames - 2) : 0;
-      const loopEnd = sustain ? Math.min(sustain[1], totalFrames - 1) : totalFrames - 1;
-      const loopSpan = Math.max(1, loopEnd - loopStart + 1);
-      const sheets = sheetFiles.map((fn, idx) => (idx === 0 ? sheet0 : loadPeekAsset(fn)));
-      const clip = { name: clipName, sheet: sheet0, sheets, loop, startedAt: performance.now(), lastIdx: -1 };
-      peekActiveClip = clip;
-      const step = (now) => {
-        if (peekActiveClip !== clip || !peekCtx || !document.getElementById(COMPOSER_PEEK_ID)) {
-          peekClipRaf = 0;
-          return;
-        }
-        if (workbenchSleeping || isWorkbenchMinimized()) {
-          peekClipRaf = 0;
-          if (!clip.loop) peekActiveClip = null;
-          return;
-        }
-        const elapsed = (now - clip.startedAt) / 1000;
-        const rawIdx = Math.floor(elapsed * fps);
-        if (!clip.loop && rawIdx >= totalFrames) {
-          stopPeekClip(true);
-          return;
-        }
-        const idx = !clip.loop
-          ? rawIdx
-          : (rawIdx <= loopEnd ? rawIdx : loopStart + ((rawIdx - loopStart) % loopSpan));
-        if (idx !== clip.lastIdx) {
-          const sIdx = Math.min(sheets.length - 1, Math.floor(idx / framesPerSheet));
-          const localIdx = idx - sIdx * framesPerSheet;
-          const activeImg = sheets[sIdx];
-          if (activeImg && activeImg.complete && activeImg.naturalWidth > 0) {
-            clip.lastIdx = idx;
-            const col = localIdx % cols;
-            const row = (localIdx / cols) | 0;
-            peekCtx.clearRect(0, 0, peekCvsW, peekCvsH);
-            peekCtx.drawImage(activeImg, col * fw + sxOff, row * fh + syOff, sw, sh, 0, 0, peekCvsW, peekCvsH);
+    const launchWithManifest = () => {
+      if (request !== peekRequest || !peekCtx || !document.getElementById(COMPOSER_PEEK_ID) || workbenchSleeping) return;
+      const root = peekManifestCache || {};
+      const meta = root?.clips?.[clipName] || null;
+      const sheetFiles = Array.isArray(meta?.files) && meta.files.length > 0 ? meta.files : [clipName + "_0.webp"];
+      const startWith = (sheet0) => {
+        if (request !== peekRequest || !peekCtx || !peekCanvas?.isConnected || workbenchSleeping) return;
+        peekPendingWorkClip = "";
+        cancelPeekFrame();
+        const isCompact = sheet0.naturalWidth > 0 && sheet0.naturalWidth <= 4200;
+        const cols = Number(meta?.cols) || Number(root.cols) || (isCompact ? 9 : 8);
+        const fw = Number(meta?.frameW || meta?.frameWidth) || Number(root.frameW) || (isCompact ? 450 : 600);
+        const fh = Number(meta?.frameH || meta?.frameHeight) || Number(root.frameH) || (isCompact ? 300 : 400);
+        const framesPerSheet = Number(meta?.framesPerSheet) || Number(root.framesPerSheet) || (isCompact ? 72 : 48);
+        const totalFrames = Math.min(
+          Number(meta?.frames) || Number(root.frames) || sheetFiles.length * framesPerSheet,
+          sheetFiles.length * framesPerSheet
+        );
+        const fps = Number(meta?.fps) || Number(root.fps) || (isCompact ? 10.5 : 12.13);
+        const sxOff = Math.round(fw * (80 / 600));
+        const syOff = Math.round(fh * (3 / 400));
+        const sw = Math.round(fw * (440 / 600));
+        const sh = Math.round(fh * (259 / 400));
+        const sustain = loop ? PEEK_SUSTAIN_RANGES[clipName] : null;
+        const loopStart = sustain ? Math.min(sustain[0], totalFrames - 2) : 0;
+        const loopEnd = sustain ? Math.min(sustain[1], totalFrames - 1) : totalFrames - 1;
+        const loopSpan = Math.max(1, loopEnd - loopStart + 1);
+        // Loading a second sheet must not evict sheet zero. Sustain loops
+        // whose final cel is on the first sheet never request the second one.
+        const files = sheetFiles.slice(0, 1 + Math.floor(loopEnd / framesPerSheet));
+        purgePeekWebpSheets(files);
+        const sheets = files.map((fn, idx) => (idx === 0 ? sheet0 : loadPeekAsset(fn)));
+        const clip = { name: clipName, sheet: sheet0, sheets, loop, startedAt: performance.now(), lastIdx: -1 };
+        peekActiveClip = clip;
+        const step = (now) => {
+          if (peekActiveClip !== clip || !peekCtx || !peekCanvas?.isConnected) {
+            peekClipRaf = 0;
+            return;
           }
-        }
+          if (workbenchSleeping || document.hidden) {
+            peekClipRaf = 0;
+            if (!clip.loop) peekActiveClip = null;
+            return;
+          }
+          const elapsed = (now - clip.startedAt) / 1000;
+          const rawIdx = Math.floor(elapsed * fps);
+          if (!clip.loop && rawIdx >= totalFrames) {
+            if (peekWorkState && peekWorkState !== "idle" && peekWorkState !== "success" && peekWorkState !== "error") {
+              applyPeekWorkState(peekWorkState);
+            } else {
+              stopPeekClip(true);
+            }
+            return;
+          }
+          const idx = !clip.loop
+            ? rawIdx
+            : (rawIdx <= loopEnd ? rawIdx : loopStart + ((rawIdx - loopStart) % loopSpan));
+          if (idx !== clip.lastIdx) {
+            const sIdx = Math.min(sheets.length - 1, Math.floor(idx / framesPerSheet));
+            const localIdx = idx - sIdx * framesPerSheet;
+            const activeImg = sheets[sIdx];
+            if (activeImg && activeImg.complete && activeImg.naturalWidth > 0) {
+              clip.lastIdx = idx;
+              const col = localIdx % cols;
+              const row = (localIdx / cols) | 0;
+              peekCtx.clearRect(0, 0, peekCvsW, peekCvsH);
+              peekCtx.drawImage(activeImg, col * fw + sxOff, row * fh + syOff, sw, sh, 0, 0, peekCvsW, peekCvsH);
+            }
+          }
+          // Wake just before the next cel, retaining rAF alignment and immediate decode retries.
+          const delay = clip.startedAt + (rawIdx + 1) * 1000 / fps - performance.now() - 18;
+          if (idx === clip.lastIdx && delay > 16) {
+            peekClipRaf = 0;
+            peekFrameTimer = setTimeout(() => {
+              peekFrameTimer = null;
+              if (peekActiveClip === clip && !instanceDisposed) peekClipRaf = requestAnimationFrame(step);
+            }, delay);
+          } else {
+            peekClipRaf = requestAnimationFrame(step);
+          }
+        };
         peekClipRaf = requestAnimationFrame(step);
       };
-      peekClipRaf = requestAnimationFrame(step);
+      const fallbackClip = clipName.startsWith("move_") ? "move_step" : "click_happy";
+      loadPeekAsset(sheetFiles[0], startWith, () => {
+        if (request === peekRequest && clipName !== fallbackClip) playPeekClip(fallbackClip, loop, isWorkClip);
+      });
     };
-    const fallbackClip = clipName.startsWith("move_") ? "move_step" : "click_happy";
-    const im = loadPeekAsset(sheetFiles[0], startWith, () => {
-      if (clipName !== fallbackClip) playPeekClip(fallbackClip, loop);
-    });
-    if (im.complete && im.naturalWidth > 0) startWith(im);
+    if (peekManifestCache) launchWithManifest();
+    else ensurePeekManifest().then(launchWithManifest);
   }
 
   // Parent-window WebAudio player for perched Hakimi (avoids cross-origin iframe autoplay blocks on Win/Mac/Linux)
@@ -14659,8 +16310,8 @@ function buildInjectionScript(
     };
     const cfg = map[peekWorkState];
     if (cfg) {
-      if (!peekActiveClip || peekActiveClip.name !== cfg.clip) {
-        playPeekClip(cfg.clip, cfg.loop);
+      if (!peekActiveClip || peekActiveClip.name !== cfg.clip || Boolean(peekActiveClip.loop) !== Boolean(cfg.loop)) {
+        playPeekClip(cfg.clip, cfg.loop, true);
       }
       if (
         cfg.sound &&
@@ -14675,7 +16326,7 @@ function buildInjectionScript(
           playPeekWav(cfg.sound, 0.34);
         }
       }
-    } else if (peekActiveClip && peekActiveClip.name.startsWith("work_")) {
+    } else if ((peekActiveClip && peekActiveClip.name.startsWith("work_")) || peekPendingWorkClip) {
       stopPeekClip(true);
     }
   }
@@ -14770,36 +16421,53 @@ function buildInjectionScript(
   const PEEK_PANEL_W = 420;
   const PEEK_PANEL_H = 400;
   let peekPanelHost = document.getElementById(PEEK_PANEL_HOST_ID);
+  let peekPanelAnchor = (peekPanelHost && peekPanelHost.dataset.ghAnchor === "sidebar") ? "sidebar" : "composer";
   let peekPanelOpen = Boolean(
     peekPanelHost &&
     peekPanelHost.style.display === "block" &&
-    sidebarVisible &&
-    petDockMode === "composer"
+    (peekPanelAnchor === "sidebar" || (sidebarVisible && petDockMode === "composer"))
   );
-  if (peekPanelHost && !peekPanelOpen && (!sidebarVisible || petDockMode !== "composer")) {
+  if (peekPanelHost && !peekPanelOpen && peekPanelAnchor !== "sidebar" && (!sidebarVisible || petDockMode !== "composer")) {
     peekPanelHost.remove();
     peekPanelHost = null;
   }
 
   function syncPeekPanelOrbState() {
     const orb = document.querySelector("#" + COMPOSER_PEEK_ID + ' .gh-peek-orb[data-gh-peek-role="panel"]');
-    if (orb) orb.dataset.panelOpen = peekPanelOpen ? "1" : "0";
+    if (orb) orb.dataset.panelOpen = (peekPanelOpen && peekPanelAnchor === "composer") ? "1" : "0";
+    const cfg = document.querySelector("#" + SIDEBAR_CTRL_ID + ' [data-gh-role="settings"]');
+    if (cfg) {
+      cfg.dataset.panelOpen = (peekPanelOpen && peekPanelAnchor === "sidebar") ? "1" : "0";
+      cfg.style.opacity = (cfg.dataset.panelOpen === "1" || sidebarBgEnabled) ? "1" : "0.78";
+    }
   }
 
   function positionPeekPanel() {
     if (!peekPanelHost || !peekPanelOpen) return;
-    const wrap = document.getElementById(COMPOSER_PEEK_ID);
-    const comp = findActiveComposer();
-    const r = wrap ? wrap.getBoundingClientRect() : (comp ? comp.getBoundingClientRect() : null);
     let left = Math.round((window.innerWidth - PEEK_PANEL_W) / 2);
     let top = Math.round(window.innerHeight - PEEK_PANEL_H - 140);
-    if (r && r.width > 10) {
-      const m = getPeekMetrics();
-      const halfH = Math.round(m.catH * 0.5);
-      const haloTop = r.top + halfH + m.orb3Y - 15;
-      left = Math.round(r.left + r.width / 2 - PEEK_PANEL_W / 2);
-      // Anchor cleanly above the top edge of the center panel orb so the orb remains clickable to toggle closed!
-      top = Math.round(haloTop - PEEK_PANEL_H - 2);
+    if (peekPanelAnchor === "sidebar") {
+      const ctrl = document.getElementById(SIDEBAR_CTRL_ID);
+      if (ctrl) {
+        const cr = ctrl.getBoundingClientRect();
+        if (cr.width > 10) {
+          left = Math.round(cr.left);
+          top = Math.round(cr.top - PEEK_PANEL_H - 8);
+          if (top < 6) top = Math.round(cr.bottom + 8);
+        }
+      }
+    } else {
+      const wrap = document.getElementById(COMPOSER_PEEK_ID);
+      const comp = findActiveComposer();
+      const r = wrap ? wrap.getBoundingClientRect() : (comp ? comp.getBoundingClientRect() : null);
+      if (r && r.width > 10) {
+        const m = getPeekMetrics();
+        const halfH = Math.round(m.catH * 0.5);
+        const haloTop = r.top + halfH + m.orb3Y - 15;
+        left = Math.round(r.left + r.width / 2 - PEEK_PANEL_W / 2);
+        // Anchor cleanly above the top edge of the center panel orb so the orb remains clickable to toggle closed!
+        top = Math.round(haloTop - PEEK_PANEL_H - 2);
+      }
     }
     const maxLeft = Math.max(4, window.innerWidth - PEEK_PANEL_W - 4);
     const maxTop = Math.max(4, window.innerHeight - PEEK_PANEL_H - 4);
@@ -14827,8 +16495,8 @@ function buildInjectionScript(
     }
   }
 
-  function dispatchToPeekEngine(evt) {
-    if (!sidebarVisible || petDockMode !== "composer") return;
+  function dispatchToPeekEngine(evt, allowAnyAnchor = false) {
+    if (!allowAnyAnchor && (!sidebarVisible || petDockMode !== "composer")) return;
     ensurePeekPanelHost();
     if (peekEventQueue.length >= 16) peekEventQueue.shift();
     peekEventQueue.push(evt);
@@ -14844,7 +16512,7 @@ function buildInjectionScript(
     }
   }
 
-  function ensurePeekPanelHost() {
+  function ensurePeekPanelHost(initialTab = "") {
     if (peekPanelHost && peekPanelHost.isConnected) return peekPanelHost;
     const existing = document.getElementById(PEEK_PANEL_HOST_ID);
     if (existing) {
@@ -14862,7 +16530,8 @@ function buildInjectionScript(
     host.id = PEEK_PANEL_HOST_ID;
     host.dataset.ghCodeRev = PEEK_CODE_REV;
     const frame = document.createElement("iframe");
-    frame.src = PEEK_PANEL_ORIGIN + "/pet-window.html?view=panel&host=peek&v=" + encodeURIComponent(PEEK_CODE_REV);
+    const tabParam = initialTab ? "&tab=" + encodeURIComponent(initialTab) : "";
+    frame.src = PEEK_PANEL_ORIGIN + "/pet-window.html?view=panel&host=peek" + tabParam + "&v=" + encodeURIComponent(PEEK_CODE_REV);
     frame.allow = "autoplay";
     frame.setAttribute("allowtransparency", "true");
     frame.style.cssText =
@@ -14896,9 +16565,11 @@ function buildInjectionScript(
     }
   }
 
-  function openPeekPanel(mode = true) {
+  function openPeekPanel(mode = true, opts = {}) {
+    const reqAnchor = opts && opts.anchor === "sidebar" ? "sidebar" : "composer";
+    const reqTab = opts && typeof opts.tab === "string" ? opts.tab : "";
     if (mode === "toggle") {
-      if (peekPanelOpen) {
+      if (peekPanelOpen && peekPanelAnchor === reqAnchor) {
         closePeekPanel(false);
         return;
       }
@@ -14908,13 +16579,22 @@ function buildInjectionScript(
       closePeekPanel(false);
       return;
     }
-    if (!sidebarVisible || petDockMode !== "composer") return;
-    const wrap = document.getElementById(COMPOSER_PEEK_ID);
-    if (wrap) {
-      wrap.classList.remove("gh-peek-dodge");
-      peekDodgeActive = false;
+    if (reqAnchor === "composer" && (!sidebarVisible || petDockMode !== "composer")) return;
+    if (sidebarStylePopOpen) closeSidebarStylePop();
+    peekPanelAnchor = reqAnchor;
+    if (reqAnchor === "composer") {
+      const wrap = document.getElementById(COMPOSER_PEEK_ID);
+      if (wrap) {
+        wrap.classList.remove("gh-peek-dodge");
+        peekDodgeActive = false;
+      }
     }
-    const host = ensurePeekPanelHost();
+    const hadHost = Boolean(peekPanelHost && peekPanelHost.isConnected);
+    const host = ensurePeekPanelHost(reqTab);
+    host.dataset.ghAnchor = reqAnchor;
+    if (hadHost && reqTab) {
+      dispatchToPeekEngine({ kind: "cmd", cmd: "openTab", arg: { tab: reqTab } }, true);
+    }
     peekPanelOpen = true;
     host.style.display = "block";
     positionPeekPanel();
@@ -14955,12 +16635,14 @@ function buildInjectionScript(
     }
   };
   const onPeekPanelKeyDown = (ev) => {
-    if (peekPanelOpen && ev.key === "Escape") {
-      closePeekPanel(false);
+    if (ev.key === "Escape") {
+      if (sidebarStylePopOpen) closeSidebarStylePop();
+      if (peekPanelOpen) closePeekPanel(false);
     }
   };
   const onPeekPanelResize = () => {
     if (peekPanelOpen) positionPeekPanel();
+    if (sidebarStylePopOpen) positionSidebarStylePop();
   };
   window.addEventListener("message", onPeekPanelMessage);
   document.addEventListener("keydown", onPeekPanelKeyDown, true);
@@ -14981,7 +16663,7 @@ function buildInjectionScript(
 
   function findActiveComposer() {
     const list = document.querySelectorAll(".surface-composer");
-    if (!list.length) return null;
+    if (list.length < 2) return list[0] || null;
     for (let i = 0; i < list.length; i++) {
       const el = list[i];
       const r = el.getBoundingClientRect();
@@ -15112,6 +16794,19 @@ function buildInjectionScript(
   let peekIsSliding = false;
   let lastComposerRectSig = "";
   let lastComposerRectSentAt = 0;
+  let rectComposer = null;
+  let rectTimer = null;
+  // React can grow the editor without resizing the workbench. Read its bounds
+  // after layout changes, coalescing animated resizes and window moves.
+  function scheduleComposerRect() {
+    if (instanceDisposed || workbenchSleeping || rectTimer || !rectComposer) return;
+    rectTimer = setTimeout(() => {
+      rectTimer = null;
+      if (instanceDisposed || workbenchSleeping || window.__ghSplashActive) return;
+      reportComposerRect(false, rectComposer?.isConnected ? rectComposer : undefined);
+    }, 80);
+  }
+  const composerResize = typeof ResizeObserver === "function" ? new ResizeObserver(scheduleComposerRect) : null;
   let lastAgyWinX = -99999;
   let lastAgyWinY = -99999;
   let lastAgyWinW = 0;
@@ -15130,14 +16825,15 @@ function buildInjectionScript(
       if (bgVideo && !bgVideo.paused) {
         try { bgVideo.pause(); } catch {}
       }
-      if (artRaf) { cancelAnimationFrame(artRaf); artRaf = 0; }
+      cancelArtSchedule();
       if (akMistCanvas) {
         try { akMistCanvas.width = 0; akMistCanvas.height = 0; } catch {}
         akMistCanvas = null;
         akMistKey = "";
       }
-      if (peekClipRaf) { cancelAnimationFrame(peekClipRaf); peekClipRaf = 0; }
-      purgePeekWebpSheets("");
+      cancelPeekFrame();
+      peekRequest++;
+      purgePeekWebpSheets();
       reportComposerRect();
     } else {
       delete document.documentElement.dataset.ghMinimized;
@@ -15185,6 +16881,9 @@ function buildInjectionScript(
     ) {
       return;
     }
+    if (vis && (sx !== lastAgyWinX || sy !== lastAgyWinY || ow !== lastAgyWinW || oh !== lastAgyWinH)) {
+      scheduleComposerRect();
+    }
     lastAgyWinX = sx;
     lastAgyWinY = sy;
     lastAgyWinW = ow;
@@ -15216,11 +16915,16 @@ function buildInjectionScript(
     const hasFoc = !document.hidden && Boolean(document.hasFocus && document.hasFocus());
     if (!hasFoc && winBoundsTickSeq !== 0) return;
     reportAgyWindowRect(false);
-  }, 300);
+  }, 500);
   reportAgyWindowRect(true);
 
-  function reportComposerRect(force = false) {
-    const sc = findActiveComposer();
+  function reportComposerRect(force = false, composer = undefined) {
+    const sc = document.hidden || workbenchSleeping ? null : (composer === undefined ? findActiveComposer() : composer);
+    if (sc !== rectComposer) {
+      composerResize?.disconnect();
+      rectComposer = sc;
+      if (sc) composerResize?.observe(sc);
+    }
     if (!sc || document.hidden) {
       if (lastComposerRectSig !== "hidden") {
         lastComposerRectSig = "hidden";
@@ -15325,6 +17029,7 @@ function buildInjectionScript(
         "#" + COMPOSER_PEEK_ID +
         ", #" + COMPOSER_SNAP_ID +
         ", #" + SIDEBAR_CTRL_ID +
+        ", #" + SIDEBAR_STYLE_POP_ID +
         ", #" + CTX_DOCK_ID +
         ", #" + CODEX_SLIDER_ID +
         ", #gh-hover-tip, #gemini-hakimi-pet-host, #gemini-hakimi-panel-host, #" + PEEK_PANEL_HOST_ID + ", #" + PEEK_TOAST_ID + ", #" + FILE_CTX_MENU_ID
@@ -15533,7 +17238,7 @@ function buildInjectionScript(
     return false;
   }
 
-  function syncComposerPeekDodge(forceNow = false) {
+  function syncComposerPeekDodge(forceNow = false, composer = undefined) {
     const wrap = document.getElementById(COMPOSER_PEEK_ID);
     if (!wrap) {
       peekDodgeActive = false;
@@ -15543,7 +17248,7 @@ function buildInjectionScript(
     const now = Date.now();
     if (!forceNow && now - peekDodgeLastCheckAt < 70) return;
     peekDodgeLastCheckAt = now;
-    const composer = findActiveComposer();
+    if (composer === undefined) composer = findActiveComposer();
     const needDodge = shouldComposerPeekDodge(wrap, composer);
     if (needDodge) {
       if (peekDodgeClearTimer) { clearTimeout(peekDodgeClearTimer); peekDodgeClearTimer = null; }
@@ -15595,7 +17300,7 @@ function buildInjectionScript(
 
   function cleanupComposerPeek() {
     renderComposerSnapPreview(false);
-    if (!window.__ghKeepPeekPanelOnRemount) {
+    if (!window.__ghKeepPeekPanelOnRemount && !(peekPanelOpen && peekPanelAnchor === "sidebar")) {
       closePeekPanel(true);
       if (peekToastTimer) { clearTimeout(peekToastTimer); peekToastTimer = null; }
       document.getElementById(PEEK_TOAST_ID)?.remove();
@@ -15620,13 +17325,18 @@ function buildInjectionScript(
     document.getElementById(COMPOSER_PEEK_ID)?.remove();
   }
 
-  function ensureComposerPeek() {
+  function ensureComposerPeek(composer = undefined) {
     const existing = document.getElementById(COMPOSER_PEEK_ID);
     if (!sidebarVisible || petDockMode !== "composer") {
-      if (existing || peekPanelHost || document.getElementById(PEEK_PANEL_HOST_ID)) cleanupComposerPeek();
+      if (
+        existing ||
+        ((peekPanelHost || document.getElementById(PEEK_PANEL_HOST_ID)) && !(peekPanelOpen && peekPanelAnchor === "sidebar"))
+      ) {
+        cleanupComposerPeek();
+      }
       return;
     }
-    const composer = findActiveComposer();
+    if (composer === undefined) composer = findActiveComposer();
     if (!composer) return;
     if (existing && existing.parentElement === composer) {
       existing.style.setProperty("--gh-perch-pct", petPerchPct + "%");
@@ -16209,6 +17919,11 @@ function buildInjectionScript(
           applySyncedPetVisibility(JSON.parse(ev.data));
         } catch {}
       });
+      sidebarEs.addEventListener("wallpaper-swap", (ev) => {
+        try {
+          crossfadeWallpaper(JSON.parse(ev.data));
+        } catch {}
+      });
       sidebarEs.addEventListener("composer-snap-hover", (ev) => {
         try {
           const d = JSON.parse(ev.data);
@@ -16236,6 +17951,22 @@ function buildInjectionScript(
           if (typeof d?.state === "string") applyPeekWorkState(d.state, d);
         } catch {}
       });
+      sidebarEs.addEventListener("manifest-updated", () => {
+        try {
+          const activeSnap = peekActiveClip
+            ? { name: peekActiveClip.name, loop: Boolean(peekActiveClip.loop) }
+            : (peekPendingWorkClip ? { name: peekPendingWorkClip, loop: true } : null);
+          peekManifestCache = null;
+          purgePeekWebpSheets([]);
+          ensurePeekManifest(true).then(() => {
+            if (activeSnap && ((peekActiveClip && peekActiveClip.name === activeSnap.name) || (!peekActiveClip && peekWorkState && peekWorkState !== "idle"))) {
+              playPeekClip(activeSnap.name, activeSnap.loop, activeSnap.name.startsWith("work_"));
+            } else if (!peekActiveClip) {
+              drawPeekStill(Date.now() < peekNapUntil ? "sleep.png" : "rest.png");
+            }
+          });
+        } catch {}
+      });
       sidebarEs.addEventListener("quota", (ev) => {
         try {
           const q = JSON.parse(ev.data);
@@ -16251,15 +17982,19 @@ function buildInjectionScript(
           }
           if (typeof p?.bgDim === "number") {
             document.documentElement.style.setProperty("--gh-bg-dim", String(p.bgDim));
+            if (sidebarStylePopOpen) renderSidebarStylePop();
           }
           if (typeof p?.bgBlur === "number") {
             const b = p.bgBlur;
             const sc = b <= 0 ? 1 : b <= 6 ? 1.03 : b <= 14 ? 1.06 : 1.09;
             document.documentElement.style.setProperty("--gh-bg-blur", b + "px");
             document.documentElement.style.setProperty("--gh-bg-scale", String(sc));
+            document.documentElement.dataset.ghBlurHalf = b >= 6 && b < 16 ? "1" : "0";
+            document.documentElement.dataset.ghBlurQuarter = b >= 16 ? "1" : "0";
+            if (sidebarStylePopOpen) renderSidebarStylePop();
           }
           if (typeof p?.themePreset === "string" && p.themePreset !== document.documentElement.dataset.ghPreset) {
-            document.documentElement.dataset.ghPreset = p.themePreset;
+            applyThemePresetSmooth(p.themePreset);
           }
           if (typeof p?.textureEnabled === "boolean") {
             document.documentElement.dataset.ghTexture = p.textureEnabled ? "1" : "0";
@@ -16287,6 +18022,40 @@ function buildInjectionScript(
           }
           if (typeof p?.petShadow === "boolean") {
             document.documentElement.dataset.ghPetShadow = p.petShadow ? "1" : "0";
+          }
+          if (typeof p?.gpuAcceleration === "boolean") {
+            document.documentElement.dataset.ghGpu = p.gpuAcceleration ? "1" : "0";
+            if (typeof window.__ghSyncBgVideoState === "function") window.__ghSyncBgVideoState();
+          }
+          let perfChanged = false;
+          if (typeof p?.perfGlassQuality === "string" && ["high", "lite", "off"].includes(p.perfGlassQuality)) {
+            document.documentElement.dataset.ghGlass = p.perfGlassQuality;
+          }
+          if (typeof p?.perfVideoPauseUnfocused === "boolean") {
+            document.documentElement.dataset.ghVidUnfocus = p.perfVideoPauseUnfocused ? "1" : "0";
+            if (typeof window.__ghSyncBgVideoState === "function") window.__ghSyncBgVideoState();
+          }
+          if (Number.isFinite(Number(p?.perfPetFps))) {
+            document.documentElement.dataset.ghFps = String(Number(p.perfPetFps) || 60);
+          }
+          if (typeof p?.perfSidebarArt === "string" && ["full", "eco", "off"].includes(p.perfSidebarArt)) {
+            if (document.documentElement.dataset.ghArt !== p.perfSidebarArt) {
+              document.documentElement.dataset.ghArt = p.perfSidebarArt;
+              perfChanged = true;
+            }
+          }
+          if (typeof p?.perfAuraParticles === "string" && ["full", "lite", "off"].includes(p.perfAuraParticles)) {
+            document.documentElement.dataset.ghFx = p.perfAuraParticles;
+          }
+          if (typeof p?.perfSnowFx === "boolean") {
+            const nextSnow = p.perfSnowFx ? "1" : "0";
+            if (document.documentElement.dataset.ghSnow !== nextSnow) {
+              document.documentElement.dataset.ghSnow = nextSnow;
+              perfChanged = true;
+            }
+          }
+          if (perfChanged && typeof window.__ghSyncPerfPipelines === "function") {
+            window.__ghSyncPerfPipelines();
           }
           if (typeof p?.soundEnabled === "boolean") {
             peekSoundEnabled = p.soundEnabled;
@@ -16532,15 +18301,17 @@ function buildInjectionScript(
   }
 
   function checkModelSelectorFast() {
-    const { activeModel, thinkingEffort } = readActiveModelAndEffortDom();
+    const snapshot = readActiveModelAndEffortDom();
+    const { activeModel, thinkingEffort } = snapshot;
     const clickHint = Date.now() < pendingEffortClickUntil ? pendingClickedEffort : "";
     const eff = clickHint || thinkingEffort;
     const key = activeModel + "|" + eff;
     if (activeModel && key !== lastFastModelKey) {
       const hadPrev = Boolean(lastFastModelKey);
       lastFastModelKey = key;
-      scanVisibleQuotaDom(hadPrev);
+      scanVisibleQuotaDom(hadPrev, snapshot);
     }
+    return snapshot;
   }
 
   const onModelEffortInteract = (ev) => {
@@ -16572,10 +18343,17 @@ function buildInjectionScript(
   document.addEventListener("keydown", onModelEffortInteract, true);
 
   let cachedReduxStore = null;
+  let reduxRoot = null, retryReduxAt = 0;
   function getAntigravityReduxStore() {
-    if (cachedReduxStore && typeof cachedReduxStore.getState === "function") return cachedReduxStore;
     const root = document.getElementById("root");
-    if (!root) return null;
+    if (root !== reduxRoot) {
+      reduxRoot = root;
+      cachedReduxStore = null;
+      retryReduxAt = 0;
+    }
+    if (cachedReduxStore) return cachedReduxStore;
+    if (!root || Date.now() < retryReduxAt) return null;
+    retryReduxAt = Date.now() + 2500;
     const fk = Object.keys(root).find((k) => k.startsWith("__reactContainer$") || k.startsWith("__reactFiber$"));
     if (!fk || !root[fk]) return null;
     const stack = [root[fk]];
@@ -16627,13 +18405,13 @@ function buildInjectionScript(
       .trim() + "后刷新";
   }
 
-  function scanVisibleQuotaDom(force = false) {
+  function scanVisibleQuotaDom(force = false, snapshot = null) {
     try {
       const now = Date.now();
       if (!force && now - lastQuotaScanAt < 2500) return Promise.resolve(false);
       lastQuotaScanAt = now;
 
-      const { activeModel, thinkingEffort: domEffort } = readActiveModelAndEffortDom();
+      const { activeModel, thinkingEffort: domEffort } = snapshot || readActiveModelAndEffortDom();
       const explicitEffortClick = Boolean(now < pendingEffortClickUntil && pendingClickedEffort);
       const thinkingEffort = explicitEffortClick ? pendingClickedEffort : domEffort;
       if (explicitEffortClick) {
@@ -16766,6 +18544,7 @@ function buildInjectionScript(
           '[role="dialog"], [role="menu"], [data-base-ui-portal], [data-floating-ui-portal], [data-radix-popper-content-wrapper]'
         );
         for (const box of containers) {
+          if (!/limit/i.test(box.textContent || "")) continue;
           const t = box.innerText || "";
           if (/Weekly\\s+limit|5h\\s+limit|Five\\s+Hour\\s+Limit|5-Hour\\s+Limit/i.test(t)) {
             fullTxt = t;
@@ -17216,12 +18995,12 @@ function buildInjectionScript(
     document.getElementById(CODEX_SLIDER_ID)?.remove();
   }
 
-  function syncCodexEffortSlider() {
+  function syncCodexEffortSlider(composer = undefined) {
     if (!codexEffortSliderEnabled) {
       if (document.getElementById(CODEX_SLIDER_ID)) cleanupCodexEffortSlider();
       return;
     }
-    const composer = findActiveComposer();
+    if (composer === undefined) composer = findActiveComposer();
     const btn = composer
       ? composer.querySelector('[data-testid="model-selector-trigger"]') ||
         composer.querySelector('button[aria-label^="Select model"], button[aria-label^="选择模型"], button[aria-label^="選擇模型"]')
@@ -17590,11 +19369,9 @@ function buildInjectionScript(
 
   function isComposerTurnRunning(composer) {
     const scope = composer || document;
-    return Boolean(
-      scope.querySelector('[data-testid="input-cancel-button"]') ||
-      scope.querySelector("button.agy-stop-button") ||
-      scope.querySelector('button[aria-label*="Cancel ("], button[aria-label*="取消 ("]')
-    );
+    return Boolean(scope.querySelector(
+      '[data-testid="input-cancel-button"], button.agy-stop-button, button[aria-label*="Cancel ("], button[aria-label*="取消 ("]'
+    ));
   }
 
   let ctxCompactInFlight = false;
@@ -18489,9 +20266,9 @@ function buildInjectionScript(
     document.getElementById(CTX_POPOVER_ID)?.remove();
   }
 
-  function syncContextMeterDock(forceFetch = false) {
+  function syncContextMeterDock(forceFetch = false, composer = undefined) {
     if (instanceDisposed || window.__ghSplashActive) return;
-    const composer = findActiveComposer();
+    if (composer === undefined) composer = findActiveComposer();
     if (!composer) {
       closeContextPopover(true);
       return;
@@ -18506,11 +20283,11 @@ function buildInjectionScript(
     const rightW = Math.round(rightGroup.getBoundingClientRect().width || 168);
     const modelBtnEl = footer.querySelector('[data-testid="model-selector-trigger"]');
     const sliderEl = document.getElementById(CODEX_SLIDER_ID);
-    const sliderVisible = Boolean(sliderEl && sliderEl.style.display !== "none" && sliderEl.offsetWidth > 0);
+    const sliderWidth = sliderEl && sliderEl.style.display !== "none" ? sliderEl.getBoundingClientRect().width : 0;
     const leftNeedW =
       34 +
       Math.max(150, Math.round(modelBtnEl ? modelBtnEl.getBoundingClientRect().width : 196)) +
-      (sliderVisible ? Math.round(sliderEl.getBoundingClientRect().width || 128) + 8 : 0);
+      (sliderWidth > 0 ? Math.round(sliderWidth) + 8 : 0);
     const freeGap = compWidth > 0 ? compWidth - rightW - leftNeedW - 14 : 240;
     const useSubrow = compWidth > 0 && freeGap < 112;
     const density = useSubrow ? "med" : freeGap >= 218 ? "wide" : freeGap >= 148 ? "med" : "tight";
@@ -18608,7 +20385,7 @@ function buildInjectionScript(
         subrowToggled = true;
       }
     }
-    dock.dataset.density = density;
+    if (dock.dataset.density !== density) dock.dataset.density = density;
     if (subrowToggled && typeof reportComposerRect === "function") {
       lastComposerRectSig = "";
       reportComposerRect(true);
@@ -18733,6 +20510,8 @@ function buildInjectionScript(
           FILE_CTX_MENU_ID +
           ", #" +
           SIDEBAR_CTRL_ID +
+          ", #" +
+          SIDEBAR_STYLE_POP_ID +
           ", #" +
           COMPOSER_PEEK_ID +
           ", #" +
@@ -18886,6 +20665,7 @@ function buildInjectionScript(
   window.addEventListener("blur", closeFileCtxMenu);
 
   let minimizedTaskPollSkip = 0;
+  let taskAuxPollSeq = 0;
   function detectTaskState() {
     if (instanceDisposed || window.__ghSplashActive) return;
     syncWorkbenchSleepState();
@@ -18895,25 +20675,27 @@ function buildInjectionScript(
       minimizedTaskPollSkip = (minimizedTaskPollSkip + 1) % 3;
       if (minimizedTaskPollSkip !== 0) return;
     } else {
-      ensureComposerObserver();
-      ensureSidebarControl();
-      ensureComposerPeek();
-      syncComposerPeekDodge(false);
-      syncCodexEffortSlider();
-      syncContextMeterDock(false);
-      reportComposerRect();
-      ensureSidebarArtMounted();
-      checkModelSelectorFast();
-      scanVisibleQuotaDom();
+      const runSlowAux = taskAuxPollSeq === 0;
+      taskAuxPollSeq = (taskAuxPollSeq + 1) % 3;
+      ensureComposerObserver(runSlowAux);
+      const modelSnapshot = checkModelSelectorFast();
+      if (runSlowAux || !document.getElementById(SIDEBAR_CTRL_ID)) ensureSidebarControl();
+      const composer = runSlowAux || petDockMode === "composer" ? findActiveComposer() : null;
+      if (runSlowAux || (sidebarVisible && petDockMode === "composer" && !document.getElementById(COMPOSER_PEEK_ID))) ensureComposerPeek(composer);
+      if (petDockMode === "composer") syncComposerPeekDodge(false, composer);
+      if (runSlowAux) {
+        syncCodexEffortSlider(composer);
+        syncContextMeterDock(false, composer);
+        reportComposerRect(false, composer);
+        ensureSidebarArtMounted();
+        scanVisibleQuotaDom(false, modelSnapshot);
+      }
     }
-    const cancelBtn =
-      document.querySelector('[data-testid="input-cancel-button"]') ||
-      document.querySelector("button.agy-stop-button") ||
-      document.querySelector('button[aria-label="Cancel (⌃C)"]') ||
-      document.querySelector('button[aria-label*="Cancel ("], button[aria-label*="取消 ("]') ||
-      document.querySelector('button[aria-label*="Permissions cannot be changed while the agent is running"]');
+    const cancelBtn = document.querySelector(
+      '[data-testid="input-cancel-button"], button.agy-stop-button, button[aria-label*="Cancel ("], button[aria-label*="取消 ("], button[aria-label*="Permissions cannot be changed while the agent is running"]'
+    );
     const isRunning = Boolean(cancelBtn);
-    const latestTurn = document.querySelector('[data-turn-content="latest"]');
+    const latestTurn = isRunning || wasRunning ? document.querySelector('[data-turn-content="latest"]') : null;
 
     if (isRunning) {
       wasRunning = true;
@@ -18950,10 +20732,20 @@ function buildInjectionScript(
         const txt = (el.textContent || "").trim();
         return Boolean(txt) && !/^Thinking\\b/i.test(txt);
       });
-      const latestText = latestTurn ? (latestTurn.textContent || "").slice(-600) : "";
-      const textToolHint = /(Running command|Executing|Calling tool|Searching|Reading file|Editing file|Writing file|Browser Step|\\bRan |\\bAnalyzed |\\bEdited |\\bExplored )/i.test(
-        latestText
-      );
+      let textToolHint = false;
+      if (!(subagentActive || toolElapsedActive || toolGroupShimmer || nonThinkShimmer) && latestTurn) {
+        // Read at most the original 600-character tail, including direct text nodes.
+        let tailText = "";
+        const walker = document.createTreeWalker(latestTurn, NodeFilter.SHOW_TEXT);
+        let node = walker.lastChild();
+        while (node && tailText.length < 600) {
+          tailText = node.data.slice(tailText.length - 600) + tailText;
+          node = walker.previousNode();
+        }
+        textToolHint = /(Running command|Executing|Calling tool|Searching|Reading file|Editing file|Writing file|Browser Step|\\bRan |\\bAnalyzed |\\bEdited |\\bExplored )/i.test(
+          tailText
+        );
+      }
       const runningTool =
         subagentActive || toolElapsedActive || toolGroupShimmer || nonThinkShimmer || textToolHint;
       if (runningTool) {
@@ -19645,11 +21437,19 @@ function buildInjectionScript(
 
   // Click anywhere inside Antigravity cleanly dismisses the pet quick panel ONLY when the panel is actually open
   const onAgyPointerDown = (ev) => {
+    if (sidebarStylePopOpen) {
+      const inStylePop = ev.target && ev.target.closest && (
+        ev.target.closest("#" + SIDEBAR_STYLE_POP_ID) ||
+        ev.target.closest("#" + SIDEBAR_CTRL_ID + ' [data-gh-role="style"]')
+      );
+      if (!inStylePop) closeSidebarStylePop();
+    }
     if (!agvPanelOpen && !peekPanelOpen) return;
     if (
       ev.target &&
       ev.target.closest &&
       (ev.target.closest("#" + SIDEBAR_CTRL_ID) ||
+        ev.target.closest("#" + SIDEBAR_STYLE_POP_ID) ||
         ev.target.closest("#" + PET_HOST_ID) ||
         ev.target.closest("#" + PANEL_HOST_ID) ||
         ev.target.closest("#" + PEEK_PANEL_HOST_ID) ||
@@ -19685,10 +21485,12 @@ function buildInjectionScript(
   window.__ghOnSplashEnd = () => {
     if (instanceDisposed) return;
     try {
-      if (bgVideo && bgVideo.paused && BG_ENABLED && HAS_BG_VIDEO) {
+      updateBgFraming();
+      if (typeof window.__ghSyncBgVideoState === "function") {
+        window.__ghSyncBgVideoState();
+      } else if (bgVideo && bgVideo.paused && BG_ENABLED && HAS_BG_VIDEO && document.documentElement.dataset.ghGpu !== "0") {
         bgVideo.play().catch(() => {});
       }
-      updateBgFraming();
       if (BG_ENABLED) ensureSidebarArtMounted();
       detectTaskState();
       triggerAutoQuotaBootCheck(900);
@@ -19903,10 +21705,14 @@ ${getSplashScriptSource()}
     }
     if (typeof cleanupEmbeddedPet === "function") cleanupEmbeddedPet();
     if (frameTimer) clearTimeout(frameTimer);
+    if (rectTimer) clearTimeout(rectTimer);
+    composerResize?.disconnect();
     if (fxVeilTimer) clearTimeout(fxVeilTimer);
     if (specRaf) cancelAnimationFrame(specRaf);
-    if (artRaf) cancelAnimationFrame(artRaf);
+    cancelArtSchedule();
+    artObserver?.disconnect();
     clearSpecEl();
+    cancelPeekFrame();
     clearInterval(frameInterval);
     clearInterval(taskWatchInterval);
     clearInterval(agyWinBoundsInterval);
@@ -19962,12 +21768,8 @@ ${getSplashScriptSource()}
     document.removeEventListener("keydown", onSnowKeyDown, true);
     document.removeEventListener("input", onSnowInput, true);
     document.removeEventListener("compositionupdate", onSnowInput, true);
-    if (window.__ghOrigCtx2DFill && typeof CanvasRenderingContext2D !== "undefined") {
-      CanvasRenderingContext2D.prototype.fill = window.__ghOrigCtx2DFill;
-    }
-    if (window.__ghOrigCtx2DStroke && typeof CanvasRenderingContext2D !== "undefined") {
-      CanvasRenderingContext2D.prototype.stroke = window.__ghOrigCtx2DStroke;
-    }
+    for (const restore of snowHooks.values()) restore();
+    snowHooks.clear();
     delete window.__ghSnowState;
     delete window.__ghSyncPetVisibility;
     delete window.__ghSyncPetDock;
@@ -19986,6 +21788,9 @@ ${getSplashScriptSource()}
     clearTimeout(tboTimer1);
     clearTimeout(tboTimer2);
     if (titleBarSyncTimer) clearTimeout(titleBarSyncTimer);
+    clearThemeSwapTimers();
+    document.getElementById(THEME_VEIL_ID)?.remove();
+    delete window.__ghApplyThemePreset;
     rootThemeObserver.disconnect();
     try {
       if (colorSchemeMql && typeof colorSchemeMql.removeEventListener === "function") {
@@ -19995,9 +21800,19 @@ ${getSplashScriptSource()}
     mo.disconnect();
     if (ro) ro.disconnect();
     if (onBgVisibility) document.removeEventListener("visibilitychange", onBgVisibility);
+    if (typeof window.__ghSyncBgVideoState === "function") {
+      window.removeEventListener("focus", window.__ghSyncBgVideoState);
+      window.removeEventListener("blur", window.__ghSyncBgVideoState);
+    }
     window.removeEventListener("resize", scheduleBgFraming);
+    window.removeEventListener("resize", scheduleScreenMetricsReport);
+    if (screenReportTimer) { clearTimeout(screenReportTimer); screenReportTimer = null; }
+    for (const tm of bgSwapTimers) clearTimeout(tm);
+    bgSwapTimers.length = 0;
+    delete window.__ghCrossfadeWallpaper;
     document.getElementById(SIDEBAR_ART_ID)?.remove();
     document.getElementById(SIDEBAR_CTRL_ID)?.remove();
+    document.getElementById(SIDEBAR_STYLE_POP_ID)?.remove();
     window.removeEventListener("scroll", onPeekDodgeViewportChange, true);
     window.removeEventListener("resize", onPeekDodgeViewportChange);
     document.removeEventListener("pointerup", onPeekDodgeInteract, true);
@@ -20043,14 +21858,26 @@ ${getSplashScriptSource()}
     document.documentElement.style.removeProperty("--gh-hole-clip");
     delete document.documentElement.dataset.ghBrowserHole;
     delete document.documentElement.dataset.ghBg;
+    delete document.documentElement.dataset.ghBgMounted;
+    delete document.documentElement.dataset.ghBlurHalf;
+    delete document.documentElement.dataset.ghBlurQuarter;
     delete document.documentElement.dataset.ghNativeTheme;
     delete document.documentElement.dataset.ghPreset;
     delete document.documentElement.dataset.ghTexture;
     delete document.documentElement.dataset.ghSpecular;
     delete document.documentElement.dataset.ghPetShadow;
+    delete document.documentElement.dataset.ghGpu;
+    delete document.documentElement.dataset.ghGlass;
+    delete document.documentElement.dataset.ghVidUnfocus;
+    delete document.documentElement.dataset.ghArt;
+    delete document.documentElement.dataset.ghFx;
+    delete document.documentElement.dataset.ghSnow;
+    delete document.documentElement.dataset.ghFps;
     if (autoQuotaBootTimer) clearTimeout(autoQuotaBootTimer);
     if (weeklySyncTimer) clearTimeout(weeklySyncTimer);
     clearInterval(periodicWeeklyInterval);
+    delete window.__ghSyncBgVideoState;
+    delete window.__ghSyncPerfPipelines;
     delete window.__ghRefreshQuotaSilent;
     delete window.__ghScanQuotaNow;
     delete window.__ghReportComposerRectNow;
@@ -20424,6 +22251,14 @@ function getCachedInjectionScript(assetVersion, hasBgVideo, allowEmb) {
     currentPrefs.petPerchPct || 16,
     currentPrefs.sizePx || 240,
     currentPrefs.petVisible !== false ? 1 : 0,
+    currentPrefs.petShadow !== false ? 1 : 0,
+    currentPrefs.gpuAcceleration !== false ? 1 : 0,
+    currentPrefs.perfGlassQuality || "high",
+    currentPrefs.perfVideoPauseUnfocused ? 1 : 0,
+    Number(currentPrefs.perfPetFps) || 60,
+    currentPrefs.perfSidebarArt || "full",
+    currentPrefs.perfAuraParticles || "full",
+    currentPrefs.perfSnowFx !== false ? 1 : 0,
     splashMtime,
     allowEmb ? 1 : 0,
   ].join("|");
@@ -20475,8 +22310,8 @@ function getCachedInjectionScript(assetVersion, hasBgVideo, allowEmb) {
 
 function prewarmInjectionCache() {
   try {
-    const assetVersion = getAssetVersion();
     const activeWp = resolveActiveWallpaper(currentPrefs);
+    const assetVersion = getAssetVersion(activeWp);
     const hasBgVideo = currentPrefs.bgMode === "video" && activeWp.hasVideo;
     getCachedInjectionScript(assetVersion, hasBgVideo, USE_EMBEDDED_PET);
   } catch {}
@@ -20518,11 +22353,6 @@ async function tick() {
   try {
     const ports = await getCandidatePorts();
     if (uninstallingPauseTick) return;
-    let assetVersion = getAssetVersion();
-    let activeWp = resolveActiveWallpaper(currentPrefs);
-    let hasBgVideo = currentPrefs.bgMode === "video" && activeWp.hasVideo;
-    const getScriptFor = (allowEmb) => getCachedInjectionScript(assetVersion, hasBgVideo, allowEmb);
-
     const now = Date.now();
     for (const port of ports) {
       const targets = await listTargets(port);
@@ -20549,6 +22379,12 @@ async function tick() {
       }
       const appTargets = findAppTargets(targets);
       if (appTargets.length === 0) continue;
+
+      // Avoid catalog, wallpaper and plate stats while no workbench exists.
+      let activeWp = resolveActiveWallpaper(currentPrefs);
+      let assetVersion = getAssetVersion(activeWp);
+      let hasBgVideo = currentPrefs.bgMode === "video" && activeWp.hasVideo;
+      const getScriptFor = (allowEmb) => getCachedInjectionScript(assetVersion, hasBgVideo, allowEmb);
 
       const liveWsSet = new Set(appTargets.map((t) => t.webSocketDebuggerUrl));
       for (const k of registeredVersions.keys()) {
@@ -20683,8 +22519,8 @@ async function tick() {
                 lastOnLaunchRotateAt = now;
                 const rot = rotateWallpaperNow({ reason: "on_launch", skipInject: true });
                 if (rot?.ok && rot.changed) {
-                  assetVersion = getAssetVersion();
                   activeWp = resolveActiveWallpaper(currentPrefs);
+                  assetVersion = getAssetVersion(activeWp);
                   hasBgVideo = currentPrefs.bgMode === "video" && activeWp.hasVideo;
                 }
               }
@@ -20713,7 +22549,20 @@ async function tick() {
             continue;
           }
           if (outcome?.plan?.alreadyMounted && chosenTargetKey) {
+            const wasRegistered = registeredVersions.get(wsUrl) === chosenTargetKey;
             registeredVersions.set(wsUrl, chosenTargetKey);
+            if (!wasRegistered) {
+              const gpuAttr = currentPrefs.gpuAcceleration !== false ? "1" : "0";
+              cdpSend(wsUrl, [
+                {
+                  method: "Runtime.evaluate",
+                  params: {
+                    expression: `document.documentElement.dataset.ghGpu = "${gpuAttr}";`,
+                  },
+                },
+              ]).catch(() => {});
+              pushThemeMaterialToAntigravity(currentPrefs).catch(() => {});
+            }
             anySuccess = true;
             continue;
           }
